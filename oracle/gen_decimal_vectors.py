@@ -52,6 +52,7 @@ def main() -> None:
         "quantize": lambda x, y: x.quantize(y),
         "digits": lambda x, y: len(x.as_tuple().digits),
         "fixed": lambda x, y: format(x, "f"),
+        "mul_f64": lambda x, y: x * Decimal(1 - float(str(y))),
     }
     out = []
     for _ in range(a.count):
@@ -61,6 +62,8 @@ def main() -> None:
             # Exact quotients exercise the ideal-exponent path.
             y = Decimal(rng.choice(["2", "4", "5", "0.5", "8", "1.25", "10", "0.1"]))
             x = x * rng.choice([Decimal(1), Decimal(10), y])
+        if op == "mul_f64":
+            y = Decimal(rng.choice(["0.01", "0.05", "0.1", "-0.01", "0.333", "1E-5", "0.5", "2"]))
         if op == "quantize" and rng.random() < 0.7:
             # Quanta as tolerances produce them: 0.01, 1E+1, 0.005 ...
             y = Decimal(rng.choice(["0.01", "0.1", "1", "1E+1", "0.005", "0.0001", "1E-8", "0.5"]))

@@ -199,13 +199,13 @@ impl Decimal {
 
     /// `x.scaleb(n)`: the exponent moved by `n`, then rounded.
     pub fn scaleb(self, n: i32) -> Self {
-        fix(self.neg, BigUint::from(self.coef), self.exp + n)
+        fix_u128(self.neg, self.coef, self.exp + n)
     }
 
     /// `x.normalize()`: rounded, then trailing zeros stripped. Zero becomes
     /// `0` (keeping its sign).
     pub fn normalize(self) -> Self {
-        let d = fix(self.neg, BigUint::from(self.coef), self.exp);
+        let d = fix_u128(self.neg, self.coef, self.exp);
         if d.coef == 0 {
             return Decimal {
                 neg: d.neg,
@@ -282,7 +282,13 @@ impl Decimal {
             return sa.cmp(&sb);
         }
         let exp = self.exp.min(other.exp);
-        let mag = scaled(self.coef, self.exp - exp).cmp(&scaled(other.coef, other.exp - exp));
+        let mag = match (
+            scaled_u128(self.coef, self.exp - exp),
+            scaled_u128(other.coef, other.exp - exp),
+        ) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            _ => scaled(self.coef, self.exp - exp).cmp(&scaled(other.coef, other.exp - exp)),
+        };
         if sa < 0 { mag.reverse() } else { mag }
     }
 }
@@ -328,6 +334,13 @@ fn scaled(coef: u128, by: i32) -> BigUint {
     BigUint::from(coef) * BigUint::from(10u32).pow(by as u32)
 }
 
+/// `coef × 10^by`, if it fits a `u128`.
+fn scaled_u128(coef: u128, by: i32) -> Option<u128> {
+    10u128
+        .checked_pow(by as u32)
+        .and_then(|p| coef.checked_mul(p))
+}
+
 fn digits_u128(c: u128) -> u32 {
     if c == 0 { 1 } else { c.ilog10() + 1 }
 }
@@ -342,32 +355,51 @@ fn digits(c: &BigUint) -> u32 {
 
 /// Round `coef × 10^exp` to [`PRECISION`] digits, half even (Python's `_fix`,
 /// without exponent limits, which no ledger reaches).
-fn fix(neg: bool, coef: BigUint, mut exp: i32) -> Decimal {
-    let d = digits(&coef);
-    if d <= PRECISION {
-        let coef = u128::try_from(&coef).expect("28 digits fit in u128");
-        return Decimal { neg, coef, exp };
+fn fix(neg: bool, coef: BigUint, exp: i32) -> Decimal {
+    if let Ok(c) = u128::try_from(&coef) {
+        return fix_u128(neg, c, exp);
     }
-    let drop = d - PRECISION;
+    let drop = digits(&coef) - PRECISION;
     let p = BigUint::from(10u32).pow(drop);
-    let mut q = &coef / &p;
-    let r = &coef % &p;
+    let (q, r) = (&coef / &p, &coef % &p);
     let half = &p / 2u32;
     let up = match r.cmp(&half) {
         Ordering::Greater => true,
         Ordering::Less => false,
-        Ordering::Equal => (&q % 2u32) == BigUint::from(1u32),
+        Ordering::Equal => q.bit(0),
     };
-    if up {
-        q += 1u32;
+    let q = u128::try_from(q).expect("28 digits fit in u128");
+    carry(neg, q + u128::from(up), exp + drop as i32)
+}
+
+/// [`fix`] for a coefficient that fits a `u128`: no allocation.
+fn fix_u128(neg: bool, coef: u128, exp: i32) -> Decimal {
+    let d = digits_u128(coef);
+    if d <= PRECISION {
+        return Decimal { neg, coef, exp };
     }
-    exp += drop as i32;
-    let mut coef = u128::try_from(&q).expect("28 digits fit in u128");
+    let drop = d - PRECISION;
+    let p = 10u128.pow(drop);
+    let (q, r) = (coef / p, coef % p);
+    let up = match r.cmp(&(p / 2)) {
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        Ordering::Equal => q % 2 == 1,
+    };
+    carry(neg, q + u128::from(up), exp + drop as i32)
+}
+
+/// A rounded-up coefficient that reached 10^28 loses a digit.
+fn carry(neg: bool, coef: u128, exp: i32) -> Decimal {
     if coef == 10u128.pow(PRECISION) {
-        coef /= 10;
-        exp += 1;
+        Decimal {
+            neg,
+            coef: coef / 10,
+            exp: exp + 1,
+        }
+    } else {
+        Decimal { neg, coef, exp }
     }
-    Decimal { neg, coef, exp }
 }
 
 /// `-x`. Like Python, zero loses its sign and the result is rounded.
@@ -376,7 +408,7 @@ impl std::ops::Neg for Decimal {
 
     fn neg(self) -> Self {
         let neg = !self.is_zero() && !self.neg;
-        fix(neg, BigUint::from(self.coef), self.exp)
+        fix_u128(neg, self.coef, self.exp)
     }
 }
 
@@ -386,6 +418,21 @@ impl std::ops::Add for Decimal {
 
     fn add(self, other: Self) -> Self {
         let exp = self.exp.min(other.exp);
+        if let (Some(a), Some(b)) = (
+            scaled_u128(self.coef, self.exp - exp),
+            scaled_u128(other.coef, other.exp - exp),
+        ) {
+            if self.neg != other.neg {
+                return match a.cmp(&b) {
+                    Ordering::Equal => fix_u128(false, 0, exp),
+                    Ordering::Greater => fix_u128(self.neg, a - b, exp),
+                    Ordering::Less => fix_u128(other.neg, b - a, exp),
+                };
+            }
+            if let Some(sum) = a.checked_add(b) {
+                return fix_u128(self.neg, sum, exp);
+            }
+        }
         let a = scaled(self.coef, self.exp - exp);
         let b = scaled(other.coef, other.exp - exp);
         if self.neg == other.neg {
@@ -417,14 +464,60 @@ impl std::ops::Mul for Decimal {
     type Output = Decimal;
 
     fn mul(self, other: Self) -> Self {
-        let c = BigUint::from(self.coef) * BigUint::from(other.coef);
-        fix(self.neg != other.neg, c, self.exp + other.exp)
+        let (neg, exp) = (self.neg != other.neg, self.exp + other.exp);
+        match self.coef.checked_mul(other.coef) {
+            Some(c) => fix_u128(neg, c, exp),
+            None => fix(
+                neg,
+                BigUint::from(self.coef) * BigUint::from(other.coef),
+                exp,
+            ),
+        }
     }
 }
 
 /// Python's `str(Decimal)`: positional unless the exponent is positive or
 /// the number is smaller than 1E-6, then scientific (`1E-7`, `2E+1`).
 impl Decimal {
+    /// `x * Decimal(f)`: the float's exact binary value times `x`, rounded
+    /// once. `None` for an infinite or NaN `f`.
+    pub fn mul_f64(self, f: f64) -> Option<Self> {
+        if !f.is_finite() {
+            return None;
+        }
+        let bits = f.to_bits();
+        let neg = (bits >> 63) == 1;
+        let exp_bits = ((bits >> 52) & 0x7ff) as i32;
+        let frac = bits & ((1u64 << 52) - 1);
+        let (mut mantissa, mut e2) = if exp_bits == 0 {
+            (frac, -1074)
+        } else {
+            (frac | (1u64 << 52), exp_bits - 1075)
+        };
+        // As `float.as_integer_ratio()`: the numerator odd, zero as 0.
+        if mantissa == 0 {
+            e2 = 0;
+        } else {
+            let tz = mantissa.trailing_zeros();
+            mantissa >>= tz;
+            e2 += tz as i32;
+        }
+        // f = mantissa * 2^e2 = mantissa * 5^-e2 * 10^e2 when e2 < 0.
+        let (coef, exp) = if e2 >= 0 {
+            (BigUint::from(mantissa) << (e2 as usize), 0)
+        } else {
+            (
+                BigUint::from(mantissa) * BigUint::from(5u32).pow((-e2) as u32),
+                e2,
+            )
+        };
+        Some(fix(
+            self.neg != neg,
+            coef * BigUint::from(self.coef),
+            self.exp + exp,
+        ))
+    }
+
     /// `format(x, "f")`: fixed point, never an exponent. This is how
     /// Beancount's default display formatter writes numbers into text.
     pub fn to_fixed(self) -> String {

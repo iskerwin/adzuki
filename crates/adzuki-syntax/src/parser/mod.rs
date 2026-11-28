@@ -288,10 +288,11 @@ impl<'s, 'b, 'f> Parser<'s, 'b, 'f> {
                             end: z.end,
                         }
                     };
-                    let rhs = values.split_off(base);
+                    let reduced = self.b.reduce(Act::of(r), &mut values[base..], loc);
+                    values.truncate(base);
                     states.truncate(base);
                     locs.truncate(base);
-                    match self.b.reduce(Act::of(r), rhs, loc) {
+                    match reduced {
                         Ok(v) => {
                             let lhs = YYR1[r] as i32 - YYNTOKENS;
                             let top = *states.last().expect("never empty");

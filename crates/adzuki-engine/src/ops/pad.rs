@@ -19,7 +19,7 @@ use crate::booking::add_posting;
 
 /// What `realization.postings_by_account` files under an account.
 #[derive(Clone, Copy)]
-enum Item {
+pub(super) enum Item {
     Posting(usize, usize),
     Entry(usize),
 }
@@ -33,7 +33,7 @@ impl Item {
 }
 
 /// `postings_by_account`, keeping the order accounts first appear in.
-fn by_account(entries: &[Directive]) -> Vec<(&str, Vec<Item>)> {
+pub(super) fn by_account(entries: &[Directive]) -> Vec<(&str, Vec<Item>)> {
     let mut index: HashMap<&str, usize> = HashMap::new();
     let mut out: Vec<(&str, Vec<Item>)> = Vec::new();
     for (i, e) in entries.iter().enumerate() {
@@ -203,7 +203,7 @@ fn padding(
         cost: None,
         price: None,
         flag: None,
-        meta: balance.meta.clone(),
+        meta: Some(balance.meta.clone()),
         span: balance.span,
     };
     Directive {

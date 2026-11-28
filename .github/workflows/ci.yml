@@ -48,6 +48,7 @@ jobs:
           uv run fuzz_book.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-book"
           uv run diff_corpus.py ../target/release/adzuki --stage full "$corpus/examples" "$RUNNER_TEMP/corpus"
           uv run fuzz_full.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-full"
+          uv run fuzz_plugins.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-plugins"
 
   apple:
     runs-on: macos-latest

@@ -240,15 +240,21 @@ fn next(src: &str, i: usize) -> (TokenKind, usize) {
     }
     if matches!(c, b' ' | b'\t' | b'\r') {
         let e = run(b, i, |c| matches!(c, b' ' | b'\t' | b'\r'));
+        // Only `Indent` competes with whitespace, and only at a line start.
+        if !line_start {
+            return (Whitespace, e);
+        }
         offer(Whitespace, e, e);
     }
     if c == b';' {
         let e = run(b, i, |c| c != b'\n');
         offer(Comment, e, e);
     }
-    for (word, kind) in [("TRUE", Bool), ("FALSE", Bool), ("NULL", Null)] {
-        if b[i..].starts_with(word.as_bytes()) {
-            offer(kind, i + word.len(), i + word.len());
+    if matches!(c, b'T' | b'F' | b'N') {
+        for (word, kind) in [("TRUE", Bool), ("FALSE", Bool), ("NULL", Null)] {
+            if b[i..].starts_with(word.as_bytes()) {
+                offer(kind, i + word.len(), i + word.len());
+            }
         }
     }
     if let Some(e) = currency(b, i) {
@@ -284,9 +290,11 @@ fn next(src: &str, i: usize) -> (TokenKind, usize) {
     if c.is_ascii_uppercase() && matches!(b.get(i + 1), Some(b' ' | b'\t' | b'\n')) {
         offer(Capital, i + 1, i + 2);
     }
-    for (word, kind) in KEYWORDS {
-        if b[i..].starts_with(word.as_bytes()) {
-            offer(kind, i + word.len(), i + word.len());
+    if c.is_ascii_lowercase() {
+        for (word, kind) in KEYWORDS {
+            if b[i..].starts_with(word.as_bytes()) {
+                offer(kind, i + word.len(), i + word.len());
+            }
         }
     }
     if let Some(e) = date(b, i) {

@@ -67,7 +67,7 @@ pub(super) fn verify_document_files_exist(
 }
 
 /// `account.is_valid`: a root and at least one more component.
-fn is_valid_account(s: &str) -> bool {
+pub(super) fn is_valid_account(s: &str) -> bool {
     s.split_once(':')
         .is_some_and(|(root, rest)| is_valid_root(root) && is_valid_leaf(rest))
 }

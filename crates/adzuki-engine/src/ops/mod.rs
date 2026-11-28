@@ -3,13 +3,16 @@
 //!
 //! Plugins are native. The built-in ones run as in Python: `documents`
 //! before the user's plugins, then `pad` and `balance` after them. A user
-//! plugin is one of Beancount's own that adzuki has ported; any other is
-//! reported (docs/deviations.md).
+//! plugin is one of Beancount's own, all of which are ported; any other
+//! module is reported as one that could not be imported
+//! (docs/deviations.md).
 
 mod balance;
 mod check_commodity;
 mod documents;
 mod pad;
+mod plugins;
+mod pyliteral;
 mod validation;
 
 use std::collections::HashSet;
@@ -18,32 +21,6 @@ use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta};
 use adzuki_syntax::options::{OptValue, Options};
 
 use crate::FileSource;
-
-/// The prefix of the error for a plugin adzuki knows but has not ported.
-pub const UNPORTED: &str = "Plugin not ported to adzuki";
-
-/// Beancount 3.2.3's modules that define `__plugins__`, other than the
-/// three built-in ops.
-const BEANCOUNT_PLUGINS: [&str; 18] = [
-    "beancount.plugins.auto",
-    "beancount.plugins.auto_accounts",
-    "beancount.plugins.check_average_cost",
-    "beancount.plugins.check_closing",
-    "beancount.plugins.check_commodity",
-    "beancount.plugins.check_drained",
-    "beancount.plugins.close_tree",
-    "beancount.plugins.coherent_cost",
-    "beancount.plugins.commodity_attr",
-    "beancount.plugins.currency_accounts",
-    "beancount.plugins.implicit_prices",
-    "beancount.plugins.leafonly",
-    "beancount.plugins.noduplicates",
-    "beancount.plugins.nounused",
-    "beancount.plugins.onecommodity",
-    "beancount.plugins.pedantic",
-    "beancount.plugins.sellgains",
-    "beancount.plugins.unique_prices",
-];
 
 /// What a plugin sees besides the entries.
 pub struct Context<'a> {
@@ -59,16 +36,71 @@ type Outcome = Result<(Vec<Directive>, Vec<Error>), (Vec<Directive>, String)>;
 
 type Callback = fn(Vec<Directive>, &Context, Option<&str>) -> Outcome;
 
-/// A module's `__plugins__`, in order.
-fn module(name: &str) -> Option<&'static [Callback]> {
+/// Whether a plugin function takes the configuration string. Python calls
+/// it with one argument more when the `plugin` directive has one, and a
+/// mismatch raises `TypeError`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arity {
+    NoConfig,
+    Optional,
+    Required,
+}
+
+use Arity::{NoConfig, Optional, Required};
+
+type Plugin = (Callback, Arity);
+
+const CHECK_COMMODITY: Plugin = (check_commodity::validate_commodity_directives, Optional);
+const CHECK_DRAINED: Plugin = (plugins::check_drained, NoConfig);
+const COHERENT_COST: Plugin = (plugins::validate_coherent_cost, NoConfig);
+const LEAFONLY: Plugin = (plugins::validate_leaf_only, NoConfig);
+const NODUPLICATES: Plugin = (plugins::validate_no_duplicates, NoConfig);
+const NOUNUSED: Plugin = (plugins::validate_unused_accounts, NoConfig);
+const ONECOMMODITY: Plugin = (plugins::validate_one_commodity, Optional);
+const SELLGAINS: Plugin = (plugins::validate_sell_gains, NoConfig);
+const UNIQUE_PRICES: Plugin = (plugins::validate_unique_prices, NoConfig);
+const AUTO_ACCOUNTS: Plugin = (plugins::auto_insert_open, NoConfig);
+const IMPLICIT_PRICES: Plugin = (plugins::add_implicit_prices, NoConfig);
+
+/// A module's `__plugins__`, in order: Beancount 3.2.3's ops and plugins.
+fn module(name: &str) -> Option<&'static [Plugin]> {
     Some(match name {
         "beancount.ops.documents" => &[
-            documents::process_documents,
-            documents::verify_document_files_exist,
+            (documents::process_documents, NoConfig),
+            (documents::verify_document_files_exist, NoConfig),
         ],
-        "beancount.ops.pad" => &[pad::pad],
-        "beancount.ops.balance" => &[balance::check],
-        "beancount.plugins.check_commodity" => &[check_commodity::validate_commodity_directives],
+        "beancount.ops.pad" => &[(pad::pad, NoConfig)],
+        "beancount.ops.balance" => &[(balance::check, NoConfig)],
+        "beancount.plugins.auto" => &[AUTO_ACCOUNTS, IMPLICIT_PRICES],
+        "beancount.plugins.auto_accounts" => &[AUTO_ACCOUNTS],
+        "beancount.plugins.check_average_cost" => &[(plugins::validate_average_cost, Optional)],
+        "beancount.plugins.check_closing" => &[(plugins::check_closing, NoConfig)],
+        "beancount.plugins.check_commodity" => &[CHECK_COMMODITY],
+        "beancount.plugins.check_drained" => &[CHECK_DRAINED],
+        "beancount.plugins.close_tree" => &[(plugins::close_tree, NoConfig)],
+        "beancount.plugins.coherent_cost" => &[COHERENT_COST],
+        "beancount.plugins.commodity_attr" => &[(plugins::validate_commodity_attr, Required)],
+        "beancount.plugins.currency_accounts" => {
+            &[(plugins::insert_currency_trading_postings, Required)]
+        }
+        "beancount.plugins.implicit_prices" => &[IMPLICIT_PRICES],
+        "beancount.plugins.leafonly" => &[LEAFONLY],
+        "beancount.plugins.noduplicates" => &[NODUPLICATES],
+        "beancount.plugins.nounused" => &[NOUNUSED],
+        "beancount.plugins.onecommodity" => &[ONECOMMODITY],
+        "beancount.plugins.pedantic" => &[
+            CHECK_COMMODITY,
+            COHERENT_COST,
+            LEAFONLY,
+            NODUPLICATES,
+            NOUNUSED,
+            ONECOMMODITY,
+            SELLGAINS,
+            UNIQUE_PRICES,
+            CHECK_DRAINED,
+        ],
+        "beancount.plugins.sellgains" => &[SELLGAINS],
+        "beancount.plugins.unique_prices" => &[UNIQUE_PRICES],
         _ => return None,
     })
 }
@@ -119,14 +151,23 @@ pub fn run_transformations(
     }
     for (name, config) in &plugins {
         let Some(callbacks) = module(name) else {
-            errors.push(load_error(if BEANCOUNT_PLUGINS.contains(&name.as_str()) {
-                format!("{UNPORTED}: \"{name}\"")
-            } else {
-                format!("Error importing \"{name}\": adzuki runs no Python plugins")
-            }));
+            errors.push(load_error(format!(
+                "Error importing \"{name}\": adzuki runs no Python plugins"
+            )));
             continue;
         };
-        for callback in callbacks {
+        for &(callback, arity) in callbacks {
+            let mismatch = match (arity, config) {
+                (NoConfig, Some(_)) => Some("takes 2 positional arguments but 3 were given"),
+                (Required, None) => Some("missing 1 required positional argument"),
+                _ => None,
+            };
+            if let Some(why) = mismatch {
+                errors.push(load_error(format!(
+                    "Error applying plugin \"{name}\": TypeError: {why}"
+                )));
+                continue;
+            }
             match callback(entries, ctx, config.as_deref()) {
                 Ok((e, errs)) => {
                     entries = e;
@@ -323,7 +364,7 @@ mod tests {
                     .and_then(|u| u.number.as_option())
                     .map(|n| n.to_string())
                     .unwrap_or_default();
-                (p.account.clone(), n, p.meta.line)
+                (p.account.clone(), n, p.source().line)
             })
             .collect();
         assert_eq!(
@@ -425,16 +466,150 @@ mod tests {
     /// Deviation 9: Beancount's other plugins aren't ported, and adzuki runs
     /// no Python modules; both are a `LoadError`, and loading goes on.
     #[test]
-    fn plugins_that_do_not_run_are_load_errors() {
-        let src = "plugin \"beancount.plugins.leafonly\"\nplugin \"my.plugin\"\n2024-01-01 open Assets:A\n";
+    fn modules_beancount_lacks_and_wrong_arguments_are_load_errors() {
+        let src = "plugin \"my.plugin\"\nplugin \"beancount.plugins.leafonly\" \"x\"\n\
+            plugin \"beancount.plugins.currency_accounts\"\n2024-01-01 open Assets:A\n";
         let (entries, errors) = load(src, &no_files());
         assert_eq!(entries.len(), 1);
+        assert_eq!(errors, vec![("LoadError", "<load>".into(), 0); 3]);
+    }
+
+    #[test]
+    fn close_tree_closes_open_subaccounts_and_drops_unopened_closes() {
+        let src = "plugin \"beancount.plugins.close_tree\"\n\
+            2024-01-01 open Assets:A:B\n2024-01-01 open Assets:A:C\n\
+            2024-02-01 close Assets:A\n";
+        let (entries, errors) = load(src, &no_files());
+        let closes: Vec<(&str, &str)> = entries
+            .iter()
+            .filter_map(|e| match &e.kind {
+                Kind::Close { account } => Some((account.as_str(), e.meta.file.as_str())),
+                _ => None,
+            })
+            .collect();
+        let tree = "<beancount.plugins.close_tree>";
+        assert_eq!(closes, [("Assets:A:B", tree), ("Assets:A:C", tree)]);
+        assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn currency_accounts_neutralize_each_currency_without_metadata() {
+        let src = "plugin \"beancount.plugins.currency_accounts\" \"\"\n\
+            2024-01-01 open Assets:A\n2024-01-01 open Assets:B\n\
+            2024-01-02 * \"fx\"\n  Assets:A  10 EUR @ 1.1 USD\n  Assets:B  -11 USD\n";
+        let (entries, errors) = load(src, &no_files());
+        let Some(Kind::Transaction { postings, .. }) = entries
+            .iter()
+            .map(|e| &e.kind)
+            .find(|k| matches!(k, Kind::Transaction { .. }))
+        else {
+            panic!("no transaction");
+        };
+        let added: Vec<(&str, String)> = postings
+            .iter()
+            .filter(|p| p.meta.is_none())
+            .map(|p| {
+                (
+                    p.account.as_str(),
+                    p.units
+                        .as_ref()
+                        .unwrap()
+                        .number
+                        .as_option()
+                        .unwrap()
+                        .to_string(),
+                )
+            })
+            .collect();
         assert_eq!(
-            errors,
+            added,
             [
-                ("LoadError", "<load>".into(), 0),
-                ("LoadError", "<load>".into(), 0)
+                ("Equity:CurrencyAccounts:EUR", "-10".into()),
+                ("Equity:CurrencyAccounts:USD", "11".into())
             ]
         );
+        assert!(postings.iter().all(|p| p.price.is_none()));
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|e| e.meta.file == "<currency_accounts>")
+                .count(),
+            2
+        );
+        assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn noduplicates_ignores_metadata_but_not_order_free_content() {
+        let src = "plugin \"beancount.plugins.noduplicates\"\n2024-01-01 open Assets:A\n2024-01-01 open Income:X\n\
+            2024-01-02 * \"x\" #t\n  note: \"1\"\n  Assets:A  1 USD\n  Income:X\n\
+            2024-01-02 * \"x\" #t\n  Income:X  -1 USD\n  Assets:A  1 USD\n\
+            2024-01-02 * \"x\"\n  Assets:A  1 USD\n  Income:X\n";
+        let (_, errors) = load(src, &no_files());
+        assert_eq!(errors, [("CompareError", "/l/main.bean".into(), 8)]);
+    }
+
+    #[test]
+    fn check_closing_asserts_zero_the_next_day() {
+        let src = "plugin \"beancount.plugins.check_closing\"\n2024-01-01 open Assets:A\n2024-01-01 open Income:X\n\
+            2024-12-31 * \"x\"\n  Assets:A  -1 USD\n    closing: TRUE\n  Income:X\n";
+        let (entries, errors) = load(src, &no_files());
+        let balance = entries
+            .iter()
+            .find(|e| matches!(e.kind, Kind::Balance { .. }))
+            .unwrap();
+        assert_eq!(balance.date.to_string(), "2025-01-01");
+        assert_eq!(balance.meta.file, "<check_closing>");
+        assert_eq!(errors, [("BalanceError", "<check_closing>".into(), 0)]);
+    }
+
+    #[test]
+    fn plugin_configurations_are_python_literals() {
+        // Expected results are Python's, on the same ledger.
+        let errors = |plugin: &str| {
+            let src = format!(
+                "{plugin}\n2024-01-01 commodity HOOL\n2024-01-01 open Assets:Cash\n2024-01-01 open Income:X\n\
+                 2024-01-02 * \"x\"\n  Assets:Cash  1 HOOL\n  Income:X\n\
+                 2024-01-03 * \"y\"\n  Assets:Cash  1 EUR\n  Income:X\n\
+                 2024-01-04 * \"z\"\n  Assets:Cash  1 GBP\n  Income:X\n"
+            );
+            let (_, errors) = load(&src, &no_files());
+            errors
+                .into_iter()
+                .map(|(kind, file, line)| format!("{kind} {file}:{line}"))
+                .collect::<Vec<_>>()
+        };
+        let plugin =
+            |name: &str, config: &str| format!("plugin \"beancount.plugins.{name}\" \"{config}\"");
+        // Patterns anchor at the start, as `re.match` does: `Cash` exempts nothing.
+        let unexempted = "CheckCommodityError <check_commodity>:0";
+        assert_eq!(
+            errors(&plugin(
+                "check_commodity",
+                "{'Assets:.*': 'EUR', 'Cash': 'GBP'}"
+            )),
+            [unexempted, unexempted]
+        );
+        assert_eq!(
+            errors(&plugin("commodity_attr", "[]")),
+            ["ConfigError <commodity_attr>:0"]
+        );
+        assert_eq!(
+            errors(&plugin("commodity_attr", "{'name': None}")),
+            ["CommodityError /l/main.bean:2"]
+        );
+        assert!(errors(&plugin("onecommodity", "Cash")).is_empty());
+        assert_eq!(
+            errors(&plugin("onecommodity", "Assets")),
+            ["OneCommodityError /l/main.bean:11"]
+        );
+        // Evaluation beyond literals, and a value of the wrong type, are the plugin failing.
+        for config in ["dict(a='b')", "'x'"] {
+            assert_eq!(
+                errors(&plugin("check_average_cost", config)),
+                ["LoadError <load>:0"],
+                "{config}"
+            );
+        }
     }
 }

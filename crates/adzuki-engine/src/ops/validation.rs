@@ -203,7 +203,7 @@ fn transaction_balances(entries: &[Directive], options: &Options, errors: &mut V
         // `compute_residual`: every weight but those marked `__residual__`.
         let mut residual = Inventory::new();
         for p in postings {
-            if p.meta.get("__residual__").is_some_and(truthy) {
+            if p.meta_get("__residual__").is_some_and(truthy) {
                 continue;
             }
             if let Some((Maybe::Some(n), Maybe::Some(c))) = weight(p) {

@@ -224,7 +224,7 @@ impl Dumper {
             },
             "price": p.price.as_ref().map_or(Value::Null, amount),
             "flag": p.flag.map(|c| c.to_string()),
-            "meta": self.meta(&p.meta),
+            "meta": p.meta.as_ref().map_or(Value::Null, |m| self.meta(m)),
         })
     }
 }

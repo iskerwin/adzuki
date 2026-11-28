@@ -18,6 +18,18 @@ pub struct Date {
 }
 
 impl Date {
+    /// `date + timedelta(days=1)`; `None` past 9999-12-31 (Python's `OverflowError`).
+    pub fn next_day(self) -> Option<Self> {
+        let (y, m, d) = (
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        );
+        Date::new(y, m, d + 1)
+            .or_else(|| Date::new(y, m + 1, 1))
+            .or_else(|| Date::new(y + 1, 1, 1))
+    }
+
     /// A valid date, or `None` (Python's `datetime.date` rules).
     pub fn new(year: i64, month: i64, day: i64) -> Option<Self> {
         if !(1..=9999).contains(&year) || !(1..=12).contains(&month) {
@@ -237,8 +249,25 @@ pub struct Posting {
     pub cost: Option<PostingCost>,
     pub price: Option<Amount>,
     pub flag: Option<char>,
-    pub meta: Meta,
+    /// `None` only for a posting a plugin made without metadata.
+    pub meta: Option<Meta>,
     pub span: Span,
+}
+
+impl Posting {
+    /// Where errors about this posting point: its metadata, or nowhere.
+    pub fn source(&self) -> &Meta {
+        static NOWHERE: Meta = Meta {
+            file: String::new(),
+            line: 0,
+            entries: Vec::new(),
+        };
+        self.meta.as_ref().unwrap_or(&NOWHERE)
+    }
+
+    pub fn meta_get(&self, key: &str) -> Option<&MetaValue> {
+        self.meta.as_ref().and_then(|m| m.get(key))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,6 +394,15 @@ pub enum ErrorKind {
     ValidationError,
     CheckCommodityError,
     ConfigError,
+    CompareError,
+    UnusedAccountError,
+    OneCommodityError,
+    SellGainsError,
+    UniquePricesError,
+    LeafOnlyError,
+    CoherentCostError,
+    CommodityError,
+    MatchBasisError,
 }
 
 impl ErrorKind {
@@ -386,6 +424,15 @@ impl ErrorKind {
             Self::ValidationError => "ValidationError",
             Self::CheckCommodityError => "CheckCommodityError",
             Self::ConfigError => "ConfigError",
+            Self::CompareError => "CompareError",
+            Self::UnusedAccountError => "UnusedAccountError",
+            Self::OneCommodityError => "OneCommodityError",
+            Self::SellGainsError => "SellGainsError",
+            Self::UniquePricesError => "UniquePricesError",
+            Self::LeafOnlyError => "LeafOnlyError",
+            Self::CoherentCostError => "CoherentCostError",
+            Self::CommodityError => "CommodityError",
+            Self::MatchBasisError => "MatchBasisError",
         }
     }
 }

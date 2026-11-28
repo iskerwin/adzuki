@@ -2,27 +2,19 @@
 //! `commodity` directive.
 //!
 //! The optional configuration is a Python dict of regular expressions,
-//! context to currency, for uses to ignore. Python `eval`s it; adzuki reads
-//! only a dict literal of strings, and its regular expressions are Rust's
-//! (docs/deviations.md).
+//! context to currency, for uses to ignore. Its regular expressions are
+//! Rust's (docs/deviations.md).
 
 use std::collections::{BTreeSet, HashSet};
 
 use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta, PostingCost};
 use regex::Regex;
 
+use super::pyliteral::{self, Py};
 use super::{Context, Outcome};
 
 const PRICE_CONTEXT: &str = "Price Directive Context";
 const METADATA_CONTEXT: &str = "Metadata Value Context";
-
-/// How Python's `eval` of the configuration ends.
-#[derive(Debug, PartialEq, Eq)]
-enum Config {
-    Dict(Vec<(String, String)>),
-    /// A value that isn't a dict.
-    Other,
-}
 
 pub(super) fn validate_commodity_directives(
     entries: Vec<Directive>,
@@ -30,11 +22,21 @@ pub(super) fn validate_commodity_directives(
     config: Option<&str>,
 ) -> Outcome {
     let mut errors = Vec::new();
-    let pairs = match config.filter(|c| !c.is_empty()) {
+    let pairs: Vec<(String, String)> = match config.filter(|c| !c.is_empty()) {
         None => Vec::new(),
-        Some(text) => match parse_config(text) {
-            Ok(Config::Dict(pairs)) => pairs,
-            Ok(Config::Other) => {
+        Some(text) => match pyliteral::parse(text) {
+            Ok(Py::Dict(pairs)) => {
+                let mut out = Vec::new();
+                for (k, v) in pairs {
+                    match (k, v) {
+                        (Py::Str(k), Py::Str(v)) => out.push((k, v)),
+                        // `re.compile` of a non-string raises.
+                        _ => return Err((entries, "a pattern is not a string".into())),
+                    }
+                }
+                out
+            }
+            Ok(_) => {
                 errors.push(Error {
                     kind: ErrorKind::ConfigError,
                     file: "<commodity_attr>".into(),
@@ -160,138 +162,4 @@ pub(super) fn validate_commodity_directives(
         );
     }
     Ok((entries, errors))
-}
-
-/// `eval(text, {}, {})` for the literals a configuration can be: a dict of
-/// strings, or a string or number (not a dict). Anything else is reported
-/// as Python reports an exception.
-fn parse_config(text: &str) -> Result<Config, String> {
-    let mut p = Lit {
-        s: text.trim().as_bytes(),
-        i: 0,
-    };
-    let v = p.value()?;
-    p.ws();
-    if p.i != p.s.len() {
-        return Err(format!("adzuki reads only literal configurations: {text}"));
-    }
-    Ok(v)
-}
-
-struct Lit<'a> {
-    s: &'a [u8],
-    i: usize,
-}
-
-impl Lit<'_> {
-    fn ws(&mut self) {
-        while self.s.get(self.i).is_some_and(u8::is_ascii_whitespace) {
-            self.i += 1;
-        }
-    }
-
-    fn eat(&mut self, c: u8) -> bool {
-        self.ws();
-        if self.s.get(self.i) == Some(&c) {
-            self.i += 1;
-            true
-        } else {
-            false
-        }
-    }
-
-    fn value(&mut self) -> Result<Config, String> {
-        self.ws();
-        match self.s.get(self.i) {
-            Some(b'{') => {
-                self.i += 1;
-                let mut pairs = Vec::new();
-                loop {
-                    if self.eat(b'}') {
-                        return Ok(Config::Dict(pairs));
-                    }
-                    let k = self.string()?;
-                    if !self.eat(b':') {
-                        return Err("invalid dict literal".into());
-                    }
-                    let v = self.string()?;
-                    pairs.push((k, v));
-                    if !self.eat(b',') {
-                        return if self.eat(b'}') {
-                            Ok(Config::Dict(pairs))
-                        } else {
-                            Err("invalid dict literal".into())
-                        };
-                    }
-                }
-            }
-            Some(b'\'' | b'"') => self.string().map(|_| Config::Other),
-            Some(c) if c.is_ascii_digit() || *c == b'-' => {
-                self.i += 1;
-                while self
-                    .s
-                    .get(self.i)
-                    .is_some_and(|c| c.is_ascii_digit() || *c == b'.')
-                {
-                    self.i += 1;
-                }
-                Ok(Config::Other)
-            }
-            _ => Err("adzuki reads only literal configurations".into()),
-        }
-    }
-
-    /// A quoted string with the common escapes.
-    fn string(&mut self) -> Result<String, String> {
-        self.ws();
-        let Some(&q) = self.s.get(self.i).filter(|c| **c == b'\'' || **c == b'"') else {
-            return Err("expected a string".into());
-        };
-        self.i += 1;
-        let mut out = Vec::new();
-        loop {
-            match self.s.get(self.i) {
-                None | Some(b'\n') => return Err("unterminated string".into()),
-                Some(&c) if c == q => {
-                    self.i += 1;
-                    return String::from_utf8(out).map_err(|e| e.to_string());
-                }
-                Some(b'\\') => {
-                    let c = *self.s.get(self.i + 1).ok_or("unterminated string")?;
-                    match c {
-                        b'n' => out.push(b'\n'),
-                        b't' => out.push(b'\t'),
-                        b'\\' | b'\'' | b'"' => out.push(c),
-                        // Python keeps unknown escapes, backslash included (`\.` in a regex).
-                        _ => out.extend([b'\\', c]),
-                    }
-                    self.i += 2;
-                }
-                Some(&c) => {
-                    out.push(c);
-                    self.i += 1;
-                }
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configurations() {
-        assert_eq!(
-            parse_config(r#"{'Assets:.*': 'USD', "Income\.x": "E.*",}"#),
-            Ok(Config::Dict(vec![
-                ("Assets:.*".into(), "USD".into()),
-                (r"Income\.x".into(), "E.*".into())
-            ]))
-        );
-        assert_eq!(parse_config("'x'"), Ok(Config::Other));
-        assert_eq!(parse_config("42"), Ok(Config::Other));
-        assert!(parse_config("{'a': 1}").is_err());
-        assert!(parse_config("dict(a='b')").is_err());
-    }
 }

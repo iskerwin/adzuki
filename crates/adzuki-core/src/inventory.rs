@@ -6,7 +6,8 @@
 //! place and takes the incoming cost, reaching zero removes it, and a new
 //! key goes at the end.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 
 use crate::Decimal;
 use crate::data::Cost;
@@ -32,10 +33,24 @@ pub fn same_sign(a: Decimal, b: Decimal) -> bool {
     (a >= Decimal::ZERO) == (b >= Decimal::ZERO)
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct Inventory {
     positions: Vec<Position>,
+    /// Positions by the hash of their key, once there are enough of them
+    /// for a scan to cost more than hashing (Python's dict lookup).
+    index: Option<(RandomState, HashMap<u64, Vec<usize>>)>,
 }
+
+/// Inventories with more positions than this are indexed.
+const INDEX_AT: usize = 16;
+
+impl PartialEq for Inventory {
+    fn eq(&self, other: &Self) -> bool {
+        self.positions == other.positions
+    }
+}
+
+impl Eq for Inventory {}
 
 impl Inventory {
     pub fn new() -> Self {
@@ -54,6 +69,62 @@ impl Inventory {
         self.positions.iter()
     }
 
+    fn key_hash(state: &RandomState, currency: &str, cost: Option<&Cost>) -> u64 {
+        let mut h = state.build_hasher();
+        currency.hash(&mut h);
+        cost.hash(&mut h);
+        h.finish()
+    }
+
+    fn find(&self, currency: &str, cost: Option<&Cost>) -> Option<usize> {
+        let is = |p: &Position| p.currency == currency && p.cost.as_ref() == cost;
+        match &self.index {
+            None => self.positions.iter().position(is),
+            Some((state, index)) => index
+                .get(&Self::key_hash(state, currency, cost))?
+                .iter()
+                .copied()
+                .find(|&i| is(&self.positions[i])),
+        }
+    }
+
+    /// Index the position just pushed, building the index when it is due.
+    fn reindex_last(&mut self, currency: &str, cost: Option<&Cost>) {
+        if let Some((state, index)) = &mut self.index {
+            let h = Self::key_hash(state, currency, cost);
+            index.entry(h).or_default().push(self.positions.len() - 1);
+        } else if self.positions.len() > INDEX_AT {
+            let state = RandomState::new();
+            let mut index: HashMap<u64, Vec<usize>> = HashMap::new();
+            for (i, p) in self.positions.iter().enumerate() {
+                index
+                    .entry(Self::key_hash(&state, &p.currency, p.cost.as_ref()))
+                    .or_default()
+                    .push(i);
+            }
+            self.index = Some((state, index));
+        }
+    }
+
+    /// Drop the removed position `i` from the index and shift those after it.
+    fn unindex(&mut self, i: usize, currency: &str, cost: Option<&Cost>) {
+        let Some((state, index)) = &mut self.index else {
+            return;
+        };
+        let h = Self::key_hash(state, currency, cost);
+        if let Some(slots) = index.get_mut(&h) {
+            slots.retain(|&j| j != i);
+            if slots.is_empty() {
+                index.remove(&h);
+            }
+        }
+        for slots in index.values_mut() {
+            for j in slots.iter_mut().filter(|j| **j > i) {
+                *j -= 1;
+            }
+        }
+    }
+
     /// `add_amount`: returns the position that was there before, if any.
     pub fn add(
         &mut self,
@@ -61,11 +132,7 @@ impl Inventory {
         currency: &str,
         cost: Option<&Cost>,
     ) -> (Option<Position>, MatchResult) {
-        let found = self
-            .positions
-            .iter()
-            .position(|p| p.currency == currency && p.cost.as_ref() == cost);
-        match found {
+        match self.find(currency, cost) {
             Some(i) => {
                 let prev = self.positions[i].clone();
                 let result = if same_sign(prev.number, number) {
@@ -76,6 +143,7 @@ impl Inventory {
                 let total = prev.number + number;
                 if total == Decimal::ZERO {
                     self.positions.remove(i);
+                    self.unindex(i, currency, cost);
                 } else {
                     self.positions[i] = Position {
                         number: total,
@@ -92,6 +160,7 @@ impl Inventory {
                     currency: currency.to_owned(),
                     cost: cost.cloned(),
                 });
+                self.reindex_last(currency, cost);
                 (None, MatchResult::Created)
             }
         }
@@ -189,5 +258,34 @@ mod tests {
         assert_eq!(inv.add(d("0"), "C", None).1, MatchResult::Ignored);
         assert!(inv.is_reduced_by(d("-1"), "B"));
         assert!(!inv.is_reduced_by(d("0"), "B"));
+    }
+
+    #[test]
+    fn an_indexed_inventory_keeps_dict_order() {
+        let mut inv = Inventory::new();
+        let n = INDEX_AT as u32 + 4;
+        for k in 0..n {
+            inv.add(d("1"), "H", Some(&cost(&k.to_string())));
+        }
+        // Remove a lot in the middle, then match one after it by an equal key.
+        inv.add(d("-1"), "H", Some(&cost("3")));
+        assert_eq!(
+            inv.add(d("1"), "H", Some(&cost("10.00"))).1,
+            MatchResult::Augmented
+        );
+        // A removed key comes back at the end.
+        assert_eq!(
+            inv.add(d("1"), "H", Some(&cost("3"))).1,
+            MatchResult::Created
+        );
+        let order: Vec<String> = inv
+            .iter()
+            .map(|p| p.cost.as_ref().unwrap().number.to_string())
+            .collect();
+        let mut expected: Vec<String> = (0..n).filter(|k| *k != 3).map(|k| k.to_string()).collect();
+        expected[9] = "10.00".into();
+        expected.push("3".into());
+        assert_eq!(order, expected);
+        assert_eq!(inv.len(), n as usize);
     }
 }

@@ -54,13 +54,16 @@ pub(super) fn opens(entries: &[Directive]) -> HashMap<&str, &Directive> {
     out
 }
 
-/// The accounts an assertion on `account` sums, in `iter_children` order.
-fn subtree<'a>(realized: &'a [Vec<&'a str>], account: &str) -> impl Iterator<Item = String> + 'a {
-    let account = account.to_owned();
+/// The accounts an assertion on `account` sums, in `iter_children` order
+/// (`realized` is sorted by components).
+fn subtree<'a>(
+    realized: &'a [(Vec<String>, String)],
+    account: &'a str,
+) -> impl Iterator<Item = &'a str> {
     realized
         .iter()
-        .map(|c| c.join(":"))
-        .filter(move |a| is_under(a, &account))
+        .map(|(_, a)| a.as_str())
+        .filter(move |a| is_under(a, account))
 }
 
 pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Outcome {
@@ -71,14 +74,13 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
             _ => None,
         })
         .collect();
-    let mut realized: Vec<Vec<&str>> = Vec::new();
-    for a in all_accounts(&entries) {
-        if asserted.iter().any(|p| is_under(a, p)) {
-            realized.push(a.split(':').collect());
-        }
-    }
+    let mut realized: Vec<(Vec<String>, String)> = all_accounts(&entries)
+        .into_iter()
+        .filter(|a| asserted.iter().any(|p| is_under(a, p)))
+        .map(|a| (a.split(':').map(str::to_owned).collect(), a.to_owned()))
+        .collect();
     realized.sort();
-    let realized_set: HashSet<String> = realized.iter().map(|c| c.join(":")).collect();
+    let realized_set: HashSet<&str> = realized.iter().map(|(_, a)| a.as_str()).collect();
     let open_currencies: HashMap<String, Option<Vec<String>>> = opens(&entries)
         .into_iter()
         .map(|(a, e)| match &e.kind {
@@ -90,11 +92,11 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
     let mut balances: HashMap<String, Inventory> = HashMap::new();
     let mut errors: Vec<Error> = Vec::new();
     let mut out = Vec::with_capacity(entries.len());
-    for mut entry in entries.iter().cloned() {
+    for mut entry in entries {
         match &mut entry.kind {
             Kind::Transaction { postings, .. } => {
                 for p in postings.iter() {
-                    if realized_set.contains(&p.account) {
+                    if realized_set.contains(p.account.as_str()) {
                         add_posting(balances.entry(p.account.clone()).or_default(), p);
                     }
                 }
@@ -127,7 +129,7 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
                 };
                 let mut total = Inventory::new();
                 for a in subtree(&realized, account) {
-                    if let Some(inv) = balances.get(&a) {
+                    if let Some(inv) = balances.get(a) {
                         for p in inv.iter() {
                             total.add(p.number, &p.currency, p.cost.as_ref());
                         }

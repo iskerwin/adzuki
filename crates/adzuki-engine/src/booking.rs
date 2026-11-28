@@ -199,10 +199,11 @@ impl Booker<'_> {
     }
 
     fn book_entry(&mut self, mut entry: Directive) -> Option<Directive> {
-        let Kind::Transaction { postings, .. } = &entry.kind else {
+        let Kind::Transaction { postings, .. } = &mut entry.kind else {
             return Some(entry);
         };
-        let postings = postings.clone();
+        // Booked postings replace these; the entry is dropped on an error.
+        let postings = std::mem::take(postings);
         let (groups, cat_errors) = self.categorize(&postings);
         if !cat_errors.is_empty() {
             self.errors.extend(cat_errors);
@@ -367,7 +368,7 @@ impl Booker<'_> {
                 Some(c) => add(&mut groups, &mut first_index, c, r),
                 None => errors.push(error_at(
                     ErrorKind::CategorizationError,
-                    &p.meta,
+                    p.source(),
                     format!("Failed to categorize posting {}", r.index + 1),
                 )),
             }
@@ -387,7 +388,7 @@ impl Booker<'_> {
             let last = auto.last().expect("several");
             errors.push(error_at(
                 ErrorKind::CategorizationError,
-                &postings[last.index].meta,
+                postings[last.index].source(),
                 "You may not have more than one auto-posting per currency".into(),
             ));
             auto.truncate(1);
@@ -406,7 +407,7 @@ impl Booker<'_> {
 
         for (_, refers) in &groups {
             for r in refers {
-                let meta = &postings[r.index].meta;
+                let meta = postings[r.index].source();
                 for (cur, name) in [(&r.units, "units"), (&r.cost, "cost"), (&r.price, "price")] {
                     if *cur == Cur::Missing {
                         errors.push(error_at(
@@ -432,12 +433,6 @@ impl Booker<'_> {
         let mut local: HashMap<String, Inventory> = HashMap::new();
         let mut booked = Vec::new();
         for posting in group {
-            let balance = local.entry(posting.account.clone()).or_insert_with(|| {
-                self.balances
-                    .get(&posting.account)
-                    .cloned()
-                    .unwrap_or_default()
-            });
             let units = posting
                 .units
                 .clone()
@@ -457,6 +452,14 @@ impl Booker<'_> {
                 Maybe::Missing => String::new(),
             };
             let method = self.method(&posting.account);
+            // The transaction's own view of the account: the shared balance
+            // until a reduction here changes it, then a copy (Python copies
+            // every account up front; only a reduction can tell the difference).
+            let empty = Inventory::new();
+            let balance = local
+                .get(&posting.account)
+                .or_else(|| self.balances.get(&posting.account))
+                .unwrap_or(&empty);
             if method != Booking::None && balance.is_reduced_by(number, &currency) {
                 let cost_number = compute_cost_number(&spec, number);
                 let matches: Vec<Lot> = balance
@@ -492,6 +495,12 @@ impl Booker<'_> {
                     )]);
                 }
                 let reductions = match_lots(entry, &posting, number, &matches, method)?;
+                let balance = local.entry(posting.account.clone()).or_insert_with(|| {
+                    self.balances
+                        .get(&posting.account)
+                        .cloned()
+                        .unwrap_or_default()
+                });
                 for r in &reductions {
                     add_posting(balance, r);
                 }
@@ -752,7 +761,7 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
     };
     let mut cost_tolerances: Vec<(String, Decimal)> = Vec::new();
     for p in postings {
-        if p.meta.get(AUTOMATIC_META).is_some() {
+        if p.meta_get(AUTOMATIC_META).is_some() {
             continue;
         }
         let Some(Amount {
@@ -974,7 +983,7 @@ fn interpolate_group(
                         if matches!(spec.number_per, Maybe::Some(n) if n == Decimal::ZERO) {
                             errors.push(error_at(
                                 ErrorKind::InterpolationError,
-                                &inc.meta,
+                                inc.source(),
                                 "Cannot infer per-unit cost only from total".into(),
                             ));
                             return (postings, errors);
@@ -1039,7 +1048,7 @@ fn interpolate_group(
                     if inc.cost.is_some() {
                         errors.push(error_at(
                             ErrorKind::InterpolationError,
-                            &inc.meta,
+                            inc.source(),
                             "Cannot infer price for postings with units held at cost".into(),
                         ));
                         return (postings, errors);
@@ -1059,7 +1068,9 @@ fn interpolate_group(
             let mut out = others;
             match new_posting {
                 Some(mut p) => {
-                    p.meta.insert(AUTOMATIC_META.into(), MetaValue::Bool(true));
+                    if let Some(m) = &mut p.meta {
+                        m.insert(AUTOMATIC_META.into(), MetaValue::Bool(true));
+                    }
                     out[index] = spec_to_cost(p);
                 }
                 None => {
@@ -1072,7 +1083,7 @@ fn interpolate_group(
             let (_, i) = incomplete[0];
             errors.push(error_at(
                 ErrorKind::InterpolationError,
-                &postings[i].meta,
+                postings[i].source(),
                 format!("Too many missing numbers for currency group '{currency}'"),
             ));
             Vec::new()
@@ -1089,14 +1100,14 @@ fn interpolate_group(
         {
             errors.push(error_at(
                 ErrorKind::InterpolationError,
-                &p.meta,
+                p.source(),
                 "Amount is zero".into(),
             ));
         }
         if c.number < Decimal::ZERO {
             errors.push(error_at(
                 ErrorKind::InterpolationError,
-                &p.meta,
+                p.source(),
                 "Cost is negative".into(),
             ));
         }

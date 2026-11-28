@@ -254,6 +254,8 @@ pub struct Builder<'a> {
     pub entries: Vec<Directive>,
     tags: Vec<String>,
     meta: Vec<(String, Vec<MetaValue>)>,
+    /// `options.root_names()`, kept current by `option`.
+    roots: [String; 5],
 }
 
 /// An action that raised: Python reports a `ParserSyntaxError` at the
@@ -270,6 +272,7 @@ impl<'a> Builder<'a> {
             entries: Vec::new(),
             tags: Vec::new(),
             meta: Vec::new(),
+            roots: Options::default().root_names().map(String::from),
         }
     }
 
@@ -304,7 +307,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Run the action of rule `r` on its right-hand side.
-    pub fn reduce(&mut self, act: Act, mut rhs: Vec<V>, loc: Loc) -> Result<V, Raised> {
+    /// `rhs` is the parser's stack above the rule; its values may be taken.
+    pub fn reduce(&mut self, act: Act, rhs: &mut [V], loc: Loc) -> Result<V, Raised> {
         let line = loc.first_line;
         match act {
             Act::Posting(form) => return Ok(self.posting(form, rhs, loc)),
@@ -373,7 +377,7 @@ impl<'a> Builder<'a> {
             }
             Act::Account => {
                 let account = string(take(0));
-                if !is_valid_account(&account, &self.options.root_names()) {
+                if !is_valid_account(&account, &self.roots.each_ref().map(String::as_str)) {
                     self.parser_error(line, format!("Invalid account name: {account}"));
                 }
                 V::Account(account)
@@ -642,6 +646,7 @@ impl<'a> Builder<'a> {
 
     fn option(&mut self, line: u32, key: &str, value: &str) {
         let mut outcome = self.options.set(key, value);
+        self.roots = self.options.root_names().map(String::from);
         loop {
             match outcome {
                 OptionOutcome::Ok => return,
@@ -773,9 +778,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn posting(&mut self, form: u8, rhs: Vec<V>, loc: Loc) -> V {
+    fn posting(&mut self, form: u8, rhs: &mut [V], loc: Loc) -> V {
         let line = loc.first_line;
-        let mut rhs = rhs.into_iter();
+        let mut rhs = rhs.iter_mut().map(|v| std::mem::replace(v, V::Nil));
         let _indent = rhs.next();
         let flag = match rhs.next() {
             Some(V::Char('\0')) | None => None,
@@ -865,7 +870,7 @@ impl<'a> Builder<'a> {
             cost: cost.map(PostingCost::Spec),
             price,
             flag,
-            meta: Meta::new(self.filename, line),
+            meta: Some(Meta::new(self.filename, line)),
             span: Span {
                 file: self.file,
                 start: loc.start,
@@ -874,9 +879,9 @@ impl<'a> Builder<'a> {
         }))
     }
 
-    fn transaction(&mut self, rhs: Vec<V>, loc: Loc) -> V {
+    fn transaction(&mut self, rhs: &mut [V], loc: Loc) -> V {
         let line = loc.first_line;
-        let mut rhs = rhs.into_iter();
+        let mut rhs = rhs.iter_mut().map(|v| std::mem::replace(v, V::Nil));
         let date = date(rhs.next().unwrap_or(V::Nil));
         let flag = match rhs.next() {
             Some(V::Char(c)) => c,
@@ -926,11 +931,14 @@ impl<'a> Builder<'a> {
                     Some(last) => {
                         // The posting's dict already holds filename and lineno, so
                         // those keys always collide.
-                        let clash = match last.meta.get(&key) {
+                        let meta = last
+                            .meta
+                            .get_or_insert_with(|| Meta::new(self.filename, line));
+                        let clash = match meta.get(&key) {
                             _ if key == "filename" || key == "lineno" => true,
                             Some(first) => !same_object(first, &value),
                             None => {
-                                last.meta.insert(key.clone(), value);
+                                meta.insert(key.clone(), value);
                                 false
                             }
                         };

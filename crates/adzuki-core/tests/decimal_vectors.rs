@@ -48,6 +48,11 @@ fn matches_python() {
             },
             "digits" => a.digit_count().to_string(),
             "fixed" => a.to_fixed(),
+            // y's string as a float: 1 - 0.01 and the like.
+            "mul_f64" => {
+                let f: f64 = b.to_string().parse::<f64>().unwrap();
+                a.mul_f64(1.0 - f).unwrap().to_string()
+            }
             _ => panic!("unknown op {op}"),
         };
         checked += 1;

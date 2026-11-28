@@ -4,6 +4,8 @@ Usage: uv run compare.py EXPECTED.json ACTUAL.json [--limit N]
 
 Exit status: 0 when they match, 1 when they differ, 2 on bad input.
 Error messages, engine name and version are not compared; everything else is.
+Entries that tie on type, date, file and line (only plugins make such ties,
+and Python may order them by set iteration) are compared as a multiset.
 """
 
 from __future__ import annotations
@@ -18,6 +20,19 @@ from pathlib import Path
 def entry_key(e: dict) -> str:
     m = e.get("meta") or {}
     return f"{e.get('type')} {e.get('date')} {m.get('filename')}:{m.get('lineno')}"
+
+
+def settle_ties(entries: list[dict]) -> list[dict]:
+    """Order each run of tied entries by content, so their order never counts."""
+    out: list[dict] = []
+    i = 0
+    while i < len(entries):
+        j = i + 1
+        while j < len(entries) and entry_key(entries[j]) == entry_key(entries[i]):
+            j += 1
+        out.extend(sorted(entries[i:j], key=lambda e: json.dumps(e, sort_keys=True)))
+        i = j
+    return out
 
 
 def diff(a, b, path: str, out: list[str]) -> None:
@@ -48,7 +63,7 @@ def compare(exp: dict, act: dict) -> list[str]:
     diff(exp["files"], act["files"], "files", out)
     diff(exp["options"], act["options"], "options", out)
 
-    ee, ae = exp["entries"], act["entries"]
+    ee, ae = settle_ties(exp["entries"]), settle_ties(act["entries"])
     if len(ee) != len(ae):
         out.append(f"entries: count {len(ee)} != {len(ae)}")
     for i, (x, y) in enumerate(zip(ee, ae)):
