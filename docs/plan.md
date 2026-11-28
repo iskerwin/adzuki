@@ -78,6 +78,13 @@ core     types and errors; no IO, no global state
 | Beancount's other plugins | Done. All 18 of 3.2.3's plugins are native, `auto` and `pedantic` as their module lists |
 | Speed | Real ledger (30k lines): `adzuki check` 50 ms end to end, a full load 36 ms in-process (`cargo run --release --example time_load`); 91k entries from `bean-example`: 0.44 s. Inventories over 16 lots are indexed by key; decimal arithmetic stays in `u128` unless it overflows |
 
+## M1 status
+
+| Item | State |
+|---|---|
+| Speed | Met: see M1b's speed row |
+| Beside `bean-check` | Ready, not running. The ledger repo's `bean-check.yml` has an `adzuki` job (uncommitted there) that builds adzuki and runs `oracle/diff_corpus.py --stage full` on the ledger. It needs a read-only deploy key on adzuki, stored in the ledger repo as `ADZUKI_DEPLOY_KEY`. The 4 weeks start on the first green run |
+
 ## Testing
 
 - **Differential:** `oracle/dump.py` and `adzuki dump` emit the same format ([dump-format.md](dump-format.md)); `oracle/compare.py` reports differences. Deliberate ones are listed in [deviations.md](deviations.md).
