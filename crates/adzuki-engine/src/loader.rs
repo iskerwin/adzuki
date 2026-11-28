@@ -1,0 +1,278 @@
+use std::collections::{HashSet, VecDeque};
+
+use adzuki_core::FileId;
+use adzuki_core::data::{Directive, Error, ErrorKind};
+use adzuki_syntax::options::{OptValue, Options};
+use adzuki_syntax::{Token, parse};
+
+use crate::{FileSource, SourceError, path};
+
+/// One source file as it was read.
+#[derive(Clone, Debug)]
+pub struct SourceFile {
+    pub id: FileId,
+    /// Absolute, normalized.
+    pub path: String,
+    pub text: String,
+    /// Every token, trivia included.
+    pub tokens: Vec<Token>,
+}
+
+/// A ledger parsed but not yet booked: what `loader._parse_recursive`
+/// returns, with the entries sorted as `loader._load` sorts them.
+#[derive(Debug, Default)]
+pub struct Parsed {
+    /// In the order Python's loader parses them: breadth-first from the root.
+    pub files: Vec<SourceFile>,
+    /// All files' entries, in `entry_sortkey` order.
+    pub directives: Vec<Directive>,
+    /// Parse errors, and `LoadError`s at `<load>:0`, in the order Python reports them.
+    pub errors: Vec<Error>,
+    /// The root file's options, with `operating_currency` gathered from all files.
+    pub options: Options,
+}
+
+impl Parsed {
+    /// All parsed paths, sorted, as Python stores them in `options["include"]`.
+    pub fn sorted_paths(&self) -> Vec<&str> {
+        let mut v: Vec<&str> = self.files.iter().map(|f| f.path.as_str()).collect();
+        v.sort_unstable();
+        v
+    }
+}
+
+/// `beancount.utils.encryption.is_encrypted_file`.
+fn is_encrypted(file: &str, text: &str) -> bool {
+    let ext = file
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .map(|(_, e)| e);
+    match ext {
+        Some("gpg") => true,
+        Some("asc") => text
+            .get(..1024)
+            .unwrap_or(text)
+            .contains("--BEGIN PGP MESSAGE--"),
+        _ => false,
+    }
+}
+
+fn load_error(message: String) -> Error {
+    Error {
+        kind: ErrorKind::LoadError,
+        file: "<load>".into(),
+        line: 0,
+        message,
+    }
+}
+
+/// Parse `root` and every file it includes, the way `beancount.loader` does:
+/// a FIFO queue, duplicates skipped with an error, missing files reported.
+/// Includes come from each file's parsed options, so `option "include"`
+/// counts too, and a file's includes are queued after it is parsed.
+pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
+    let mut out = Parsed::default();
+    let mut queue = VecDeque::from([path::normalize(root)]);
+    let mut seen = HashSet::new();
+    let mut top: Option<Options> = None;
+    let mut currencies: Vec<String> = Vec::new();
+
+    while let Some(file) = queue.pop_front() {
+        if seen.contains(&file) {
+            out.errors
+                .push(load_error(format!("Duplicate filename parsed: \"{file}\"")));
+            continue;
+        }
+        let text = match src.read(&file) {
+            Ok(t) => t,
+            Err(SourceError::NotFound) => {
+                out.errors
+                    .push(load_error(format!("File \"{file}\" does not exist")));
+                continue;
+            }
+            Err(e) => {
+                out.errors.push(load_error(format!(
+                    "File \"{file}\" could not be read: {e}"
+                )));
+                continue;
+            }
+        };
+        // Python decrypts these with gpg; adzuki cannot run gpg (iOS), so it
+        // refuses them rather than parse ciphertext (deviation 2).
+        if is_encrypted(&file, &text) {
+            out.errors.push(load_error(format!(
+                "File \"{file}\" is encrypted, which adzuki does not support"
+            )));
+            continue;
+        }
+        seen.insert(file.clone());
+        let id = FileId(u32::try_from(out.files.len()).expect("fewer than 4 billion files"));
+        let parsed = parse(id, &file, &text);
+        out.directives.extend(parsed.directives);
+        out.errors.extend(parsed.errors);
+
+        // Like Python, every include goes through glob, literal paths too, so
+        // a missing include is "does not match", not "does not exist".
+        let cwd = path::dirname(&file).to_owned();
+        for inc in parsed.options.includes() {
+            match src.glob(&path::join(&cwd, inc)) {
+                Ok(m) if !m.is_empty() => queue.extend(m.into_iter().map(|p| path::normalize(&p))),
+                Ok(_) => out.errors.push(load_error(format!(
+                    "File glob \"{inc}\" does not match any files"
+                ))),
+                Err(e) => out
+                    .errors
+                    .push(load_error(format!("File glob \"{inc}\" failed: {e}"))),
+            }
+        }
+        if let Some(OptValue::List(list)) = parsed.options.get("operating_currency") {
+            currencies.extend(list.iter().filter_map(|v| match v {
+                OptValue::Str(s) => Some(s.clone()),
+                _ => None,
+            }));
+        }
+        if top.is_none() {
+            top = Some(parsed.options);
+        }
+        out.files.push(SourceFile {
+            id,
+            path: file,
+            text,
+            tokens: parsed.tokens,
+        });
+    }
+
+    // `entries.sort(key=entry_sortkey)`: stable, and the key has no file name.
+    out.directives.sort_by_key(Directive::sort_key);
+    let mut options = top.unwrap_or_default();
+    let mut unique: Vec<String> = Vec::new();
+    for c in currencies {
+        if !unique.contains(&c) {
+            unique.push(c);
+        }
+    }
+    options.set_list(
+        "operating_currency",
+        unique.into_iter().map(OptValue::Str).collect(),
+    );
+    out.options = options;
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    struct Mem(HashMap<&'static str, &'static str>);
+
+    impl FileSource for Mem {
+        fn read(&self, p: &str) -> Result<String, SourceError> {
+            self.0
+                .get(p)
+                .map(|s| (*s).to_owned())
+                .ok_or(SourceError::NotFound)
+        }
+        fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
+            if !pattern.contains('*') {
+                return Ok(self
+                    .0
+                    .get_key_value(pattern)
+                    .map(|(k, _)| (*k).to_owned())
+                    .into_iter()
+                    .collect());
+            }
+            let prefix = pattern.trim_end_matches("*.bean");
+            let mut v: Vec<String> = self
+                .0
+                .keys()
+                .filter(|k| k.starts_with(prefix) && k.ends_with(".bean"))
+                .map(|k| (*k).to_owned())
+                .collect();
+            v.sort();
+            Ok(v)
+        }
+    }
+
+    #[test]
+    fn breadth_first_with_duplicates_missing_and_globs() {
+        let src = Mem(HashMap::from([
+            (
+                "/l/main.bean",
+                "include \"a.bean\" ; first\ninclude \"j/*.bean\"\n  include \"indented.bean\"\ninclude \"gone.bean\"\n",
+            ),
+            ("/l/a.bean", "include \"./j/2024.bean\"\n"),
+            ("/l/j/2023.bean", ""),
+            ("/l/j/2024.bean", "include \"../a.bean\"\n"),
+            ("/l/indented.bean", ""),
+        ]));
+        let d = load_parsed("/l/main.bean", &src);
+        let order: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                "/l/main.bean",
+                "/l/a.bean",
+                "/l/j/2023.bean",
+                "/l/j/2024.bean",
+                "/l/indented.bean"
+            ]
+        );
+        let msgs: Vec<&str> = d.errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            msgs,
+            [
+                "syntax error, unexpected INDENT",
+                "File glob \"gone.bean\" does not match any files",
+                "Duplicate filename parsed: \"/l/j/2024.bean\"",
+                "Duplicate filename parsed: \"/l/a.bean\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_missing_root_does_not_exist() {
+        let d = load_parsed("/l/nope.bean", &Mem(HashMap::new()));
+        assert!(d.files.is_empty());
+        assert_eq!(
+            d.errors
+                .iter()
+                .map(|e| e.message.as_str())
+                .collect::<Vec<_>>(),
+            ["File \"/l/nope.bean\" does not exist"]
+        );
+    }
+
+    #[test]
+    fn encrypted_includes_are_refused() {
+        let src = Mem(HashMap::from([
+            (
+                "/l/main.bean",
+                "include \"s.gpg\"\ninclude \"t.asc\"\ninclude \"u.asc\"\n",
+            ),
+            ("/l/s.gpg", "binary"),
+            ("/l/t.asc", "-----BEGIN PGP MESSAGE-----\n"),
+            ("/l/u.asc", "2024-01-01 open Assets:A\n"),
+        ]));
+        let d = load_parsed("/l/main.bean", &src);
+        let order: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(order, ["/l/main.bean", "/l/u.asc"]);
+        assert_eq!(d.errors.len(), 2);
+    }
+
+    #[test]
+    fn include_option_and_directive_both_load() {
+        let src = Mem(HashMap::from([
+            (
+                "/l/main.bean",
+                "option \"include\" \"a.bean\"\ninclude \"b.bean\" 1\n  include \"c.bean\"\n",
+            ),
+            ("/l/a.bean", ""),
+            ("/l/c.bean", ""),
+        ]));
+        let d = load_parsed("/l/main.bean", &src);
+        let order: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(order, ["/l/main.bean", "/l/a.bean", "/l/c.bean"]);
+    }
+}

@@ -1,6 +1,10 @@
 """Dump a ledger as Python Beancount loads it, in adzuki's canonical JSON format.
 
-Usage: uv run dump.py LEDGER [-o OUT.json]
+Usage: uv run dump.py LEDGER [--stage full|parse] [-o OUT.json]
+
+`full` (the default) is what `loader.load_file` returns. `parse` stops
+before booking: entries are parsed, merged across includes and sorted, as
+the loader has them just before `booking.book`.
 
 The format is defined in docs/dump-format.md. In short:
 - entries are kept in loader order (this also checks adzuki's sort);
@@ -22,9 +26,9 @@ from pathlib import Path
 
 import beancount
 from beancount import loader
-from beancount.core import data
+from beancount.core import data, number
 
-FORMAT = 1
+FORMAT = 2
 
 # Options that describe the run rather than the ledger.
 SKIP_OPTIONS = {"filename", "include", "input_hash", "dcontext", "insert_pythonpath", "pythonpath"}
@@ -42,6 +46,11 @@ class Dumper:
         return Path(os.path.relpath(os.path.normpath(p), self.base)).as_posix()
 
     def value(self, v):
+        if v is number.MISSING:
+            return {"type": "MISSING"}
+        if isinstance(v, type):
+            # A custom value's dtype: str, Decimal, date, bool, Amount.
+            return v.__name__
         if v is None or isinstance(v, (bool, int, str)):
             return v
         if isinstance(v, decimal.Decimal):
@@ -88,13 +97,24 @@ class Dumper:
         }
 
 
-def dump(ledger: Path) -> dict:
-    entries, errors, options = loader.load_file(str(ledger))
+def load(ledger: Path, stage: str):
+    if stage == "full":
+        return loader.load_file(str(ledger))
+    # Mirrors the start of loader._load (Beancount 3.2.3).
+    path = os.path.normpath(os.path.abspath(ledger))
+    entries, errors, options = loader._parse_recursive([(path, True)], None, None)
+    entries.sort(key=data.entry_sortkey)
+    return entries, errors, options
+
+
+def dump(ledger: Path, stage: str = "full") -> dict:
+    entries, errors, options = load(ledger, stage)
     d = Dumper(ledger)
     return {
         "format": FORMAT,
         "engine": "beancount",
         "version": beancount.__version__,
+        "stage": stage,
         "files": sorted(d.path(p) for p in options["include"]),
         "options": {k: d.value(v) for k, v in sorted(options.items()) if k not in SKIP_OPTIONS},
         "entries": [d.record(e) for e in entries],
@@ -105,9 +125,10 @@ def dump(ledger: Path) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("ledger", type=Path)
+    ap.add_argument("--stage", choices=["full", "parse"], default="full")
     ap.add_argument("-o", "--output", type=Path)
     a = ap.parse_args()
-    out = json.dumps(dump(a.ledger), ensure_ascii=False, indent=1) + "\n"
+    out = json.dumps(dump(a.ledger, a.stage), ensure_ascii=False, indent=1) + "\n"
     if a.output:
         a.output.write_text(out, encoding="utf-8")
     else:

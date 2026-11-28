@@ -34,7 +34,21 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for SourceError {
 pub struct LedgerFiles {
     /// Sorted, absolute.
     pub paths: Vec<String>,
-    pub errors: Vec<String>,
+    /// Entries parsed from all files.
+    pub entries: u64,
+    pub errors: Vec<LedgerError>,
+}
+
+/// An error as Beancount reports it.
+#[derive(Debug, uniffi::Record)]
+pub struct LedgerError {
+    /// Python's class name: `LoadError`, `LexerError`, `ParserSyntaxError`, ...
+    pub kind: String,
+    /// Absolute path, or `<load>` for load errors.
+    pub file: String,
+    /// 1-based; 0 when the error has no line.
+    pub line: u32,
+    pub message: String,
 }
 
 #[uniffi::export]
@@ -42,13 +56,23 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
 }
 
-/// Every file `root` loads, through the app's file access.
+/// Parse `root` and every file it includes, through the app's file access.
 #[uniffi::export]
 pub fn ledger_files(root: String, source: Arc<dyn FileSource>) -> LedgerFiles {
-    let d = adzuki_engine::discover(&root, &Bridge(source));
+    let d = adzuki_engine::load_parsed(&root, &Bridge(source));
     LedgerFiles {
         paths: d.sorted_paths().into_iter().map(str::to_owned).collect(),
-        errors: d.errors.into_iter().map(|e| e.message).collect(),
+        entries: d.directives.len() as u64,
+        errors: d
+            .errors
+            .into_iter()
+            .map(|e| LedgerError {
+                kind: e.kind.name().to_owned(),
+                file: e.file,
+                line: e.line,
+                message: e.message,
+            })
+            .collect(),
     }
 }
 

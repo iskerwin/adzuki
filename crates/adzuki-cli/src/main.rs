@@ -1,8 +1,11 @@
+mod dump;
+
+use std::io::Write;
 use std::process::ExitCode;
 
 use adzuki_core::FileId;
-use adzuki_engine::{FsSource, discover};
-use adzuki_syntax::{TokenKind, lex};
+use adzuki_engine::{FsSource, load_parsed};
+use adzuki_syntax::{TokenKind, lex, python_value};
 use clap::{Parser, Subcommand};
 
 /// A Beancount engine.
@@ -24,12 +27,30 @@ enum Command {
         #[arg(long)]
         roundtrip: bool,
     },
+    /// Write the ledger as canonical JSON (docs/dump-format.md), to diff
+    /// against `oracle/dump.py`.
+    Dump {
+        ledger: String,
+        /// How far to load. Only `parse` exists so far.
+        #[arg(long, default_value = "parse", value_parser = ["parse"])]
+        stage: String,
+        #[arg(short, long)]
+        output: Option<std::path::PathBuf>,
+    },
+    /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
+    Tokens { file: String },
 }
 
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
         Command::Lex { ledger, roundtrip } => lex_ledger(&ledger, roundtrip),
+        Command::Dump {
+            ledger,
+            stage,
+            output,
+        } => dump_ledger(&ledger, &stage, output.as_deref()),
+        Command::Tokens { file } => tokens(&file),
     }
 }
 
@@ -38,14 +59,20 @@ fn absolute(p: &str) -> String {
 }
 
 fn files(ledger: &str) -> ExitCode {
-    let d = discover(&absolute(ledger), &FsSource);
+    let d = load_parsed(&absolute(ledger), &FsSource);
     for p in d.sorted_paths() {
         println!("{p}");
     }
     for e in &d.errors {
-        eprintln!("<load>:0: {}", e.message);
+        if e.kind == adzuki_core::data::ErrorKind::LoadError {
+            eprintln!("<load>:0: {}", e.message);
+        }
     }
-    if d.errors.is_empty() {
+    if !d
+        .errors
+        .iter()
+        .any(|e| e.kind == adzuki_core::data::ErrorKind::LoadError)
+    {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -53,7 +80,7 @@ fn files(ledger: &str) -> ExitCode {
 }
 
 fn lex_ledger(ledger: &str, roundtrip: bool) -> ExitCode {
-    let d = discover(&absolute(ledger), &FsSource);
+    let d = load_parsed(&absolute(ledger), &FsSource);
     let (mut tokens, mut bad, mut lossy) = (0usize, 0usize, 0usize);
     for f in &d.files {
         let toks = lex(FileId(0), &f.text);
@@ -82,9 +109,67 @@ fn lex_ledger(ledger: &str, roundtrip: bool) -> ExitCode {
             String::new()
         }
     );
-    if bad == 0 && lossy == 0 && d.errors.is_empty() {
+    let load_errors = d
+        .errors
+        .iter()
+        .any(|e| e.kind == adzuki_core::data::ErrorKind::LoadError);
+    if bad == 0 && lossy == 0 && !load_errors {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     }
+}
+
+fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> ExitCode {
+    let root = adzuki_core::path::normalize(&absolute(ledger));
+    let parsed = load_parsed(&root, &FsSource);
+    let value = dump::Dumper::new(&root).dump(&parsed, stage);
+    let text = match serde_json::to_string_pretty(&value) {
+        Ok(t) => t + "\n",
+        Err(e) => {
+            eprintln!("dump: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let written = match output {
+        Some(p) => std::fs::write(p, text),
+        None => std::io::stdout().lock().write_all(text.as_bytes()),
+    };
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("dump: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn tokens(file: &str) -> ExitCode {
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{file}: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let lines = adzuki_core::LineIndex::new(&text);
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    for t in lex(FileId(0), &text)
+        .into_iter()
+        .filter(|t| !t.kind.is_trivia())
+    {
+        let start = t.span.start as usize;
+        // Beancount reports the line a token ends on (an EOL's is the next).
+        let line = lines.line(start) + t.text(&text).matches('\n').count() as u32;
+        let row = serde_json::json!([
+            t.kind.python_name(),
+            line,
+            t.text(&text),
+            python_value(t.kind, t.text(&text))
+        ]);
+        if writeln!(out, "{row}").is_err() {
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
 }

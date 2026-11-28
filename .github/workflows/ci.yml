@@ -29,12 +29,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get install -y bison
       - run: uv sync --frozen
-      - name: Dump Beancount's example ledger and compare it with itself
+      - name: Parser tables are current and equal Beancount's automaton
+        working-directory: .
+        run: |
+          uv run --no-project scripts/gen-parser-tables.py --check "$(scripts/fetch-corpus.sh)"
+          git diff --exit-code crates/adzuki-syntax/src/parser/tables.rs
+      - name: Parse-stage dumps match Python Beancount
         run: |
           corpus=$(../scripts/fetch-corpus.sh)
-          uv run dump.py "$corpus/examples/example.beancount" -o "$RUNNER_TEMP/example.json"
-          uv run compare.py "$RUNNER_TEMP/example.json" "$RUNNER_TEMP/example.json"
+          cargo build --release -p adzuki-cli
+          uv run extract_corpus.py "$corpus" "$RUNNER_TEMP/corpus"
+          uv run diff_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
+          uv run fuzz_parse.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz"
 
   apple:
     runs-on: macos-latest

@@ -5,5 +5,8 @@
 //! The formatter, the LSP and Ledger X's edit round-trip rely on that.
 
 mod lexer;
+pub mod options;
+mod parser;
 
-pub use lexer::{Token, TokenKind, lex};
+pub use lexer::{Token, TokenKind, lex, parse_date, python_value, unescape};
+pub use parser::{Parsed, parse};

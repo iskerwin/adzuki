@@ -1,0 +1,356 @@
+//! The ledger data model, field for field the namedtuples of
+//! `beancount.core.data`, so dumps compare one to one.
+//!
+//! Before booking, numbers and currencies may be missing (Python's
+//! `MISSING`); [`Maybe`] carries that. After booking they never are.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use crate::{Decimal, Span};
+
+/// A calendar date in 1..=9999.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Date {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+}
+
+impl Date {
+    /// A valid date, or `None` (Python's `datetime.date` rules).
+    pub fn new(year: i64, month: i64, day: i64) -> Option<Self> {
+        if !(1..=9999).contains(&year) || !(1..=12).contains(&month) {
+            return None;
+        }
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days = match month {
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => 31,
+        };
+        (1..=days).contains(&day).then_some(Self {
+            year: year as u16,
+            month: month as u8,
+            day: day as u8,
+        })
+    }
+}
+
+impl fmt::Display for Date {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+impl fmt::Debug for Date {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self}")
+    }
+}
+
+/// A value that may be Python's `MISSING` before booking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Maybe<T> {
+    Missing,
+    Some(T),
+}
+
+impl<T> Maybe<T> {
+    pub fn as_option(&self) -> Option<&T> {
+        match self {
+            Self::Missing => None,
+            Self::Some(v) => Some(v),
+        }
+    }
+}
+
+/// `Amount(number, currency)`. Both parts may be missing before booking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Amount {
+    pub number: Maybe<Decimal>,
+    pub currency: Maybe<String>,
+}
+
+impl Amount {
+    pub fn new(number: Decimal, currency: impl Into<String>) -> Self {
+        Self {
+            number: Maybe::Some(number),
+            currency: Maybe::Some(currency.into()),
+        }
+    }
+}
+
+/// `CostSpec`: the `{...}` of a posting as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CostSpec {
+    pub number_per: Maybe<Decimal>,
+    /// `None` when no `#` part was written.
+    pub number_total: Option<Maybe<Decimal>>,
+    pub currency: Maybe<String>,
+    pub date: Option<Date>,
+    pub label: Option<String>,
+    pub merge: bool,
+}
+
+/// `Cost`: a lot's cost after booking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cost {
+    pub number: Decimal,
+    pub currency: String,
+    pub date: Date,
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PostingCost {
+    Spec(CostSpec),
+    Cost(Cost),
+}
+
+/// A metadata value. Python keeps the object; adzuki keeps the kind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MetaValue {
+    /// Strings, currencies and tags: all `str` in Python.
+    Str(String),
+    /// Also a `str` in Python, but interned: equal accounts are one object,
+    /// which matters for duplicate-key detection.
+    Account(String),
+    Number(Decimal),
+    Date(Date),
+    Bool(bool),
+    Null,
+    Amount(Amount),
+}
+
+/// User metadata in insertion order. `filename` and `lineno` are not
+/// stored here: they come from [`Meta::file`] and [`Meta::line`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Meta {
+    pub file: String,
+    pub line: u32,
+    pub entries: Vec<(String, MetaValue)>,
+}
+
+impl Meta {
+    pub fn new(file: impl Into<String>, line: u32) -> Self {
+        Self {
+            file: file.into(),
+            line,
+            entries: Vec::new(),
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Option<&MetaValue> {
+        self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+
+    /// Set `key`, replacing an earlier value in place (Python dict semantics).
+    pub fn insert(&mut self, key: String, value: MetaValue) {
+        match self.entries.iter_mut().find(|(k, _)| *k == key) {
+            Some(slot) => slot.1 = value,
+            None => self.entries.push((key, value)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Booking {
+    Strict,
+    StrictWithSize,
+    None,
+    Average,
+    Fifo,
+    Lifo,
+    Hifo,
+}
+
+impl Booking {
+    pub const ALL: [Booking; 7] = [
+        Booking::Strict,
+        Booking::StrictWithSize,
+        Booking::None,
+        Booking::Average,
+        Booking::Fifo,
+        Booking::Lifo,
+        Booking::Hifo,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Strict => "STRICT",
+            Self::StrictWithSize => "STRICT_WITH_SIZE",
+            Self::None => "NONE",
+            Self::Average => "AVERAGE",
+            Self::Fifo => "FIFO",
+            Self::Lifo => "LIFO",
+            Self::Hifo => "HIFO",
+        }
+    }
+
+    /// `Booking[name]`: exact, case-sensitive.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.name() == name)
+    }
+}
+
+/// The type of a custom directive value, as Python records it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CustomType {
+    Str,
+    Decimal,
+    Date,
+    Bool,
+    Amount,
+    /// `beancount.core.account.TYPE`.
+    Account,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Posting {
+    pub account: String,
+    /// `None` is Python's `MISSING` for the whole amount.
+    pub units: Option<Amount>,
+    pub cost: Option<PostingCost>,
+    pub price: Option<Amount>,
+    pub flag: Option<char>,
+    pub meta: Meta,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Open {
+        account: String,
+        currencies: Option<Vec<String>>,
+        booking: Option<Booking>,
+    },
+    Close {
+        account: String,
+    },
+    Commodity {
+        currency: String,
+    },
+    Pad {
+        account: String,
+        source_account: String,
+    },
+    Balance {
+        account: String,
+        amount: Amount,
+        tolerance: Option<Decimal>,
+        diff_amount: Option<Amount>,
+    },
+    Transaction {
+        flag: char,
+        payee: Option<String>,
+        narration: String,
+        tags: BTreeSet<String>,
+        links: BTreeSet<String>,
+        postings: Vec<Posting>,
+    },
+    Note {
+        account: String,
+        comment: String,
+        tags: BTreeSet<String>,
+        links: BTreeSet<String>,
+    },
+    Event {
+        kind: String,
+        description: String,
+    },
+    Query {
+        name: String,
+        query_string: String,
+    },
+    Price {
+        currency: String,
+        amount: Amount,
+    },
+    Document {
+        account: String,
+        filename: String,
+        tags: BTreeSet<String>,
+        links: BTreeSet<String>,
+    },
+    /// `values` is `None` when the directive has none (Python keeps `None`, not `[]`).
+    Custom {
+        kind: String,
+        values: Option<Vec<(MetaValue, CustomType)>>,
+    },
+}
+
+/// One dated directive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Directive {
+    pub date: Date,
+    pub meta: Meta,
+    pub kind: Kind,
+    /// Source range, from the date to the end of the last line that belongs to it.
+    pub span: Span,
+}
+
+impl Directive {
+    /// Python's class name.
+    pub fn type_name(&self) -> &'static str {
+        match self.kind {
+            Kind::Open { .. } => "Open",
+            Kind::Close { .. } => "Close",
+            Kind::Commodity { .. } => "Commodity",
+            Kind::Pad { .. } => "Pad",
+            Kind::Balance { .. } => "Balance",
+            Kind::Transaction { .. } => "Transaction",
+            Kind::Note { .. } => "Note",
+            Kind::Event { .. } => "Event",
+            Kind::Query { .. } => "Query",
+            Kind::Price { .. } => "Price",
+            Kind::Document { .. } => "Document",
+            Kind::Custom { .. } => "Custom",
+        }
+    }
+
+    /// `data.entry_sortkey`: date, then Open, Balance, others, Document, Close,
+    /// then line. Sorting with this must be stable, as Python's is.
+    pub fn sort_key(&self) -> (Date, i8, u32) {
+        let order = match self.kind {
+            Kind::Open { .. } => -2,
+            Kind::Balance { .. } => -1,
+            Kind::Document { .. } => 1,
+            Kind::Close { .. } => 2,
+            _ => 0,
+        };
+        (self.date, order, self.meta.line)
+    }
+}
+
+/// The error classes Beancount reports, by Python class name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ErrorKind {
+    LexerError,
+    ParserError,
+    ParserSyntaxError,
+    DeprecatedError,
+    LoadError,
+}
+
+impl ErrorKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::LexerError => "LexerError",
+            Self::ParserError => "ParserError",
+            Self::ParserSyntaxError => "ParserSyntaxError",
+            Self::DeprecatedError => "DeprecatedError",
+            Self::LoadError => "LoadError",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error {
+    pub kind: ErrorKind,
+    /// The file it is reported against, or `<load>` for load errors.
+    pub file: String,
+    pub line: u32,
+    pub message: String,
+}

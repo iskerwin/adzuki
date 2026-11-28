@@ -1,0 +1,403 @@
+//! Decimal numbers with Python `decimal` semantics under its default context
+//! (28 significant digits, round half even), which is what Beancount uses.
+//!
+//! A value is `(-1)^neg × coef × 10^exp`. The exponent is kept, not
+//! normalized, because Beancount infers display precision and tolerances
+//! from it: `4.50` and `4.5` are different values here, as in Python.
+//!
+//! Arithmetic follows `_pydecimal`: compute exactly, then round to 28
+//! digits. Exact intermediates use `BigUint`; results always fit a `u128`.
+
+use std::cmp::Ordering;
+use std::fmt;
+
+use num_bigint::BigUint;
+
+/// Significant digits of Python's default decimal context.
+pub const PRECISION: u32 = 28;
+
+/// Literals longer than this are refused (Python keeps them; see docs/deviations.md).
+const MAX_DIGITS: usize = 38;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Decimal {
+    neg: bool,
+    coef: u128,
+    exp: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecimalError {
+    /// `x / 0`. Python raises `DivisionByZero` (or `InvalidOperation` for `0 / 0`).
+    DivisionByZero,
+    /// `0 / 0`.
+    Undefined,
+}
+
+impl Decimal {
+    pub const ZERO: Decimal = Decimal {
+        neg: false,
+        coef: 0,
+        exp: 0,
+    };
+
+    pub fn new(neg: bool, coef: u128, exp: i32) -> Self {
+        Self { neg, coef, exp }
+    }
+
+    /// Parse the digits of a Beancount number token: `123`, `1,234.50`, `10.`.
+    /// The caller has already checked the comma grouping.
+    pub fn from_literal(s: &str) -> Option<Self> {
+        let (int, frac) = s.split_once('.').unwrap_or((s, ""));
+        let digits: String = int
+            .chars()
+            .filter(|&c| c != ',')
+            .chain(frac.chars())
+            .collect();
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let significant = digits.trim_start_matches('0');
+        if significant.len() > MAX_DIGITS {
+            return None;
+        }
+        let coef = if significant.is_empty() {
+            0
+        } else {
+            significant.parse().ok()?
+        };
+        Some(Self {
+            neg: false,
+            coef,
+            exp: -i32::try_from(frac.len()).ok()?,
+        })
+    }
+
+    /// `Decimal(s)` for finite values: optional sign, digits with an
+    /// optional fraction (`_` allowed between digits), optional exponent.
+    /// Surrounding whitespace is ignored. `NaN` and `Infinity` are refused.
+    pub fn from_python_str(s: &str) -> Option<Self> {
+        let s = s.trim();
+        let (neg, s) = match s.as_bytes().first() {
+            Some(b'-') => (true, &s[1..]),
+            Some(b'+') => (false, &s[1..]),
+            _ => (false, s),
+        };
+        let (mantissa, exp) = match s.find(['e', 'E']) {
+            Some(i) => (&s[..i], s[i + 1..].parse::<i32>().ok()?),
+            None => (s, 0),
+        };
+        let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let clean = |part: &str| -> Option<String> {
+            if part.starts_with('_') || part.ends_with('_') || part.contains("__") {
+                return None;
+            }
+            let out: String = part.chars().filter(|&c| c != '_').collect();
+            out.bytes().all(|b| b.is_ascii_digit()).then_some(out)
+        };
+        let (int, frac) = (clean(int)?, clean(frac)?);
+        if int.is_empty() && frac.is_empty() {
+            return None;
+        }
+        let digits = format!("{int}{frac}");
+        let significant = digits.trim_start_matches('0');
+        if significant.len() > MAX_DIGITS {
+            return None;
+        }
+        let coef = if significant.is_empty() {
+            0
+        } else {
+            significant.parse().ok()?
+        };
+        let exp = exp.checked_sub(i32::try_from(frac.len()).ok()?)?;
+        Some(Self { neg, coef, exp })
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.coef == 0
+    }
+
+    pub fn is_sign_negative(self) -> bool {
+        self.neg
+    }
+
+    pub fn exponent(self) -> i32 {
+        self.exp
+    }
+
+    pub fn coefficient(self) -> u128 {
+        self.coef
+    }
+
+    /// `abs(x)`: like `-x` or `+x`, so the result is rounded to context.
+    pub fn abs(self) -> Self {
+        if self.neg { -self } else { self.plus() }
+    }
+
+    /// `+x`: zero loses its sign, and the result is rounded.
+    pub fn plus(self) -> Self {
+        fix(
+            !self.is_zero() && self.neg,
+            BigUint::from(self.coef),
+            self.exp,
+        )
+    }
+
+    /// `x / y`, which fails where Python raises: division by zero, `0 / 0`.
+    pub fn checked_div(self, other: Self) -> Result<Self, DecimalError> {
+        if other.is_zero() {
+            return Err(if self.is_zero() {
+                DecimalError::Undefined
+            } else {
+                DecimalError::DivisionByZero
+            });
+        }
+        let neg = self.neg != other.neg;
+        let ideal = self.exp - other.exp;
+        if self.is_zero() {
+            return Ok(fix(neg, BigUint::ZERO, ideal));
+        }
+        let shift =
+            digits_u128(other.coef) as i32 - digits_u128(self.coef) as i32 + PRECISION as i32 + 1;
+        let mut exp = ideal - shift;
+        let (a, b) = if shift >= 0 {
+            (scaled(self.coef, shift), BigUint::from(other.coef))
+        } else {
+            (BigUint::from(self.coef), scaled(other.coef, -shift))
+        };
+        let mut q = &a / &b;
+        let r = &a % &b;
+        if r != BigUint::ZERO {
+            // Inexact: make sure rounding sees that something was dropped.
+            if (&q % 5u32) == BigUint::ZERO {
+                q += 1u32;
+            }
+        } else {
+            // Exact: get as close to the ideal exponent as possible.
+            let ten = BigUint::from(10u32);
+            while exp < ideal && (&q % &ten) == BigUint::ZERO {
+                q /= &ten;
+                exp += 1;
+            }
+        }
+        Ok(fix(neg, q, exp))
+    }
+
+    /// Numeric comparison; `4.50 == 4.5` here even though the values differ.
+    pub fn cmp_value(self, other: Self) -> Ordering {
+        if self.is_zero() && other.is_zero() {
+            return Ordering::Equal;
+        }
+        let sign = |d: Self| {
+            if d.is_zero() {
+                0
+            } else if d.neg {
+                -1
+            } else {
+                1
+            }
+        };
+        let (sa, sb) = (sign(self), sign(other));
+        if sa != sb {
+            return sa.cmp(&sb);
+        }
+        let exp = self.exp.min(other.exp);
+        let mag = scaled(self.coef, self.exp - exp).cmp(&scaled(other.coef, other.exp - exp));
+        if sa < 0 { mag.reverse() } else { mag }
+    }
+}
+
+fn scaled(coef: u128, by: i32) -> BigUint {
+    debug_assert!(by >= 0);
+    BigUint::from(coef) * BigUint::from(10u32).pow(by as u32)
+}
+
+fn digits_u128(c: u128) -> u32 {
+    if c == 0 { 1 } else { c.ilog10() + 1 }
+}
+
+fn digits(c: &BigUint) -> u32 {
+    if *c == BigUint::ZERO {
+        1
+    } else {
+        c.to_string().len() as u32
+    }
+}
+
+/// Round `coef × 10^exp` to [`PRECISION`] digits, half even (Python's `_fix`,
+/// without exponent limits, which no ledger reaches).
+fn fix(neg: bool, coef: BigUint, mut exp: i32) -> Decimal {
+    let d = digits(&coef);
+    if d <= PRECISION {
+        let coef = u128::try_from(&coef).expect("28 digits fit in u128");
+        return Decimal { neg, coef, exp };
+    }
+    let drop = d - PRECISION;
+    let p = BigUint::from(10u32).pow(drop);
+    let mut q = &coef / &p;
+    let r = &coef % &p;
+    let half = &p / 2u32;
+    let up = match r.cmp(&half) {
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        Ordering::Equal => (&q % 2u32) == BigUint::from(1u32),
+    };
+    if up {
+        q += 1u32;
+    }
+    exp += drop as i32;
+    let mut coef = u128::try_from(&q).expect("28 digits fit in u128");
+    if coef == 10u128.pow(PRECISION) {
+        coef /= 10;
+        exp += 1;
+    }
+    Decimal { neg, coef, exp }
+}
+
+/// `-x`. Like Python, zero loses its sign and the result is rounded.
+impl std::ops::Neg for Decimal {
+    type Output = Decimal;
+
+    fn neg(self) -> Self {
+        let neg = !self.is_zero() && !self.neg;
+        fix(neg, BigUint::from(self.coef), self.exp)
+    }
+}
+
+/// Python's `x + y`: exact, then rounded to 28 digits.
+impl std::ops::Add for Decimal {
+    type Output = Decimal;
+
+    fn add(self, other: Self) -> Self {
+        let exp = self.exp.min(other.exp);
+        let a = scaled(self.coef, self.exp - exp);
+        let b = scaled(other.coef, other.exp - exp);
+        if self.neg == other.neg {
+            // Both zero: negative only if both are.
+            return fix(self.neg, a + b, exp);
+        }
+        match a.cmp(&b) {
+            Ordering::Equal => fix(false, BigUint::ZERO, exp),
+            Ordering::Greater => fix(self.neg, a - b, exp),
+            Ordering::Less => fix(other.neg, b - a, exp),
+        }
+    }
+}
+
+impl std::ops::Sub for Decimal {
+    type Output = Decimal;
+
+    fn sub(self, other: Self) -> Self {
+        // Flipping the sign directly, not through `-`, keeps the operand
+        // exact, as Python's subtraction does.
+        self + Self {
+            neg: !other.neg,
+            ..other
+        }
+    }
+}
+
+impl std::ops::Mul for Decimal {
+    type Output = Decimal;
+
+    fn mul(self, other: Self) -> Self {
+        let c = BigUint::from(self.coef) * BigUint::from(other.coef);
+        fix(self.neg != other.neg, c, self.exp + other.exp)
+    }
+}
+
+/// Python's `str(Decimal)`: positional unless the exponent is positive or
+/// the number is smaller than 1E-6, then scientific (`1E-7`, `2E+1`).
+impl fmt::Display for Decimal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let c = self.coef.to_string();
+        let n = c.len() as i64;
+        let exp = i64::from(self.exp);
+        let adjusted = exp + n - 1;
+        let sign = if self.neg { "-" } else { "" };
+        if exp <= 0 && adjusted >= -6 {
+            if exp == 0 {
+                write!(f, "{sign}{c}")
+            } else if n > -exp {
+                let (i, frac) = c.split_at((n + exp) as usize);
+                write!(f, "{sign}{i}.{frac}")
+            } else {
+                write!(f, "{sign}0.{}{c}", "0".repeat((-exp - n) as usize))
+            }
+        } else {
+            let (first, rest) = c.split_at(1);
+            let dot = if rest.is_empty() {
+                String::new()
+            } else {
+                format!(".{rest}")
+            };
+            let plus = if adjusted >= 0 { "+" } else { "" };
+            write!(f, "{sign}{first}{dot}E{plus}{adjusted}")
+        }
+    }
+}
+
+impl fmt::Debug for Decimal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Decimal('{self}')")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> Decimal {
+        Decimal::from_literal(s).unwrap()
+    }
+
+    #[test]
+    fn literals_keep_their_scale() {
+        assert_eq!(d("4.50").to_string(), "4.50");
+        assert_eq!(d("1,234.5").to_string(), "1234.5");
+        assert_eq!(d("007").to_string(), "7");
+        assert_eq!(d("10.").to_string(), "10");
+        assert_eq!(d("0.0000001").to_string(), "1E-7");
+        assert_eq!(d("0.000001").to_string(), "0.000001");
+        assert_eq!(d("0.00").to_string(), "0.00");
+        assert!(Decimal::from_literal(&"9".repeat(39)).is_none());
+    }
+
+    #[test]
+    fn python_strings() {
+        let p = |s: &str| Decimal::from_python_str(s).map(|d| d.to_string());
+        assert_eq!(p("1e-3").as_deref(), Some("0.001"));
+        assert_eq!(p("1E2").as_deref(), Some("1E+2"));
+        assert_eq!(p("1_000").as_deref(), Some("1000"));
+        assert_eq!(p(".5").as_deref(), Some("0.5"));
+        assert_eq!(p("5.").as_deref(), Some("5"));
+        assert_eq!(p("-0.0").as_deref(), Some("-0.0"));
+        assert_eq!(p("+1").as_deref(), Some("1"));
+        assert_eq!(p("1e+0").as_deref(), Some("1"));
+        assert_eq!(p("abc"), None);
+        assert_eq!(p("."), None);
+        assert_eq!(p("1__0"), None);
+    }
+
+    #[test]
+    fn arithmetic_matches_python() {
+        assert_eq!((-d("0.00")).to_string(), "0.00");
+        assert_eq!(
+            (-d("1.23456789012345678901234567890123")).to_string(),
+            "-1.234567890123456789012345679"
+        );
+        assert_eq!(d("10").checked_div(d("0.5")).unwrap().to_string(), "2E+1");
+        assert_eq!(
+            d("1.0").checked_div(d("3")).unwrap().to_string(),
+            "0.3333333333333333333333333333"
+        );
+        assert_eq!((d("1.10") + d("2.2")).to_string(), "3.30");
+        assert_eq!((d("1.5") - d("1.50")).to_string(), "0.00");
+        assert_eq!(d("0").checked_div(d("0")), Err(DecimalError::Undefined));
+        assert_eq!(
+            d("1").checked_div(d("0")),
+            Err(DecimalError::DivisionByZero)
+        );
+        assert_eq!(d("4.50").cmp_value(d("4.5")), Ordering::Equal);
+    }
+}

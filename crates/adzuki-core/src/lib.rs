@@ -1,5 +1,10 @@
 //! Core types shared by every adzuki crate. No IO, no global state.
 
+pub mod data;
+pub mod decimal;
+pub mod path;
 mod span;
 
+pub use data::Date;
+pub use decimal::Decimal;
 pub use span::{FileId, LineIndex, Span};

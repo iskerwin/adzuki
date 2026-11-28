@@ -1,43 +1,157 @@
+//! A lossless lexer that produces Beancount's own token stream.
+//!
+//! The rules follow Beancount 3.2.3's flex lexer: at each position the
+//! longest match wins, ties go to the earlier rule, and trailing context
+//! (`/` in flex) counts toward the length. Trivia (whitespace, comments,
+//! ignored lines) is kept as tokens too, so the tokens cover the input
+//! exactly. `oracle/lex.py` dumps Python's tokens for comparison.
+
 use adzuki_core::{FileId, Span};
 
-/// What a token is. The lexer does not decide grammar: a single capital
-/// letter is a `Currency` here even where the parser will read it as a flag,
-/// and a lowercase word covers keywords and metadata keys alike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TokenKind {
-    /// Spaces and tabs.
+    // Trivia: Beancount discards these.
+    /// Spaces, tabs and `\r` that are not an indent.
     Whitespace,
-    /// `\n` or `\r\n`.
-    Newline,
     /// `;` to the end of the line.
     Comment,
-    /// A whole line Beancount ignores: one starting with `*`, `:`, `#` or a
-    /// flag (`! & ? %`) and something after it, such as an org-mode heading.
+    /// A line Beancount ignores: `*`, `:`, `#` or a flag first, then more
+    /// text, such as an org-mode heading.
     IgnoredLine,
-    /// `2024-01-31` or `2024/1/31`.
+
+    // Structure.
+    /// `\n`.
+    Eol,
+    /// Spaces or tabs at the start of a line, followed by something.
+    Indent,
+
+    // Values.
     Date,
-    /// `1,234.56`, `.5`, `10.`.
     Number,
-    /// A double-quoted string, which may span lines.
     String,
-    /// `Assets:Bank:中国银行`.
     Account,
-    /// `USD`, `VACHR`, `/NQH21`, `P`.
     Currency,
-    /// `txn`, `open`, `include`, `true`, a metadata key.
-    Word,
-    /// `#tag`.
+    /// A single capital letter followed by a space, tab or newline: a flag or a currency.
+    Capital,
+    /// A metadata key; the `:` after it is a separate `Colon`.
+    Key,
+    /// `TRUE` or `FALSE`.
+    Bool,
+    /// `NULL`.
+    Null,
     Tag,
-    /// `^link`.
     Link,
-    /// `{{` and `}}`.
-    DoubleBrace,
-    /// `@@`.
+
+    // Keywords.
+    Txn,
+    Balance,
+    Open,
+    Close,
+    Commodity,
+    Pad,
+    Event,
+    Query,
+    Custom,
+    Price,
+    Note,
+    Document,
+    Pushtag,
+    Poptag,
+    Pushmeta,
+    Popmeta,
+    Option,
+    Plugin,
+    Include,
+
+    // Punctuation.
+    Pipe,
     AtAt,
-    /// Any other single character: `{ } @ , ~ * ! : ( ) + - /` and flags.
-    Punct,
-    /// Text that is not a token: an unterminated string, a stray word.
+    At,
+    LCurlCurl,
+    RCurlCurl,
+    LCurl,
+    RCurl,
+    Comma,
+    Tilde,
+    Plus,
+    Minus,
+    Slash,
+    LParen,
+    RParen,
+    Hash,
+    Asterisk,
+    Colon,
+    /// One of `! & ? %`.
+    Flag,
+
+    /// Invalid input up to the next whitespace, or a token whose value is
+    /// invalid (a bad date, badly grouped digits).
     Error,
+}
+
+impl TokenKind {
+    pub fn is_trivia(self) -> bool {
+        matches!(self, Self::Whitespace | Self::Comment | Self::IgnoredLine)
+    }
+
+    /// Beancount's name for the token, as `lex_iter` reports it.
+    pub fn python_name(self) -> &'static str {
+        use TokenKind::*;
+        match self {
+            Whitespace | Comment | IgnoredLine => "",
+            Eol => "EOL",
+            Indent => "INDENT",
+            Date => "DATE",
+            Number => "NUMBER",
+            String => "STRING",
+            Account => "ACCOUNT",
+            Currency => "CURRENCY",
+            Capital => "CAPITAL",
+            Key => "KEY",
+            Bool => "BOOL",
+            Null => "NONE",
+            Tag => "TAG",
+            Link => "LINK",
+            Txn => "TXN",
+            Balance => "BALANCE",
+            Open => "OPEN",
+            Close => "CLOSE",
+            Commodity => "COMMODITY",
+            Pad => "PAD",
+            Event => "EVENT",
+            Query => "QUERY",
+            Custom => "CUSTOM",
+            Price => "PRICE",
+            Note => "NOTE",
+            Document => "DOCUMENT",
+            Pushtag => "PUSHTAG",
+            Poptag => "POPTAG",
+            Pushmeta => "PUSHMETA",
+            Popmeta => "POPMETA",
+            Option => "OPTION",
+            Plugin => "PLUGIN",
+            Include => "INCLUDE",
+            Pipe => "PIPE",
+            AtAt => "ATAT",
+            At => "AT",
+            LCurlCurl => "LCURLCURL",
+            RCurlCurl => "RCURLCURL",
+            LCurl => "LCURL",
+            RCurl => "RCURL",
+            Comma => "COMMA",
+            Tilde => "TILDE",
+            Plus => "PLUS",
+            Minus => "MINUS",
+            Slash => "SLASH",
+            LParen => "LPAREN",
+            RParen => "RPAREN",
+            Hash => "HASH",
+            Asterisk => "ASTERISK",
+            Colon => "COLON",
+            Flag => "FLAG",
+            Error => "error",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,14 +166,38 @@ impl Token {
     }
 }
 
+const KEYWORDS: [(&str, TokenKind); 19] = [
+    ("txn", TokenKind::Txn),
+    ("balance", TokenKind::Balance),
+    ("open", TokenKind::Open),
+    ("close", TokenKind::Close),
+    ("commodity", TokenKind::Commodity),
+    ("pad", TokenKind::Pad),
+    ("event", TokenKind::Event),
+    ("query", TokenKind::Query),
+    ("custom", TokenKind::Custom),
+    ("price", TokenKind::Price),
+    ("note", TokenKind::Note),
+    ("document", TokenKind::Document),
+    ("pushtag", TokenKind::Pushtag),
+    ("poptag", TokenKind::Poptag),
+    ("pushmeta", TokenKind::Pushmeta),
+    ("popmeta", TokenKind::Popmeta),
+    ("option", TokenKind::Option),
+    ("plugin", TokenKind::Plugin),
+    ("include", TokenKind::Include),
+];
+
 /// Split `src` into tokens that cover it exactly.
 pub fn lex(file: FileId, src: &str) -> Vec<Token> {
-    let b = src.as_bytes();
     let mut out = Vec::with_capacity(src.len() / 4);
     let mut i = 0;
-    while i < b.len() {
+    while i < src.len() {
         let (kind, end) = next(src, i);
-        debug_assert!(end > i && src.is_char_boundary(end));
+        debug_assert!(
+            end > i && src.is_char_boundary(end),
+            "{kind:?} at {i}..{end}"
+        );
         out.push(Token {
             kind,
             span: Span::new(file, i, end),
@@ -69,107 +207,166 @@ pub fn lex(file: FileId, src: &str) -> Vec<Token> {
     out
 }
 
+/// One candidate match: the token, how far it reaches, and how far flex
+/// considers it to reach (including trailing context) for longest-match.
+struct Cand {
+    kind: TokenKind,
+    end: usize,
+    reach: usize,
+}
+
 fn next(src: &str, i: usize) -> (TokenKind, usize) {
     use TokenKind::*;
     let b = src.as_bytes();
     let c = b[i];
     let line_start = i == 0 || b[i - 1] == b'\n';
-    if line_start && matches!(c, b'*' | b':' | b'#' | b'!' | b'&' | b'?' | b'%') {
-        let tag = c == b'#' && b.get(i + 1).copied().is_some_and(is_tag_char);
-        if !tag && b.get(i + 1).is_some_and(|&n| n != b'\n') {
-            return (IgnoredLine, run(b, i, |c| c != b'\n'));
+
+    // Rules are tried in flex's order; a later rule wins only if it reaches further.
+    let mut best: std::option::Option<Cand> = None;
+    let mut offer = |kind: TokenKind, end: usize, reach: usize| {
+        if best.as_ref().is_none_or(|b| reach > b.reach) {
+            best = Some(Cand { kind, end, reach });
+        }
+    };
+
+    if c == b'\n' {
+        return (Eol, i + 1);
+    }
+    if line_start && (c == b' ' || c == b'\t') {
+        let e = run(b, i, |c| c == b' ' || c == b'\t');
+        if e < b.len() && !matches!(b[e], b' ' | b'\t' | b'\r' | b'\n') {
+            offer(Indent, e, e + 1);
         }
     }
-    match c {
-        b' ' | b'\t' => (Whitespace, run(b, i, |c| c == b' ' || c == b'\t')),
-        b'\n' => (Newline, i + 1),
-        b'\r' if b.get(i + 1) == Some(&b'\n') => (Newline, i + 2),
-        b';' => (Comment, run(b, i, |c| c != b'\n' && c != b'\r')),
-        b'"' => string(b, i),
-        b'0'..=b'9' => date(b, i).map_or_else(|| (Number, number(b, i)), |e| (Date, e)),
-        b'.' if b.get(i + 1).is_some_and(u8::is_ascii_digit) => (Number, number(b, i)),
-        b'#' | b'^' if b.get(i + 1).copied().is_some_and(is_tag_char) => (
-            if c == b'#' { Tag } else { Link },
-            run(b, i + 1, is_tag_char),
-        ),
-        b'{' if b.get(i + 1) == Some(&b'{') => (DoubleBrace, i + 2),
-        b'}' if b.get(i + 1) == Some(&b'}') => (DoubleBrace, i + 2),
-        b'@' if b.get(i + 1) == Some(&b'@') => (AtAt, i + 2),
-        b'/' if b.get(i + 1).is_some_and(u8::is_ascii_uppercase) => {
-            let end = run(b, i + 1, is_currency_char);
-            if is_currency(&src[i + 1..end]) {
-                (Currency, end)
-            } else {
-                (Punct, i + 1)
-            }
+    if matches!(c, b' ' | b'\t' | b'\r') {
+        let e = run(b, i, |c| matches!(c, b' ' | b'\t' | b'\r'));
+        offer(Whitespace, e, e);
+    }
+    if c == b';' {
+        let e = run(b, i, |c| c != b'\n');
+        offer(Comment, e, e);
+    }
+    for (word, kind) in [("TRUE", Bool), ("FALSE", Bool), ("NULL", Null)] {
+        if b[i..].starts_with(word.as_bytes()) {
+            offer(kind, i + word.len(), i + word.len());
         }
-        b'a'..=b'z' => (
-            Word,
-            run(b, i, |c| {
-                c.is_ascii_alphanumeric() || c == b'-' || c == b'_'
-            }),
-        ),
-        b'A'..=b'Z' => name(src, i),
-        _ if c >= 0x80 => {
-            let ch = src[i..].chars().next().expect("index is a char boundary");
-            if ch.is_alphabetic() || is_symbol(ch) {
-                name(src, i)
-            } else {
-                (Error, i + ch.len_utf8())
-            }
+    }
+    if let Some(e) = currency(b, i) {
+        offer(Currency, e, e);
+    }
+    if let Some(e) = slash_currency(b, i) {
+        offer(Currency, e, e);
+    }
+    let punct = match c {
+        b'|' => Some((Pipe, 1)),
+        b'@' if b.get(i + 1) == Some(&b'@') => Some((AtAt, 2)),
+        b'@' => Some((At, 1)),
+        b'{' if b.get(i + 1) == Some(&b'{') => Some((LCurlCurl, 2)),
+        b'}' if b.get(i + 1) == Some(&b'}') => Some((RCurlCurl, 2)),
+        b'{' => Some((LCurl, 1)),
+        b'}' => Some((RCurl, 1)),
+        b',' => Some((Comma, 1)),
+        b'~' => Some((Tilde, 1)),
+        b'+' => Some((Plus, 1)),
+        b'-' => Some((Minus, 1)),
+        b'/' => Some((Slash, 1)),
+        b'(' => Some((LParen, 1)),
+        b')' => Some((RParen, 1)),
+        b'#' => Some((Hash, 1)),
+        b'*' => Some((Asterisk, 1)),
+        b':' => Some((Colon, 1)),
+        b'!' | b'&' | b'?' | b'%' => Some((Flag, 1)),
+        _ => None,
+    };
+    if let Some((kind, n)) = punct {
+        offer(kind, i + n, i + n);
+    }
+    if c.is_ascii_uppercase() && matches!(b.get(i + 1), Some(b' ' | b'\t' | b'\n')) {
+        offer(Capital, i + 1, i + 2);
+    }
+    for (word, kind) in KEYWORDS {
+        if b[i..].starts_with(word.as_bytes()) {
+            offer(kind, i + word.len(), i + word.len());
         }
-        _ => (Punct, i + 1),
+    }
+    if let Some(e) = date(b, i) {
+        offer(Date, e, e);
+    }
+    if let Some(e) = account(src, i) {
+        offer(Account, e, e);
+    }
+    if c == b'"'
+        && let Some(e) = string(b, i)
+    {
+        offer(String, e, e);
+    }
+    if c.is_ascii_digit() {
+        let e = number(b, i);
+        offer(Number, e, e);
+    }
+    if (c == b'#' || c == b'^') && b.get(i + 1).copied().is_some_and(is_tag_char) {
+        let e = run(b, i + 1, is_tag_char);
+        offer(if c == b'#' { Tag } else { Link }, e, e);
+    }
+    if c.is_ascii_lowercase() {
+        let e = run(b, i + 1, |c| {
+            c.is_ascii_alphanumeric() || c == b'-' || c == b'_'
+        });
+        if e > i + 1 && b.get(e) == Some(&b':') {
+            offer(Key, e, e + 1);
+        }
+    }
+    if line_start
+        && matches!(c, b'*' | b':' | b'#' | b'!' | b'&' | b'?' | b'%')
+        && b.get(i + 1).is_some_and(|&n| n != b'\n')
+    {
+        offer(IgnoredLine, run(b, i, |c| c != b'\n'), i + 2);
+    }
+
+    match best {
+        Some(Cand { kind, end, .. }) => (validate(src, kind, i, end), end),
+        // Flex's default rule: invalid input up to the next whitespace.
+        None => (
+            Error,
+            run(b, i, |c| !matches!(c, b' ' | b'\t' | b'\n' | b'\r')),
+        ),
     }
 }
 
-/// Account, currency, or an error for a capitalized word that is neither.
-fn name(src: &str, i: usize) -> (TokenKind, usize) {
-    let end = name_end(src, i);
+/// Tokens whose text matches but whose value Beancount rejects become errors.
+fn validate(src: &str, kind: TokenKind, i: usize, end: usize) -> TokenKind {
     let text = &src[i..end];
-    if text.contains(':') && !text.ends_with(':') && !text.contains("::") {
-        (TokenKind::Account, end)
-    } else if is_currency(text) {
-        (TokenKind::Currency, end)
-    } else {
-        // Keep the token as long as possible so the error points at one word.
-        (TokenKind::Error, end)
+    match kind {
+        TokenKind::Number if !valid_grouping(text) => TokenKind::Error,
+        TokenKind::Date if parse_date(text).is_none() => TokenKind::Error,
+        _ => kind,
     }
 }
 
-/// Characters an account or currency can contain, in any position.
-fn name_end(src: &str, i: usize) -> usize {
-    let mut end = i;
-    for (off, ch) in src[i..].char_indices() {
-        let ok = ch.is_alphanumeric()
-            || matches!(ch, '-' | ':' | '\'' | '.' | '_')
-            || (!ch.is_ascii() && is_symbol(ch));
-        if !ok {
-            break;
-        }
-        end = i + off + ch.len_utf8();
+/// `[A-Z][A-Z0-9'._-]*[A-Z0-9]`
+fn currency(b: &[u8], i: usize) -> Option<usize> {
+    if !b[i].is_ascii_uppercase() {
+        return None;
     }
-    // A trailing `.` or `'` ends a sentence, not a name (`... in USD.`).
-    while end > i + 1 && matches!(src.as_bytes()[end - 1], b'.' | b'\'' | b'_' | b'-') {
-        end -= 1;
-    }
-    end
+    let e = run(b, i + 1, is_currency_char);
+    (i + 1..e)
+        .rev()
+        .find(|&j| b[j].is_ascii_uppercase() || b[j].is_ascii_digit())
+        .map(|j| j + 1)
 }
 
-/// Non-ASCII symbols Beancount accepts in account names (emoji and the like).
-fn is_symbol(ch: char) -> bool {
-    !ch.is_whitespace()
-        && !ch.is_control()
-        && !matches!(ch, '\u{3000}'..='\u{303F}' | '\u{FF00}'..='\u{FF0F}' | '\u{FF1A}'..='\u{FF20}')
-}
-
-/// `[A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]` or a single capital.
-fn is_currency(t: &str) -> bool {
-    let b = t.as_bytes();
-    !b.is_empty()
-        && b.len() <= 24
-        && b[0].is_ascii_uppercase()
-        && b.iter().all(|&c| is_currency_char(c))
-        && (b.len() == 1 || b[b.len() - 1].is_ascii_uppercase() || b[b.len() - 1].is_ascii_digit())
+/// `/[A-Z0-9'._-]*[A-Z]([A-Z0-9'._-]*[A-Z0-9])?`: ends at the last letter or
+/// digit that has a letter at or before it.
+fn slash_currency(b: &[u8], i: usize) -> Option<usize> {
+    if b[i] != b'/' {
+        return None;
+    }
+    let e = run(b, i + 1, is_currency_char);
+    let first_letter = (i + 1..e).find(|&j| b[j].is_ascii_uppercase())?;
+    (first_letter..e)
+        .rev()
+        .find(|&j| b[j].is_ascii_uppercase() || b[j].is_ascii_digit())
+        .map(|j| j + 1)
 }
 
 fn is_currency_char(c: u8) -> bool {
@@ -180,27 +377,70 @@ fn is_tag_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'/' | b'.')
 }
 
-fn run(b: &[u8], i: usize, f: impl Fn(u8) -> bool) -> usize {
-    i + b[i..].iter().take_while(|&&c| f(c)).count()
+/// `{ACCOUNTTYPE}(:{ACCOUNTNAME})+`, where both parts allow any non-ASCII character.
+fn account(src: &str, i: usize) -> Option<usize> {
+    let b = src.as_bytes();
+    let name_rest = |mut j: usize| {
+        while j < b.len() {
+            if b[j].is_ascii_alphanumeric() || b[j] == b'-' {
+                j += 1;
+            } else if b[j] >= 0x80 {
+                j += utf8_len(b[j]);
+            } else {
+                break;
+            }
+        }
+        j
+    };
+    let first = b[i];
+    if !(first.is_ascii_uppercase() || first >= 0x80) {
+        return None;
+    }
+    let mut end = name_rest(i + utf8_len(first));
+    let mut components = 0;
+    while b.get(end) == Some(&b':') {
+        let s = end + 1;
+        let Some(&c) = b.get(s) else { break };
+        if !(c.is_ascii_uppercase() || c.is_ascii_digit() || c >= 0x80) {
+            break;
+        }
+        end = name_rest(s + utf8_len(c));
+        components += 1;
+    }
+    (components > 0).then_some(end)
 }
 
-fn string(b: &[u8], i: usize) -> (TokenKind, usize) {
+fn utf8_len(lead: u8) -> usize {
+    match lead {
+        0x00..=0x7f => 1,
+        0xc0..=0xdf => 2,
+        0xe0..=0xef => 3,
+        _ => 4,
+    }
+}
+
+/// `"([^\\"]|\\.)*"`, where `.` is anything but a newline.
+fn string(b: &[u8], i: usize) -> Option<usize> {
     let mut j = i + 1;
     while j < b.len() {
         match b[j] {
-            b'\\' => j += 2,
-            b'"' => return (TokenKind::String, j + 1),
+            b'"' => return Some(j + 1),
+            b'\\' if b.get(j + 1).is_some_and(|&n| n != b'\n') => j += 2,
+            b'\\' => return None,
             _ => j += 1,
         }
     }
-    (TokenKind::Error, b.len())
+    None
 }
 
-/// `\d{4,}[-/]\d+[-/]\d+`, as Beancount lexes it. Whether the value is a
-/// real date is the parser's job.
+/// `[0-9]{4,}[-/][0-9]+[-/][0-9]+`
 fn date(b: &[u8], i: usize) -> Option<usize> {
     let digits = |from: usize, min: usize| {
-        let n = b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+        let n = b
+            .get(from..)?
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
         (n >= min).then_some(from + n)
     };
     let sep_then_digits = |j: usize| {
@@ -215,16 +455,90 @@ fn date(b: &[u8], i: usize) -> Option<usize> {
     sep_then_digits(month)
 }
 
-/// Digits with `,` separators and an optional fraction.
+/// `([0-9]+|[0-9][0-9,]+[0-9])(\.[0-9]*)?`
 fn number(b: &[u8], i: usize) -> usize {
-    let mut j = run(b, i, |c| c.is_ascii_digit());
-    while b.get(j) == Some(&b',') && b.get(j + 1).is_some_and(u8::is_ascii_digit) {
-        j = run(b, j + 1, |c| c.is_ascii_digit());
-    }
+    let e = run(b, i, |c| c.is_ascii_digit() || c == b',');
+    let mut j = (i..e)
+        .rev()
+        .find(|&j| b[j].is_ascii_digit())
+        .expect("starts with a digit")
+        + 1;
     if b.get(j) == Some(&b'.') {
         j = run(b, j + 1, |c| c.is_ascii_digit());
     }
     j
+}
+
+/// Beancount's thousands-separator rule: groups of three after the first,
+/// which may be one to three digits.
+fn valid_grouping(text: &str) -> bool {
+    let int = text.split('.').next().unwrap_or(text);
+    let mut groups = int.split(',');
+    let first = groups.next().unwrap_or("");
+    if !int.contains(',') {
+        return true;
+    }
+    (1..=3).contains(&first.len()) && groups.all(|g| g.len() == 3)
+}
+
+/// Year, month and day of a date token, if it is a real date in 1..=9999.
+pub fn parse_date(text: &str) -> Option<(i32, u32, u32)> {
+    let mut parts = text.split(['-', '/']);
+    let y: i32 = parts.next()?.parse().ok()?;
+    let m: u32 = parts.next()?.parse().ok()?;
+    let d: u32 = parts.next()?.parse().ok()?;
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    ((1..=9999).contains(&y) && (1..=days).contains(&d)).then_some((y, m, d))
+}
+
+/// A token's value as Python's `lex_iter` reports it, as a string: the
+/// date in ISO form, the number as `str(Decimal)`, the unescaped string,
+/// tags and links without their sigil. `None` for tokens without a value.
+pub fn python_value(kind: TokenKind, text: &str) -> Option<std::string::String> {
+    use TokenKind::*;
+    match kind {
+        Date => parse_date(text).map(|(y, m, d)| format!("{y:04}-{m:02}-{d:02}")),
+        Number => adzuki_core::Decimal::from_literal(text).map(|d| d.to_string()),
+        String => Some(unescape(text)),
+        Account | Currency | Key => Some(text.to_owned()),
+        Tag | Link => Some(text[1..].to_owned()),
+        _ => None,
+    }
+}
+
+/// The value of a string token: quotes removed, `\" \n \t \r \f \b`
+/// resolved, any other escaped character kept as itself.
+pub fn unescape(text: &str) -> std::string::String {
+    let inner = &text[1..text.len() - 1];
+    let mut out = std::string::String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('f') => out.push('\u{c}'),
+            Some('b') => out.push('\u{8}'),
+            Some(o) => out.push(o),
+            None => {}
+        }
+    }
+    out
+}
+
+fn run(b: &[u8], i: usize, f: impl Fn(u8) -> bool) -> usize {
+    i + b[i..].iter().take_while(|&&c| f(c)).count()
 }
 
 #[cfg(test)]
@@ -235,108 +549,98 @@ mod tests {
     fn kinds(src: &str) -> Vec<(TokenKind, &str)> {
         lex(FileId(0), src)
             .into_iter()
-            .filter(|t| t.kind != Whitespace)
+            .filter(|t| !t.kind.is_trivia())
             .map(|t| (t.kind, t.text(src)))
             .collect()
     }
 
     #[test]
     fn transaction() {
-        let src = "2024-01-31 * \"Cafe\" \"Latte\" #food ^r1\n  Expenses:Food   4.50 USD ; note\n  Assets:Cash\n";
+        let src = "2024-01-31 * \"Cafe\" \"Latte\" #food ^r1\n  Expenses:Food   4.50 USD ; note\n  key: TRUE\n";
         assert_eq!(
             kinds(src),
             vec![
                 (Date, "2024-01-31"),
-                (Punct, "*"),
+                (Asterisk, "*"),
                 (String, "\"Cafe\""),
                 (String, "\"Latte\""),
                 (Tag, "#food"),
                 (Link, "^r1"),
-                (Newline, "\n"),
+                (Eol, "\n"),
+                (Indent, "  "),
                 (Account, "Expenses:Food"),
                 (Number, "4.50"),
                 (Currency, "USD"),
-                (Comment, "; note"),
-                (Newline, "\n"),
-                (Account, "Assets:Cash"),
-                (Newline, "\n"),
+                (Eol, "\n"),
+                (Indent, "  "),
+                (Key, "key"),
+                (Colon, ":"),
+                (Bool, "TRUE"),
+                (Eol, "\n"),
             ]
         );
     }
 
+    /// Each case was checked against Python's `lex_iter`.
     #[test]
-    fn costs_prices_and_metadata() {
+    fn flex_rules() {
+        assert_eq!(kinds("opens"), vec![(Open, "open"), (Error, "s")]);
+        assert_eq!(kinds("open:"), vec![(Key, "open"), (Colon, ":")]);
+        assert_eq!(kinds("A\r\n"), vec![(Error, "A"), (Eol, "\n")]);
+        assert_eq!(kinds("A "), vec![(Capital, "A")]);
         assert_eq!(
-            kinds("10 HOOL {{1,000.00 USD, 2024-01-01, \"lot\"}} @@ 1.5 CAD\n  key: TRUE\n"),
-            vec![
-                (Number, "10"),
-                (Currency, "HOOL"),
-                (DoubleBrace, "{{"),
-                (Number, "1,000.00"),
-                (Currency, "USD"),
-                (Punct, ","),
-                (Date, "2024-01-01"),
-                (Punct, ","),
-                (String, "\"lot\""),
-                (DoubleBrace, "}}"),
-                (AtAt, "@@"),
-                (Number, "1.5"),
-                (Currency, "CAD"),
-                (Newline, "\n"),
-                (Word, "key"),
-                (Punct, ":"),
-                (Currency, "TRUE"),
-                (Newline, "\n"),
-            ]
+            kinds("AB_ A_B"),
+            vec![(Currency, "AB"), (Error, "_"), (Currency, "A_B")]
         );
-    }
-
-    #[test]
-    fn names() {
-        assert_eq!(kinds("Assets:CORP✨")[0], (Account, "Assets:CORP✨"));
         assert_eq!(
-            kinds("Assets:Bank:中国银行")[0],
-            (Account, "Assets:Bank:中国银行")
+            kinds("1,2 1,234.5"),
+            vec![(Error, "1,2"), (Number, "1,234.5")]
         );
-        assert_eq!(kinds("/NQH21")[0], (Currency, "/NQH21"));
-        assert_eq!(kinds("Hello")[0], (Error, "Hello"));
-        assert_eq!(kinds("2024-1-5x")[0], (Date, "2024-1-5"));
-        assert_eq!(kinds("20240105")[0], (Number, "20240105"));
-    }
-
-    #[test]
-    fn ignored_lines() {
+        assert_eq!(kinds("2024-13-45"), vec![(Error, "2024-13-45")]);
         assert_eq!(
-            kinds("* Expenses:*\n#tag x\n# note\n!x\n*\nx * y\n"),
+            kinds("Hello Assets:invalid a:"),
+            vec![(Error, "Hello"), (Error, "Assets:invalid"), (Error, "a:")]
+        );
+        assert_eq!(
+            kinds("\"open\nx"),
+            vec![(Error, "\"open"), (Eol, "\n"), (Error, "x")]
+        );
+        assert_eq!(
+            kinds("Assets:CORP✨ Assets:中国"),
+            vec![(Account, "Assets:CORP✨"), (Account, "Assets:中国")]
+        );
+        assert_eq!(
+            kinds("/NQH21 /6.3"),
+            vec![(Currency, "/NQH21"), (Slash, "/"), (Number, "6.3")]
+        );
+        assert_eq!(
+            kinds("TRUEX NULL"),
+            vec![(Currency, "TRUEX"), (Null, "NULL")]
+        );
+        assert_eq!(
+            kinds("* heading\n#tag x\n# c\n:\n"),
             vec![
-                (IgnoredLine, "* Expenses:*"),
-                (Newline, "\n"),
+                (Eol, "\n"),
                 (Tag, "#tag"),
-                (Word, "x"),
-                (Newline, "\n"),
-                (IgnoredLine, "# note"),
-                (Newline, "\n"),
-                (IgnoredLine, "!x"),
-                (Newline, "\n"),
-                (Punct, "*"),
-                (Newline, "\n"),
-                (Word, "x"),
-                (Punct, "*"),
-                (Word, "y"),
-                (Newline, "\n"),
+                (Error, "x"),
+                (Eol, "\n"),
+                (Eol, "\n"),
+                (Colon, ":"),
+                (Eol, "\n")
             ]
+        );
+        assert_eq!(
+            kinds("  ; c\n  \n"),
+            vec![(Indent, "  "), (Eol, "\n"), (Eol, "\n")]
         );
     }
 
     #[test]
-    fn dates_lex_loosely() {
-        assert_eq!(kinds("20240-1/05")[0], (Date, "20240-1/05"));
-        assert_eq!(kinds("2024-01")[0], (Number, "2024"));
-    }
-
-    #[test]
-    fn unterminated_string_is_an_error_to_end_of_input() {
-        assert_eq!(kinds("\"open\nnext"), vec![(Error, "\"open\nnext")]);
+    fn values() {
+        assert_eq!(unescape(r#""a\"b\n\q""#), "a\"b\nq");
+        assert_eq!(parse_date("2024-02-29"), Some((2024, 2, 29)));
+        assert_eq!(parse_date("2023-02-29"), None);
+        assert_eq!(parse_date("2024/1/5"), Some((2024, 1, 5)));
     }
 
     proptest::proptest! {
@@ -348,7 +652,7 @@ mod tests {
         }
 
         #[test]
-        fn lossless_on_ledger_like_text(src in "[0-9A-Za-z :;\"#^{}@,.\\-/\n\t*!✨中]{0,200}") {
+        fn lossless_on_ledger_like_text(src in "[0-9A-Za-z :;\"#^{}@,.\\-/\n\r\t*!✨中\\\\]{0,200}") {
             let toks = lex(FileId(0), &src);
             let joined: std::string::String = toks.iter().map(|t| t.text(&src)).collect();
             proptest::prop_assert_eq!(joined, src);

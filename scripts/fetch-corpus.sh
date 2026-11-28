@@ -3,7 +3,7 @@
 # (Beancount is GPL-2.0; adzuki is Apache-2.0). Prints the checkout path.
 #
 # Most of Beancount's test ledgers live in Python docstrings, not .beancount
-# files; extracting them is an M1a task.
+# files; oracle/extract_corpus.py pulls them out.
 set -eu
 TAG=3.2.3
 COMMIT=eeda2aa2a3204ffb980dab11220b2abde5e80b38

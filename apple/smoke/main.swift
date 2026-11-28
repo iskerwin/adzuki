@@ -20,7 +20,7 @@ final class MemorySource: FileSource {
 let source = MemorySource([
     "/l/main.bean": "include \"journals/*.bean\"\ninclude \"missing.bean\"\n",
     "/l/journals/2025.bean": "2025-01-01 open Assets:Cash\n",
-    "/l/journals/2026.bean": "",
+    "/l/journals/2026.bean": "2026-01-01 open Assets:Bank\nHello\n",
 ])
 let result = ledgerFiles(root: "/l/main.bean", source: source)
 
@@ -29,5 +29,10 @@ func check(_ ok: Bool, _ what: String) {
 }
 check(version() == "0.1.0", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
-check(result.errors == ["File glob \"missing.bean\" does not match any files"], "errors \(result.errors)")
-print("swift smoke: ok (\(result.paths.count) files)")
+check(result.entries == 1, "entries \(result.entries)")
+let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
+check(errors == [
+    "LoadError <load>:0 File glob \"missing.bean\" does not match any files",
+    "LexerError /l/journals/2026.bean:2 Invalid token: 'Hello'",
+], "errors \(errors)")
+print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries)")

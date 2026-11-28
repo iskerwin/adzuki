@@ -47,6 +47,25 @@ pub fn normalize(p: &str) -> String {
     }
 }
 
+/// `os.path.relpath(p, base)` for absolute, normalized `p` and `base`.
+pub fn relative(p: &str, base: &str) -> String {
+    let parts = |s: &str| {
+        s.split('/')
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let (p, base) = (parts(p), parts(base));
+    let common = p.iter().zip(&base).take_while(|(a, b)| a == b).count();
+    let mut out: Vec<&str> = vec![".."; base.len() - common];
+    out.extend(p[common..].iter().map(String::as_str));
+    if out.is_empty() {
+        ".".to_owned()
+    } else {
+        out.join("/")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,5 +80,8 @@ mod tests {
         assert_eq!(join("/l", "/abs/x.bean"), "/abs/x.bean");
         assert_eq!(dirname("/l/main.bean"), "/l");
         assert_eq!(dirname("/main.bean"), "/");
+        assert_eq!(relative("/l/j/a.bean", "/l"), "j/a.bean");
+        assert_eq!(relative("/x/a.bean", "/l/m"), "../../x/a.bean");
+        assert_eq!(relative("/l", "/l"), ".");
     }
 }

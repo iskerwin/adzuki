@@ -42,8 +42,9 @@ def diff(a, b, path: str, out: list[str]) -> None:
 
 def compare(exp: dict, act: dict) -> list[str]:
     out: list[str] = []
-    if exp.get("format") != act.get("format"):
-        return [f"format {exp.get('format')} != {act.get('format')}"]
+    for k in ("format", "stage"):
+        if exp.get(k) != act.get(k):
+            return [f"{k} {exp.get(k)} != {act.get(k)}"]
     diff(exp["files"], act["files"], "files", out)
     diff(exp["options"], act["options"], "options", out)
 
