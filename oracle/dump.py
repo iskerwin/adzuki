@@ -1,0 +1,119 @@
+"""Dump a ledger as Python Beancount loads it, in adzuki's canonical JSON format.
+
+Usage: uv run dump.py LEDGER [-o OUT.json]
+
+The format is defined in docs/dump-format.md. In short:
+- entries are kept in loader order (this also checks adzuki's sort);
+- every number is str(Decimal), so scale and exponent survive;
+- paths are relative to the root file's directory, so dumps are portable;
+- errors carry type, file and line; the message is kept but never compared.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import decimal
+import enum
+import json
+import os
+import sys
+from pathlib import Path
+
+import beancount
+from beancount import loader
+from beancount.core import data
+
+FORMAT = 1
+
+# Options that describe the run rather than the ledger.
+SKIP_OPTIONS = {"filename", "include", "input_hash", "dcontext", "insert_pythonpath", "pythonpath"}
+
+
+class Dumper:
+    def __init__(self, root: Path):
+        # Lexical, like the loader's normpath: symlinks are not followed.
+        self.base = os.path.dirname(os.path.normpath(os.path.abspath(root)))
+
+    def path(self, p: str) -> str:
+        # Names such as "<load>" or "<auto_accounts>" are not paths; keep them.
+        if not os.path.isabs(p):
+            return p
+        return Path(os.path.relpath(os.path.normpath(p), self.base)).as_posix()
+
+    def value(self, v):
+        if v is None or isinstance(v, (bool, int, str)):
+            return v
+        if isinstance(v, decimal.Decimal):
+            return str(v)
+        if isinstance(v, datetime.date):
+            return v.isoformat()
+        if isinstance(v, enum.Enum):
+            return v.name
+        if isinstance(v, (set, frozenset)):
+            return sorted(self.value(x) for x in v)
+        if isinstance(v, (list, tuple)) and not hasattr(v, "_fields"):
+            return [self.value(x) for x in v]
+        if isinstance(v, dict):
+            return {str(k): self.value(x) for k, x in sorted(v.items(), key=lambda kv: str(kv[0]))}
+        if hasattr(v, "_fields"):
+            return self.record(v)
+        return str(v)
+
+    def meta(self, m) -> dict | None:
+        if m is None:
+            return None
+        out = {}
+        for k, v in sorted(m.items()):
+            if k == "filename":
+                out[k] = self.path(v)
+            else:
+                out[k] = self.value(v)
+        return out
+
+    def record(self, r) -> dict:
+        out = {"type": type(r).__name__}
+        for f in r._fields:
+            v = getattr(r, f)
+            out[f] = self.meta(v) if f == "meta" else self.value(v)
+        return out
+
+    def error(self, e) -> dict:
+        src = getattr(e, "source", None) or {}
+        return {
+            "type": type(e).__name__,
+            "file": self.path(src["filename"]) if src.get("filename") else None,
+            "line": src.get("lineno"),
+            "message": str(getattr(e, "message", e)),
+        }
+
+
+def dump(ledger: Path) -> dict:
+    entries, errors, options = loader.load_file(str(ledger))
+    d = Dumper(ledger)
+    return {
+        "format": FORMAT,
+        "engine": "beancount",
+        "version": beancount.__version__,
+        "files": sorted(d.path(p) for p in options["include"]),
+        "options": {k: d.value(v) for k, v in sorted(options.items()) if k not in SKIP_OPTIONS},
+        "entries": [d.record(e) for e in entries],
+        "errors": [d.error(e) for e in errors],
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("ledger", type=Path)
+    ap.add_argument("-o", "--output", type=Path)
+    a = ap.parse_args()
+    out = json.dumps(dump(a.ledger), ensure_ascii=False, indent=1) + "\n"
+    if a.output:
+        a.output.write_text(out, encoding="utf-8")
+    else:
+        sys.stdout.write(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

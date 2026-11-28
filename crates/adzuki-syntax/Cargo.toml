@@ -1,0 +1,15 @@
+[package]
+name = "adzuki-syntax"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+
+[dev-dependencies]
+proptest = "1.11.0"

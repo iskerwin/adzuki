@@ -1,0 +1,36 @@
+use std::fmt;
+
+/// Where ledger text comes from. Paths are absolute, `/`-separated and
+/// already normalized (see [`crate::path`]); what they map to is up to the
+/// implementation: the local disk, an app sandbox, a Git tree in memory.
+pub trait FileSource: Send + Sync {
+    fn read(&self, path: &str) -> Result<String, SourceError>;
+
+    /// Paths matching a glob pattern, as Python's `glob.glob(pattern,
+    /// recursive=True)` returns them:
+    /// - `*`, `?` and `[...]` match within one path component, `**` across any number;
+    /// - wildcards never match a name starting with `.` (so `._x.bean` and
+    ///   `.git/` are skipped), and `**` does not enter hidden directories;
+    /// - a pattern without wildcards matches itself if the file exists;
+    /// - the result is sorted.
+    ///
+    /// Every include is resolved through this, literal paths included.
+    fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceError {
+    NotFound,
+    Other(String),
+}
+
+impl fmt::Display for SourceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("not found"),
+            Self::Other(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for SourceError {}

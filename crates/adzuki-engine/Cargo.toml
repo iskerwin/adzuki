@@ -1,0 +1,19 @@
+[package]
+name = "adzuki-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-syntax.workspace = true
+glob = { version = "0.3.4", optional = true }
+
+[features]
+default = ["fs"]
+# Reading from the local filesystem. Embedders (iOS, WASM) supply their own FileSource instead.
+fs = ["dep:glob"]

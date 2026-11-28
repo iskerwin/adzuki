@@ -1,0 +1,12 @@
+# Reference oracle: dumps what Python Beancount produces, so adzuki can be diffed against it.
+# The version is pinned exactly; "Python behavior is the spec" only holds if the spec does not drift.
+[project]
+name = "adzuki-oracle"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "beancount==3.2.3",
+]
+
+[tool.uv]
+package = false

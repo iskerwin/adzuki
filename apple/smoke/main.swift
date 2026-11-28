@@ -1,0 +1,33 @@
+// Swift smoke test for the FFI: implement FileSource in Swift, load a ledger
+// with an include through it, and check the result. Run by scripts/swift-smoke.sh.
+import Foundation
+
+final class MemorySource: FileSource {
+    let files: [String: String]
+    init(_ files: [String: String]) { self.files = files }
+
+    func read(path: String) throws -> String {
+        guard let text = files[path] else { throw SourceError.NotFound }
+        return text
+    }
+
+    func glob(pattern: String) throws -> [String] {
+        let prefix = String(pattern.prefix { $0 != "*" })
+        return files.keys.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".bean") }.sorted()
+    }
+}
+
+let source = MemorySource([
+    "/l/main.bean": "include \"journals/*.bean\"\ninclude \"missing.bean\"\n",
+    "/l/journals/2025.bean": "2025-01-01 open Assets:Cash\n",
+    "/l/journals/2026.bean": "",
+])
+let result = ledgerFiles(root: "/l/main.bean", source: source)
+
+func check(_ ok: Bool, _ what: String) {
+    if !ok { print("FAIL: \(what)"); exit(1) }
+}
+check(version() == "0.1.0", "version is \(version())")
+check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
+check(result.errors == ["File glob \"missing.bean\" does not match any files"], "errors \(result.errors)")
+print("swift smoke: ok (\(result.paths.count) files)")

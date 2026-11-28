@@ -1,0 +1,19 @@
+[package]
+name = "adzuki-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "adzuki"
+path = "src/main.rs"
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-syntax.workspace = true
+adzuki-engine.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
