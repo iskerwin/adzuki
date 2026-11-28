@@ -12,6 +12,8 @@ workspace = true
 adzuki-core.workspace = true
 adzuki-syntax.workspace = true
 glob = { version = "0.3.4", optional = true }
+regex = "1.13.2"
+unicode-normalization = "0.1.26"
 
 [features]
 default = ["fs"]

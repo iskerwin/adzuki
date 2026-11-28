@@ -5,7 +5,10 @@ Usage: uv run diff_corpus.py ADZUKI_BIN PATH... [--stage parse] [--show N] [--ou
 Each PATH is a ledger or a directory searched for *.beancount / *.bean.
 Python runs in a forked child per ledger, so a crash in Beancount's C code
 (it segfaults or corrupts its state on division by zero) marks that ledger "undefined" instead of
-killing the run. Exit status: 0 when every defined ledger matches.
+killing the run. A ledger that differs and uses a plugin adzuki has not
+ported yet (adzuki reports it with a LoadError starting with
+UNSUPPORTED) is counted as "unsupported", not as a difference. Exit status:
+0 when every defined, supported ledger matches.
 """
 
 from __future__ import annotations
@@ -30,6 +33,14 @@ def ledgers(paths: list[Path]) -> list[Path]:
         else:
             out.append(p)
     return out
+
+
+UNSUPPORTED = "Plugin not ported to adzuki"
+
+
+def unsupported(dump: dict) -> list[str]:
+    return [e["message"] for e in dump["errors"]
+            if e["type"] == "LoadError" and e["message"].startswith(UNSUPPORTED)]
 
 
 def python_dump(ledger: Path, stage: str, dest: Path) -> str | None:
@@ -66,7 +77,7 @@ def main() -> int:
     a = ap.parse_args()
 
     files = ledgers(a.paths)
-    matched, differ, undefined = 0, [], []
+    matched, differ, undefined, skipped = 0, [], [], []
     with tempfile.TemporaryDirectory() as tmp:
         exp, act = Path(tmp) / "exp.json", Path(tmp) / "act.json"
         for ledger in files:
@@ -80,9 +91,13 @@ def main() -> int:
                 differ.append(ledger)
                 print(f"DIFF {ledger}: adzuki failed: {r.stderr.strip()[:300]}")
                 continue
-            out = compare(json.loads(exp.read_text()), json.loads(act.read_text()))
+            actual = json.loads(act.read_text())
+            out = compare(json.loads(exp.read_text()), actual)
             if not out:
                 matched += 1
+                continue
+            if why := unsupported(actual):
+                skipped.append((ledger, why[0]))
                 continue
             differ.append(ledger)
             print(f"DIFF {ledger}")
@@ -95,7 +110,10 @@ def main() -> int:
                 (a.out / f"{stem}.actual.json").write_text(act.read_text())
     for ledger, why in undefined:
         print(f"UNDEFINED {ledger}: {why}")
-    print(f"{matched} match, {len(differ)} differ, {len(undefined)} undefined, of {len(files)}")
+    for ledger, why in skipped:
+        print(f"UNSUPPORTED {ledger}: {why}")
+    print(f"{matched} match, {len(differ)} differ, {len(undefined)} undefined, "
+          f"{len(skipped)} unsupported, of {len(files)}")
     return 1 if differ else 0
 
 

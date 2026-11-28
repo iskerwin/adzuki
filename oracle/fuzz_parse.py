@@ -212,7 +212,7 @@ def main() -> int:
             if python_dump(src, "parse", exp) is not None:
                 undefined += 1
                 continue
-            r = subprocess.run([str(a.adzuki), "dump", str(src), "-o", str(act)], capture_output=True, text=True)
+            r = subprocess.run([str(a.adzuki), "dump", str(src), "--stage", "parse", "-o", str(act)], capture_output=True, text=True)
             out = [f"adzuki failed: {r.stderr.strip()[:500]}"] if r.returncode else compare(
                 json.loads(exp.read_text()), json.loads(act.read_text()))
             if out:

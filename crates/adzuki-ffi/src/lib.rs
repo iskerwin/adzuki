@@ -14,6 +14,17 @@ uniffi::setup_scaffolding!();
 pub trait FileSource: Send + Sync {
     fn read(&self, path: String) -> Result<String, SourceError>;
     fn glob(&self, pattern: String) -> Result<Vec<String>, SourceError>;
+    /// A file or directory is at `path`.
+    fn exists(&self, path: String) -> bool;
+    /// Every directory under `top`, top-down, names sorted (`os.walk`).
+    fn walk(&self, top: String) -> Result<Vec<WalkDir>, SourceError>;
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct WalkDir {
+    pub root: String,
+    pub dirs: Vec<String>,
+    pub files: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -85,6 +96,22 @@ impl adzuki_engine::FileSource for Bridge {
 
     fn glob(&self, pattern: &str) -> Result<Vec<String>, adzuki_engine::SourceError> {
         self.0.glob(pattern.to_owned()).map_err(into_engine)
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.0.exists(path.to_owned())
+    }
+
+    fn walk(&self, top: &str) -> Result<Vec<adzuki_engine::WalkDir>, adzuki_engine::SourceError> {
+        let dirs = self.0.walk(top.to_owned()).map_err(into_engine)?;
+        Ok(dirs
+            .into_iter()
+            .map(|d| adzuki_engine::WalkDir {
+                root: d.root,
+                dirs: d.dirs,
+                files: d.files,
+            })
+            .collect())
     }
 }
 

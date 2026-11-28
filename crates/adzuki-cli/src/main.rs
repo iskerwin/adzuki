@@ -4,7 +4,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use adzuki_core::FileId;
-use adzuki_engine::{FsSource, load_parsed};
+use adzuki_engine::{FsSource, Stage, load, load_parsed};
 use adzuki_syntax::{TokenKind, lex, python_value};
 use clap::{Parser, Subcommand};
 
@@ -27,12 +27,15 @@ enum Command {
         #[arg(long)]
         roundtrip: bool,
     },
+    /// Load the ledger fully and report its errors, as `bean-check` does.
+    Check { ledger: String },
     /// Write the ledger as canonical JSON (docs/dump-format.md), to diff
     /// against `oracle/dump.py`.
     Dump {
         ledger: String,
-        /// How far to load: `parse`, or `book` (parse, then booking).
-        #[arg(long, default_value = "parse", value_parser = ["parse", "book"])]
+        /// How far to load: `parse`, `book` (then booking) or `full`
+        /// (then plugins and validation, as `loader.load_file`).
+        #[arg(long, default_value = "full", value_parser = ["parse", "book", "full"])]
         stage: String,
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
@@ -44,6 +47,7 @@ enum Command {
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
+        Command::Check { ledger } => check(&ledger),
         Command::Lex { ledger, roundtrip } => lex_ledger(&ledger, roundtrip),
         Command::Dump {
             ledger,
@@ -120,15 +124,31 @@ fn lex_ledger(ledger: &str, roundtrip: bool) -> ExitCode {
     }
 }
 
+fn stage_of(name: &str) -> Stage {
+    match name {
+        "parse" => Stage::Parse,
+        "book" => Stage::Book,
+        _ => Stage::Full,
+    }
+}
+
+fn check(ledger: &str) -> ExitCode {
+    let root = adzuki_core::path::normalize(&absolute(ledger));
+    let loaded = load(&root, &FsSource, Stage::Full);
+    let mut out = std::io::stdout().lock();
+    for e in &loaded.errors {
+        let _ = writeln!(out, "{}:{}: {}\n", e.file, e.line, e.message);
+    }
+    if loaded.errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> ExitCode {
     let root = adzuki_core::path::normalize(&absolute(ledger));
-    let mut parsed = load_parsed(&root, &FsSource);
-    if stage == "book" {
-        let (entries, errors) =
-            adzuki_engine::booking::book(std::mem::take(&mut parsed.directives), &parsed.options);
-        parsed.directives = entries;
-        parsed.errors.extend(errors);
-    }
+    let parsed = load(&root, &FsSource, stage_of(stage));
     let value = dump::Dumper::new(&root).dump(&parsed, stage);
     let text = match serde_json::to_string_pretty(&value) {
         Ok(t) => t + "\n",

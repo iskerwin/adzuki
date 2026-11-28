@@ -71,6 +71,44 @@ fn load_error(message: String) -> Error {
 /// a FIFO queue, duplicates skipped with an error, missing files reported.
 /// Includes come from each file's parsed options, so `option "include"`
 /// counts too, and a file's includes are queued after it is parsed.
+/// How far [`load`] goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// Parsed and sorted, as the loader has entries before booking.
+    Parse,
+    /// Then booked.
+    Book,
+    /// Everything `loader.load_file` does: then plugins and validation.
+    Full,
+}
+
+/// Load `root` as `beancount.loader.load_file` does, up to `stage`.
+pub fn load(root: &str, src: &dyn FileSource, stage: Stage) -> Parsed {
+    let root = path::normalize(root);
+    let mut out = load_parsed(&root, src);
+    if stage == Stage::Parse {
+        return out;
+    }
+    let (entries, errors) = crate::booking::book(std::mem::take(&mut out.directives), &out.options);
+    out.errors.extend(errors);
+    out.directives = entries;
+    if stage == Stage::Full {
+        let ctx = crate::ops::Context {
+            options: &out.options,
+            filename: &root,
+            fs: src,
+        };
+        let (entries, errors) = crate::ops::finish(
+            std::mem::take(&mut out.directives),
+            std::mem::take(&mut out.errors),
+            &ctx,
+        );
+        out.directives = entries;
+        out.errors = errors;
+    }
+    out
+}
+
 pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
     let mut out = Parsed::default();
     let mut queue = VecDeque::from([path::normalize(root)]);
@@ -192,6 +230,12 @@ mod tests {
                 .collect();
             v.sort();
             Ok(v)
+        }
+        fn exists(&self, p: &str) -> bool {
+            self.0.contains_key(p)
+        }
+        fn walk(&self, _: &str) -> Result<Vec<crate::WalkDir>, SourceError> {
+            Ok(Vec::new())
         }
     }
 

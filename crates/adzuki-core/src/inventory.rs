@@ -97,6 +97,15 @@ impl Inventory {
         }
     }
 
+    /// `get_currency_units`: the units of `currency` over every lot, summed
+    /// in order from `0`.
+    pub fn currency_units(&self, currency: &str) -> Decimal {
+        self.positions
+            .iter()
+            .filter(|p| p.currency == currency)
+            .fold(Decimal::ZERO, |sum, p| sum + p.number)
+    }
+
     /// `is_reduced_by`: some lot in `currency` has the opposite sign.
     pub fn is_reduced_by(&self, number: Decimal, currency: &str) -> bool {
         number != Decimal::ZERO

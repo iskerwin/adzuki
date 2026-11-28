@@ -827,7 +827,7 @@ fn quantize_with_tolerance(tolerances: &Tolerances, currency: &str, number: Deci
 
 /// `convert.get_weight` of a posting, as (number, currency); `None` when
 /// a number is still missing.
-fn weight(p: &Posting) -> Option<(Maybe<Decimal>, Maybe<String>)> {
+pub(crate) fn weight(p: &Posting) -> Option<(Maybe<Decimal>, Maybe<String>)> {
     let units = p.units.as_ref()?;
     if let Some(PostingCost::Cost(c)) = &p.cost {
         let Maybe::Some(n) = units.number else {
@@ -849,7 +849,7 @@ fn weight(p: &Posting) -> Option<(Maybe<Decimal>, Maybe<String>)> {
 
 /// Add a booked posting to an inventory (`add_position`). Returns false,
 /// adding nothing, for a posting still incomplete.
-fn add_posting(inv: &mut Inventory, p: &Posting) -> bool {
+pub(crate) fn add_posting(inv: &mut Inventory, p: &Posting) -> bool {
     let Some(Amount {
         number: Maybe::Some(n),
         currency: Maybe::Some(c),

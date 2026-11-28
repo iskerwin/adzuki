@@ -424,6 +424,36 @@ impl std::ops::Mul for Decimal {
 
 /// Python's `str(Decimal)`: positional unless the exponent is positive or
 /// the number is smaller than 1E-6, then scientific (`1E-7`, `2E+1`).
+impl Decimal {
+    /// `format(x, "f")`: fixed point, never an exponent. This is how
+    /// Beancount's default display formatter writes numbers into text.
+    pub fn to_fixed(self) -> String {
+        let mut out = String::new();
+        if self.neg {
+            out.push('-');
+        }
+        let c = self.coef.to_string();
+        if self.exp >= 0 {
+            out.push_str(&c);
+            if self.coef != 0 {
+                out.extend(std::iter::repeat_n('0', self.exp as usize));
+            }
+        } else {
+            let frac = (-self.exp) as usize;
+            if c.len() > frac {
+                out.push_str(&c[..c.len() - frac]);
+                out.push('.');
+                out.push_str(&c[c.len() - frac..]);
+            } else {
+                out.push_str("0.");
+                out.extend(std::iter::repeat_n('0', frac - c.len()));
+                out.push_str(&c);
+            }
+        }
+        out
+    }
+}
+
 impl fmt::Display for Decimal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let c = self.coef.to_string();

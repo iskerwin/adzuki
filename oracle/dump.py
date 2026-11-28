@@ -2,7 +2,8 @@
 
 Usage: uv run dump.py LEDGER [--stage full|book|parse] [-o OUT.json]
 
-`full` (the default) is what `loader.load_file` returns. `parse` stops
+`full` (the default) is what `loader.load_file` returns, run through
+`loader._load` so no pickle cache is read or written next to the ledger. `parse` stops
 before booking: entries are parsed, merged across includes and sorted, as
 the loader has them just before `booking.book`. `book` is `parse` followed
 by `booking.book`, before plugins and validation.
@@ -100,10 +101,11 @@ class Dumper:
 
 
 def load(ledger: Path, stage: str):
-    if stage == "full":
-        return loader.load_file(str(ledger))
-    # Mirrors the start of loader._load (Beancount 3.2.3).
     path = os.path.normpath(os.path.abspath(ledger))
+    if stage == "full":
+        # load_file without its cache (Beancount 3.2.3).
+        return loader._load([(path, True)], None, None, None)
+    # Mirrors the start of loader._load.
     entries, errors, options = loader._parse_recursive([(path, True)], None, None)
     entries.sort(key=data.entry_sortkey)
     if stage == "book":

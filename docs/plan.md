@@ -73,14 +73,15 @@ core     types and errors; no IO, no global state
 |---|---|
 | Position, Inventory | Done. Python's dict order: an update keeps its place, zero removes, a new lot appends |
 | Booking, interpolation, tolerances | Done. `adzuki dump --stage book` matches Python on the real ledger, both demo ledgers, the 4 examples, the 482 docstring ledgers and 12,000 fuzzed ledgers (`oracle/fuzz_book.py`: every method, partial, ambiguous and impossible reductions, two commodities, cost and price forms, the tolerance options; every booking error is hit). Error messages are plain text, not Python’s embedded reprs; the diff does not compare messages |
-| Documents, pad, balance; `check_commodity`; validation | Not started |
-| `adzuki check`, full-stage dump | Not started |
+| Documents, pad, balance; `check_commodity`; validation | Done. The plugin pipeline is Python's (documents, the user's plugins, pad, balance; re-sorted after each; a failing plugin keeps its input); validation is the basic set |
+| `adzuki check`, `adzuki dump --stage full` | Done. Full dumps match Python on the real ledger, both demo ledgers, the 4 examples, 437 of the 482 docstring ledgers (the other 45: 43 use plugins not yet ported, 2 crash Python) and 3,300 fuzzed ledgers (`oracle/fuzz_full.py`: pads on parents, failing and tolerant balances, closes, duplicates, documents found on disk, currency constraints, `check_commodity` configurations, `raw` mode) |
+| Beancount's other plugins | Not started; 15 of them, used by the corpus (`auto_accounts` most) |
 
 ## Testing
 
 - **Differential:** `oracle/dump.py` and `adzuki dump` emit the same format ([dump-format.md](dump-format.md)); `oracle/compare.py` reports differences. Deliberate ones are listed in [deviations.md](deviations.md).
 - **Corpus:** Ledger X's fixtures (MIT); Beancount's own test inputs, fetched at a pinned commit into a cache at test time and never vendored; the real ledger, local only; generated ledgers (proptest).
-- **Properties:** the lexer is lossless on any input (proptest); the parser and booking are fuzzed against Python (`oracle/fuzz_parse.py`, `oracle/fuzz_book.py`).
+- **Properties:** the lexer is lossless on any input (proptest); the parser, booking and the whole load are fuzzed against Python (`oracle/fuzz_parse.py`, `oracle/fuzz_book.py`, `oracle/fuzz_full.py`).
 - **Parser tables:** `uv run --no-project scripts/gen-parser-tables.py --check` regenerates `tables.rs` with bison ≥ 3.8 and checks the automaton against Beancount's grammar.
 - **Apple:** CI builds the XCFramework on macOS and runs a Swift smoke test against it.
 

@@ -359,6 +359,12 @@ pub enum ErrorKind {
     ReductionError,
     AmbiguousMatchError,
     InterpolationError,
+    DocumentError,
+    PadError,
+    BalanceError,
+    ValidationError,
+    CheckCommodityError,
+    ConfigError,
 }
 
 impl ErrorKind {
@@ -374,6 +380,12 @@ impl ErrorKind {
             Self::ReductionError => "ReductionError",
             Self::AmbiguousMatchError => "AmbiguousMatchError",
             Self::InterpolationError => "InterpolationError",
+            Self::DocumentError => "DocumentError",
+            Self::PadError => "PadError",
+            Self::BalanceError => "BalanceError",
+            Self::ValidationError => "ValidationError",
+            Self::CheckCommodityError => "CheckCommodityError",
+            Self::ConfigError => "ConfigError",
         }
     }
 }

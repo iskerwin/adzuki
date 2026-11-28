@@ -16,6 +16,25 @@ pub trait FileSource: Send + Sync {
     ///
     /// Every include is resolved through this, literal paths included.
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError>;
+
+    /// `os.path.exists`: a file or directory is there (document files need
+    /// not be text).
+    fn exists(&self, path: &str) -> bool;
+
+    /// `os.walk(top, followlinks=True)` as `beancount.core.account.walk`
+    /// runs it: top-down, each directory's subdirectories and files sorted,
+    /// and subdirectories visited in that order. Hidden names are included.
+    /// Empty when `top` is not a directory.
+    fn walk(&self, top: &str) -> Result<Vec<WalkDir>, SourceError>;
+}
+
+/// One directory of a [`FileSource::walk`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WalkDir {
+    /// `top` itself, then `root + "/" + dir` below it.
+    pub root: String,
+    pub dirs: Vec<String>,
+    pub files: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -51,6 +51,7 @@ def main() -> None:
         "scaleb": lambda x, y: x.scaleb(int(y.as_tuple().exponent)),
         "quantize": lambda x, y: x.quantize(y),
         "digits": lambda x, y: len(x.as_tuple().digits),
+        "fixed": lambda x, y: format(x, "f"),
     }
     out = []
     for _ in range(a.count):

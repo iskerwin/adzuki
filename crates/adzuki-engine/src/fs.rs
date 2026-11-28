@@ -1,4 +1,4 @@
-use crate::{FileSource, SourceError};
+use crate::{FileSource, SourceError, WalkDir};
 
 /// Reads from the local filesystem.
 #[derive(Clone, Copy, Debug, Default)]
@@ -29,6 +29,42 @@ impl FileSource for FsSource {
         // is the only reproducible choice; see docs/deviations.md.
         out.sort();
         Ok(out)
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        std::path::Path::new(path).exists()
+    }
+
+    fn walk(&self, top: &str) -> Result<Vec<WalkDir>, SourceError> {
+        let mut out = Vec::new();
+        if std::path::Path::new(top).is_dir() {
+            walk_into(top.to_owned(), &mut out);
+        }
+        Ok(out)
+    }
+}
+
+/// `os.walk` ignores directories it can't list, and (following links)
+/// counts a link to a directory as a directory.
+fn walk_into(root: String, out: &mut Vec<WalkDir>) {
+    let Ok(read) = std::fs::read_dir(&root) else {
+        return;
+    };
+    let (mut dirs, mut files) = (Vec::new(), Vec::new());
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.path().is_dir() {
+            dirs.push(name);
+        } else {
+            files.push(name);
+        }
+    }
+    dirs.sort();
+    files.sort();
+    let below: Vec<String> = dirs.iter().map(|d| format!("{root}/{d}")).collect();
+    out.push(WalkDir { root, dirs, files });
+    for d in below {
+        walk_into(d, out);
     }
 }
 

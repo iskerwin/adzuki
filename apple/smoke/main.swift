@@ -15,6 +15,10 @@ final class MemorySource: FileSource {
         let prefix = String(pattern.prefix { $0 != "*" })
         return files.keys.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".bean") }.sorted()
     }
+
+    func exists(path: String) -> Bool { files[path] != nil }
+
+    func walk(top: String) throws -> [WalkDir] { [] }
 }
 
 let source = MemorySource([

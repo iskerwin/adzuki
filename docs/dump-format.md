@@ -19,7 +19,7 @@ Both engines write one JSON document per ledger: `oracle/dump.py` for Python Bea
 
 | Item | Rule |
 |---|---|
-| `stage` | `parse`: entries parsed, merged across includes and sorted, before booking (`loader._parse_recursive` then `entry_sortkey`). `book`: `parse` followed by `booking.book`, before plugins and validation. `full`: what `loader.load_file` returns, after booking and plugins. Dumps of different stages never match |
+| `stage` | `parse`: entries parsed, merged across includes and sorted, before booking (`loader._parse_recursive` then `entry_sortkey`). `book`: `parse` followed by `booking.book`, before plugins and validation. `full` (the default): what `loader.load_file` returns, after booking, plugins and validation (dump.py calls `loader._load`, skipping the pickle cache). Dumps of different stages never match |
 | Entries | In loader order. A different order is a difference |
 | Records | Every Beancount namedtuple (entries, `Posting`, `Amount`, `Cost`, `CostSpec`) is an object whose `type` is the class name and whose other keys are its fields |
 | Missing values | Python's `MISSING` (an amount or number not yet booked) is `{"type": "MISSING"}` |

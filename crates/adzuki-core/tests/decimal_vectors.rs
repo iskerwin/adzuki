@@ -47,6 +47,7 @@ fn matches_python() {
                 Err(_) => "Undefined".into(),
             },
             "digits" => a.digit_count().to_string(),
+            "fixed" => a.to_fixed(),
             _ => panic!("unknown op {op}"),
         };
         checked += 1;

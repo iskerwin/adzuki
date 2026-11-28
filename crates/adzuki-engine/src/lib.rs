@@ -1,5 +1,5 @@
-//! Loading a ledger: parsing every included file today; booking and
-//! validation later in M1.
+//! Loading a ledger as `beancount.loader.load_file` does: parse every
+//! included file, book, run the plugins, validate.
 //!
 //! The engine never touches the filesystem itself. Every read goes through a
 //! [`FileSource`], so the same code runs on the command line, in Ledger X
@@ -9,10 +9,11 @@ pub mod booking;
 #[cfg(feature = "fs")]
 mod fs;
 mod loader;
+pub mod ops;
 pub use adzuki_core::path;
 mod source;
 
 #[cfg(feature = "fs")]
 pub use fs::FsSource;
-pub use loader::{Parsed, SourceFile, load_parsed};
-pub use source::{FileSource, SourceError};
+pub use loader::{Parsed, SourceFile, Stage, load, load_parsed};
+pub use source::{FileSource, SourceError, WalkDir};
