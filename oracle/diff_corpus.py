@@ -32,6 +32,16 @@ def ledgers(paths: list[Path]) -> list[Path]:
     return out
 
 
+def divides_by_zero(dump: dict) -> bool:
+    """Whether adzuki reports an expression dividing by zero (deviation 4).
+
+    Python's result there is undefined: it may crash, report SystemError
+    later, or silently drop the entry, so such a ledger is not compared.
+    """
+    return any(e["type"] == "ParserSyntaxError" and e["message"].startswith(("DivisionByZero:", "Undefined:"))
+               for e in dump["errors"])
+
+
 def python_dump(ledger: Path, stage: str, dest: Path) -> str | None:
     """Dump in a child process; None on success, else why it failed."""
     pid = os.fork()
@@ -80,9 +90,13 @@ def main() -> int:
                 differ.append(ledger)
                 print(f"DIFF {ledger}: adzuki failed: {r.stderr.strip()[:300]}")
                 continue
-            out = compare(json.loads(exp.read_text()), json.loads(act.read_text()))
+            actual = json.loads(act.read_text())
+            out = compare(json.loads(exp.read_text()), actual)
             if not out:
                 matched += 1
+                continue
+            if divides_by_zero(actual):
+                undefined.append((ledger, "an expression divides by zero"))
                 continue
             differ.append(ledger)
             print(f"DIFF {ledger}")

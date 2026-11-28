@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 from compare import compare
-from diff_corpus import python_dump
+from diff_corpus import divides_by_zero, python_dump
 
 R = random.Random()
 
@@ -213,8 +213,12 @@ def main() -> int:
                 undefined += 1
                 continue
             r = subprocess.run([str(a.adzuki), "dump", str(src), "--stage", "parse", "-o", str(act)], capture_output=True, text=True)
-            out = [f"adzuki failed: {r.stderr.strip()[:500]}"] if r.returncode else compare(
-                json.loads(exp.read_text()), json.loads(act.read_text()))
+            actual = None if r.returncode else json.loads(act.read_text())
+            out = [f"adzuki failed: {r.stderr.strip()[:500]}"] if actual is None else compare(
+                json.loads(exp.read_text()), actual)
+            if out and actual is not None and divides_by_zero(actual):
+                undefined += 1
+                continue
             if out:
                 fails += 1
                 case = keep / f"case-{seed}-{n}.bean"

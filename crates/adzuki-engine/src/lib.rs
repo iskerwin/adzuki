@@ -8,6 +8,7 @@
 pub mod booking;
 #[cfg(feature = "fs")]
 mod fs;
+mod held;
 mod loader;
 pub mod ops;
 pub use adzuki_core::path;

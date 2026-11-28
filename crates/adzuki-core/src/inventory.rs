@@ -5,6 +5,10 @@
 //! this is an ordered list with the same rules: updating a key keeps its
 //! place and takes the incoming cost, reaching zero removes it, and a new
 //! key goes at the end.
+//!
+//! A lot's cost is a [`Cost`] by default. Booking also keeps positions
+//! whose cost is still unfinished, as Python's booking does, so the cost
+//! type is a parameter.
 
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
@@ -13,10 +17,10 @@ use crate::Decimal;
 use crate::data::Cost;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Position {
+pub struct Position<C = Cost> {
     pub number: Decimal,
     pub currency: String,
-    pub cost: Option<Cost>,
+    pub cost: Option<C>,
 }
 
 /// What adding to an inventory did (`MatchResult`).
@@ -33,9 +37,9 @@ pub fn same_sign(a: Decimal, b: Decimal) -> bool {
     (a >= Decimal::ZERO) == (b >= Decimal::ZERO)
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct Inventory {
-    positions: Vec<Position>,
+#[derive(Clone, Debug)]
+pub struct Inventory<C = Cost> {
+    positions: Vec<Position<C>>,
     /// Positions by the hash of their key, once there are enough of them
     /// for a scan to cost more than hashing (Python's dict lookup).
     index: Option<(RandomState, HashMap<u64, Vec<usize>>)>,
@@ -44,19 +48,24 @@ pub struct Inventory {
 /// Inventories with more positions than this are indexed.
 const INDEX_AT: usize = 16;
 
-impl PartialEq for Inventory {
+impl<C> Default for Inventory<C> {
+    fn default() -> Self {
+        Self {
+            positions: Vec::new(),
+            index: None,
+        }
+    }
+}
+
+impl<C: PartialEq> PartialEq for Inventory<C> {
     fn eq(&self, other: &Self) -> bool {
         self.positions == other.positions
     }
 }
 
-impl Eq for Inventory {}
+impl<C: Eq> Eq for Inventory<C> {}
 
-impl Inventory {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
+impl<C: Clone + Eq + Hash> Inventory<C> {
     pub fn is_empty(&self) -> bool {
         self.positions.is_empty()
     }
@@ -65,19 +74,19 @@ impl Inventory {
         self.positions.len()
     }
 
-    pub fn iter(&self) -> std::slice::Iter<'_, Position> {
+    pub fn iter(&self) -> std::slice::Iter<'_, Position<C>> {
         self.positions.iter()
     }
 
-    fn key_hash(state: &RandomState, currency: &str, cost: Option<&Cost>) -> u64 {
+    fn key_hash(state: &RandomState, currency: &str, cost: Option<&C>) -> u64 {
         let mut h = state.build_hasher();
         currency.hash(&mut h);
         cost.hash(&mut h);
         h.finish()
     }
 
-    fn find(&self, currency: &str, cost: Option<&Cost>) -> Option<usize> {
-        let is = |p: &Position| p.currency == currency && p.cost.as_ref() == cost;
+    fn find(&self, currency: &str, cost: Option<&C>) -> Option<usize> {
+        let is = |p: &Position<C>| p.currency == currency && p.cost.as_ref() == cost;
         match &self.index {
             None => self.positions.iter().position(is),
             Some((state, index)) => index
@@ -89,7 +98,7 @@ impl Inventory {
     }
 
     /// Index the position just pushed, building the index when it is due.
-    fn reindex_last(&mut self, currency: &str, cost: Option<&Cost>) {
+    fn reindex_last(&mut self, currency: &str, cost: Option<&C>) {
         if let Some((state, index)) = &mut self.index {
             let h = Self::key_hash(state, currency, cost);
             index.entry(h).or_default().push(self.positions.len() - 1);
@@ -107,7 +116,7 @@ impl Inventory {
     }
 
     /// Drop the removed position `i` from the index and shift those after it.
-    fn unindex(&mut self, i: usize, currency: &str, cost: Option<&Cost>) {
+    fn unindex(&mut self, i: usize, currency: &str, cost: Option<&C>) {
         let Some((state, index)) = &mut self.index else {
             return;
         };
@@ -130,8 +139,8 @@ impl Inventory {
         &mut self,
         number: Decimal,
         currency: &str,
-        cost: Option<&Cost>,
-    ) -> (Option<Position>, MatchResult) {
+        cost: Option<&C>,
+    ) -> (Option<Position<C>>, MatchResult) {
         match self.find(currency, cost) {
             Some(i) => {
                 let prev = self.positions[i].clone();
@@ -200,6 +209,12 @@ impl Inventory {
 
     pub fn currencies(&self) -> BTreeSet<&str> {
         self.positions.iter().map(|p| p.currency.as_str()).collect()
+    }
+}
+
+impl Inventory {
+    pub fn new() -> Self {
+        Self::default()
     }
 
     pub fn cost_currencies(&self) -> BTreeSet<&str> {

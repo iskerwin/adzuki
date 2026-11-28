@@ -10,11 +10,10 @@ use std::collections::{HashMap, HashSet};
 
 use adzuki_core::Decimal;
 use adzuki_core::data::{Amount, Directive, Error, ErrorKind, Kind, Maybe};
-use adzuki_core::inventory::Inventory;
 use adzuki_syntax::options::{OptValue, Options};
 
 use super::{Context, Outcome, all_accounts, error, is_under};
-use crate::booking::add_posting;
+use crate::held::Held;
 
 /// `get_balance_tolerance`.
 pub(super) fn tolerance(number: Decimal, explicit: Option<Decimal>, options: &Options) -> Decimal {
@@ -89,73 +88,95 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
         })
         .collect();
 
-    let mut balances: HashMap<String, Inventory> = HashMap::new();
+    let mut balances: HashMap<String, Held> = HashMap::new();
     let mut errors: Vec<Error> = Vec::new();
     let mut out = Vec::with_capacity(entries.len());
-    for mut entry in entries {
-        match &mut entry.kind {
-            Kind::Transaction { postings, .. } => {
-                for p in postings.iter() {
-                    if realized_set.contains(p.account.as_str()) {
-                        add_posting(balances.entry(p.account.clone()).or_default(), p);
-                    }
-                }
-            }
-            Kind::Balance {
-                account,
-                amount,
-                tolerance: tol,
-                diff_amount,
-            } => {
-                let currency = amount.currency.as_option().cloned().unwrap_or_default();
-                match open_currencies.get(account.as_str()) {
-                    None => errors.push(error(
-                        ErrorKind::BalanceError,
-                        &entry.meta,
-                        format!("Invalid reference to unknown account '{account}'"),
-                    )),
-                    Some(Some(cs)) if !cs.is_empty() && !cs.contains(&currency) => {
-                        errors.push(error(
-                            ErrorKind::BalanceError,
-                            &entry.meta,
-                            format!("Invalid currency '{currency}' for Balance directive: "),
-                        ))
-                    }
-                    _ => {}
-                }
-                let Maybe::Some(expected) = amount.number else {
-                    out.push(entry);
-                    continue;
-                };
-                let mut total = Inventory::new();
-                for a in subtree(&realized, account) {
-                    if let Some(inv) = balances.get(a) {
-                        for p in inv.iter() {
-                            total.add(p.number, &p.currency, p.cost.as_ref());
+    // Where this check wrote a `diff_amount`, and what was there before.
+    let mut written: Vec<(usize, Option<Amount>)> = Vec::new();
+    let mut rest = entries.into_iter();
+    while let Some(mut entry) = rest.next() {
+        let step = 'step: {
+            match &mut entry.kind {
+                Kind::Transaction { postings, .. } => {
+                    for p in postings.iter() {
+                        if realized_set.contains(p.account.as_str())
+                            && let Err(raised) =
+                                balances.entry(p.account.clone()).or_default().add(p)
+                        {
+                            break 'step Err(raised);
                         }
                     }
                 }
-                let accumulated = total.currency_units(&currency);
-                let diff = accumulated - expected;
-                if diff.abs() > tolerance(expected, *tol, ctx.options) {
-                    let message = format!(
-                        "Balance failed for '{account}': expected {} != accumulated {} ({} {})",
-                        amount_str(expected, &currency),
-                        amount_str(accumulated, &currency),
-                        diff.abs().to_fixed(),
-                        if diff > Decimal::ZERO {
-                            "too much"
-                        } else {
-                            "too little"
-                        },
-                    );
-                    errors.push(error(ErrorKind::BalanceError, &entry.meta, message));
-                    *diff_amount = Some(Amount::new(diff, currency));
+                Kind::Balance {
+                    account,
+                    amount,
+                    tolerance: tol,
+                    diff_amount,
+                } => {
+                    let currency = amount.currency.as_option().cloned().unwrap_or_default();
+                    match open_currencies.get(account.as_str()) {
+                        None => errors.push(error(
+                            ErrorKind::BalanceError,
+                            &entry.meta,
+                            format!("Invalid reference to unknown account '{account}'"),
+                        )),
+                        Some(Some(cs)) if !cs.is_empty() && !cs.contains(&currency) => {
+                            errors.push(error(
+                                ErrorKind::BalanceError,
+                                &entry.meta,
+                                format!("Invalid currency '{currency}' for Balance directive: "),
+                            ))
+                        }
+                        _ => {}
+                    }
+                    let Maybe::Some(expected) = amount.number else {
+                        break 'step Ok(());
+                    };
+                    let mut total = Held::default();
+                    for a in subtree(&realized, account) {
+                        if let Some(inv) = balances.get(a)
+                            && let Err(raised) = total.merge(inv)
+                        {
+                            break 'step Err(raised);
+                        }
+                    }
+                    let accumulated = match total.currency_units(&currency) {
+                        Ok(n) => n,
+                        Err(raised) => break 'step Err(raised),
+                    };
+                    let diff = accumulated - expected;
+                    if diff.abs() > tolerance(expected, *tol, ctx.options) {
+                        let message = format!(
+                            "Balance failed for '{account}': expected {} != accumulated {} ({} {})",
+                            amount_str(expected, &currency),
+                            amount_str(accumulated, &currency),
+                            diff.abs().to_fixed(),
+                            if diff > Decimal::ZERO {
+                                "too much"
+                            } else {
+                                "too little"
+                            },
+                        );
+                        errors.push(error(ErrorKind::BalanceError, &entry.meta, message));
+                        let old = diff_amount.replace(Amount::new(diff, currency));
+                        written.push((out.len(), old));
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        };
+        out.push(entry);
+        if let Err(raised) = step {
+            // Python raised: the plugin fails and its input passes through.
+            for (i, old) in written {
+                if let Kind::Balance { diff_amount, .. } = &mut out[i].kind {
+                    *diff_amount = old;
                 }
             }
-            _ => {}
+            out.extend(rest);
+            return Err((out, raised.0.into()));
         }
-        out.push(entry);
     }
     Ok((out, errors))
 }

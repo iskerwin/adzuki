@@ -612,4 +612,27 @@ mod tests {
             );
         }
     }
+
+    /// Python's balance check adds every posting, even one whose number
+    /// booking left `MISSING`; summing that currency raises, so the plugin
+    /// fails and its input passes through with no balance errors.
+    #[test]
+    fn a_missing_number_in_a_checked_account_fails_the_balance_plugin() {
+        let src = "2024-01-01 open Assets:B\n2024-01-01 open Assets:Cash\n\
+            2024-01-02 * \"buy\"\n  Assets:B  2 AAPL {12.5 EUR}\n  Assets:B  HOOL {{100 USD}}\n  Assets:Cash  -25 USD\n\
+            2024-01-03 balance Assets:B  1 HOOL\n2024-01-03 balance Assets:Cash  -24 USD\n";
+        let (entries, mut errors) = load(src, &no_files());
+        errors.sort();
+        let file = || "/l/main.bean".to_owned();
+        assert_eq!(
+            errors,
+            [
+                ("BookingError", file(), 3),
+                ("InterpolationError", file(), 5),
+                ("LoadError", "<load>".into(), 0),
+                ("ValidationError", file(), 3),
+            ]
+        );
+        assert!(diff_amounts(&entries).is_empty());
+    }
 }

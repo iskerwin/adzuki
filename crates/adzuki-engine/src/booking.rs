@@ -17,12 +17,14 @@
 
 use std::collections::HashMap;
 
-use adzuki_core::Decimal;
 use adzuki_core::data::{
     Amount, Booking, Cost, CostSpec, Directive, Error, ErrorKind, Kind, Maybe, Meta, MetaValue,
     Posting, PostingCost, Tolerances,
 };
 use adzuki_core::inventory::Inventory;
+
+use crate::held::{Cur, LotCost, Lots, hold};
+use adzuki_core::Decimal;
 use adzuki_syntax::options::{OptValue, Options};
 
 /// How Python prints `MISSING` when it ends up as a dict key.
@@ -68,30 +70,6 @@ fn div(a: Decimal, b: Decimal) -> Option<Decimal> {
     a.checked_div(b).ok()
 }
 
-/// A currency while it is being resolved: absent, `MISSING`, or known.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Cur {
-    No,
-    Missing,
-    Is(String),
-}
-
-impl Cur {
-    fn of(m: &Maybe<String>) -> Cur {
-        match m {
-            Maybe::Missing => Cur::Missing,
-            Maybe::Some(s) => Cur::Is(s.clone()),
-        }
-    }
-
-    fn as_str(&self) -> Option<&str> {
-        match self {
-            Cur::Is(s) => Some(s),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 struct Refer {
     index: usize,
@@ -114,7 +92,7 @@ fn bucket(r: &Refer) -> Option<String> {
 }
 
 /// The running inventory of every account.
-pub type Balances = HashMap<String, Inventory>;
+type Balances = HashMap<String, Lots>;
 
 /// `booking.book`: book every transaction, then report postings that are
 /// still incomplete.
@@ -136,7 +114,7 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
         methods,
         default,
         balances: Balances::new(),
-        phantoms: HashMap::new(),
+        unheld: HashMap::new(),
         errors: Vec::new(),
     };
     let mut out = Vec::with_capacity(entries.len());
@@ -185,11 +163,11 @@ struct Booker<'o> {
     methods: HashMap<String, Booking>,
     default: Booking,
     balances: Balances,
-    /// Per account, the (units, cost) currencies of postings left
-    /// incomplete. Python adds them to the inventory like any other; there
-    /// they only show in `currencies()` and `cost_currencies()`, since any
-    /// other use of them crashes.
-    phantoms: HashMap<String, Vec<(Cur, Cur)>>,
+    /// Per account, the (units, cost) currencies of booked postings with no
+    /// number or no currency, which an inventory cannot hold. Python holds
+    /// them; they only show in `currencies()` and `cost_currencies()`, since
+    /// any other use of them crashes.
+    unheld: HashMap<String, Vec<(Cur, Cur)>>,
     errors: Vec<Error>,
 }
 
@@ -235,17 +213,16 @@ impl Booker<'_> {
             MetaValue::Tolerances(tolerances_max),
         );
         for p in &booked_all {
-            if !add_posting(self.balances.entry(p.account.clone()).or_default(), p) {
+            if !hold(self.balances.entry(p.account.clone()).or_default(), p) {
                 let units = p
                     .units
                     .as_ref()
                     .map_or(Cur::Missing, |u| Cur::of(&u.currency));
-                let cost = match &p.cost {
-                    Some(PostingCost::Spec(c)) => Cur::of(&c.currency),
-                    Some(PostingCost::Cost(c)) => Cur::Is(c.currency.clone()),
-                    None => Cur::No,
-                };
-                self.phantoms
+                let cost = p
+                    .cost
+                    .as_ref()
+                    .map_or(Cur::No, |c| LotCost::of(c).currency());
+                self.unheld
                     .entry(p.account.clone())
                     .or_default()
                     .push((units, cost));
@@ -266,17 +243,19 @@ impl Booker<'_> {
                 set.push(c);
             }
         };
-        if let Some(inv) = self.balances.get(account) {
-            let real = if of_cost {
-                inv.cost_currencies()
-            } else {
-                inv.currencies()
-            };
-            for c in real {
-                put(Cur::Is(c.to_owned()));
+        for p in self
+            .balances
+            .get(account)
+            .into_iter()
+            .flat_map(Inventory::iter)
+        {
+            match (&p.cost, of_cost) {
+                (_, false) => put(Cur::Is(p.currency.clone())),
+                (Some(c), true) => put(c.currency()),
+                (None, true) => {}
             }
         }
-        for (units, cost) in self.phantoms.get(account).into_iter().flatten() {
+        for (units, cost) in self.unheld.get(account).into_iter().flatten() {
             put(if of_cost { cost.clone() } else { units.clone() });
         }
         if set.len() == 1 { set.pop() } else { None }
@@ -430,7 +409,7 @@ impl Booker<'_> {
         entry: &Directive,
         group: Vec<Posting>,
     ) -> Result<Vec<Posting>, Vec<Error>> {
-        let mut local: HashMap<String, Inventory> = HashMap::new();
+        let mut local: HashMap<String, Lots> = HashMap::new();
         let mut booked = Vec::new();
         for posting in group {
             let units = posting
@@ -455,7 +434,7 @@ impl Booker<'_> {
             // The transaction's own view of the account: the shared balance
             // until a reduction here changes it, then a copy (Python copies
             // every account up front; only a reduction can tell the difference).
-            let empty = Inventory::new();
+            let empty = Lots::default();
             let balance = local
                 .get(&posting.account)
                 .or_else(|| self.balances.get(&posting.account))
@@ -472,16 +451,18 @@ impl Booker<'_> {
                             cost: c.clone(),
                         })
                     })
-                    .filter(|l| cost_number.is_none_or(|n| l.cost.number == n))
+                    // A lot still at a spec has no number to compare: Python
+                    // raises `AttributeError` there (deviation 8).
+                    .filter(|l| cost_number.is_none_or(|n| l.cost.number() == Some(n)))
                     .filter(|l| match &spec.currency {
-                        Maybe::Some(c) => l.cost.currency == *c,
+                        Maybe::Some(c) => l.cost.currency() == Cur::Is(c.clone()),
                         Maybe::Missing => true,
                     })
-                    .filter(|l| spec.date.is_none_or(|dt| l.cost.date == Some(dt)))
+                    .filter(|l| spec.date.is_none_or(|dt| l.cost.date() == Some(dt)))
                     .filter(|l| {
                         spec.label
                             .as_deref()
-                            .is_none_or(|lb| lb.is_empty() || l.cost.label.as_deref() == Some(lb))
+                            .is_none_or(|lb| lb.is_empty() || l.cost.label() == Some(lb))
                     })
                     .collect();
                 if matches.is_empty() {
@@ -502,7 +483,7 @@ impl Booker<'_> {
                         .unwrap_or_default()
                 });
                 for r in &reductions {
-                    add_posting(balance, r);
+                    hold(balance, r);
                 }
                 booked.extend(reductions);
             } else {
@@ -524,13 +505,13 @@ impl Booker<'_> {
 struct Lot {
     number: Decimal,
     currency: String,
-    cost: Cost,
+    cost: LotCost,
 }
 
 fn reduce_with(posting: &Posting, number: Decimal, lot: &Lot) -> Posting {
     let mut p = posting.clone();
     p.units = Some(Amount::new(number, lot.currency.clone()));
-    p.cost = Some(PostingCost::Cost(lot.cost.clone()));
+    p.cost = Some(lot.cost.posting_cost());
     p
 }
 
@@ -583,7 +564,7 @@ fn match_lots(
                 if exact.is_empty() {
                     (r, error, insufficient)
                 } else {
-                    exact.sort_by_key(|m| m.cost.date);
+                    exact.sort_by_key(|m| m.cost.date());
                     (
                         vec![reduce_with(posting, -exact[0].number, exact[0])],
                         false,
@@ -597,10 +578,11 @@ fn match_lots(
         Booking::Fifo | Booking::Lifo | Booking::Hifo => {
             let mut order: Vec<&Lot> = matches.iter().collect();
             match method {
-                Booking::Fifo => order.sort_by_key(|a| a.cost.date),
+                Booking::Fifo => order.sort_by_key(|a| a.cost.date()),
                 // sorted(reverse=True) is stable: ties keep their order.
-                Booking::Lifo => order.sort_by_key(|a| std::cmp::Reverse(a.cost.date)),
-                _ => order.sort_by_key(|a| std::cmp::Reverse(a.cost.number)),
+                Booking::Lifo => order.sort_by_key(|a| std::cmp::Reverse(a.cost.date())),
+                // A spec has no number; Python raises there (deviation 8).
+                _ => order.sort_by_key(|a| std::cmp::Reverse(a.cost.number())),
             }
             let mut remaining = number.abs();
             let mut out = Vec::new();
@@ -854,24 +836,6 @@ pub(crate) fn weight(p: &Posting) -> Option<(Maybe<Decimal>, Maybe<String>)> {
         }
         None => Some((units.number.clone(), units.currency.clone())),
     }
-}
-
-/// Add a booked posting to an inventory (`add_position`). Returns false,
-/// adding nothing, for a posting still incomplete.
-pub(crate) fn add_posting(inv: &mut Inventory, p: &Posting) -> bool {
-    let Some(Amount {
-        number: Maybe::Some(n),
-        currency: Maybe::Some(c),
-    }) = &p.units
-    else {
-        return false;
-    };
-    match &p.cost {
-        None => inv.add(*n, c, None),
-        Some(PostingCost::Cost(cost)) => inv.add(*n, c, Some(cost)),
-        Some(PostingCost::Spec(_)) => return false,
-    };
-    true
 }
 
 /// `convert_costspec_to_cost`.
@@ -1289,5 +1253,21 @@ mod tests {
             2024-01-02 * \"a\"\n  Assets:B  0 HOOL {{10 USD}}\n  Assets:C  -10 USD\n";
         let (_, err) = run(src);
         assert_eq!(err, [("BookingError", 3)]);
+    }
+
+    /// Python keeps a posting left incomplete in the inventory under its
+    /// cost spec, and a later reduction with no cost number matches it.
+    #[test]
+    fn an_incomplete_lot_can_be_reduced() {
+        let src = "2024-01-01 open Assets:B\n2024-01-01 open Assets:Cash\n\
+            2024-01-02 * \"buy\"\n  Assets:B  AAPL {{125.50 USD}}\n  Assets:B  3.5 HOOL {100 USD}\n  Assets:Cash  -100.00 USD\n\
+            2024-01-03 * \"sell\"\n  Assets:B  -3 HOOL {}\n  Assets:Cash  300 USD\n";
+        let (txns, err) = run(src);
+        assert_eq!(err, [("InterpolationError", 4), ("BookingError", 3)]);
+        let sold = &txns[1].1[0];
+        assert_eq!(
+            (sold.1.as_str(), sold.2.as_deref()),
+            ("-3 HOOL", Some("100"))
+        );
     }
 }

@@ -63,7 +63,7 @@ impl fmt::Debug for Date {
 }
 
 /// A value that may be Python's `MISSING` before booking.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Maybe<T> {
     Missing,
     Some(T),
@@ -95,7 +95,7 @@ impl Amount {
 }
 
 /// `CostSpec`: the `{...}` of a posting as written.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CostSpec {
     pub number_per: Maybe<Decimal>,
     /// `None` when no `#` part was written.
