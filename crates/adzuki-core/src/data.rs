@@ -94,12 +94,14 @@ pub struct CostSpec {
     pub merge: bool,
 }
 
-/// `Cost`: a lot's cost after booking.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// `Cost`: a lot's cost after booking. Equality is numeric on `number`, as
+/// Python's namedtuple equality is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Cost {
     pub number: Decimal,
     pub currency: String,
-    pub date: Date,
+    /// `None` only for a lot whose units were interpolated (Python leaves it so).
+    pub date: Option<Date>,
     pub label: Option<String>,
 }
 
@@ -107,6 +109,24 @@ pub struct Cost {
 pub enum PostingCost {
     Spec(CostSpec),
     Cost(Cost),
+}
+
+/// The tolerances booking infers for a transaction (`meta["__tolerances__"]`):
+/// per currency, and the `*` default for any other.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tolerances {
+    pub per_currency: Vec<(String, Decimal)>,
+    pub default: Decimal,
+}
+
+impl Tolerances {
+    /// `ImmutableDictWithDefault.get`.
+    pub fn get(&self, currency: &str) -> Decimal {
+        self.per_currency
+            .iter()
+            .find(|(c, _)| c == currency)
+            .map_or(self.default, |(_, t)| *t)
+    }
 }
 
 /// A metadata value. Python keeps the object; adzuki keeps the kind.
@@ -122,6 +142,8 @@ pub enum MetaValue {
     Bool(bool),
     Null,
     Amount(Amount),
+    /// `__tolerances__`, set by booking.
+    Tolerances(Tolerances),
 }
 
 /// User metadata in insertion order. `filename` and `lineno` are not
@@ -332,6 +354,11 @@ pub enum ErrorKind {
     ParserSyntaxError,
     DeprecatedError,
     LoadError,
+    BookingError,
+    CategorizationError,
+    ReductionError,
+    AmbiguousMatchError,
+    InterpolationError,
 }
 
 impl ErrorKind {
@@ -342,6 +369,11 @@ impl ErrorKind {
             Self::ParserSyntaxError => "ParserSyntaxError",
             Self::DeprecatedError => "DeprecatedError",
             Self::LoadError => "LoadError",
+            Self::BookingError => "BookingError",
+            Self::CategorizationError => "CategorizationError",
+            Self::ReductionError => "ReductionError",
+            Self::AmbiguousMatchError => "AmbiguousMatchError",
+            Self::InterpolationError => "InterpolationError",
         }
     }
 }

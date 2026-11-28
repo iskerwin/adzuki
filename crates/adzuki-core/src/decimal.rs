@@ -19,7 +19,11 @@ pub const PRECISION: u32 = 28;
 /// Literals longer than this are refused (Python keeps them; see docs/deviations.md).
 const MAX_DIGITS: usize = 38;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// A decimal number as Python's `decimal.Decimal` holds it: sign,
+/// coefficient and exponent, so `4.50` and `4.5` are different values that
+/// compare equal. `==`, `<` and hashing are numeric, as in Python; use
+/// [`Decimal::same_repr`] to compare representations.
+#[derive(Clone, Copy)]
 pub struct Decimal {
     neg: bool,
     coef: u128,
@@ -183,6 +187,82 @@ impl Decimal {
         Ok(fix(neg, q, exp))
     }
 
+    /// Same sign, coefficient and exponent: `4.50` is not `4.5`.
+    pub fn same_repr(self, other: Self) -> bool {
+        (self.neg, self.coef, self.exp) == (other.neg, other.coef, other.exp)
+    }
+
+    /// Number of digits in the coefficient (`as_tuple().digits`); 1 for zero.
+    pub fn digit_count(self) -> u32 {
+        digits_u128(self.coef)
+    }
+
+    /// `x.scaleb(n)`: the exponent moved by `n`, then rounded.
+    pub fn scaleb(self, n: i32) -> Self {
+        fix(self.neg, BigUint::from(self.coef), self.exp + n)
+    }
+
+    /// `x.normalize()`: rounded, then trailing zeros stripped. Zero becomes
+    /// `0` (keeping its sign).
+    pub fn normalize(self) -> Self {
+        let d = fix(self.neg, BigUint::from(self.coef), self.exp);
+        if d.coef == 0 {
+            return Decimal {
+                neg: d.neg,
+                coef: 0,
+                exp: 0,
+            };
+        }
+        let (mut coef, mut exp) = (d.coef, d.exp);
+        while coef % 10 == 0 {
+            coef /= 10;
+            exp += 1;
+        }
+        Decimal {
+            neg: d.neg,
+            coef,
+            exp,
+        }
+    }
+
+    /// `x.quantize(q)`: `x` rounded half even to `q`'s exponent. Fails, as
+    /// Python raises `InvalidOperation`, when the result needs more than 28 digits.
+    pub fn quantize(self, q: Self) -> Result<Self, DecimalError> {
+        let exp = q.exp;
+        if self.coef == 0 {
+            return Ok(Decimal {
+                neg: self.neg,
+                coef: 0,
+                exp,
+            });
+        }
+        let adjusted = self.exp + digits_u128(self.coef) as i32 - 1;
+        if adjusted - exp + 1 > PRECISION as i32 {
+            return Err(DecimalError::Undefined);
+        }
+        let coef = if self.exp >= exp {
+            scaled(self.coef, self.exp - exp)
+        } else {
+            let p = BigUint::from(10u32).pow((exp - self.exp) as u32);
+            let c = BigUint::from(self.coef);
+            let (mut q, r) = (&c / &p, &c % &p);
+            let twice = &r * 2u32;
+            let up = match twice.cmp(&p) {
+                Ordering::Greater => true,
+                Ordering::Less => false,
+                Ordering::Equal => (&q % 2u32) == BigUint::from(1u32),
+            };
+            if up {
+                q += 1u32;
+            }
+            q
+        };
+        if digits(&coef) > PRECISION {
+            return Err(DecimalError::Undefined);
+        }
+        Ok(fix(self.neg, coef, exp))
+    }
+
     /// Numeric comparison; `4.50 == 4.5` here even though the values differ.
     pub fn cmp_value(self, other: Self) -> Ordering {
         if self.is_zero() && other.is_zero() {
@@ -204,6 +284,42 @@ impl Decimal {
         let exp = self.exp.min(other.exp);
         let mag = scaled(self.coef, self.exp - exp).cmp(&scaled(other.coef, other.exp - exp));
         if sa < 0 { mag.reverse() } else { mag }
+    }
+}
+
+impl PartialEq for Decimal {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp_value(*other) == Ordering::Equal
+    }
+}
+
+impl Eq for Decimal {}
+
+impl PartialOrd for Decimal {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Decimal {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.cmp_value(*other)
+    }
+}
+
+impl std::hash::Hash for Decimal {
+    /// Consistent with numeric `==`: equal values hash alike.
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        if self.coef == 0 {
+            0u8.hash(state);
+            return;
+        }
+        let (mut coef, mut exp) = (self.coef, self.exp);
+        while coef % 10 == 0 {
+            coef /= 10;
+            exp += 1;
+        }
+        (self.neg, coef, exp).hash(state);
     }
 }
 

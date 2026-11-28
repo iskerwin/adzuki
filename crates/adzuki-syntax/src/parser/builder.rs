@@ -1065,6 +1065,7 @@ fn meta_str(v: &MetaValue) -> String {
         MetaValue::Bool(b) => if *b { "True" } else { "False" }.into(),
         MetaValue::Null => "None".into(),
         MetaValue::Amount(a) => amount_str(a),
+        MetaValue::Tolerances(_) => "{...}".into(),
     }
 }
 

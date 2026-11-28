@@ -1,10 +1,11 @@
 """Dump a ledger as Python Beancount loads it, in adzuki's canonical JSON format.
 
-Usage: uv run dump.py LEDGER [--stage full|parse] [-o OUT.json]
+Usage: uv run dump.py LEDGER [--stage full|book|parse] [-o OUT.json]
 
 `full` (the default) is what `loader.load_file` returns. `parse` stops
 before booking: entries are parsed, merged across includes and sorted, as
-the loader has them just before `booking.book`.
+the loader has them just before `booking.book`. `book` is `parse` followed
+by `booking.book`, before plugins and validation.
 
 The format is defined in docs/dump-format.md. In short:
 - entries are kept in loader order (this also checks adzuki's sort);
@@ -27,6 +28,7 @@ from pathlib import Path
 import beancount
 from beancount import loader
 from beancount.core import data, number
+from beancount.parser import booking
 
 FORMAT = 2
 
@@ -104,6 +106,9 @@ def load(ledger: Path, stage: str):
     path = os.path.normpath(os.path.abspath(ledger))
     entries, errors, options = loader._parse_recursive([(path, True)], None, None)
     entries.sort(key=data.entry_sortkey)
+    if stage == "book":
+        entries, booking_errors = booking.book(entries, options)
+        errors = errors + booking_errors
     return entries, errors, options
 
 
@@ -125,7 +130,7 @@ def dump(ledger: Path, stage: str = "full") -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("ledger", type=Path)
-    ap.add_argument("--stage", choices=["full", "parse"], default="full")
+    ap.add_argument("--stage", choices=["full", "book", "parse"], default="full")
     ap.add_argument("-o", "--output", type=Path)
     a = ap.parse_args()
     out = json.dumps(dump(a.ledger, a.stage), ensure_ascii=False, indent=1) + "\n"

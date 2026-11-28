@@ -31,8 +31,8 @@ enum Command {
     /// against `oracle/dump.py`.
     Dump {
         ledger: String,
-        /// How far to load. Only `parse` exists so far.
-        #[arg(long, default_value = "parse", value_parser = ["parse"])]
+        /// How far to load: `parse`, or `book` (parse, then booking).
+        #[arg(long, default_value = "parse", value_parser = ["parse", "book"])]
         stage: String,
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
@@ -122,7 +122,13 @@ fn lex_ledger(ledger: &str, roundtrip: bool) -> ExitCode {
 
 fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> ExitCode {
     let root = adzuki_core::path::normalize(&absolute(ledger));
-    let parsed = load_parsed(&root, &FsSource);
+    let mut parsed = load_parsed(&root, &FsSource);
+    if stage == "book" {
+        let (entries, errors) =
+            adzuki_engine::booking::book(std::mem::take(&mut parsed.directives), &parsed.options);
+        parsed.directives = entries;
+        parsed.errors.extend(errors);
+    }
     let value = dump::Dumper::new(&root).dump(&parsed, stage);
     let text = match serde_json::to_string_pretty(&value) {
         Ok(t) => t + "\n",

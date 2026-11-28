@@ -218,7 +218,7 @@ impl Dumper {
                     "type": "Cost",
                     "number": num(c.number),
                     "currency": c.currency,
-                    "date": c.date.to_string(),
+                    "date": c.date.map(|d| d.to_string()),
                     "label": c.label,
                 }),
             },
@@ -269,6 +269,13 @@ fn meta_value(v: &MetaValue) -> Value {
         MetaValue::Bool(b) => (*b).into(),
         MetaValue::Null => Value::Null,
         MetaValue::Amount(a) => amount(a),
+        // dump.py writes the dict and drops the default.
+        MetaValue::Tolerances(t) => Value::Object(
+            t.per_currency
+                .iter()
+                .map(|(c, d)| (c.clone(), num(*d)))
+                .collect(),
+        ),
     }
 }
 

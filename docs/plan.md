@@ -20,7 +20,7 @@ adzuki is a Beancount engine in Rust. One core serves the command line, Ledger X
 |---|---|---|
 | **M0** | Oracle dumper and comparer, corpus, workspace, lossless lexer, include discovery, FFI stub, CI with an XCFramework build | Oracle dumps the real ledger; lexer round-trips every file with no error tokens; `adzuki files` equals Python's `include`; XCFramework builds on CI |
 | **M1a** | `core` (Decimal, Amount, Cost, Position, Inventory, Directive), parser to a lossless tree, loader (options, pushtag/pushmeta, plugin declarations), sort | Parse-only dumps match Python's `parser.parse_file` on the corpus |
-| **M1b** | Interpolation, tolerance inference, booking (all seven of 3.2.3: STRICT, STRICT_WITH_SIZE, NONE, AVERAGE, FIFO, LIFO, HIFO), validation, native plugins starting with `check_commodity`, `adzuki check` and `adzuki dump` | Full dumps match on the whole corpus; errors match by type, file and line |
+| **M1b** | Interpolation, tolerance inference, booking (the methods of 3.2.3: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO, HIFO; AVERAGE only reports that it is not supported, as 3.2.3 does), validation, native plugins starting with `check_commodity`, `adzuki check` and `adzuki dump` | Full dumps match on the whole corpus; errors match by type, file and line |
 | **M1** | Validator ships | Runs beside `bean-check` in the ledger repo's CI for 4 weeks with zero differences; real ledger under 50 ms, 100k entries under 1 s; unsupported features (Python plugins) are refused, never skipped |
 | **M2** | Ledger X uses adzuki for parsing, booking and validation on iOS and macOS | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger loads under 100 ms on iPhone; XCFramework under 5 MB per slice |
 | **M3** | BQL, Python bindings (PyO3) for Fava, WASM | bean-query results and Fava's test suite pass on adzuki |
@@ -59,7 +59,7 @@ core     types and errors; no IO, no global state
 
 | Item | State |
 |---|---|
-| Ledger types, `Decimal` | Done. `Decimal` matches Python's default context on 6,000 generated vectors |
+| Ledger types, `Decimal` | Done. `Decimal` matches Python's default context on 9,000 generated vectors; equality and hashing are numeric, as in Python |
 | Parser | Done. bison's tables from our own productions-only grammar, checked identical to Beancount 3.2.3's (`gen-parser-tables.py --check`); the driver is bison's documented algorithm, so error recovery is the same by construction. Every action of `grammar.py` and `grammar.y` |
 | Options | Done, all 35 with Python's converters, aliases, deprecations and type changes |
 | Loader | Done. Includes come from parsed options (directive and `option "include"`), breadth-first; encrypted files refused; `operating_currency` gathered |
@@ -67,11 +67,20 @@ core     types and errors; no IO, no global state
 | Lossless tree | Partial: every file keeps its full token list and every directive and posting its span; a syntax tree for the formatter and LSP is not built yet |
 | Position, Inventory | Moved to M1b, where booking needs them |
 
+## M1b status
+
+| Item | State |
+|---|---|
+| Position, Inventory | Done. Python's dict order: an update keeps its place, zero removes, a new lot appends |
+| Booking, interpolation, tolerances | Done. `adzuki dump --stage book` matches Python on the real ledger, both demo ledgers, the 4 examples, the 482 docstring ledgers and 12,000 fuzzed ledgers (`oracle/fuzz_book.py`: every method, partial, ambiguous and impossible reductions, two commodities, cost and price forms, the tolerance options; every booking error is hit). Error messages are plain text, not Python’s embedded reprs; the diff does not compare messages |
+| Documents, pad, balance; `check_commodity`; validation | Not started |
+| `adzuki check`, full-stage dump | Not started |
+
 ## Testing
 
 - **Differential:** `oracle/dump.py` and `adzuki dump` emit the same format ([dump-format.md](dump-format.md)); `oracle/compare.py` reports differences. Deliberate ones are listed in [deviations.md](deviations.md).
 - **Corpus:** Ledger X's fixtures (MIT); Beancount's own test inputs, fetched at a pinned commit into a cache at test time and never vendored; the real ledger, local only; generated ledgers (proptest).
-- **Properties:** the lexer is lossless on any input (proptest); the parser is fuzzed against Python (`oracle/fuzz_parse.py`).
+- **Properties:** the lexer is lossless on any input (proptest); the parser and booking are fuzzed against Python (`oracle/fuzz_parse.py`, `oracle/fuzz_book.py`).
 - **Parser tables:** `uv run --no-project scripts/gen-parser-tables.py --check` regenerates `tables.rs` with bison ≥ 3.8 and checks the automaton against Beancount's grammar.
 - **Apple:** CI builds the XCFramework on macOS and runs a Swift smoke test against it.
 

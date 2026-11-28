@@ -2,6 +2,7 @@
 
 pub mod data;
 pub mod decimal;
+pub mod inventory;
 pub mod path;
 mod span;
 

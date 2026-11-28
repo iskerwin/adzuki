@@ -47,6 +47,10 @@ def main() -> None:
         "plus": lambda x, y: +x,
         "str": lambda x, y: x,
         "cmp": lambda x, y: (x > y) - (x < y),
+        "normalize": lambda x, y: x.normalize(),
+        "scaleb": lambda x, y: x.scaleb(int(y.as_tuple().exponent)),
+        "quantize": lambda x, y: x.quantize(y),
+        "digits": lambda x, y: len(x.as_tuple().digits),
     }
     out = []
     for _ in range(a.count):
@@ -56,6 +60,9 @@ def main() -> None:
             # Exact quotients exercise the ideal-exponent path.
             y = Decimal(rng.choice(["2", "4", "5", "0.5", "8", "1.25", "10", "0.1"]))
             x = x * rng.choice([Decimal(1), Decimal(10), y])
+        if op == "quantize" and rng.random() < 0.7:
+            # Quanta as tolerances produce them: 0.01, 1E+1, 0.005 ...
+            y = Decimal(rng.choice(["0.01", "0.1", "1", "1E+1", "0.005", "0.0001", "1E-8", "0.5"]))
         try:
             r = ops[op](x, y)
             res = str(r)

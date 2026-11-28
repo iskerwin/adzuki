@@ -5,6 +5,7 @@
 //! [`FileSource`], so the same code runs on the command line, in Ledger X
 //! (iOS/macOS, through the FFI) and in WASM.
 
+pub mod booking;
 #[cfg(feature = "fs")]
 mod fs;
 mod loader;
