@@ -83,7 +83,7 @@ core     types and errors; no IO, no global state
 | Item | State |
 |---|---|
 | Speed | Met: see M1b's speed row |
-| Beside `bean-check` | Ready, not running. The ledger repo's `bean-check.yml` has an `adzuki` job (uncommitted there) that builds adzuki and runs `oracle/diff_corpus.py --stage full` on the ledger. It needs a read-only deploy key on adzuki, stored in the ledger repo as `ADZUKI_DEPLOY_KEY`. The 4 weeks start on the first green run |
+| Beside `bean-check` | Running since 2026-11-29. The ledger repo's `bean-check.yml` has an `adzuki` job: it checks adzuki out with a read-only deploy key (`ADZUKI_DEPLOY_KEY`), builds it, and runs `oracle/diff_corpus.py --stage full` on the ledger. First run: 1 match, 0 differ. Done when it has stayed green until 2026-12-27 |
 
 ## Testing
 
