@@ -2,7 +2,7 @@
 
 Each interface in docs/interfaces.toml lists the files that define it (and, optionally, a pattern its items must
 match). Its public surface is every `pub` item there (signatures, and the bodies of public structs and enums), with
-comments and spacing dropped; the recorded hash is of that surface.
+comments, spacing and private struct fields dropped; the recorded hash is of that surface.
 
   uv run --no-project scripts/check-interfaces.py           fail if a surface differs from its recorded hash, or
                                                              if a hash changed against BASE without a new version
@@ -26,11 +26,26 @@ ROOT = Path(__file__).resolve().parent.parent
 TOML = ROOT / "docs" / "interfaces.toml"
 
 
-def surface(files: list[str], pattern: str | None) -> list[str]:
+def read_now(f: str) -> str | None:
+    p = ROOT / f
+    return p.read_text() if p.exists() else None
+
+
+def read_at(ref: str):
+    def read(f: str) -> str | None:
+        r = subprocess.run(["git", "show", f"{ref}:{f}"], cwd=ROOT, capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+    return read
+
+
+def surface(files: list[str], pattern: str | None, read=read_now) -> list[str]:
     out: list[str] = []
     want = re.compile(pattern) if pattern else None
     for f in files:
-        lines = (ROOT / f).read_text().splitlines()
+        text = read(f)
+        if text is None:
+            continue
+        lines = text.splitlines()
         i = 0
         while i < len(lines):
             line = lines[i].split("//")[0].rstrip()
@@ -38,6 +53,7 @@ def surface(files: list[str], pattern: str | None) -> list[str]:
             if s.startswith("pub ") and not s.startswith("pub(") and (want is None or want.search(s)):
                 item = [s]
                 indent = len(line) - len(line.lstrip())
+                is_struct = re.match(r"pub struct\b", s) is not None
                 if re.match(r"pub (struct|enum|trait)\b", s) and s.endswith("{"):
                     # the body, to the closing brace at the same indent
                     while i + 1 < len(lines):
@@ -45,8 +61,10 @@ def surface(files: list[str], pattern: str | None) -> list[str]:
                         body = lines[i].split("//")[0].rstrip()
                         if body.strip() == "}" and len(body) - len(body.lstrip()) == indent:
                             break
-                        if body.strip() and not body.strip().startswith(("#[", "///")):
-                            item.append(body.strip())
+                        b = body.strip()
+                        # a struct's private fields are not part of its surface
+                        if b and not b.startswith(("#[", "///")) and (not is_struct or b.startswith("pub ")):
+                            item.append(b)
                 elif s.startswith("pub fn") or s.startswith("pub const fn"):
                     # the signature, to its opening brace
                     while not item[-1].endswith("{") and i + 1 < len(lines):
@@ -104,7 +122,10 @@ def main() -> int:
     if r.returncode == 0:
         for name, old in load(r.stdout).items():
             new = interfaces.get(name)
-            if new and new["hash"] != old["hash"] and new["version"] == old["version"]:
+            # both surfaces computed now, from each side's own files, so a change to this script can't look like one
+            then = digest(surface(old["files"], old.get("pattern"), read_at(a.base)))
+            now = digest(surface(new["files"], new.get("pattern"))) if new else None
+            if new and now != then and new["version"] == old["version"]:
                 bad += 1
                 print(f"{name}: surface changed since {a.base} but the version is still {old['version']}")
     print("interfaces as recorded" if not bad else f"{bad} interface problem(s)")

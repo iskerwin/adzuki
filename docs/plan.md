@@ -157,7 +157,8 @@ On branch `m2` (draft PR #1), to merge after the side-by-side run ends on 2026-1
 - Checked against Python: formatting keeps every corpus ledger loading equal; `doctor context` equals `bean-doctor context`; loading itself unchanged (corpus diff at every stage).
 - Done since: the typed query layer's interface (`adzuki-query`, equal to beanquery 0.2.0 on 13 plans) and the five interfaces versioned in `docs/interfaces.toml`, checked in CI.
 - Done since: the reload target. After an edit to the latest transaction the real ledger rechecks in 8.7 ms (median; was 26 ms), from region re-parse, cached reads, shared entries and booking resumed from date checkpoints, all checked against fresh loads by a property test. An early-dated edit re-books from its date (19.7 ms for one in 2020).
-- Not yet: `move` and id-named intents; `doctor region`.
+- Done since: `move` and intents that name an entry by id (`Db::change_entry`, `delete_entry`, `move_entry`; the entry keeps its id).
+- Not yet: `doctor region`, which needs the query layer's balances table (M4).
 
 ## M9a / M9b (Ledger X) status
 

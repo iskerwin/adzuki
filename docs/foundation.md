@@ -64,7 +64,7 @@ Status (2026-11-30): `adzuki format` (crate `adzuki-edit`). `oracle/fmt_corpus.p
 
 Done when: for generated sequences of intents on generated ledgers, every byte outside the edited entries is unchanged, and loading the result equals loading the expected ledger.
 
-Status (2026-11-30): `adzuki_edit::intent` has `render`, `insert_dated`, `delete`, `change`, `rename_account` (children too, realigned) and `rename_payee`; `adzuki add` places a transaction by date in the main file or `--file 'journals/{year}.bean'`, adds an `include` for a new file unless a wildcard reads it, and refuses (without `--force`) when the load through an in-memory `Overlay` has errors the ledger didn't. Property tests: generated adds land after every entry dated on or before them and change no other entry; deletes leave the rest and no double gap; strings read back. Not yet: `move`, intents that name an entry by id (they wait for the Db), today as the default date.
+Status (2026-11-30): `adzuki_edit::intent` has `render`, `insert_dated`, `delete`, `change`, `rename_account` (children too, realigned) and `rename_payee`; `adzuki add` places a transaction by date in the main file or `--file 'journals/{year}.bean'`, adds an `include` for a new file unless a wildcard reads it, and refuses (without `--force`) when the load through an in-memory `Overlay` has errors the ledger didn't. Property tests: generated adds land after every entry dated on or before them and change no other entry; deletes leave the rest and no double gap; strings read back. `move_to_date` moves an entry to its place by date (a property test: every entry kept, the moved one in date order, no double gap). Through the Db, `change_entry`, `delete_entry` and `move_entry` (to its date's place in the same file or another) name an entry by `EntryId`, and the entry keeps its id across the edit, before and after the next load. Not yet: today as the default date.
 
 ## Db and identity
 
@@ -121,7 +121,7 @@ Status (2026-11-30): the interface is settled (0.1.0) with the postings and entr
 
 ## Interfaces
 
-The five interfaces above (engine, identity, edit, diagnostics, query) are recorded in `docs/interfaces.toml` with a version and a hash of their public surface; `scripts/check-interfaces.py` fails CI when a surface changes without a new version (`--bump NAME VERSION`). The engine interface covers the data model too (`adzuki-core`'s `data.rs`, the loader's `Parsed` and `SourceFile`), every public item but identity's; it is 0.2.0 (shared texts and tokens, `refresh`), the other four 0.1.0.
+The five interfaces above (engine, identity, edit, diagnostics, query) are recorded in `docs/interfaces.toml` with a version and a hash of their public surface; `scripts/check-interfaces.py` fails CI when a surface changes without a new version (`--bump NAME VERSION`). The engine interface covers the data model too (`adzuki-core`'s `data.rs`, the loader's `Parsed` and `SourceFile`), every public item but identity's; engine is 0.2.0 (shared texts and tokens, `refresh`), identity 0.2.0 (the id-keeping intents), edit 0.2.0 (`move_to_date`, `place_dated`, `entry_text`), diagnostics and query 0.1.0. A struct's private fields don't count, and the check against `main` recomputes `main`'s surfaces from its own files.
 
 ## Order
 

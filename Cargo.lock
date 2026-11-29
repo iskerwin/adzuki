@@ -48,6 +48,7 @@ name = "adzuki-engine"
 version = "0.2.0"
 dependencies = [
  "adzuki-core",
+ "adzuki-edit",
  "adzuki-syntax",
  "glob",
  "proptest",

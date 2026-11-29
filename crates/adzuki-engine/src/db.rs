@@ -68,6 +68,8 @@ pub struct Db<S> {
     checkpoint_every: usize,
     /// Per file: each entry's span (bytes) and id, sorted by start.
     spans: HashMap<String, Vec<(Range<usize>, EntryId)>>,
+    /// Per file: ids an intent kept for the text it put in place, given at the next load to the entry starting there.
+    pinned: HashMap<String, Vec<(Range<usize>, EntryId)>>,
     next: u64,
 }
 
@@ -83,6 +85,7 @@ impl<S: FileSource> Db<S> {
             booked: Booked::default(),
             checkpoint_every: CHECKPOINT_EVERY,
             spans: HashMap::default(),
+            pinned: HashMap::default(),
             next: 0,
         }
     }
@@ -146,24 +149,25 @@ impl<S: FileSource> Db<S> {
     /// Moves the spans of `path` through replacing `r` with `len` bytes: those after it move, those it touches lose
     /// their id.
     fn shift(&mut self, path: &str, r: Range<usize>, len: usize) {
-        let Some(spans) = self.spans.get_mut(path) else {
-            return;
-        };
         let grow = len as isize - r.len() as isize;
-        spans.retain_mut(|(s, _)| {
+        let moved = |s: &mut Range<usize>| {
             let touches = if r.is_empty() {
                 r.start > s.start && r.start < s.end
             } else {
                 r.start < s.end && r.end > s.start
             };
-            if touches {
-                return false;
-            }
-            if r.end <= s.start {
+            if !touches && r.end <= s.start {
                 *s = (s.start as isize + grow) as usize..(s.end as isize + grow) as usize;
             }
-            true
-        });
+            !touches
+        };
+        if let Some(pins) = self.pinned.get_mut(path) {
+            pins.retain_mut(|(s, _)| moved(s));
+        }
+        let Some(spans) = self.spans.get_mut(path) else {
+            return;
+        };
+        spans.retain_mut(|(s, _)| moved(s));
     }
 
     /// Keeps booking checkpoints every `n` entries instead of the default (tests use small ones).
@@ -343,24 +347,120 @@ impl<S: FileSource> Db<S> {
                 .into_iter()
                 .map(|(r, id)| ((r.start, r.end), id))
                 .collect();
+            let pins = self.pinned.remove(path).unwrap_or_default();
             let v: Vec<_> = ranges
                 .into_iter()
                 .map(|r| {
-                    let id = old.get(&(r.start, r.end)).copied().unwrap_or_else(|| {
-                        self.next += 1;
-                        EntryId(self.next)
-                    });
+                    let pinned = || pins.iter().find(|p| p.0.start == r.start).map(|p| p.1);
+                    let id = old
+                        .get(&(r.start, r.end))
+                        .copied()
+                        .or_else(pinned)
+                        .unwrap_or_else(|| {
+                            self.next += 1;
+                            EntryId(self.next)
+                        });
                     (r, id)
                 })
                 .collect();
             spans.insert(path.to_owned(), v);
         }
         self.spans = spans;
+        // a pin no entry starts at (the edit made none there) is dropped
+        self.pinned.clear();
+    }
+
+    /// The entry `id` replaced by `text` (the whole entry, ending with a newline); it keeps its id. False when
+    /// `id` names no entry.
+    pub fn change_entry(&mut self, id: EntryId, text: &str) -> bool {
+        let Some((path, span, src)) = self.entry(id) else {
+            return false;
+        };
+        let e = adzuki_edit::intent::change(&src, span, text);
+        let at = e.range.start;
+        let len = e.text.len();
+        self.apply(&path, &[(e.range, e.text)]);
+        self.pin(&path, at..at + len, id);
+        true
+    }
+
+    /// The entry `id` removed, with one blank line around it. False when `id` names no entry.
+    pub fn delete_entry(&mut self, id: EntryId) -> bool {
+        let Some((path, span, src)) = self.entry(id) else {
+            return false;
+        };
+        let e = adzuki_edit::intent::delete(&src, span);
+        self.apply(&path, &[(e.range, e.text)]);
+        true
+    }
+
+    /// The entry `id` moved to its place by date in the file `to` (its own or another, which need not exist yet;
+    /// an `include` for a new file is the caller's); it keeps its id. False when `id` names no entry or its text
+    /// doesn't start with a date.
+    pub fn move_entry(&mut self, id: EntryId, to: &str) -> bool {
+        let Some((path, span, src)) = self.entry(id) else {
+            return false;
+        };
+        let Some(date) = src
+            .get(span.start..span.start + 10)
+            .and_then(adzuki_syntax::parse_date)
+        else {
+            return false;
+        };
+        let date = adzuki_core::Date {
+            year: date.0 as u16,
+            month: date.1 as u8,
+            day: date.2 as u8,
+        };
+        let to = path::normalize(to);
+        let edits = |es: Vec<adzuki_edit::TextEdit>| {
+            es.into_iter()
+                .map(|e| (e.range, e.text))
+                .collect::<Vec<_>>()
+        };
+        if to == path {
+            let len = adzuki_edit::intent::entry_text(&src, span.clone()).len();
+            let placed = adzuki_edit::intent::move_to_date(&src, span, date);
+            self.apply(&path, &edits(placed.edits));
+            self.pin(&path, placed.start..placed.start + len, id);
+        } else {
+            let text = adzuki_edit::intent::entry_text(&src, span.clone());
+            let del = adzuki_edit::intent::delete(&src, span);
+            self.apply(&path, &[(del.range, del.text)]);
+            let dest = self.text(&to).unwrap_or_default();
+            let placed = adzuki_edit::intent::place_dated(&dest, date, &text);
+            let new = adzuki_edit::apply(&dest, &placed.edits);
+            self.set_file(&to, new);
+            self.pin(&to, placed.start..placed.start + text.len(), id);
+        }
+        true
+    }
+
+    /// The file, span and file text of the entry `id`.
+    fn entry(&self, id: EntryId) -> Option<(String, Range<usize>, String)> {
+        let (path, span) = self.locate(id)?;
+        let path = path.to_owned();
+        let src = self.text(&path)?;
+        Some((path, span, src))
+    }
+
+    /// `id` goes to the entry that starts where `span` does in `path` after the next load.
+    fn pin(&mut self, path: &str, span: Range<usize>, id: EntryId) {
+        for spans in self.spans.values_mut() {
+            spans.retain(|s| s.1 != id);
+        }
+        for pins in self.pinned.values_mut() {
+            pins.retain(|p| p.1 != id);
+        }
+        self.pinned
+            .entry(path.to_owned())
+            .or_default()
+            .push((span, id));
     }
 
     /// The file and span of the entry `id`.
     pub fn locate(&self, id: EntryId) -> Option<(&str, Range<usize>)> {
-        self.spans.iter().find_map(|(p, v)| {
+        self.spans.iter().chain(&self.pinned).find_map(|(p, v)| {
             v.iter()
                 .find(|s| s.1 == id)
                 .map(|s| (p.as_str(), s.0.clone()))
@@ -526,5 +626,42 @@ mod tests {
         db.set_file("/l/j.bean", J.replace('2', "3"));
         db.load(Stage::Parse);
         assert_eq!(db.cache.get("/l/main.bean").map(Arc::as_ptr), before);
+    }
+
+    #[test]
+    fn intents_keep_the_id_of_the_entry_they_name() {
+        let mut db = db();
+        let l = db.load(Stage::Full);
+        let (a, b) = (id_of(&l, "a"), id_of(&l, "b"));
+        // a changed entry keeps its id
+        assert!(db.change_entry(
+            a,
+            "2024-01-02 * \"A\"\n  Expenses:Food 1 CNY\n  Assets:Cash\n"
+        ));
+        let l = db.load(Stage::Full);
+        assert_eq!((id_of(&l, "A"), id_of(&l, "b")), (a, b));
+        // re-dated after "b", then moved to its place: still the same entry, and "b" keeps its id
+        assert!(db.change_entry(
+            a,
+            "2024-01-05 * \"A\"\n  Expenses:Food 1 CNY\n  Assets:Cash\n"
+        ));
+        assert!(db.move_entry(a, "/l/j.bean"));
+        let l = db.load(Stage::Full);
+        assert_eq!((id_of(&l, "A"), id_of(&l, "b")), (a, b));
+        let j = db.text("/l/j.bean").unwrap();
+        assert!(j.find("\"b\"").unwrap() < j.find("\"A\"").unwrap(), "{j}");
+        // to another file
+        assert!(db.move_entry(a, "/l/main.bean"));
+        let l = db.load(Stage::Full);
+        assert_eq!(id_of(&l, "A"), a);
+        assert_eq!(db.locate(a).map(|(p, _)| p), Some("/l/main.bean"));
+        assert!(!db.text("/l/j.bean").unwrap().contains("\"A\""));
+        assert!(l.ledger.errors.is_empty(), "{:?}", l.ledger.errors);
+        // a deleted entry is gone; its id names nothing
+        assert!(db.delete_entry(a));
+        let l = db.load(Stage::Full);
+        assert_eq!(db.locate(a), None);
+        assert!(!db.change_entry(a, "2024-01-01 * \"x\"\n"));
+        assert_eq!(id_of(&l, "b"), b);
     }
 }

@@ -4,19 +4,19 @@
 [interface.engine]
 version = "0.2.0"
 files = ["crates/adzuki-core/src/data.rs", "crates/adzuki-engine/src/loader.rs", "crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs"]
-pattern = '^pub (?!struct EntryId|fn locate)'
-hash = "ea887fa7d7740ba3"
+pattern = '^pub (?!struct EntryId|fn locate|fn (change|delete|move)_entry)'
+hash = "b5014ff0e76cc6e8"
 
 [interface.identity]
-version = "0.1.0"
+version = "0.2.0"
 files = ["crates/adzuki-engine/src/db.rs"]
 pattern = 'EntryId|fn locate'
-hash = "0cc5de49aef85600"
+hash = "0e4f892db4119c07"
 
 [interface.edit]
-version = "0.1.0"
+version = "0.2.0"
 files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs"]
-hash = "94ef1b4df7353403"
+hash = "9a5527ded4ce43ac"
 
 [interface.diagnostics]
 version = "0.1.0"

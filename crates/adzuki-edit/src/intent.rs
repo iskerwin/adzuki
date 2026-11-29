@@ -153,6 +153,11 @@ fn lines_of(src: &str, start: usize, end: usize) -> std::ops::Range<usize> {
 /// Inserts `text` (a dated entry, ending with a newline) into `src` in date order: after the last entry of the file
 /// dated on or before `date`, else before the first entry, else at the end; separated by a blank line.
 pub fn insert_dated(src: &str, date: Date, text: &str) -> TextEdit {
+    placed_dated(src, date, text).0
+}
+
+/// [`insert_dated`], and where `text` starts within the edit's text.
+fn placed_dated(src: &str, date: Date, text: &str) -> (TextEdit, usize) {
     let parsed = parse(FileId(0), "", src);
     let mut spans: Vec<(Date, usize, usize)> = parsed
         .directives
@@ -167,11 +172,11 @@ pub fn insert_dated(src: &str, date: Date, text: &str) -> TextEdit {
         } else {
             "\n\n"
         };
-        return TextEdit::insert(at, format!("{lead}{text}"));
+        return (TextEdit::insert(at, format!("{lead}{text}")), lead.len());
     }
     if let Some(&(_, s, _)) = spans.first() {
         let at = lines_of(src, s, s).start;
-        return TextEdit::insert(at, format!("{text}\n"));
+        return (TextEdit::insert(at, format!("{text}\n")), 0);
     }
     let lead = match src.trim_end_matches([' ', '\t', '\n', '\r']) {
         "" => "",
@@ -179,7 +184,57 @@ pub fn insert_dated(src: &str, date: Date, text: &str) -> TextEdit {
         _ if src.ends_with('\n') => "\n",
         _ => "\n\n",
     };
-    TextEdit::insert(src.len(), format!("{lead}{text}"))
+    (
+        TextEdit::insert(src.len(), format!("{lead}{text}")),
+        lead.len(),
+    )
+}
+
+/// Edits that put an entry in place, and where it starts in the edited text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    pub edits: Vec<TextEdit>,
+    pub start: usize,
+}
+
+/// The whole lines of the entry spanning `span`, ending with a newline.
+pub fn entry_text(src: &str, span: std::ops::Range<usize>) -> String {
+    let mut t = src[lines_of(src, span.start, span.end)].to_owned();
+    if !t.ends_with('\n') {
+        t.push('\n');
+    }
+    t
+}
+
+/// Inserts the entry `text`, dated `date`, into `src` in date order ([`insert_dated`]).
+pub fn place_dated(src: &str, date: Date, text: &str) -> Placed {
+    let (edit, offset) = placed_dated(src, date, text);
+    let start = edit.range.start + offset;
+    Placed {
+        edits: vec![edit],
+        start,
+    }
+}
+
+/// Moves the entry spanning `span` to its place by `date` in the same file: removed as [`delete`] removes it, put
+/// back as [`insert_dated`] places it.
+pub fn move_to_date(src: &str, span: std::ops::Range<usize>, date: Date) -> Placed {
+    let text = entry_text(src, span.clone());
+    let del = delete(src, span);
+    let rest = crate::text::apply(src, std::slice::from_ref(&del));
+    let (ins, offset) = placed_dated(&rest, date, &text);
+    let start = ins.range.start + offset;
+    // back to `src`'s positions: after the removed lines, everything is further on by their length
+    let (a, b) = (del.range.start, del.range.end);
+    let at = if ins.range.start < a {
+        ins.range.start
+    } else {
+        ins.range.start + (b - a)
+    };
+    Placed {
+        edits: vec![del, TextEdit::insert(at, ins.text)],
+        start,
+    }
 }
 
 /// Removes the entry spanning `span` (its whole lines), and one blank line around it so no double gap is left.
@@ -540,6 +595,37 @@ mod props {
         #[test]
         fn strings_read_back(s in "\\PC*") {
             prop_assert_eq!(adzuki_syntax::unescape(&quoted(&s)), s);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn moves_keep_every_entry_and_land_in_date_order(txns in prop::collection::vec(txn(), 1..15), pick in any::<prop::sample::Index>(), day in 1u8..=28) {
+            let mut src = String::new();
+            for t in &txns {
+                src = apply(&src, &[insert_dated(&src, t.date, &render(t, Style::default()))]);
+            }
+            let p = parse(FileId(0), "", &src);
+            let mut spans: Vec<_> = p.directives.iter().map(|d| d.span.range()).collect();
+            spans.sort_by_key(|s| s.start);
+            let span = spans[pick.index(spans.len())].clone();
+            let date = Date { year: 2024, month: 1, day };
+            // the entry with its new date, moved to where that date goes
+            let old = entry_text(&src, span.clone());
+            let text = format!("{}{}", date, &old[10..]);
+            let changed = apply(&src, &[change(&src, span.clone(), &text)]);
+            let moved = move_to_date(&changed, span.start..span.start + text.len() - 1, date);
+            let out = apply(&changed, &moved.edits);
+            prop_assert!(out[moved.start..].starts_with(&text), "{out}");
+            let mut want: Vec<String> = entries(&changed).into_iter().map(|e| e.1).collect();
+            let got = entries(&out);
+            let mut have: Vec<String> = got.iter().map(|e| e.1.clone()).collect();
+            want.sort();
+            have.sort();
+            prop_assert_eq!(want, have);
+            let i = got.iter().position(|e| e.1 == text).unwrap();
+            prop_assert!(got[..i].iter().all(|e| e.0 <= date) && got[i + 1..].iter().all(|e| e.0 > date), "{out}");
+            prop_assert!(!out.contains("\n\n\n"));
         }
     }
 }
