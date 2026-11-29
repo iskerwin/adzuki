@@ -1,4 +1,6 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
+
+use rustc_hash::FxHashSet as HashSet;
 use std::sync::Arc;
 
 use adzuki_core::FileId;
@@ -116,9 +118,7 @@ pub(crate) fn finish(root: &str, src: &dyn FileSource, mut out: Parsed, stage: S
 }
 
 pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
-    let found = discover(root, src, &mut |id, file, text| {
-        (id, Arc::new(FileParse::new(id, file, text)))
-    });
+    let found = discover(root, &mut Fresh(src));
     assemble(found)
 }
 
@@ -127,7 +127,7 @@ pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
 pub(crate) struct FileParse {
     pub text: Arc<str>,
     pub tokens: Arc<[Token]>,
-    /// In file order.
+    /// Sorted as the parser sorts them.
     pub directives: Vec<Directive>,
     pub errors: Vec<Error>,
     pub options: Options,
@@ -136,6 +136,25 @@ pub(crate) struct FileParse {
 impl FileParse {
     pub fn new(id: FileId, file: &str, text: String) -> Self {
         let p = parse(id, file, &text);
+        Self::of(text, p)
+    }
+
+    /// The file's parse after its text became `text`, re-parsing only around the change when that gives the same.
+    pub fn changed(&self, id: FileId, file: &str, text: String) -> Self {
+        let prior = adzuki_syntax::Prior {
+            src: &self.text,
+            tokens: &self.tokens,
+            directives: &self.directives,
+            errors: &self.errors,
+            options: &self.options,
+        };
+        match adzuki_syntax::reparse(id, file, &prior, &text) {
+            Some(p) => Self::of(text, p),
+            None => Self::new(id, file, text),
+        }
+    }
+
+    fn of(text: String, p: adzuki_syntax::Parsed) -> Self {
         Self {
             text: text.into(),
             tokens: p.tokens.into(),
@@ -146,8 +165,42 @@ impl FileParse {
     }
 }
 
-/// Parses one file for [`discover`]: `(next id, path, text)` to `(id, parse)`.
-pub(crate) type ParseFile<'a> = dyn FnMut(FileId, &str, String) -> (FileId, Arc<FileParse>) + 'a;
+/// Why a file gives no parse.
+pub(crate) enum Refused {
+    Source(SourceError),
+    Encrypted,
+}
+
+/// The files [`discover`] reads: each one parsed, or a parse kept from before.
+pub(crate) trait Files {
+    /// The file's id and parse; `next` is the id a file new to the ledger gets.
+    fn open(&mut self, next: FileId, path: &str) -> Result<(FileId, Arc<FileParse>), Refused>;
+    fn glob(&mut self, pattern: &str) -> Result<Vec<String>, SourceError>;
+}
+
+/// `path`'s text, refusing an encrypted file.
+pub(crate) fn read(src: &dyn FileSource, path: &str) -> Result<String, Refused> {
+    let text = src.read(path).map_err(Refused::Source)?;
+    if is_encrypted(path, &text) {
+        return Err(Refused::Encrypted);
+    }
+    Ok(text)
+}
+
+/// Every file read and parsed afresh.
+struct Fresh<'a>(&'a dyn FileSource);
+
+impl Files for Fresh<'_> {
+    fn open(&mut self, next: FileId, path: &str) -> Result<(FileId, Arc<FileParse>), Refused> {
+        Ok((
+            next,
+            Arc::new(FileParse::new(next, path, read(self.0, path)?)),
+        ))
+    }
+    fn glob(&mut self, pattern: &str) -> Result<Vec<String>, SourceError> {
+        self.0.glob(pattern)
+    }
+}
 
 /// The files of a ledger, found by following includes, with their parses; nothing sorted yet.
 pub(crate) struct Discovered {
@@ -159,13 +212,9 @@ pub(crate) struct Discovered {
     pub options: Options,
 }
 
-/// Follows the includes from `root`, with `parse_file(next_id, path, text)` parsing each file: it may reuse an
-/// earlier parse, under the file id that parse has (ids need not follow the order files are read in).
-pub(crate) fn discover(
-    root: &str,
-    src: &dyn FileSource,
-    parse_file: &mut ParseFile<'_>,
-) -> Discovered {
+/// Follows the includes from `root`, opening each file through `files`, which may give an earlier parse under the
+/// file id that parse has (ids need not follow the order files are read in).
+pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
     let mut out = Discovered {
         files: Vec::new(),
         parses: Vec::new(),
@@ -173,7 +222,7 @@ pub(crate) fn discover(
         options: Options::default(),
     };
     let mut queue = VecDeque::from([path::normalize(root)]);
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     let mut top: Option<Options> = None;
     let mut currencies: Vec<String> = Vec::new();
 
@@ -183,38 +232,37 @@ pub(crate) fn discover(
                 .push(load_error(format!("Duplicate filename parsed: \"{file}\"")));
             continue;
         }
-        let text = match src.read(&file) {
-            Ok(t) => t,
-            Err(SourceError::NotFound) => {
+        let next = FileId(u32::try_from(out.files.len()).expect("fewer than 4 billion files"));
+        let (id, parsed) = match files.open(next, &file) {
+            Ok(p) => p,
+            Err(Refused::Source(SourceError::NotFound)) => {
                 out.errors
                     .push(load_error(format!("File \"{file}\" does not exist")));
                 continue;
             }
-            Err(e) => {
+            Err(Refused::Source(e)) => {
                 out.errors.push(load_error(format!(
                     "File \"{file}\" could not be read: {e}"
                 )));
                 continue;
             }
+            // Python decrypts these with gpg; adzuki cannot run gpg (iOS), so it
+            // refuses them rather than parse ciphertext (deviation 2).
+            Err(Refused::Encrypted) => {
+                out.errors.push(load_error(format!(
+                    "File \"{file}\" is encrypted, which adzuki does not support"
+                )));
+                continue;
+            }
         };
-        // Python decrypts these with gpg; adzuki cannot run gpg (iOS), so it
-        // refuses them rather than parse ciphertext (deviation 2).
-        if is_encrypted(&file, &text) {
-            out.errors.push(load_error(format!(
-                "File \"{file}\" is encrypted, which adzuki does not support"
-            )));
-            continue;
-        }
         seen.insert(file.clone());
-        let next = FileId(u32::try_from(out.files.len()).expect("fewer than 4 billion files"));
-        let (id, parsed) = parse_file(next, &file, text);
         out.errors.extend(parsed.errors.iter().cloned());
 
         // Like Python, every include goes through glob, literal paths too, so
         // a missing include is "does not match", not "does not exist".
         let cwd = path::dirname(&file).to_owned();
         for inc in parsed.options.includes() {
-            match src.glob(&path::join(&cwd, inc)) {
+            match files.glob(&path::join(&cwd, inc)) {
                 Ok(m) if !m.is_empty() => queue.extend(m.into_iter().map(|p| path::normalize(&p))),
                 Ok(_) => out.errors.push(load_error(format!(
                     "File glob \"{inc}\" does not match any files"
@@ -355,7 +403,7 @@ mod tests {
 
     #[test]
     fn only_a_missing_root_does_not_exist() {
-        let d = load_parsed("/l/nope.bean", &Mem(HashMap::new()));
+        let d = load_parsed("/l/nope.bean", &Mem(HashMap::default()));
         assert!(d.files.is_empty());
         assert_eq!(
             d.errors

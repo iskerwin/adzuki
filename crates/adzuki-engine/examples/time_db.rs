@@ -19,38 +19,106 @@ fn main() {
         "first load: {:.1} ms",
         start.elapsed().as_secs_f64() * 1000.0
     );
-    // the file with the most entries, as the one being edited
-    let paths: Vec<String> = first.ledger.files.iter().map(|f| f.path.clone()).collect();
-    let busiest = paths
+    // the file of the ledger's latest transaction, as the one being edited: where a day's bookkeeping goes
+    let latest = first
+        .ledger
+        .directives
         .iter()
-        .max_by_key(|p| {
-            first
-                .ledger
-                .files
-                .iter()
-                .find(|f| &&f.path == p)
-                .map_or(0, |f| f.text.len())
+        .rev()
+        .find(|d| {
+            matches!(d.kind, adzuki_core::data::Kind::Transaction { .. })
+                && d.span.end > d.span.start
         })
+        .expect("a transaction");
+    let busiest = first
+        .ledger
+        .files
+        .iter()
+        .find(|f| f.id == latest.span.file)
         .unwrap()
+        .path
         .clone();
     let base = db.text(&busiest).unwrap();
     let errors = first.ledger.errors.len();
-    for (name, stage) in [
-        ("parse", Stage::Parse),
-        ("book", Stage::Book),
-        ("full", Stage::Full),
-    ] {
-        let start = Instant::now();
-        for i in 0..n {
-            db.set_file(&busiest, format!("{base}\n; edit {i}\n"));
-            std::hint::black_box(db.load(stage));
+    let file_id = first
+        .ledger
+        .files
+        .iter()
+        .find(|f| f.path == busiest)
+        .unwrap()
+        .id;
+    // the first amount of the latest transaction in that file that has one: what a day's bookkeeping changes
+    let amount = first
+        .ledger
+        .directives
+        .iter()
+        .rev()
+        .filter(|d| {
+            d.span.file == file_id && matches!(d.kind, adzuki_core::data::Kind::Transaction { .. })
+        })
+        .find_map(|d| {
+            let r = d.span.range();
+            let text = &base[r.clone()];
+            let start =
+                text.find('\n')? + text[text.find('\n')?..].find(|c: char| c.is_ascii_digit())?;
+            let len = text[start..]
+                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .unwrap_or(text.len() - start);
+            Some(r.start + start..r.start + start + len)
+        })
+        .expect("a transaction with an amount");
+    let mid = base[..base.len() / 2].rfind("\n\n").map_or(0, |i| i + 2);
+    type Edit<'a> = Box<dyn Fn(u32) -> String + 'a>;
+    let cases: [(&str, Edit); 3] = [
+        (
+            "comment appended",
+            Box::new(|i| format!("{base}\n; edit {i}\n")),
+        ),
+        (
+            "latest amount changed",
+            Box::new(|i| {
+                format!(
+                    "{}{}{}{}",
+                    &base[..amount.end],
+                    i % 10,
+                    &base[amount.end..],
+                    ""
+                )
+            }),
+        ),
+        (
+            "entry inserted mid-file",
+            Box::new(|i| {
+                format!(
+                    "{}2020-06-15 * \"edit {i}\"\n  Expenses:Nothing 1 CNY\n  Assets:Nothing\n\n{}",
+                    &base[..mid],
+                    &base[mid..]
+                )
+            }),
+        ),
+    ];
+    for (what, edit) in &cases {
+        for (name, stage) in [
+            ("parse", Stage::Parse),
+            ("book", Stage::Book),
+            ("full", Stage::Full),
+        ] {
+            db.set_file(&busiest, base.clone());
+            db.load(stage);
+            let start = Instant::now();
+            for i in 0..n {
+                db.set_file(&busiest, edit(i));
+                std::hint::black_box(db.load(stage));
+            }
+            println!(
+                "{what} in {} ({name}): {:.1} ms",
+                busiest.rsplit('/').next().unwrap(),
+                start.elapsed().as_secs_f64() * 1000.0 / f64::from(n)
+            );
         }
-        println!(
-            "after a change to {} ({name}): {:.1} ms",
-            busiest.rsplit('/').next().unwrap(),
-            start.elapsed().as_secs_f64() * 1000.0 / f64::from(n)
-        );
     }
+    db.set_file(&busiest, base.clone());
+    db.load(Stage::Full);
     let start = Instant::now();
     for _ in 0..n {
         std::hint::black_box(db.load(Stage::Full));
@@ -61,7 +129,6 @@ fn main() {
     );
 
     // the Db's result is a fresh load's, after an entry is added in the middle of the busiest file
-    let mid = base[..base.len() / 2].rfind("\n\n").map_or(0, |i| i + 2);
     let edited = format!(
         "{}2020-06-15 * \"edit\"\n  Expenses:Nothing 1 CNY\n  Assets:Nothing\n\n{}",
         &base[..mid],

@@ -1,7 +1,7 @@
 //! `beancount.ops.documents`: find documents under the `documents`
 //! directories, and check that every document's file exists.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet as HashSet;
 
 use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta};
 use adzuki_core::{Date, FileId, Span, path};

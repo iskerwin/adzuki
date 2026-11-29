@@ -52,6 +52,7 @@ dependencies = [
  "glob",
  "proptest",
  "regex",
+ "rustc-hash",
  "unicode-normalization",
 ]
 

@@ -5,7 +5,7 @@
 version = "0.2.0"
 files = ["crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs"]
 pattern = '^pub (fn (new|root|text|set_file|apply|load|set|unset|read|glob|exists|walk)|struct (Db|Overlay|Loaded|WalkDir)|trait|enum SourceError)'
-hash = "33cac3e26f6c124a"
+hash = "305ec8f3eef971e1"
 
 [interface.identity]
 version = "0.1.0"

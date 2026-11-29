@@ -7,7 +7,7 @@
 //! The result of [`Db::load`] is exactly what [`crate::load`] gives for the same texts, file ids aside: the Db gives
 //! each path one id for its lifetime, so a cached parse stays valid when the include order changes.
 
-use std::collections::HashMap;
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -15,8 +15,9 @@ use adzuki_core::FileId;
 use adzuki_core::data::{Booking, Directive, Error};
 use adzuki_syntax::options::Options;
 
+use crate::SourceError;
 use crate::booking::{BookState, Booker, incomplete};
-use crate::loader::{FileParse, discover};
+use crate::loader::{FileParse, Files, Refused, discover, read};
 use crate::{FileSource, Overlay, Parsed, Stage, path};
 
 /// By default, booking keeps a checkpoint at the first date boundary after every this many entries.
@@ -59,6 +60,10 @@ pub struct Db<S> {
     source: Overlay<S>,
     file_ids: HashMap<String, FileId>,
     cache: HashMap<String, Arc<FileParse>>,
+    /// Files whose cached parse is of the text they read as now: these are not read again.
+    clean: HashSet<String>,
+    /// Include patterns and the files they matched.
+    globs: HashMap<String, Vec<String>>,
     booked: Booked,
     checkpoint_every: usize,
     /// Per file: each entry's span (bytes) and id, sorted by start.
@@ -71,11 +76,13 @@ impl<S: FileSource> Db<S> {
         Self {
             root: path::normalize(root),
             source: Overlay::new(source),
-            file_ids: HashMap::new(),
-            cache: HashMap::new(),
+            file_ids: HashMap::default(),
+            cache: HashMap::default(),
+            clean: HashSet::default(),
+            globs: HashMap::default(),
             booked: Booked::default(),
             checkpoint_every: CHECKPOINT_EVERY,
-            spans: HashMap::new(),
+            spans: HashMap::default(),
             next: 0,
         }
     }
@@ -98,6 +105,28 @@ impl<S: FileSource> Db<S> {
             self.shift(path, pre..old.len() - suf, text.len() - suf - pre);
         }
         self.source.set(path, text);
+        self.touched(path);
+    }
+
+    /// `path` may read differently from its source now (the file changed on disk): it is read again at the next
+    /// load, and include patterns are matched again.
+    pub fn refresh(&mut self, path: &str) {
+        self.clean.remove(path);
+        self.globs.clear();
+    }
+
+    /// Every file is read again at the next load, and include patterns are matched again.
+    pub fn refresh_all(&mut self) {
+        self.clean.clear();
+        self.globs.clear();
+    }
+
+    fn touched(&mut self, path: &str) {
+        self.clean.remove(path);
+        // a file new to the Db may match an include
+        if !self.cache.contains_key(path) {
+            self.globs.clear();
+        }
     }
 
     /// Applies `edits` to `path`. Entries the edits don't touch keep their ids.
@@ -111,6 +140,7 @@ impl<S: FileSource> Db<S> {
             self.shift(path, r.clone(), t.len());
         }
         self.source.set(path, text);
+        self.touched(path);
     }
 
     /// Moves the spans of `path` through replacing `r` with `len` bytes: those after it move, those it touches lose
@@ -146,26 +176,14 @@ impl<S: FileSource> Db<S> {
     /// Loads the ledger to `stage`, parsing only files whose text changed and booking again only from the last
     /// checkpoint before the first entry that changed.
     pub fn load(&mut self, stage: Stage) -> Loaded {
-        let Self {
-            root,
-            source,
-            file_ids,
-            cache,
-            ..
-        } = self;
-        let mut parse_file = |_next: FileId, file: &str, text: String| {
-            let n = file_ids.len();
-            let id = *file_ids
-                .entry(file.to_owned())
-                .or_insert_with(|| FileId(u32::try_from(n).expect("fewer than 4 billion files")));
-            if let Some(c) = cache.get(file).filter(|c| *c.text == *text) {
-                return (id, c.clone());
-            }
-            let parsed = Arc::new(FileParse::new(id, file, text));
-            cache.insert(file.to_owned(), parsed.clone());
-            (id, parsed)
+        let mut files = DbFiles {
+            source: &self.source,
+            file_ids: &mut self.file_ids,
+            cache: &mut self.cache,
+            clean: &mut self.clean,
+            globs: &mut self.globs,
         };
-        let found = discover(root, &*source, &mut parse_file);
+        let found = discover(&self.root, &mut files);
         let paths: HashMap<FileId, String> =
             found.files.iter().map(|f| (f.id, f.path.clone())).collect();
 
@@ -239,7 +257,7 @@ impl<S: FileSource> Db<S> {
     /// Books `order`, resuming from the last load where it can.
     fn book(&mut self, order: Vec<(Arc<FileParse>, usize)>, options: &Options) {
         let entries: Vec<&Directive> = order.iter().map(|(p, i)| &p.directives[*i]).collect();
-        let mut opens = HashMap::new();
+        let mut opens = HashMap::default();
         for e in &entries {
             if let adzuki_core::data::Kind::Open {
                 account,
@@ -314,14 +332,14 @@ impl<S: FileSource> Db<S> {
 
     /// Gives every parsed entry an id: the one its span had, or a new one.
     fn assign_ids(&mut self, order: &[(Arc<FileParse>, usize)], paths: &HashMap<FileId, String>) {
-        let mut by_file: HashMap<&str, Vec<Range<usize>>> = HashMap::new();
+        let mut by_file: HashMap<&str, Vec<Range<usize>>> = HashMap::default();
         for (p, i) in order {
             let d = &p.directives[*i];
             if let Some(p) = paths.get(&d.span.file) {
                 by_file.entry(p).or_default().push(d.span.range());
             }
         }
-        let mut spans = HashMap::new();
+        let mut spans = HashMap::default();
         for (path, mut ranges) in by_file {
             ranges.sort_by_key(|r| r.start);
             let old: HashMap<(usize, usize), EntryId> = self
@@ -374,11 +392,60 @@ fn common_suffix(a: &str, b: &str) -> usize {
         .unwrap_or(0)
 }
 
+/// The Db's files as [`discover`] reads them: a clean file's parse is kept without reading it, a changed one is
+/// re-parsed from its last parse.
+struct DbFiles<'a, S> {
+    source: &'a Overlay<S>,
+    file_ids: &'a mut HashMap<String, FileId>,
+    cache: &'a mut HashMap<String, Arc<FileParse>>,
+    clean: &'a mut HashSet<String>,
+    globs: &'a mut HashMap<String, Vec<String>>,
+}
+
+impl<S: FileSource> Files for DbFiles<'_, S> {
+    fn open(&mut self, _next: FileId, path: &str) -> Result<(FileId, Arc<FileParse>), Refused> {
+        let n = self.file_ids.len();
+        let id = *self
+            .file_ids
+            .entry(path.to_owned())
+            .or_insert_with(|| FileId(u32::try_from(n).expect("fewer than 4 billion files")));
+        let cached = self.cache.get(path);
+        if let Some(c) = cached.filter(|_| self.clean.contains(path)) {
+            return Ok((id, c.clone()));
+        }
+        let text = match read(self.source, path) {
+            Ok(t) => t,
+            Err(e) => {
+                self.cache.remove(path);
+                self.clean.remove(path);
+                return Err(e);
+            }
+        };
+        let parsed = match cached {
+            Some(c) if *c.text == *text => c.clone(),
+            Some(c) => Arc::new(c.changed(id, path, text)),
+            None => Arc::new(FileParse::new(id, path, text)),
+        };
+        self.cache.insert(path.to_owned(), parsed.clone());
+        self.clean.insert(path.to_owned());
+        Ok((id, parsed))
+    }
+
+    fn glob(&mut self, pattern: &str) -> Result<Vec<String>, SourceError> {
+        if let Some(m) = self.globs.get(pattern) {
+            return Ok(m.clone());
+        }
+        let m = self.source.glob(pattern)?;
+        self.globs.insert(pattern.to_owned(), m.clone());
+        Ok(m)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    struct Mem(HashMap<String, String>);
+    struct Mem(std::collections::HashMap<String, String>);
 
     impl FileSource for Mem {
         fn read(&self, p: &str) -> Result<String, crate::SourceError> {
@@ -407,7 +474,7 @@ mod tests {
     fn db() -> Db<Mem> {
         Db::new(
             "/l/main.bean",
-            Mem(HashMap::from([
+            Mem(std::collections::HashMap::from([
                 ("/l/main.bean".into(), MAIN.into()),
                 ("/l/j.bean".into(), J.into()),
             ])),

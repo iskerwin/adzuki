@@ -15,7 +15,7 @@
 //! Where Python would crash (a division by zero, an assertion), adzuki
 //! carries on without panicking; those inputs are undefined.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 use adzuki_core::data::{
     Amount, Booking, Cost, CostSpec, Directive, Error, ErrorKind, Kind, Maybe, Meta, MetaValue,
@@ -111,7 +111,7 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
 
 /// Each account's booking method, from its `open`.
 pub(crate) fn methods(entries: &[Directive]) -> HashMap<String, Booking> {
-    let mut methods = HashMap::new();
+    let mut methods = HashMap::default();
     for e in entries {
         if let Kind::Open {
             account,
@@ -299,7 +299,7 @@ impl<'o> Booker<'o> {
     fn categorize(&self, postings: &[Posting]) -> (Vec<(String, Vec<Refer>)>, Vec<Error>) {
         let mut errors = Vec::new();
         let mut groups: Vec<(String, Vec<Refer>)> = Vec::new();
-        let mut first_index: HashMap<String, usize> = HashMap::new();
+        let mut first_index: HashMap<String, usize> = HashMap::default();
         let mut auto = Vec::new();
         let mut unknown = Vec::new();
         let add = |groups: &mut Vec<(String, Vec<Refer>)>,
@@ -443,7 +443,7 @@ impl<'o> Booker<'o> {
         entry: &Directive,
         group: Vec<Posting>,
     ) -> Result<Vec<Posting>, Vec<Error>> {
-        let mut local: HashMap<String, Lots> = HashMap::new();
+        let mut local: HashMap<String, Lots> = HashMap::default();
         let mut booked = Vec::new();
         for posting in group {
             let units = posting
@@ -715,31 +715,31 @@ fn replace_currencies(
         .collect()
 }
 
-fn key(m: &Maybe<String>) -> String {
+fn key(m: &Maybe<String>) -> &str {
     match m {
-        Maybe::Some(s) => s.clone(),
-        Maybe::Missing => MISSING_KEY.to_owned(),
+        Maybe::Some(s) => s,
+        Maybe::Missing => MISSING_KEY,
     }
 }
 
 fn upsert(
     map: &mut Vec<(String, Decimal)>,
-    k: String,
+    k: &str,
     v: Decimal,
     agg: impl Fn(Decimal, Decimal) -> Decimal,
 ) {
-    match map.iter_mut().find(|(c, _)| *c == k) {
+    match map.iter_mut().find(|(c, _)| c == k) {
         Some(slot) => slot.1 = agg(v, slot.1),
-        None => map.push((k, v)),
+        None => map.push((k.to_owned(), v)),
     }
 }
 
 /// `defaultdict(D)[k] += v`: a new total starts at `Decimal(0)`, and `0 + v`
 /// can change `v`'s exponent.
-fn accumulate(map: &mut Vec<(String, Decimal)>, k: String, v: Decimal) {
-    match map.iter_mut().find(|(c, _)| *c == k) {
+fn accumulate(map: &mut Vec<(String, Decimal)>, k: &str, v: Decimal) {
+    match map.iter_mut().find(|(c, _)| c == k) {
         Some(slot) => slot.1 = slot.1 + v,
-        None => map.push((k, Decimal::ZERO + v)),
+        None => map.push((k.to_owned(), Decimal::ZERO + v)),
     }
 }
 
@@ -751,14 +751,18 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
         Some(OptValue::Decimal(m)) => *m,
         _ => half(),
     };
-    let mut seen: Vec<String> = Vec::new();
-    for p in postings {
+    let defaults = match options.get("inferred_tolerance_default") {
+        Some(OptValue::Dict(m)) => m.as_slice(),
+        _ => &[],
+    };
+    let mut seen: Vec<&str> = Vec::new();
+    for p in postings.iter().filter(|_| !defaults.is_empty()) {
         if let Some(u) = &p.units {
             seen.push(key(&u.currency));
         }
         match &p.cost {
             Some(PostingCost::Spec(c)) => seen.push(key(&c.currency)),
-            Some(PostingCost::Cost(c)) => seen.push(c.currency.clone()),
+            Some(PostingCost::Cost(c)) => seen.push(&c.currency),
             None => {}
         }
         if let Some(pr) = &p.price
@@ -767,14 +771,11 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
             seen.push(key(&pr.currency));
         }
     }
-    let mut tolerances: Vec<(String, Decimal)> = match options.get("inferred_tolerance_default") {
-        Some(OptValue::Dict(m)) => m
-            .iter()
-            .filter(|(c, _)| c == "*" || seen.contains(c))
-            .cloned()
-            .collect(),
-        _ => Vec::new(),
-    };
+    let mut tolerances: Vec<(String, Decimal)> = defaults
+        .iter()
+        .filter(|(c, _)| c == "*" || seen.contains(&c.as_str()))
+        .cloned()
+        .collect();
     let mut cost_tolerances: Vec<(String, Decimal)> = Vec::new();
     for p in postings {
         if p.meta_get(AUTOMATIC_META).is_some() {
@@ -798,7 +799,7 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
         }
         if let Some(cost) = &p.cost {
             let (ccur, t) = match cost {
-                PostingCost::Cost(c) => (c.currency.clone(), py_min(tolerance * c.number, half())),
+                PostingCost::Cost(c) => (c.currency.as_str(), py_min(tolerance * c.number, half())),
                 PostingCost::Spec(c) => {
                     let mut t = half();
                     for n in [
@@ -825,7 +826,7 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
         }
     }
     for (c, t) in cost_tolerances {
-        upsert(&mut tolerances, c, t, agg);
+        upsert(&mut tolerances, &c, t, agg);
     }
     let default = match tolerances.iter().position(|(c, _)| c == "*") {
         Some(i) => tolerances.remove(i).1,
