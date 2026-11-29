@@ -82,6 +82,15 @@ Db
 
 Target: after a one-file edit to the real ledger, `load()` in under 15 ms (parse of one file, re-booking from the change, plugins and validation); appending entries for today in under 10 ms.
 
+Status (2026-11-30): `adzuki_engine::Db` holds files in memory over any `FileSource` (`set_file`, `apply`), reuses the parse of every file whose text is unchanged (one file id per path for the Db's life), and gives each entry an `EntryId` kept across edits around it, including whole-buffer syncs (diffed by common prefix and suffix). Its result equals a fresh `load` (checked on the real ledger after an edit, `examples/time_db.rs`).
+
+Measured on the real ledger: first load 78 ms (it keeps a copy of each parse), after a one-file change 29–33 ms, unchanged 25–27 ms. Not yet at the target. What remains, in order:
+1. Directives shared, not cloned: the cached parses are copied into every load (about 6 ms); booking and the plugins take `Vec<Directive>` by value.
+2. Booking from a checkpoint: snapshots of the booker's state (balances, unheld lots) every N entries; re-book from the last one before the first entry that differs. A change to an `open`'s booking method re-books everything.
+3. Validation and the plugins per account where they allow it (9 ms now).
+
+Each must keep `load`'s results byte for byte (the corpus diff and fuzzers), so they wait until the side-by-side run ends, and land on `main` after it.
+
 ## Diagnostics
 
 Wrap Beancount's errors; never replace them.

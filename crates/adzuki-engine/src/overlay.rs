@@ -1,16 +1,17 @@
-//! A file source with some files replaced or added in memory: how a change is checked before it is written.
+//! A file source with some files replaced or added in memory: how a change is checked before it is written, and
+//! what an editor's unsaved buffers read as.
 
 use std::collections::BTreeMap;
 
 use crate::{FileSource, SourceError, WalkDir};
 
-pub struct Overlay<'a> {
-    base: &'a dyn FileSource,
+pub struct Overlay<B> {
+    base: B,
     files: BTreeMap<String, String>,
 }
 
-impl<'a> Overlay<'a> {
-    pub fn new(base: &'a dyn FileSource) -> Self {
+impl<B: FileSource> Overlay<B> {
+    pub fn new(base: B) -> Self {
         Self {
             base,
             files: BTreeMap::new(),
@@ -21,9 +22,14 @@ impl<'a> Overlay<'a> {
     pub fn set(&mut self, path: impl Into<String>, text: impl Into<String>) {
         self.files.insert(path.into(), text.into());
     }
+
+    /// `path` reads from the base again.
+    pub fn unset(&mut self, path: &str) {
+        self.files.remove(path);
+    }
 }
 
-impl FileSource for Overlay<'_> {
+impl<B: FileSource> FileSource for Overlay<B> {
     fn read(&self, path: &str) -> Result<String, SourceError> {
         self.files
             .get(path)
@@ -32,6 +38,7 @@ impl FileSource for Overlay<'_> {
 
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
         let mut out = self.base.glob(pattern)?;
+        // as Python's glob: wildcards stay within a path component and skip names starting with a dot
         let opts = glob::MatchOptions {
             require_literal_leading_dot: true,
             require_literal_separator: true,

@@ -85,7 +85,11 @@ pub enum Stage {
 /// Load `root` as `beancount.loader.load_file` does, up to `stage`.
 pub fn load(root: &str, src: &dyn FileSource, stage: Stage) -> Parsed {
     let root = path::normalize(root);
-    let mut out = load_parsed(&root, src);
+    finish(&root, src, load_parsed(&root, src), stage)
+}
+
+/// Booking, then plugins and validation, of a parsed ledger, up to `stage`.
+pub(crate) fn finish(root: &str, src: &dyn FileSource, mut out: Parsed, stage: Stage) -> Parsed {
     if stage == Stage::Parse {
         return out;
     }
@@ -95,7 +99,7 @@ pub fn load(root: &str, src: &dyn FileSource, stage: Stage) -> Parsed {
     if stage == Stage::Full {
         let ctx = crate::ops::Context {
             options: &out.options,
-            filename: &root,
+            filename: root,
             fs: src,
         };
         let (entries, errors) = crate::ops::finish(
@@ -110,6 +114,16 @@ pub fn load(root: &str, src: &dyn FileSource, stage: Stage) -> Parsed {
 }
 
 pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
+    load_parsed_with(root, src, &mut |id, file, text| (id, parse(id, file, text)))
+}
+
+/// [`load_parsed`], with `parse_file(next_id, path, text)` parsing each file: it may reuse an earlier parse, under the
+/// file id that parse has (ids need not follow the order files are read in).
+pub(crate) fn load_parsed_with(
+    root: &str,
+    src: &dyn FileSource,
+    parse_file: &mut dyn FnMut(FileId, &str, &str) -> (FileId, adzuki_syntax::Parsed),
+) -> Parsed {
     let mut out = Parsed::default();
     let mut queue = VecDeque::from([path::normalize(root)]);
     let mut seen = HashSet::new();
@@ -145,8 +159,8 @@ pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
             continue;
         }
         seen.insert(file.clone());
-        let id = FileId(u32::try_from(out.files.len()).expect("fewer than 4 billion files"));
-        let parsed = parse(id, &file, &text);
+        let next = FileId(u32::try_from(out.files.len()).expect("fewer than 4 billion files"));
+        let (id, parsed) = parse_file(next, &file, &text);
         out.directives.extend(parsed.directives);
         out.errors.extend(parsed.errors);
 

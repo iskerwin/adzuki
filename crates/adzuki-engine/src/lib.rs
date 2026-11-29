@@ -7,6 +7,8 @@
 
 pub mod booking;
 #[cfg(feature = "fs")]
+mod db;
+#[cfg(feature = "fs")]
 mod fs;
 mod held;
 mod loader;
@@ -16,6 +18,8 @@ mod overlay;
 pub use adzuki_core::path;
 mod source;
 
+#[cfg(feature = "fs")]
+pub use db::{Db, EntryId, Loaded};
 #[cfg(feature = "fs")]
 pub use fs::FsSource;
 pub use loader::{Parsed, SourceFile, Stage, load, load_parsed};

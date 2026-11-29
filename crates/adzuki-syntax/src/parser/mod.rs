@@ -21,7 +21,7 @@ use crate::lexer::{Token, TokenKind, lex, parse_date, unescape};
 use crate::options::Options;
 
 /// One file, parsed.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Parsed {
     /// Entries in `entry_sortkey` order.
     pub directives: Vec<Directive>,

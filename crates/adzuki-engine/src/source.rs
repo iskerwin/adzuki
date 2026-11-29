@@ -53,3 +53,18 @@ impl fmt::Display for SourceError {
 }
 
 impl std::error::Error for SourceError {}
+
+impl<T: FileSource + ?Sized> FileSource for &T {
+    fn read(&self, path: &str) -> Result<String, SourceError> {
+        (**self).read(path)
+    }
+    fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
+        (**self).glob(pattern)
+    }
+    fn exists(&self, path: &str) -> bool {
+        (**self).exists(path)
+    }
+    fn walk(&self, top: &str) -> Result<Vec<WalkDir>, SourceError> {
+        (**self).walk(top)
+    }
+}
