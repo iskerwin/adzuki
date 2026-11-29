@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use adzuki_diag::doctor::{context, entry_at, linked, missing_opens};
+use adzuki_diag::doctor::{Conversion, context, entry_at, linked, missing_opens, region};
 use adzuki_engine::{FsSource, Overlay, Parsed, Stage, load};
 use clap::Subcommand;
 
@@ -18,6 +18,15 @@ pub enum Doctor {
     ListOptions { ledger: String },
     /// Formats every file in memory and checks the ledger loads the same.
     Roundtrip { ledger: String },
+    /// The transactions on lines START to END (of the main file, or FILE) and each account's total over them.
+    Region {
+        ledger: String,
+        /// START:END or FILE:START:END, lines inclusive.
+        region: String,
+        /// Sum lots at cost instead of in units.
+        #[arg(long)]
+        cost: bool,
+    },
 }
 
 fn full(ledger: &str) -> (String, Parsed) {
@@ -67,6 +76,62 @@ pub fn run(cmd: Doctor) -> ExitCode {
                     println!("{}\n", source(&l, j).trim_end());
                 }
             })
+        }
+        Doctor::Region {
+            ledger,
+            region: spec,
+            cost,
+        } => {
+            let (root, l) = full(&ledger);
+            let parts: Vec<&str> = spec.rsplitn(3, ':').collect();
+            let lines = match parts.as_slice() {
+                [end, start, rest @ ..] => start
+                    .parse::<u32>()
+                    .ok()
+                    .zip(end.parse::<u32>().ok())
+                    .map(|(a, b)| {
+                        let file = rest.first().map_or(root.clone(), |f| {
+                            adzuki_core::path::normalize(&crate::absolute(f))
+                        });
+                        (file, a, b)
+                    }),
+                _ => None,
+            };
+            match lines {
+                None => Err(format!("expected START:END or FILE:START:END, not {spec}")),
+                Some((file, a, b)) => {
+                    let r = region(
+                        &l,
+                        &file,
+                        a,
+                        b,
+                        if cost {
+                            Conversion::Cost
+                        } else {
+                            Conversion::Units
+                        },
+                    );
+                    for &i in &r.entries {
+                        println!(
+                            "{}:{}\n{}\n",
+                            file,
+                            l.directives[i].meta.line,
+                            source(&l, i).trim_end()
+                        );
+                    }
+                    let w = r
+                        .balances
+                        .iter()
+                        .map(|(a, _)| a.chars().count())
+                        .max()
+                        .unwrap_or(0);
+                    for (a, total) in &r.balances {
+                        println!("{a:<w$}  {total}");
+                    }
+                    println!("\nNet income  {}", r.net_income);
+                    Ok(())
+                }
+            }
         }
         Doctor::MissingOpen { ledger } => {
             let (_, l) = full(&ledger);

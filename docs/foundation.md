@@ -111,7 +111,7 @@ Status (2026-11-30): crate `adzuki-diag`. 46 rules give a code, Chinese text and
 
 `adzuki doctor` explains a ledger: `context FILE:LINE` (the balances before and after an entry), `linked`, `missing-open` (the opens to add, as fixes), `roundtrip`, `list-options`, `region` (balances between two lines). New ones as they prove useful.
 
-Status (2026-11-30): `context`, `linked`, `missing-open`, `list-options`, `roundtrip` (formats every file in memory and compares the canonical dump), in `adzuki_diag::doctor` so the editor and Rava can use them. `oracle/doctor_context.py`: the balances before and after 30 sampled transactions of Beancount's example ledger equal `bean-doctor context`'s, lots included. `region` waits for the query layer (M4).
+Status (2026-11-30): `context`, `linked`, `missing-open`, `list-options`, `roundtrip` (formats every file in memory and compares the canonical dump), in `adzuki_diag::doctor` so the editor and Rava can use them. `oracle/doctor_context.py`: the balances before and after 30 sampled transactions of Beancount's example ledger equal `bean-doctor context`'s, lots included. `region START:END` (or `FILE:START:END`, lines inclusive, `--cost` to sum lots at cost) lists the transactions there and each account's total; `oracle/doctor_region.py`: 60 random regions of the example ledger give `bean-doctor region`'s transactions, totals and net income (adzuki prints totals exactly, Python at the currency's usual precision).
 
 ## Query layer
 

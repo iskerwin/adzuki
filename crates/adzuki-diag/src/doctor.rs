@@ -150,6 +150,84 @@ pub fn missing_opens(ledger: &Parsed) -> Vec<String> {
         .collect()
 }
 
+/// How `region` sums postings: their units (lots merged), or their cost where held at cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conversion {
+    Units,
+    Cost,
+}
+
+/// The transactions of a region of a file and what they add up to.
+pub struct Region {
+    /// Indexes into the ledger's directives, in date order.
+    pub entries: Vec<usize>,
+    /// Each account's total over them, by account name.
+    pub balances: Vec<(String, String)>,
+    /// The negated total of the income and expense accounts.
+    pub net_income: String,
+}
+
+/// `bean-doctor region`: the transactions of `file` (absolute) whose line is in `first..=last`, and their totals.
+pub fn region(
+    ledger: &Parsed,
+    file: &str,
+    first: u32,
+    last: u32,
+    conversion: Conversion,
+) -> Region {
+    let entries: Vec<usize> = ledger
+        .directives
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| {
+            matches!(d.kind, Kind::Transaction { .. })
+                && &*d.meta.file == file
+                && (first..=last).contains(&d.meta.line)
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let mut totals: BTreeMap<&str, Inventory> = BTreeMap::new();
+    let roots = ledger.options.root_names();
+    let mut income = Inventory::new();
+    for &i in &entries {
+        let Kind::Transaction { postings, .. } = &ledger.directives[i].kind else {
+            continue;
+        };
+        for p in postings {
+            let Some(u) = &p.units else { continue };
+            let (adzuki_core::data::Maybe::Some(n), adzuki_core::data::Maybe::Some(c)) =
+                (&u.number, &u.currency)
+            else {
+                continue;
+            };
+            let cost = match &p.cost {
+                Some(PostingCost::Cost(c)) => Some(c),
+                _ => None,
+            };
+            let add = |inv: &mut Inventory, sign: bool| {
+                let n = if sign { -*n } else { *n };
+                match (conversion, cost) {
+                    (Conversion::Cost, Some(k)) => inv.add(n * k.number, &k.currency, None),
+                    _ => inv.add(n, c, None),
+                }
+            };
+            add(totals.entry(p.account.as_str()).or_default(), false);
+            let root = p.account.split(':').next().unwrap_or("");
+            if root == roots[3] || root == roots[4] {
+                add(&mut income, true);
+            }
+        }
+    }
+    Region {
+        entries,
+        balances: totals
+            .into_iter()
+            .map(|(a, inv)| (a.to_owned(), show(&inv)))
+            .collect(),
+        net_income: show(&income),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +294,28 @@ mod tests {
                 "2024-01-01 open Assets:Cash",
                 "2024-01-02 open Expenses:Food"
             ]
+        );
+    }
+
+    #[test]
+    fn region_totals() {
+        let l = ledger(L);
+        let r = region(&l, "/l/main.bean", 5, 12, Conversion::Units);
+        assert_eq!(r.entries.len(), 2);
+        assert_eq!(
+            r.balances,
+            [
+                ("Assets:Cash".to_owned(), "-15 CNY".to_owned()),
+                ("Expenses:Food".to_owned(), "15 CNY".to_owned())
+            ]
+        );
+        assert_eq!(r.net_income, "-15 CNY");
+        let r = region(&l, "/l/main.bean", 13, 15, Conversion::Cost);
+        assert!(
+            r.balances
+                .contains(&("Assets:Stock".to_owned(), "200 CNY".to_owned())),
+            "{:?}",
+            r.balances
         );
     }
 }
