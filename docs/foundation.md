@@ -70,28 +70,32 @@ Status (2026-11-30): `adzuki_edit::intent` has `render`, `insert_dated`, `delete
 
 ```
 Db
-  files: path → (text, content hash)
-  parses: content hash → Parsed           (reused while the text is the same)
-  load: entries, errors, balances          (rebuilt on change)
-  ids: EntryId → span                      (shifted by edits)
+  files: path → parse (Arc: text, tokens, entries as Arc<Directive>)    clean ones are not read again
+  booked: the sorted entries, booking's output and errors, checkpoints   resumed from the last one before a change
+  ids: EntryId → span                                                    shifted by edits
 ```
 
-- `Db::set_file(path, text)` and `Db::apply(edits)` invalidate that file's parse only; the next `load()` re-parses changed files and reuses the rest.
-- Booking keeps checkpoints of inventories and balances by date. A change re-books from the earliest date it touches (plus the dates of any entry it removed); entries before it keep their booked form. Plugins and validation re-run over everything (linear, 9 ms on the real ledger).
+- `Db::set_file(path, text)` and `Db::apply(edits)` mark that file changed; the next `load()` reads only changed files. A file read from the source stays as read until `refresh(path)` or `refresh_all()` (an editor calls them from its file watcher); include globs are kept until then too.
+- A changed file is re-parsed from its last parse (`adzuki_syntax::splice`): only the entries between the dated lines around the change are parsed, the rest is kept or moved. It falls back to the whole file after any parse error, for a string left open, and in files with `option`, `include`, `plugin` or push/pop lines.
+- Booking keeps a checkpoint (inventories, unheld lots, error count) at the first date boundary after every 256 entries, and re-books from the last checkpoint before the first entry that differs from the last load. It re-books everything when the options or any `open`'s booking method change. Plugins and validation re-run over everything.
 - `EntryId` is assigned on first load and kept across edits by shifting spans: an entry the edit doesn't touch keeps its id; an entry it replaces gets a new one, unless the edit came from an intent that names the entry it changes. Ids are not written into files.
 
 Target (the plan's M2 criterion): after a one-file edit to the real ledger, `load()` in under 10 ms, parse of that file, booking, plugins and validation included.
 
-Status (2026-11-30): `adzuki_engine::Db` holds files in memory over any `FileSource` (`set_file`, `apply`), reuses the parse of every file whose text is unchanged (one file id per path for the Db's life), and gives each entry an `EntryId` kept across edits around it, including whole-buffer syncs (diffed by common prefix and suffix). Its result equals a fresh `load` (checked on the real ledger after an edit, `examples/time_db.rs`).
+Status (2026-11-30): met. `examples/time_db.rs` on the real ledger (8,812 entries, M-series Mac), the result's drop included:
 
-Measured on the real ledger: first load 78 ms (it keeps a copy of each parse), after a one-file change 29–33 ms, unchanged 25–27 ms. Not yet at the target. What remains, in order:
-1. Directives shared, not cloned: the cached parses are copied into every load (about 6 ms); booking and the plugins take `Vec<Directive>` by value.
-2. Booking from a checkpoint: snapshots of the booker's state (balances, unheld lots) every N entries; re-book from the last one before the first entry that differs. A change to an `open`'s booking method re-books everything.
-3. Validation and the plugins per account where they allow it (9 ms now).
+| Edit, in the file of the latest transaction | Parse | Book | Full |
+|---|---|---|---|
+| Amount of the latest transaction changed | 3.5 ms | 4.7 ms | 8.7 ms (p90 8.8) |
+| Comment appended | 3.6 ms | 4.7 ms | 8.9 ms |
+| Entry dated 2020 inserted mid-file | 3.9 ms | 15.2 ms | 19.7 ms |
+| Nothing changed | | | 8.6 ms |
 
-Profiled after a one-file change to the real ledger (2026-11-30): parse of the changed file 4.4 ms, copying the other parses about 3.2, sort 0.4, ids 0.6, booking 9.2, plugins 5.0 (`balance` 2.2, `pad` 1.6, `check_commodity` 0.9), validation 3.2; about 26 ms. Under 10 ms needs all of: re-parsing only the edited region, no copies (shared directives through booking and every op), booking, `pad` and `balance` resumed from date checkpoints, and validation within its 3 ms. An edit to an early date still re-books from there.
+An early-dated edit re-books from its date, so it costs more. Most of a recheck is now fixed cost: the plugins and validation over every entry (about 4.5 ms), copying the booked entries into them and dropping the last result (about 3 ms, since `Parsed` owns its entries). Lower needs `pad`, `balance` and validation resumed from checkpoints too.
 
-Each must keep `load`'s results byte for byte (the corpus diff and fuzzers), so they wait until the side-by-side run ends, and land on `main` after it.
+Checks: a property test edits generated ledgers at random (whole entries, bytes inside entries, stray quotes, options, the booking method, includes, the plugin list; loads at mixed stages; checkpoints every 1–5 entries) and compares every `Db::load` with a fresh `load`, entries, errors, options, files and tokens; it catches a stale parse, a wrong checkpoint and a wrong line shift planted on purpose. A second one checks every splice against a full parse. The corpus diff at each stage, the fuzzers and the real ledger against Python are unchanged.
+
+This work stays on branch `m2` until the side-by-side run ends (2026-12-27), and lands on `main` after it.
 
 ## Diagnostics
 
@@ -117,7 +121,7 @@ Status (2026-11-30): the interface is settled (0.1.0) with the postings and entr
 
 ## Interfaces
 
-The five interfaces above (engine, identity, edit, diagnostics, query) are recorded in `docs/interfaces.toml` with a version and a hash of their public surface; `scripts/check-interfaces.py` fails CI when a surface changes without a new version (`--bump NAME VERSION`). All five are 0.1.0.
+The five interfaces above (engine, identity, edit, diagnostics, query) are recorded in `docs/interfaces.toml` with a version and a hash of their public surface; `scripts/check-interfaces.py` fails CI when a surface changes without a new version (`--bump NAME VERSION`). The engine interface covers the data model too (`adzuki-core`'s `data.rs`, the loader's `Parsed` and `SourceFile`), every public item but identity's; it is 0.2.0 (shared texts and tokens, `refresh`), the other four 0.1.0.
 
 ## Order
 
