@@ -36,9 +36,9 @@ xcodebuild -create-xcframework \
 
 du -sh "$OUT/AdzukiFFI.xcframework"/*/"$LIB"
 
-# The zip: AdzukiFFI.xcframework/ and Sources/adzuki_ffi.swift.
+# The zip: AdzukiFFI.xcframework/, and in Sources/ the bindings and their packed reader.
 mkdir -p "$OUT/zip/Sources"
 cp -R "$OUT/AdzukiFFI.xcframework" "$OUT/zip/"
-cp "$OUT/bindings/adzuki_ffi.swift" "$OUT/zip/Sources/"
+cp "$OUT/bindings/adzuki_ffi.swift" apple/AdzukiPacked.swift "$OUT/zip/Sources/"
 (cd "$OUT/zip" && zip -qrX ../AdzukiFFI.zip AdzukiFFI.xcframework Sources)
 shasum -a 256 "$OUT/AdzukiFFI.zip"

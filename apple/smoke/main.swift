@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.1.0", "version is \(version())")
+check(version() == "0.2.0", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
@@ -63,4 +63,43 @@ check(postings[1].units?.number == "-12.50", "units \(String(describing: posting
 check(ledger.directives[2].source?.firstLine == 3 && ledger.directives[2].source?.lastLine == 5,
       "source \(String(describing: ledger.directives[2].source))")
 check(ledger.errors.map(\.kind) == ["BalanceError"], "errors \(ledger.errors)")
+check(loadLedger(root: "/b/main.bean", source: books) == ledger, "packed load differs")
+
+// Every kind of directive, value and cost, packed and not.
+let every = MemorySource([
+    "/c/main.bean": """
+    option "title" "All"
+    option "inferred_tolerance_default" "CNY:0.01"
+    plugin "beancount.plugins.auto_accounts"
+    2025-01-01 commodity HOOL
+      name: "Hooli"
+    2025-01-01 open Assets:Stock "FIFO"
+    2025-01-01 open Assets:Cash CNY,USD
+    2025-01-02 * "buy" #t ^l
+      when: 2025-01-02
+      ok: TRUE
+      n: 1.5
+      a: Assets:Cash
+      amt: 3 CNY
+      Assets:Stock  2 HOOL {10 CNY, 2025-01-01, "lot"} @ 11 CNY
+      Assets:Cash  -20 CNY
+    2025-01-03 * "bad"
+      Assets:Stock  -5 HOOL {99 CNY}
+      Assets:Cash
+    2025-01-04 price HOOL 12 CNY
+    2025-01-05 note Assets:Cash "hi"
+    2025-01-05 event "location" "home"
+    2025-01-05 query "q" "SELECT 1"
+    2025-01-05 document Assets:Cash "/c/x.pdf"
+    2025-01-05 custom "budget" Assets:Cash "monthly" 10 CNY 2025-01-01 TRUE 3
+    2025-01-06 pad Assets:Cash Equity:Opening
+    2025-01-07 balance Assets:Cash  100 CNY
+    2025-01-08 balance Assets:Cash  1 USD
+    2025-12-31 close Assets:Stock
+
+    """,
+])
+let all = load(root: "/c/main.bean", source: every)
+check(loadLedger(root: "/c/main.bean", source: every) == all, "packed load differs on every kind")
+check(Set(all.directives.map { "\($0.kind)".prefix { $0 != "(" } }).count == 12, "kinds \(all.directives.map(\.kind))")
 print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")

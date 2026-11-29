@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 mod ledger;
+mod pack;
 
 pub use ledger::*;
 
@@ -91,6 +92,13 @@ pub fn load(root: String, source: Arc<dyn FileSource>) -> Ledger {
         &Bridge(source),
         adzuki_engine::Stage::Full,
     ))
+}
+
+/// [`load`], packed: the same ledger, read faster on the Swift side by
+/// `loadLedger` in `AdzukiPacked.swift` (see `pack.rs` for the layout).
+#[uniffi::export]
+pub fn load_packed(root: String, source: Arc<dyn FileSource>) -> Vec<u8> {
+    pack::pack(&load(root, source))
 }
 
 impl From<adzuki_core::data::Error> for LedgerError {

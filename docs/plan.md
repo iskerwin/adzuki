@@ -22,7 +22,7 @@ adzuki is a Beancount engine in Rust. One core serves the command line, Ledger X
 | **M1a** | `core` (Decimal, Amount, Cost, Position, Inventory, Directive), parser to a lossless tree, loader (options, pushtag/pushmeta, plugin declarations), sort | Parse-only dumps match Python's `parser.parse_file` on the corpus |
 | **M1b** | Interpolation, tolerance inference, booking (the methods of 3.2.3: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO, HIFO; AVERAGE only reports that it is not supported, as 3.2.3 does), validation, native plugins starting with `check_commodity`, `adzuki check` and `adzuki dump` | Full dumps match on the whole corpus; errors match by type, file and line |
 | **M1** | Validator ships | Runs beside `bean-check` in the ledger repo's CI for 4 weeks with zero differences; real ledger under 50 ms, 100k entries under 1 s; unsupported features (Python plugins) are refused, never skipped |
-| **M2** | Ledger X uses adzuki for parsing, booking and validation on iOS and macOS | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger loads under 100 ms on iPhone; XCFramework under 5 MB per slice |
+| **M2** | Ledger X uses adzuki for parsing, booking and validation on iOS and macOS | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger loads under 100 ms on iPhone; the engine adds under 5 MB to the linked app per architecture |
 | **M3** | BQL, Python bindings (PyO3) for Fava, WASM | bean-query results and Fava's test suite pass on adzuki |
 
 ## Architecture
@@ -98,9 +98,9 @@ Decided 2026-11-29:
 
 | Item | State |
 |---|---|
-| FFI | `load(root, source) -> Ledger`: every directive after the full load, its source range and lines, decimal strings, metadata, options and errors |
-| Size | The whole engine adds about 3.6 MB to a stripped macOS arm64 binary (target: under 5 MB per slice); the static archives are larger because they are not yet linked |
-| Release | `.github/workflows/release.yml` |
+| FFI | `load(root, source) -> Ledger`: every directive after the full load, its source range and lines, decimal strings, metadata, options and errors. UniFFI's generated Swift reads that slowly (real ledger: 191 ms, 147 ms of it in Swift), so `loadLedger` in `apple/AdzukiPacked.swift` reads the same `Ledger` from `load_packed`'s bytes, each string written once: 52 ms on an M-series Mac, 40 ms of it the load itself. The smoke test checks the two are equal on every kind of directive |
+| Size | The whole engine adds about 3.6 MB to a stripped macOS arm64 binary; iOS not yet measured. The static archives (22–32 MB per slice) are larger because they are not yet linked |
+| Release | `.github/workflows/release.yml`; v0.1.0 (no packed reader), v0.2.0 |
 | Ledger X | Not started: needs the first release and the token |
 
 ## Testing
