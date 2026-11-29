@@ -99,6 +99,8 @@ Wrap Beancount's errors; never replace them.
 - On top: a stable code (`E0101` style), the precise span (the account, the amount, not only the line), labels on related spans (the open of a closed account, the earlier duplicate), the message in English and Chinese from a catalog, and fixes as `TextEdit`s with a title (declare the commodity, open the account, add the missing amount, quote the string).
 - `adzuki check` prints them like a compiler, with the source line and a caret; `--format beancount` prints Beancount's lines, `--format json` everything.
 
+Status (2026-11-30): crate `adzuki-diag`. 46 rules give a code, Chinese text and the exact place; errors no rule covers get a code by kind and Beancount's text. Fixes: open an unknown account (in the file that holds the opens, dated at first use), declare a missing commodity (at its first use; `check_commodity` reports at no line, so the place is found from the entries), set a failed balance to the amount it has, delete an unused pad. Labels show where an account was opened and closed. `adzuki check` prints them like a compiler (`--lang zh|en`, default from `LANG`), `--format beancount` prints bean-check's lines unchanged, `--format json` everything, `--fix` applies the safe fixes (an open or commodity needed in several places is written once, on the earliest date). On the corpus: 706 errors, 701 with a rule, 465 with a fix, none crash.
+
 ## Doctor
 
 `adzuki doctor` explains a ledger: `context FILE:LINE` (the balances before and after an entry), `linked`, `missing-open` (the opens to add, as fixes), `roundtrip`, `list-options`, `region` (balances between two lines). New ones as they prove useful.

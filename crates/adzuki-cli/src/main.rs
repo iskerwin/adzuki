@@ -1,4 +1,5 @@
 mod add;
+mod check;
 mod dump;
 
 use std::io::Write;
@@ -28,8 +29,19 @@ enum Command {
         #[arg(long)]
         roundtrip: bool,
     },
-    /// Load the ledger fully and report its errors, as `bean-check` does.
-    Check { ledger: String },
+    /// Load the ledger fully and report its errors: where each is, what it means, how to fix it.
+    Check {
+        ledger: String,
+        /// `text` (with the source line and fixes), `beancount` (bean-check's lines) or `json`.
+        #[arg(long, default_value = "text", value_parser = ["text", "beancount", "json"])]
+        format: String,
+        /// `en` or `zh`; default from `LANG`.
+        #[arg(long, value_parser = ["en", "zh"])]
+        lang: Option<String>,
+        /// Apply the safe fixes (declare what the ledger lacks: an `open`, a `commodity`), then check again.
+        #[arg(long)]
+        fix: bool,
+    },
     /// Write the ledger as canonical JSON (docs/dump-format.md), to diff
     /// against `oracle/dump.py`.
     Dump {
@@ -91,7 +103,12 @@ enum Command {
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
-        Command::Check { ledger } => check(&ledger),
+        Command::Check {
+            ledger,
+            format,
+            lang,
+            fix,
+        } => check::run(&ledger, &format, lang.as_deref(), fix),
         Command::Lex { ledger, roundtrip } => lex_ledger(&ledger, roundtrip),
         Command::Dump {
             ledger,
@@ -206,20 +223,6 @@ fn stage_of(name: &str) -> Stage {
         "parse" => Stage::Parse,
         "book" => Stage::Book,
         _ => Stage::Full,
-    }
-}
-
-fn check(ledger: &str) -> ExitCode {
-    let root = adzuki_core::path::normalize(&absolute(ledger));
-    let loaded = load(&root, &FsSource, Stage::Full);
-    let mut out = std::io::stdout().lock();
-    for e in &loaded.errors {
-        let _ = writeln!(out, "{}:{}: {}\n", e.file, e.line, e.message);
-    }
-    if loaded.errors.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
     }
 }
 

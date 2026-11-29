@@ -13,6 +13,7 @@ adzuki-core = { path = "crates/adzuki-core" }
 adzuki-syntax = { path = "crates/adzuki-syntax" }
 adzuki-engine = { path = "crates/adzuki-engine" }
 adzuki-edit = { path = "crates/adzuki-edit" }
+adzuki-diag = { path = "crates/adzuki-diag" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
