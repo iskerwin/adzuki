@@ -13,10 +13,22 @@ struct Mem(Mutex<HashMap<String, String>>);
 
 impl FileSource for Mem {
     fn read(&self, p: &str) -> Result<String, SourceError> {
-        self.0.lock().unwrap().get(p).cloned().ok_or(SourceError::NotFound)
+        self.0
+            .lock()
+            .unwrap()
+            .get(p)
+            .cloned()
+            .ok_or(SourceError::NotFound)
     }
     fn glob(&self, p: &str) -> Result<Vec<String>, SourceError> {
-        Ok(self.0.lock().unwrap().contains_key(p).then(|| p.to_owned()).into_iter().collect())
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .contains_key(p)
+            .then(|| p.to_owned())
+            .into_iter()
+            .collect())
     }
     fn exists(&self, p: &str) -> bool {
         self.0.lock().unwrap().contains_key(p)
@@ -27,19 +39,27 @@ impl FileSource for Mem {
 }
 
 const FILES: [&str; 3] = ["/l/main.bean", "/l/a.bean", "/l/b.bean"];
-const ACCOUNTS: [&str; 6] = ["Assets:Cash", "Assets:Bank", "Assets:Stock", "Expenses:Food", "Income:Pay", "Equity:Open"];
+const ACCOUNTS: [&str; 6] = [
+    "Assets:Cash",
+    "Assets:Bank",
+    "Assets:Stock",
+    "Expenses:Food",
+    "Income:Pay",
+    "Equity:Open",
+];
 
 /// One standalone entry (a block of lines, no blank line inside).
 fn entry() -> impl Strategy<Value = String> {
     let date = (1u8..=12, 1u8..=28).prop_map(|(m, d)| format!("2024-{m:02}-{d:02}"));
     let acct = prop::sample::select(ACCOUNTS.to_vec());
-    let amount = (1u32..500, prop::bool::ANY).prop_map(|(n, neg)| format!("{}{}.{:02}", if neg { "-" } else { "" }, n / 10, n % 100));
+    let amount = (1u32..500, prop::bool::ANY)
+        .prop_map(|(n, neg)| format!("{}{}.{:02}", if neg { "-" } else { "" }, n / 10, n % 100));
     prop_oneof![
         4 => (date.clone(), acct.clone(), acct.clone(), amount.clone(), prop::bool::ANY)
             .prop_map(|(d, a, b, n, blank)| if blank {
                 format!("{d} * \"t\"\n  {a} {n} CNY\n  {b}")
             } else {
-                format!("{d} * \"t\" #x\n  {a} {n} CNY\n  {b} {}", if n.starts_with('-') { n[1..].to_owned() } else { format!("-{n}") })
+                format!("{d} * \"t\" #x\n  {a} {n} CNY\n  {b} {}", n.strip_prefix('-').map_or_else(|| format!("-{n}"), str::to_owned))
             }),
         2 => (date.clone(), 1u32..20, 50u32..150, prop::bool::ANY).prop_map(|(d, q, c, sell)| if sell {
             format!("{d} * \"sell\"\n  Assets:Stock -{q} STK {{}}\n  Assets:Cash {} CNY\n  Income:Pay", q * c)
@@ -75,16 +95,29 @@ fn edit() -> impl Strategy<Value = Edit> {
 }
 
 fn blocks(text: &str) -> Vec<String> {
-    text.split("\n\n").filter(|b| !b.trim().is_empty()).map(|b| b.trim_matches('\n').to_owned()).collect()
+    text.split("\n\n")
+        .filter(|b| !b.trim().is_empty())
+        .map(|b| b.trim_matches('\n').to_owned())
+        .collect()
 }
 
 fn join(blocks: &[String]) -> String {
-    blocks.iter().map(|b| format!("{b}\n")).collect::<Vec<_>>().join("\n")
+    blocks
+        .iter()
+        .map(|b| format!("{b}\n"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn main_header(plugin: bool) -> String {
-    let p = if plugin { "plugin \"beancount.plugins.check_commodity\"\n" } else { "" };
-    format!("option \"operating_currency\" \"CNY\"\n{p}include \"a.bean\"\ninclude \"b.bean\"\n\n2024-01-01 open Assets:Cash\n2024-01-01 open Assets:Bank\n2024-01-01 open Assets:Stock\n2024-01-01 open Expenses:Food\n2024-01-01 open Income:Pay\n2024-01-01 open Equity:Open\n")
+    let p = if plugin {
+        "plugin \"beancount.plugins.check_commodity\"\n"
+    } else {
+        ""
+    };
+    format!(
+        "option \"operating_currency\" \"CNY\"\n{p}include \"a.bean\"\ninclude \"b.bean\"\n\n2024-01-01 open Assets:Cash\n2024-01-01 open Assets:Bank\n2024-01-01 open Assets:Stock\n2024-01-01 open Expenses:Food\n2024-01-01 open Income:Pay\n2024-01-01 open Equity:Open\n"
+    )
 }
 
 fn same(db: &mut Db<&Mem>, mem: &Mem, stage: Stage) -> Result<(), TestCaseError> {
@@ -100,12 +133,13 @@ fn same(db: &mut Db<&Mem>, mem: &Mem, stage: Stage) -> Result<(), TestCaseError>
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
     #[test]
     fn incremental_loads_equal_fresh_loads(
         a in prop::collection::vec(entry(), 0..25),
         b in prop::collection::vec(entry(), 0..25),
         edits in prop::collection::vec(edit(), 1..25),
+        every in 1usize..6,
     ) {
         let mem = Mem::default();
         let mut plugin = false;
@@ -113,7 +147,7 @@ proptest! {
         for (f, t) in FILES.iter().zip(&texts) {
             mem.0.lock().unwrap().insert((*f).to_owned(), t.clone());
         }
-        let mut db = Db::new(FILES[0], &mem);
+        let mut db = Db::new(FILES[0], &mem).with_checkpoint_every(every);
         same(&mut db, &mem, Stage::Full)?;
         for e in edits {
             let file = match &e {

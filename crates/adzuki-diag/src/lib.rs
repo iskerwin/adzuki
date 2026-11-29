@@ -587,7 +587,7 @@ impl<'a> View<'a> {
             texts: ledger
                 .files
                 .iter()
-                .map(|f| (f.path.as_str(), f.text.as_str()))
+                .map(|f| (f.path.as_str(), &*f.text))
                 .collect(),
             paths: ledger
                 .files
@@ -830,7 +830,7 @@ pub fn render(d: &Diagnostic, ledger: &Parsed, base: &str, lang: Lang) -> String
     let texts: HashMap<&str, &str> = ledger
         .files
         .iter()
-        .map(|f| (f.path.as_str(), f.text.as_str()))
+        .map(|f| (f.path.as_str(), &*f.text))
         .collect();
     let rel = |p: &str| {
         p.strip_prefix(base)

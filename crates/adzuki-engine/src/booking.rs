@@ -97,9 +97,22 @@ type Balances = HashMap<String, Lots>;
 /// `booking.book`: book every transaction, then report postings that are
 /// still incomplete.
 pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<Error>) {
-    let default = options.booking_method();
-    let mut methods: HashMap<String, Booking> = HashMap::new();
-    for e in &entries {
+    let mut b = Booker::new(options, methods(&entries), BookState::default(), Vec::new());
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if let Some(e) = b.book_entry(entry) {
+            out.push(e);
+        }
+    }
+    let mut errors = b.errors;
+    errors.extend(incomplete(&out));
+    (out, errors)
+}
+
+/// Each account's booking method, from its `open`.
+pub(crate) fn methods(entries: &[Directive]) -> HashMap<String, Booking> {
+    let mut methods = HashMap::new();
+    for e in entries {
         if let Kind::Open {
             account,
             booking: Some(b),
@@ -109,22 +122,13 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
             methods.insert(account.clone(), *b);
         }
     }
-    let mut b = Booker {
-        options,
-        methods,
-        default,
-        balances: Balances::new(),
-        unheld: HashMap::new(),
-        errors: Vec::new(),
-    };
-    let mut out = Vec::with_capacity(entries.len());
-    for entry in entries {
-        if let Some(e) = b.book_entry(entry) {
-            out.push(e);
-        }
-    }
-    let mut errors = b.errors;
-    for e in &out {
+    methods
+}
+
+/// "Transaction has incomplete elements", for each booked entry that has some (reported after booking's errors).
+pub(crate) fn incomplete(out: &[Directive]) -> Vec<Error> {
+    let mut errors = Vec::new();
+    for e in out {
         if let Kind::Transaction { postings, .. } = &e.kind {
             let incomplete = postings.iter().any(|p| {
                 let units_missing = p.units.as_ref().is_none_or(|u| {
@@ -146,7 +150,14 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
             }
         }
     }
-    (out, errors)
+    errors
+}
+
+/// What booking carries from one entry to the next: where to resume it from.
+#[derive(Clone, Default)]
+pub(crate) struct BookState {
+    balances: Balances,
+    unheld: HashMap<String, Vec<(Cur, Cur)>>,
 }
 
 fn error_at(kind: ErrorKind, meta: &Meta, message: String) -> Error {
@@ -158,7 +169,7 @@ fn error_at(kind: ErrorKind, meta: &Meta, message: String) -> Error {
     }
 }
 
-struct Booker<'o> {
+pub(crate) struct Booker<'o> {
     options: &'o Options,
     methods: HashMap<String, Booking>,
     default: Booking,
@@ -168,15 +179,38 @@ struct Booker<'o> {
     /// them; they only show in `currencies()` and `cost_currencies()`, since
     /// any other use of them crashes.
     unheld: HashMap<String, Vec<(Cur, Cur)>>,
-    errors: Vec<Error>,
+    pub(crate) errors: Vec<Error>,
 }
 
-impl Booker<'_> {
+impl<'o> Booker<'o> {
+    pub(crate) fn new(
+        options: &'o Options,
+        methods: HashMap<String, Booking>,
+        state: BookState,
+        errors: Vec<Error>,
+    ) -> Self {
+        Self {
+            options,
+            methods,
+            default: options.booking_method(),
+            balances: state.balances,
+            unheld: state.unheld,
+            errors,
+        }
+    }
+
+    pub(crate) fn state(&self) -> BookState {
+        BookState {
+            balances: self.balances.clone(),
+            unheld: self.unheld.clone(),
+        }
+    }
+
     fn method(&self, account: &str) -> Booking {
         self.methods.get(account).copied().unwrap_or(self.default)
     }
 
-    fn book_entry(&mut self, mut entry: Directive) -> Option<Directive> {
+    pub(crate) fn book_entry(&mut self, mut entry: Directive) -> Option<Directive> {
         let Kind::Transaction { postings, .. } = &mut entry.kind else {
             return Some(entry);
         };

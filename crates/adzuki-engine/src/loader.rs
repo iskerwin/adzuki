@@ -1,4 +1,5 @@
 use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 
 use adzuki_core::FileId;
 use adzuki_core::data::{Directive, Error, ErrorKind};
@@ -13,9 +14,10 @@ pub struct SourceFile {
     pub id: FileId,
     /// Absolute, normalized.
     pub path: String,
-    pub text: String,
+    /// Shared with the parse it came from, so a cached file costs nothing to load again.
+    pub text: Arc<str>,
     /// Every token, trivia included.
-    pub tokens: Vec<Token>,
+    pub tokens: Arc<[Token]>,
 }
 
 /// A ledger parsed but not yet booked: what `loader._parse_recursive`
@@ -114,17 +116,62 @@ pub(crate) fn finish(root: &str, src: &dyn FileSource, mut out: Parsed, stage: S
 }
 
 pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
-    load_parsed_with(root, src, &mut |id, file, text| (id, parse(id, file, text)))
+    let found = discover(root, src, &mut |id, file, text| {
+        (id, Arc::new(FileParse::new(id, file, text)))
+    });
+    assemble(found)
 }
 
-/// [`load_parsed`], with `parse_file(next_id, path, text)` parsing each file: it may reuse an earlier parse, under the
-/// file id that parse has (ids need not follow the order files are read in).
-pub(crate) fn load_parsed_with(
+/// One file read and parsed: what a cache can keep while its text is the same.
+#[derive(Debug)]
+pub(crate) struct FileParse {
+    pub text: Arc<str>,
+    pub tokens: Arc<[Token]>,
+    /// In file order.
+    pub directives: Vec<Directive>,
+    pub errors: Vec<Error>,
+    pub options: Options,
+}
+
+impl FileParse {
+    pub fn new(id: FileId, file: &str, text: String) -> Self {
+        let p = parse(id, file, &text);
+        Self {
+            text: text.into(),
+            tokens: p.tokens.into(),
+            directives: p.directives,
+            errors: p.errors,
+            options: p.options,
+        }
+    }
+}
+
+/// Parses one file for [`discover`]: `(next id, path, text)` to `(id, parse)`.
+pub(crate) type ParseFile<'a> = dyn FnMut(FileId, &str, String) -> (FileId, Arc<FileParse>) + 'a;
+
+/// The files of a ledger, found by following includes, with their parses; nothing sorted yet.
+pub(crate) struct Discovered {
+    pub files: Vec<SourceFile>,
+    /// Aligned with `files`.
+    pub parses: Vec<Arc<FileParse>>,
+    /// Parse errors and load errors, in the order Python reports them.
+    pub errors: Vec<Error>,
+    pub options: Options,
+}
+
+/// Follows the includes from `root`, with `parse_file(next_id, path, text)` parsing each file: it may reuse an
+/// earlier parse, under the file id that parse has (ids need not follow the order files are read in).
+pub(crate) fn discover(
     root: &str,
     src: &dyn FileSource,
-    parse_file: &mut dyn FnMut(FileId, &str, &str) -> (FileId, adzuki_syntax::Parsed),
-) -> Parsed {
-    let mut out = Parsed::default();
+    parse_file: &mut ParseFile<'_>,
+) -> Discovered {
+    let mut out = Discovered {
+        files: Vec::new(),
+        parses: Vec::new(),
+        errors: Vec::new(),
+        options: Options::default(),
+    };
     let mut queue = VecDeque::from([path::normalize(root)]);
     let mut seen = HashSet::new();
     let mut top: Option<Options> = None;
@@ -160,9 +207,8 @@ pub(crate) fn load_parsed_with(
         }
         seen.insert(file.clone());
         let next = FileId(u32::try_from(out.files.len()).expect("fewer than 4 billion files"));
-        let (id, parsed) = parse_file(next, &file, &text);
-        out.directives.extend(parsed.directives);
-        out.errors.extend(parsed.errors);
+        let (id, parsed) = parse_file(next, &file, text);
+        out.errors.extend(parsed.errors.iter().cloned());
 
         // Like Python, every include goes through glob, literal paths too, so
         // a missing include is "does not match", not "does not exist".
@@ -185,18 +231,17 @@ pub(crate) fn load_parsed_with(
             }));
         }
         if top.is_none() {
-            top = Some(parsed.options);
+            top = Some(parsed.options.clone());
         }
         out.files.push(SourceFile {
             id,
             path: file,
-            text,
-            tokens: parsed.tokens,
+            text: parsed.text.clone(),
+            tokens: parsed.tokens.clone(),
         });
+        out.parses.push(parsed);
     }
 
-    // `entries.sort(key=entry_sortkey)`: stable, and the key has no file name.
-    out.directives.sort_by_key(Directive::sort_key);
     let mut options = top.unwrap_or_default();
     let mut unique: Vec<String> = Vec::new();
     for c in currencies {
@@ -210,6 +255,25 @@ pub(crate) fn load_parsed_with(
     );
     out.options = options;
     out
+}
+
+/// The discovered files' entries in one list, sorted as `loader._load` sorts them.
+pub(crate) fn assemble(found: Discovered) -> Parsed {
+    let mut directives = Vec::new();
+    for p in found.parses {
+        match Arc::try_unwrap(p) {
+            Ok(p) => directives.extend(p.directives),
+            Err(p) => directives.extend(p.directives.iter().cloned()),
+        }
+    }
+    // `entries.sort(key=entry_sortkey)`: stable, and the key has no file name.
+    directives.sort_by_key(Directive::sort_key);
+    Parsed {
+        files: found.files,
+        directives,
+        errors: found.errors,
+        options: found.options,
+    }
 }
 
 #[cfg(test)]

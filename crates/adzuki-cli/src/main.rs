@@ -198,7 +198,7 @@ fn lex_ledger(ledger: &str, roundtrip: bool) -> ExitCode {
                 t.text(&f.text)
             );
         }
-        if roundtrip && toks.iter().map(|t| t.text(&f.text)).collect::<String>() != f.text {
+        if roundtrip && toks.iter().map(|t| t.text(&f.text)).collect::<String>() != *f.text {
             lossy += 1;
             eprintln!("{}: tokens do not reproduce the file", f.path);
         }

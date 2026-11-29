@@ -9,12 +9,40 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use adzuki_core::FileId;
-use adzuki_syntax::parse;
+use adzuki_core::data::{Booking, Directive, Error};
+use adzuki_syntax::options::Options;
 
-use crate::loader::{finish, load_parsed_with};
+use crate::booking::{BookState, Booker, incomplete};
+use crate::loader::{FileParse, discover};
 use crate::{FileSource, Overlay, Parsed, Stage, path};
+
+/// By default, booking keeps a checkpoint at the first date boundary after every this many entries.
+const CHECKPOINT_EVERY: usize = 256;
+
+/// Booking's state before the entry at `at` of the sorted order, which is the first of its date.
+struct Checkpoint {
+    at: usize,
+    /// Booked entries before it.
+    booked: usize,
+    /// Booking errors before it.
+    errors: usize,
+    state: BookState,
+}
+
+/// What the last load booked, to resume from.
+#[derive(Default)]
+struct Booked {
+    /// The sorted entries, as (parse, index in it).
+    order: Vec<(Arc<FileParse>, usize)>,
+    options: Option<Options>,
+    methods: HashMap<String, Booking>,
+    entries: Vec<Directive>,
+    errors: Vec<Error>,
+    checkpoints: Vec<Checkpoint>,
+}
 
 /// An entry's identity while the Db lives. Not written into files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -26,16 +54,13 @@ pub struct Loaded {
     pub ids: Vec<Option<EntryId>>,
 }
 
-struct Cached {
-    text: String,
-    parsed: adzuki_syntax::Parsed,
-}
-
 pub struct Db<S> {
     root: String,
     source: Overlay<S>,
     file_ids: HashMap<String, FileId>,
-    cache: HashMap<String, Cached>,
+    cache: HashMap<String, Arc<FileParse>>,
+    booked: Booked,
+    checkpoint_every: usize,
     /// Per file: each entry's span (bytes) and id, sorted by start.
     spans: HashMap<String, Vec<(Range<usize>, EntryId)>>,
     next: u64,
@@ -48,6 +73,8 @@ impl<S: FileSource> Db<S> {
             source: Overlay::new(source),
             file_ids: HashMap::new(),
             cache: HashMap::new(),
+            booked: Booked::default(),
+            checkpoint_every: CHECKPOINT_EVERY,
             spans: HashMap::new(),
             next: 0,
         }
@@ -109,7 +136,15 @@ impl<S: FileSource> Db<S> {
         });
     }
 
-    /// Loads the ledger to `stage`, parsing only files whose text changed.
+    /// Keeps booking checkpoints every `n` entries instead of the default (tests use small ones).
+    #[doc(hidden)]
+    pub fn with_checkpoint_every(mut self, n: usize) -> Self {
+        self.checkpoint_every = n;
+        self
+    }
+
+    /// Loads the ledger to `stage`, parsing only files whose text changed and booking again only from the last
+    /// checkpoint before the first entry that changed.
     pub fn load(&mut self, stage: Stage) -> Loaded {
         let Self {
             root,
@@ -118,32 +153,72 @@ impl<S: FileSource> Db<S> {
             cache,
             ..
         } = self;
-        let mut parse_file = |_next: FileId, file: &str, text: &str| {
+        let mut parse_file = |_next: FileId, file: &str, text: String| {
             let n = file_ids.len();
             let id = *file_ids
                 .entry(file.to_owned())
                 .or_insert_with(|| FileId(u32::try_from(n).expect("fewer than 4 billion files")));
-            if let Some(c) = cache.get(file).filter(|c| c.text == text) {
-                return (id, c.parsed.clone());
+            if let Some(c) = cache.get(file).filter(|c| *c.text == *text) {
+                return (id, c.clone());
             }
-            let parsed = parse(id, file, text);
-            cache.insert(
-                file.to_owned(),
-                Cached {
-                    text: text.to_owned(),
-                    parsed: parsed.clone(),
-                },
-            );
+            let parsed = Arc::new(FileParse::new(id, file, text));
+            cache.insert(file.to_owned(), parsed.clone());
             (id, parsed)
         };
-        let parsed = load_parsed_with(root, &*source, &mut parse_file);
-        let paths: HashMap<FileId, String> = parsed
-            .files
+        let found = discover(root, &*source, &mut parse_file);
+        let paths: HashMap<FileId, String> =
+            found.files.iter().map(|f| (f.id, f.path.clone())).collect();
+
+        // `entries.sort(key=entry_sortkey)` over the files' entries in the order they were read: stable
+        let mut keyed: Vec<_> = found
+            .parses
             .iter()
-            .map(|f| (f.id, f.path.clone()))
+            .enumerate()
+            .flat_map(|(f, p)| {
+                p.directives
+                    .iter()
+                    .enumerate()
+                    .map(move |(i, d)| (d.sort_key(), f, i))
+            })
             .collect();
-        self.assign_ids(&parsed, &paths);
-        let ledger = finish(&self.root, &self.source, parsed, stage);
+        keyed.sort_unstable();
+        let order: Vec<(Arc<FileParse>, usize)> = keyed
+            .into_iter()
+            .map(|(_, f, i)| (found.parses[f].clone(), i))
+            .collect();
+        self.assign_ids(&order, &paths);
+
+        let mut ledger = Parsed {
+            files: found.files,
+            directives: Vec::new(),
+            errors: found.errors,
+            options: found.options,
+        };
+        if stage == Stage::Parse {
+            ledger.directives = order
+                .iter()
+                .map(|(p, i)| p.directives[*i].clone())
+                .collect();
+        } else {
+            self.book(order, &ledger.options);
+            ledger.directives = self.booked.entries.clone();
+            ledger.errors.extend(self.booked.errors.iter().cloned());
+            ledger.errors.extend(incomplete(&ledger.directives));
+            if stage == Stage::Full {
+                let ctx = crate::ops::Context {
+                    options: &ledger.options,
+                    filename: &self.root,
+                    fs: &self.source,
+                };
+                let (entries, errors) = crate::ops::finish(
+                    std::mem::take(&mut ledger.directives),
+                    std::mem::take(&mut ledger.errors),
+                    &ctx,
+                );
+                ledger.directives = entries;
+                ledger.errors = errors;
+            }
+        }
         let ids = ledger
             .directives
             .iter()
@@ -161,10 +236,87 @@ impl<S: FileSource> Db<S> {
         Loaded { ledger, ids }
     }
 
+    /// Books `order`, resuming from the last load where it can.
+    fn book(&mut self, order: Vec<(Arc<FileParse>, usize)>, options: &Options) {
+        let entries: Vec<&Directive> = order.iter().map(|(p, i)| &p.directives[*i]).collect();
+        let mut opens = HashMap::new();
+        for e in &entries {
+            if let adzuki_core::data::Kind::Open {
+                account,
+                booking: Some(b),
+                ..
+            } = &e.kind
+            {
+                opens.insert(account.clone(), *b);
+            }
+        }
+        let every = self.checkpoint_every.max(1);
+        let b = &mut self.booked;
+        // the first entry that differs from last time; everything from it on is booked again
+        let same_setup = b.options.as_ref() == Some(options) && b.methods == opens;
+        let first_change = if same_setup {
+            b.order
+                .iter()
+                .zip(&order)
+                .position(|((p, i), (q, j))| {
+                    !(Arc::ptr_eq(p, q) && i == j) && p.directives[*i] != q.directives[*j]
+                })
+                .unwrap_or(b.order.len().min(order.len()))
+        } else {
+            0
+        };
+        let resume = b
+            .checkpoints
+            .iter()
+            .rposition(|c| c.at <= first_change)
+            .filter(|_| same_setup);
+        let mut booker = match resume {
+            Some(c) => {
+                b.checkpoints.truncate(c + 1);
+                let cp = &b.checkpoints[c];
+                b.entries.truncate(cp.booked);
+                b.errors.truncate(cp.errors);
+                Booker::new(
+                    options,
+                    opens.clone(),
+                    cp.state.clone(),
+                    std::mem::take(&mut b.errors),
+                )
+            }
+            None => {
+                b.checkpoints.clear();
+                b.entries.clear();
+                Booker::new(options, opens.clone(), BookState::default(), Vec::new())
+            }
+        };
+        let start = b.checkpoints.last().map_or(0, |c| c.at);
+        for i in start..entries.len() {
+            let last = b.checkpoints.last().map(|c| c.at);
+            let boundary = i == 0 || entries[i].date > entries[i - 1].date;
+            if boundary && last.is_none_or(|at| i - at >= every) {
+                b.checkpoints.push(Checkpoint {
+                    at: i,
+                    booked: b.entries.len(),
+                    errors: booker.errors.len(),
+                    state: booker.state(),
+                });
+            }
+            if let Some(e) = booker.book_entry(entries[i].clone()) {
+                b.entries.push(e);
+            }
+        }
+        b.errors = std::mem::take(&mut booker.errors);
+        drop(booker);
+        b.order = order;
+        b.options = Some(options.clone());
+        b.methods = opens;
+    }
+
     /// Gives every parsed entry an id: the one its span had, or a new one.
-    fn assign_ids(&mut self, parsed: &Parsed, paths: &HashMap<FileId, String>) {
+    fn assign_ids(&mut self, order: &[(Arc<FileParse>, usize)], paths: &HashMap<FileId, String>) {
         let mut by_file: HashMap<&str, Vec<Range<usize>>> = HashMap::new();
-        for d in &parsed.directives {
+        for (p, i) in order {
+            let d = &p.directives[*i];
             if let Some(p) = paths.get(&d.span.file) {
                 by_file.entry(p).or_default().push(d.span.range());
             }
@@ -309,12 +461,9 @@ mod tests {
     fn unchanged_files_are_not_parsed_again() {
         let mut db = db();
         db.load(Stage::Parse);
-        let before = db.cache.get("/l/main.bean").map(|c| c.text.as_ptr());
+        let before = db.cache.get("/l/main.bean").map(Arc::as_ptr);
         db.set_file("/l/j.bean", J.replace('2', "3"));
         db.load(Stage::Parse);
-        assert_eq!(
-            db.cache.get("/l/main.bean").map(|c| c.text.as_ptr()),
-            before
-        );
+        assert_eq!(db.cache.get("/l/main.bean").map(Arc::as_ptr), before);
     }
 }

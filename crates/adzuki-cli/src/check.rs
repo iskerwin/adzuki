@@ -121,7 +121,7 @@ fn place_json(p: &Place, ledger: &Parsed) -> Value {
         .files
         .iter()
         .find(|f| f.path == p.file)
-        .map_or("", |f| f.text.as_str());
+        .map_or("", |f| &*f.text);
     let start = p.range.start.min(text.len());
     let line = text[..start].matches('\n').count() + 1;
     let column = text[text[..start].rfind('\n').map_or(0, |i| i + 1)..start]

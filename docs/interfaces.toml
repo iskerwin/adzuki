@@ -2,10 +2,10 @@
 # Checked by scripts/check-interfaces.py; record a change with --bump NAME VERSION.
 
 [interface.engine]
-version = "0.1.0"
+version = "0.2.0"
 files = ["crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs"]
 pattern = '^pub (fn (new|root|text|set_file|apply|load|set|unset|read|glob|exists|walk)|struct (Db|Overlay|Loaded|WalkDir)|trait|enum SourceError)'
-hash = "a009b98b5fcf0ae1"
+hash = "33cac3e26f6c124a"
 
 [interface.identity]
 version = "0.1.0"
