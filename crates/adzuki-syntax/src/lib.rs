@@ -8,5 +8,5 @@ mod lexer;
 pub mod options;
 mod parser;
 
-pub use lexer::{Token, TokenKind, lex, parse_date, python_value, unescape};
+pub use lexer::{Token, TokenKind, leading_date, lex, parse_date, python_value, unescape};
 pub use parser::{Parsed, Prior, Splice, parse, reparse, shift, splice};

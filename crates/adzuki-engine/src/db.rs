@@ -70,6 +70,8 @@ pub struct Db<S> {
     spans: HashMap<String, Vec<(Range<usize>, EntryId)>>,
     /// Per file: ids an intent kept for the text it put in place, given at the next load to the entry starting there.
     pinned: HashMap<String, Vec<(Range<usize>, EntryId)>>,
+    /// The text a refresh found, for files not read again since: what their ids are relative to until the next load.
+    refreshed: HashMap<String, String>,
     next: u64,
 }
 
@@ -86,6 +88,7 @@ impl<S: FileSource> Db<S> {
             checkpoint_every: CHECKPOINT_EVERY,
             spans: HashMap::default(),
             pinned: HashMap::default(),
+            refreshed: HashMap::default(),
             next: 0,
         }
     }
@@ -102,26 +105,51 @@ impl<S: FileSource> Db<S> {
     /// `path` reads as `text` from now on. Entries outside the part that changed keep their ids.
     pub fn set_file(&mut self, path: &str, text: impl Into<String>) {
         let text = text.into();
-        if let Some(old) = self.text(path) {
-            let pre = common_prefix(&old, &text);
-            let suf = common_suffix(&old[pre..], &text[pre..]);
-            self.shift(path, pre..old.len() - suf, text.len() - suf - pre);
+        if let Some(old) = self.seen(path) {
+            self.changed(path, &old, &text);
         }
         self.source.set(path, text);
         self.touched(path);
     }
 
     /// `path` may read differently from its source now (the file changed on disk): it is read again at the next
-    /// load, and include patterns are matched again.
+    /// load, include patterns are matched again, and entries outside the part that changed keep their ids. A file
+    /// set in the Db reads as set, whatever the disk holds.
     pub fn refresh(&mut self, path: &str) {
+        if let (Some(old), Ok(new)) = (self.seen(path), self.source.read(path)) {
+            self.changed(path, &old, &new);
+            self.refreshed.insert(path.to_owned(), new);
+        }
         self.clean.remove(path);
         self.globs.clear();
     }
 
     /// Every file is read again at the next load, and include patterns are matched again.
     pub fn refresh_all(&mut self) {
-        self.clean.clear();
-        self.globs.clear();
+        let paths: Vec<String> = self.cache.keys().cloned().collect();
+        for p in paths {
+            self.refresh(&p);
+        }
+    }
+
+    /// The text the ids of `path` are relative to: as set, as a refresh found it, or as last read.
+    fn seen(&self, path: &str) -> Option<String> {
+        if self.source.holds(path) {
+            return self.text(path);
+        }
+        self.refreshed
+            .get(path)
+            .cloned()
+            .or_else(|| self.cache.get(path).map(|f| f.text.to_string()))
+    }
+
+    /// Shifts the ids of `path` from `old` to `new` through the one range they differ in.
+    fn changed(&mut self, path: &str, old: &str, new: &str) {
+        if old != new {
+            let pre = common_prefix(old, new);
+            let suf = common_suffix(&old[pre..], &new[pre..]);
+            self.shift(path, pre..old.len() - suf, new.len() - suf - pre);
+        }
     }
 
     fn touched(&mut self, path: &str) {
@@ -137,8 +165,9 @@ impl<S: FileSource> Db<S> {
         let Some(old) = self.text(path) else { return };
         let mut sorted: Vec<_> = edits.iter().collect();
         sorted.sort_by_key(|e| std::cmp::Reverse(e.0.start));
-        let mut text = old;
-        for (r, t) in &sorted {
+        let mut text = old.clone();
+        // an edit that leaves the bytes as they were touches nothing
+        for (r, t) in sorted.into_iter().filter(|(r, t)| old[r.clone()] != **t) {
             text.replace_range(r.clone(), t);
             self.shift(path, r.clone(), t.len());
         }
@@ -180,6 +209,8 @@ impl<S: FileSource> Db<S> {
     /// Loads the ledger to `stage`, parsing only files whose text changed and booking again only from the last
     /// checkpoint before the first entry that changed.
     pub fn load(&mut self, stage: Stage) -> Loaded {
+        // every file read from here on is as its source has it
+        self.refreshed.clear();
         let mut files = DbFiles {
             source: &self.source,
             file_ids: &mut self.file_ids,
@@ -238,6 +269,9 @@ impl<S: FileSource> Db<S> {
                 ledger.errors = errors;
             }
         }
+        // An id names one entry: the first with the span. A plugin's entry that copies a span (a pad's padding
+        // transaction) comes after the entry it was made from, and gets none.
+        let mut given = HashSet::default();
         let ids = ledger
             .directives
             .iter()
@@ -250,6 +284,7 @@ impl<S: FileSource> Db<S> {
                     .ok()
                     .filter(|&i| spans[i].0 == r)
                     .map(|i| spans[i].1)
+                    .filter(|id| given.insert(*id))
             })
             .collect();
         Loaded { ledger, ids }
@@ -401,10 +436,7 @@ impl<S: FileSource> Db<S> {
         let Some((path, span, src)) = self.entry(id) else {
             return false;
         };
-        let Some(date) = src
-            .get(span.start..span.start + 10)
-            .and_then(adzuki_syntax::parse_date)
-        else {
+        let Some(date) = src.get(span.start..).and_then(adzuki_syntax::leading_date) else {
             return false;
         };
         let date = adzuki_core::Date {
@@ -538,6 +570,7 @@ impl<S: FileSource> Files for DbFiles<'_, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adzuki_core::data::Kind;
 
     struct Mem(std::collections::HashMap<String, String>);
 
@@ -616,6 +649,35 @@ mod tests {
         assert_ne!(id_of(&l, "A"), a);
         assert_eq!(id_of(&l, "b"), b);
         assert_eq!(db.locate(b).map(|(p, _)| p), Some("/l/j.bean"));
+    }
+
+    #[test]
+    fn a_padding_entry_gets_no_id() {
+        let mut db = db();
+        db.load(Stage::Full);
+        db.set_file(
+            "/l/j.bean",
+            "2024-01-02 pad Assets:Cash Expenses:Food\n\n2024-01-04 balance Assets:Cash 5 CNY\n",
+        );
+        let l = db.load(Stage::Full);
+        let pad = l
+            .ledger
+            .directives
+            .iter()
+            .position(|d| matches!(d.kind, Kind::Pad { .. }))
+            .unwrap();
+        let padding = l
+            .ledger
+            .directives
+            .iter()
+            .position(|d| matches!(&d.kind, Kind::Transaction { flag, .. } if *flag == 'P'))
+            .expect("a padding entry");
+        assert_eq!(
+            l.ledger.directives[pad].span,
+            l.ledger.directives[padding].span
+        );
+        assert!(l.ids[pad].is_some());
+        assert_eq!(l.ids[padding], None);
     }
 
     #[test]

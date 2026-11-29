@@ -641,7 +641,7 @@ impl<'a> View<'a> {
     fn date_at(&self, file: &str, line: u32) -> Option<Date> {
         let r = self.line(file, line)?;
         let text = &self.texts.get(file)?[r];
-        let (y, m, d) = adzuki_syntax::parse_date(text.get(..10)?)?;
+        let (y, m, d) = adzuki_syntax::leading_date(text)?;
         Some(Date {
             year: u16::try_from(y).ok()?,
             month: u8::try_from(m).ok()?,

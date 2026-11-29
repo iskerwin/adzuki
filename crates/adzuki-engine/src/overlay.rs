@@ -23,6 +23,11 @@ impl<B: FileSource> Overlay<B> {
         self.files.insert(path.into(), text.into());
     }
 
+    /// Whether `path` reads from memory rather than from the base.
+    pub(crate) fn holds(&self, path: &str) -> bool {
+        self.files.contains_key(path)
+    }
+
     /// `path` reads from the base again.
     pub fn unset(&mut self, path: &str) {
         self.files.remove(path);

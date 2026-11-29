@@ -70,8 +70,9 @@ enum Command {
     /// Write a transaction where it belongs (in date order), after checking that it adds no error.
     Add {
         ledger: String,
+        /// YYYY-MM-DD; today (local time) if left out.
         #[arg(long)]
-        date: String,
+        date: Option<String>,
         #[arg(long)]
         payee: Option<String>,
         #[arg(long)]

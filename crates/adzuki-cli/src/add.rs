@@ -10,7 +10,8 @@ use adzuki_engine::{FsSource, Overlay, Stage, load, load_parsed};
 
 pub struct Args {
     pub ledger: String,
-    pub date: String,
+    /// None: today, in local time.
+    pub date: Option<String>,
     pub payee: Option<String>,
     pub narration: String,
     pub flag: char,
@@ -77,9 +78,22 @@ pub fn run(a: Args) -> ExitCode {
     }
 }
 
+/// Today's date where the user is.
+fn today() -> Date {
+    let d = jiff::ZonedDateTime::now().date();
+    Date {
+        year: d.year() as u16,
+        month: d.month() as u8,
+        day: d.day() as u8,
+    }
+}
+
 fn add(a: Args) -> Result<ExitCode, String> {
     let root = path::normalize(&crate::absolute(&a.ledger));
-    let d = date(&a.date).ok_or_else(|| format!("not a date: {}", a.date))?;
+    let d = match &a.date {
+        Some(s) => date(s).ok_or_else(|| format!("not a date: {s}"))?,
+        None => today(),
+    };
     let txn = NewTxn {
         flag: a.flag,
         payee: a.payee,
