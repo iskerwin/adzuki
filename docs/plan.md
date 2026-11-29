@@ -1,6 +1,6 @@
 # Plan
 
-adzuki is a Beancount engine in Rust. One core serves the command line, Ledger X on iOS and macOS, and later Python (Fava) and WASM. Python Beancount 3.2.3 is the specification: every result is diffed against it.
+adzuki is Beancount rewritten in Rust: a complete replacement for it on a computer — checking, queries (BQL), formatting, the other `bean-*` tools, and a web interface of its own in place of Fava — with no Python. Python Beancount 3.2.3 (with beanquery and Fava for what they cover) is the specification: every result is diffed against it. Ledger X moves onto it once it is complete.
 
 ## Decisions
 
@@ -9,7 +9,9 @@ adzuki is a Beancount engine in Rust. One core serves the command line, Ledger X
 | Language | Rust, Cargo workspace |
 | License | Apache-2.0. Beancount (GPL-2.0) and rustledger (GPL-3.0) are reimplemented from behavior and documentation only; their code and test ledgers are never copied in |
 | Reference | `beancount==3.2.3`, pinned in `oracle/uv.lock` |
-| Apps | Ledger X on iOS and macOS through UniFFI and an XCFramework (M2 is in scope) |
+| Scope | Standalone first: everything Beancount does on a computer (M1–M5). Ledger X on iOS and macOS, through UniFFI and an XCFramework, comes after (M6) |
+| Files | Beancount's syntax, unchanged, so every file can be checked against Python and every Beancount editor and tool still reads it. `.bean` and `.beancount`, and `.adzuki` too wherever adzuki picks ledger files itself (decided 2026-11-29) |
+| Web interface | adzuki's own, in Rust, in place of Fava; Fava's numbers for the same ledger are the reference for its pages (decided 2026-11-29) |
 | Numbers | Decimal, never floating point, including across the FFI (decimal strings) |
 | File access | `FileSource` trait; the app implements it, because includes are found while loading |
 | Syntax tree | Lossless, with spans, from the first commit: formatting, LSP and Ledger X's edit round-trip need it |
@@ -22,8 +24,11 @@ adzuki is a Beancount engine in Rust. One core serves the command line, Ledger X
 | **M1a** | `core` (Decimal, Amount, Cost, Position, Inventory, Directive), parser to a lossless tree, loader (options, pushtag/pushmeta, plugin declarations), sort | Parse-only dumps match Python's `parser.parse_file` on the corpus |
 | **M1b** | Interpolation, tolerance inference, booking (the methods of 3.2.3: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO, HIFO; AVERAGE only reports that it is not supported, as 3.2.3 does), validation, native plugins starting with `check_commodity`, `adzuki check` and `adzuki dump` | Full dumps match on the whole corpus; errors match by type, file and line |
 | **M1** | Validator ships | Runs beside `bean-check` in the ledger repo's CI for 4 weeks with zero differences; real ledger under 50 ms, 100k entries under 1 s; unsupported features (Python plugins) are refused, never skipped |
-| **M2** | Ledger X uses adzuki for parsing, booking and validation on iOS and macOS | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger loads under 100 ms on iPhone; the engine adds under 5 MB to the linked app per architecture |
-| **M3** | BQL, Python bindings (PyO3) for Fava, WASM | bean-query results and Fava's test suite pass on adzuki |
+| **M2** | BQL: `adzuki query`, one query or an interactive shell, text and CSV output | Results and errors equal `bean-query`'s (beanquery, pinned) on the corpus and on generated queries |
+| **M3** | The other tools: `adzuki format` (as `bean-format`), `adzuki doctor` (as `bean-doctor`'s commands), `adzuki example` | Output equals the Python tools' on the corpus; `format` round-trips every file |
+| **M4** | Web interface, in Rust: balance sheet, income statement, trial balance, journal, holdings, prices, documents, events, query, errors, statistics, the source editor | Every page's numbers equal Fava's for the same ledger (pinned Fava, its JSON API as the oracle); the real ledger's pages render in under 100 ms |
+| **M5** | Prices and import (`bean-price`, `bean-extract` / beangulp): sources and rules built in or configured, not Python | Planned once M4 is done |
+| **M6** | Ledger X uses adzuki for parsing, booking and validation on iOS and macOS (was M2 until 2026-11-29) | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger loads under 100 ms on iPhone; the engine adds under 5 MB to the linked app per architecture |
 
 ## Architecture
 
@@ -85,9 +90,9 @@ core     types and errors; no IO, no global state
 | Speed | Met: see M1b's speed row |
 | Beside `bean-check` | Running since 2026-11-29. The ledger repo's `bean-check.yml` has an `adzuki` job: it checks adzuki out with a read-only deploy key (`ADZUKI_DEPLOY_KEY`), builds it, and runs `oracle/diff_corpus.py --stage full` on the ledger. First run: 1 match, 0 differ. Done when it has stayed green until 2026-12-27 |
 
-## M2 status
+## M6 (Ledger X) status
 
-Decided 2026-11-29:
+Started first, as M2, then put after the standalone tools on 2026-11-29: the work below stays on Ledger X's branches and PRs, which change nothing users see, and the switch waits for M5. Decided 2026-11-29:
 
 | Question | Choice |
 |---|---|
@@ -101,7 +106,7 @@ Decided 2026-11-29:
 | FFI | `load(root, source) -> Ledger`: every directive after the full load, its source range and lines, decimal strings, metadata, options and errors. UniFFI's generated Swift reads that slowly (real ledger: 191 ms, 147 ms of it in Swift), so `loadLedger` in `apple/AdzukiPacked.swift` reads the same `Ledger` from `load_packed`'s bytes, each string written once: 52 ms on an M-series Mac, 40 ms of it the load itself. The smoke test checks the two are equal on every kind of directive |
 | Size | The engine adds 2.75 MB to Ledger X's stripped iOS arm64 binary (preview 77.4 against 77.3: 13.51 → 16.27 MB; the IPA grows 1.22 MB), under the 5 MB limit. About 3.6 MB on a stripped macOS arm64 binary |
 | Release | `.github/workflows/release.yml`; v0.1.0 (no packed reader), v0.2.0 |
-| Ledger X | PR #220 (`adzuki-parity`): `tools/adzuki/Parity`, a separate Swift package that loads LedgerKit's fixtures with both and lists differences in final balances, failing balance assertions and error lines; pinned to v0.2.0 by `tools/adzuki/release.json`, run by the `Adzuki Parity` workflow. First run: 12 differences, all LedgerKit departing from Beancount (6 causes). Decided not to fix them in LedgerKit: the switch replaces its parsing, booking and validation. Measured on Kerwin's iPhone with the real ledger (2026-11-29, preview 77.4, branch `adzuki-measure`, not merged): both read 16 files and 8,798 directives with no errors; adzuki 54 ms from memory (median of 5), 112 ms on its first run from the app's cache, which also pays the first file reads; LedgerKit 156 ms. PR #225 (`adzuki-adapter`): `loadLedgerAdzuki` builds LedgerKit's `Ledger` from adzuki's full load; entries keep the text as written (LedgerKit's parser stays for drafts, `checkText` and `EntryLocator`; only a posting with a cost or price has its line read again). A field-by-field test on 6 fixture sets has no unlisted differences; the listed ones are Beancount's answers, each checked with 3.2.0. CI big ledger: adapter 2.56 s (adzuki 1.45 s, conversion about 1.1 s) against LedgerKit 5.95 s. All 622 LedgerKit tests through the adapter: 21 fail, none in editing round-trips; they are error mapping (next step), Beancount's verified answers, and two Ledger X bugs bean-check would also report (a duplicate include on save, an unescaped backslash). Next: error mapping, then the switch, which removes LedgerKit's booking, interpolation, validation and plugins but keeps its parser |
+| Ledger X | PR #220 (`adzuki-parity`): `tools/adzuki/Parity`, a separate Swift package that loads LedgerKit's fixtures with both and lists differences in final balances, failing balance assertions and error lines; pinned to v0.2.0 by `tools/adzuki/release.json`, run by the `Adzuki Parity` workflow. First run: 12 differences, all LedgerKit departing from Beancount (6 causes). Decided not to fix them in LedgerKit: the switch replaces its parsing, booking and validation. Measured on Kerwin's iPhone with the real ledger (2026-11-29, preview 77.4, branch `adzuki-measure`, not merged): both read 16 files and 8,798 directives with no errors; adzuki 54 ms from memory (median of 5), 112 ms on its first run from the app's cache, which also pays the first file reads; LedgerKit 156 ms. PR #225 (`adzuki-adapter`): `loadLedgerAdzuki` builds LedgerKit's `Ledger` from adzuki's full load; entries keep the text as written (LedgerKit's parser stays for drafts, `checkText` and `EntryLocator`; only a posting with a cost or price has its line read again). A field-by-field test on 6 fixture sets has no unlisted differences; the listed ones are Beancount's answers, each checked with 3.2.0. CI big ledger: adapter 2.56 s (adzuki 1.45 s, conversion about 1.1 s) against LedgerKit 5.95 s. All 622 LedgerKit tests through the adapter: 21 fail, none in editing round-trips; they are error mapping (next step), Beancount's verified answers, and two Ledger X bugs bean-check would also report (a duplicate include on save, an unescaped backslash). PR #228: errors in the app's words (`AdzukiErrors`, `Said`), the pre-save check reports other errors on a balance directive, attachments just written count as in the repository; with all tests through adzuki 8 fail, each an answer to take from Beancount 3.2.3. PR #229: the conversion about 20% faster (CI big ledger 0.70 → 0.56 s over adzuki). A switch branch (`adzuki-switch`, local only) was begun and stopped. Left for the switch: Beancount 3.2.3 answers for those 8 tests, the demo ledgers through adzuki, timing on the phone |
 
 ## Testing
 
@@ -113,9 +118,10 @@ Decided 2026-11-29:
 
 ## Later candidates
 
-Not scheduled; to weigh after M2.
+Not scheduled; to weigh after M6.
 
 - **Interactive terminal app:** a ratatui TUI over the same engine (accounts, balances, journal, errors), like `codex` or `claude` in the terminal.
+- **Python bindings and WASM:** not needed for the web interface, which is Rust; only if something else needs them.
 - **Natural-language bookkeeping:** describe a transaction in words and get a balanced, formatted entry to confirm, using the engine's validation before anything is written.
 
 ## Not planned

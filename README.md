@@ -1,8 +1,8 @@
 # adzuki
 
-A Beancount engine in Rust, for the command line and for Ledger X on iOS and macOS. Python Beancount 3.2.3 is the reference: results are diffed against it, and every deliberate difference is listed in [docs/deviations.md](docs/deviations.md).
+Beancount rewritten in Rust: checking, queries, formatting, the other tools and a web interface of its own, with no Python; later the engine of Ledger X on iOS and macOS. Python Beancount 3.2.3 is the reference: results are diffed against it, and every deliberate difference is listed in [docs/deviations.md](docs/deviations.md).
 
-Status: M0. See [docs/plan.md](docs/plan.md).
+Status: M1 (checking) done, beside `bean-check` until 2026-12-27; next M2 (BQL). See [docs/plan.md](docs/plan.md).
 
 ## Use
 
