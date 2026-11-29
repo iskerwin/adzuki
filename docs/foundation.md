@@ -107,6 +107,16 @@ Status (2026-11-30): crate `adzuki-diag`. 46 rules give a code, Chinese text and
 
 Status (2026-11-30): `context`, `linked`, `missing-open`, `list-options`, `roundtrip` (formats every file in memory and compares the canonical dump), in `adzuki_diag::doctor` so the editor and Rava can use them. `oracle/doctor_context.py`: the balances before and after 30 sampled transactions of Beancount's example ledger equal `bean-doctor context`'s, lots included. `region` waits for the query layer (M4).
 
+## Query layer
+
+`adzuki-query`: what BQL (M4), the reports, Rava and the apps run on. A `Query` reads a `Source` (`postings`, `entries`, with beanquery's columns and types), filters, projects through typed `Expr`essions (columns, literals, functions, operators, aggregates), groups when anything aggregates, orders and limits. `Query::columns` types the result before it runs; `run` gives a `Table` of typed `Value`s (null, bool, int, decimal, string, date, amount, position, inventory, set). BQL will be a parser to this.
+
+Status (2026-11-30): the interface is settled (0.1.0) with the postings and entries sources and a first set of functions (`units`, `cost`, `number`, `currency`, `year`, `month`, `day`, `parent`, `leaf`, `root`, `abs`, `length`) and aggregates (`count`, `sum`, `first`, `last`, `min`, `max`); the running `balance` column. `oracle/query_check.py`: 13 plans, each paired with its BQL, give beanquery 0.2.0's column names, types and rows on Beancount's example ledger and on the real ledger. The other tables (balances, prices, …), the remaining functions and the parser are M4.
+
+## Interfaces
+
+The five interfaces above (engine, identity, edit, diagnostics, query) are recorded in `docs/interfaces.toml` with a version and a hash of their public surface; `scripts/check-interfaces.py` fails CI when a surface changes without a new version (`--bump NAME VERSION`). All five are 0.1.0.
+
 ## Order
 
 1. Text edits and span shifts.

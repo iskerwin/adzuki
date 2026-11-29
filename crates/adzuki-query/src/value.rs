@@ -1,0 +1,134 @@
+//! Types and values of the query layer.
+
+use std::cmp::Ordering;
+use std::fmt;
+
+use adzuki_core::data::Cost;
+use adzuki_core::inventory::{Inventory, Position};
+use adzuki_core::{Date, Decimal};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Type {
+    /// The type of `NULL` alone; any column may hold null.
+    Null,
+    Bool,
+    Int,
+    Decimal,
+    Str,
+    Date,
+    Amount,
+    Position,
+    Inventory,
+    /// A set of strings: tags, links, accounts.
+    Set,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Decimal(Decimal),
+    Str(String),
+    Date(Date),
+    Amount(Decimal, String),
+    Position(Position),
+    Inventory(Inventory),
+    /// Sorted, without repeats.
+    Set(Vec<String>),
+}
+
+impl Value {
+    pub fn ty(&self) -> Type {
+        match self {
+            Self::Null => Type::Null,
+            Self::Bool(_) => Type::Bool,
+            Self::Int(_) => Type::Int,
+            Self::Decimal(_) => Type::Decimal,
+            Self::Str(_) => Type::Str,
+            Self::Date(_) => Type::Date,
+            Self::Amount(..) => Type::Amount,
+            Self::Position(_) => Type::Position,
+            Self::Inventory(_) => Type::Inventory,
+            Self::Set(_) => Type::Set,
+        }
+    }
+
+    pub fn truthy(&self) -> bool {
+        match self {
+            Self::Null => false,
+            Self::Bool(b) => *b,
+            Self::Int(i) => *i != 0,
+            Self::Decimal(d) => !d.is_zero(),
+            Self::Str(s) => !s.is_empty(),
+            Self::Set(s) => !s.is_empty(),
+            Self::Inventory(i) => !i.is_empty(),
+            _ => true,
+        }
+    }
+
+    /// Ordering for `ORDER BY`, `min` and `max`: nulls first; values of different types by type.
+    pub fn order(&self, other: &Self) -> Ordering {
+        use Value as V;
+        match (self, other) {
+            (V::Null, V::Null) => Ordering::Equal,
+            (V::Null, _) => Ordering::Less,
+            (_, V::Null) => Ordering::Greater,
+            (V::Bool(a), V::Bool(b)) => a.cmp(b),
+            (V::Int(a), V::Int(b)) => a.cmp(b),
+            (V::Decimal(a), V::Decimal(b)) => a.cmp_value(*b),
+            (V::Int(a), V::Decimal(b)) => int_dec(*a).cmp_value(*b),
+            (V::Decimal(a), V::Int(b)) => a.cmp_value(int_dec(*b)),
+            (V::Str(a), V::Str(b)) => a.cmp(b),
+            (V::Date(a), V::Date(b)) => a.cmp(b),
+            (V::Amount(an, ac), V::Amount(bn, bc)) => ac.cmp(bc).then(an.cmp_value(*bn)),
+            (V::Set(a), V::Set(b)) => a.cmp(b),
+            _ => (self.ty() as u8).cmp(&(other.ty() as u8)),
+        }
+    }
+}
+
+/// An integer as a decimal.
+pub(crate) fn int_dec(i: i64) -> Decimal {
+    Decimal::new(i < 0, u128::from(i.unsigned_abs()), 0)
+}
+
+fn cost_text(c: &Cost) -> String {
+    let mut s = format!("{} {}", c.number, c.currency);
+    if let Some(d) = c.date {
+        s.push_str(&format!(", {d}"));
+    }
+    if let Some(l) = &c.label {
+        s.push_str(&format!(", \"{l}\""));
+    }
+    s
+}
+
+pub(crate) fn position_text(p: &Position) -> String {
+    match &p.cost {
+        Some(c) => format!("{} {} {{{}}}", p.number, p.currency, cost_text(c)),
+        None => format!("{} {}", p.number, p.currency),
+    }
+}
+
+/// As beanquery prints values with `str()`: an inventory is its positions in parentheses.
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Null => f.write_str("None"),
+            Self::Bool(b) => f.write_str(if *b { "True" } else { "False" }),
+            Self::Int(i) => write!(f, "{i}"),
+            Self::Decimal(d) => write!(f, "{d}"),
+            Self::Str(s) => f.write_str(s),
+            Self::Date(d) => write!(f, "{d}"),
+            Self::Amount(n, c) => write!(f, "{n} {c}"),
+            Self::Position(p) => f.write_str(&position_text(p)),
+            Self::Inventory(i) => write!(
+                f,
+                "({})",
+                i.iter().map(position_text).collect::<Vec<_>>().join(", ")
+            ),
+            Self::Set(s) => write!(f, "{}", s.join(", ")),
+        }
+    }
+}

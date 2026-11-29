@@ -155,7 +155,8 @@ On branch `m2` (draft PR #1), to merge after the side-by-side run ends on 2026-1
 
 - Done: text edits and span shifts; `adzuki format`; edit intents and `adzuki add`; the `Db` (in-memory files, parse reuse, entry ids); diagnostics with fixes in `adzuki check` (`--lang`, `--format beancount|json`, `--fix`); `adzuki doctor` (`context`, `linked`, `missing-open`, `list-options`, `roundtrip`).
 - Checked against Python: formatting keeps every corpus ledger loading equal; `doctor context` equals `bean-doctor context`; loading itself unchanged (corpus diff at every stage).
-- Not yet: the typed query layer's interface and the version on the five interfaces (added to M2 on 2026-11-30); the reload target (one-file change under 15 ms; now 29–33 ms) needs shared directives and booking from checkpoints; `move` and id-named intents; `doctor region`.
+- Done since: the typed query layer's interface (`adzuki-query`, equal to beanquery 0.2.0 on 13 plans) and the five interfaces versioned in `docs/interfaces.toml`, checked in CI.
+- Not yet: the reload target (one-file change under 15 ms; now 29–33 ms) needs shared directives and booking from checkpoints; `move` and id-named intents; `doctor region`.
 
 ## M9a / M9b (Ledger X) status
 

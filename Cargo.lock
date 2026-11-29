@@ -66,6 +66,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "adzuki-query"
+version = "0.2.0"
+dependencies = [
+ "adzuki-core",
+ "adzuki-engine",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "adzuki-syntax"
 version = "0.2.0"
 dependencies = [

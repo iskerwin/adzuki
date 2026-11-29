@@ -1,0 +1,29 @@
+# The foundation's interfaces (docs/foundation.md): a change to one's public surface needs a new version.
+# Checked by scripts/check-interfaces.py; record a change with --bump NAME VERSION.
+
+[interface.engine]
+version = "0.1.0"
+files = ["crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs"]
+pattern = '^pub (fn (new|root|text|set_file|apply|load|set|unset|read|glob|exists|walk)|struct (Db|Overlay|Loaded|WalkDir)|trait|enum SourceError)'
+hash = "a009b98b5fcf0ae1"
+
+[interface.identity]
+version = "0.1.0"
+files = ["crates/adzuki-engine/src/db.rs"]
+pattern = 'EntryId|fn locate'
+hash = "0cc5de49aef85600"
+
+[interface.edit]
+version = "0.1.0"
+files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs"]
+hash = "94ef1b4df7353403"
+
+[interface.diagnostics]
+version = "0.1.0"
+files = ["crates/adzuki-diag/src/lib.rs"]
+hash = "fb0abb7f6d7aa990"
+
+[interface.query]
+version = "0.1.0"
+files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "crates/adzuki-query/src/sources.rs"]
+hash = "e0986a5850fb0502"
