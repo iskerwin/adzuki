@@ -7,6 +7,7 @@ name = "adzuki-cli"
 version = "0.2.0"
 dependencies = [
  "adzuki-core",
+ "adzuki-edit",
  "adzuki-engine",
  "adzuki-syntax",
  "clap",
@@ -19,6 +20,15 @@ version = "0.2.0"
 dependencies = [
  "num-bigint",
  "serde_json",
+]
+
+[[package]]
+name = "adzuki-edit"
+version = "0.2.0"
+dependencies = [
+ "adzuki-core",
+ "adzuki-syntax",
+ "proptest",
 ]
 
 [[package]]

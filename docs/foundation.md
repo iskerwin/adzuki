@@ -1,0 +1,104 @@
+# Foundation (M2)
+
+What every tool from M2 on is built on: the editor, `query` and `report`, Rava, import and Ledger X. Settled here because it is hard to change once tools depend on it.
+
+## Measured
+
+The real ledger (16 files, 8,798 directives), `time_load`, release build on an M-series Mac:
+
+| Stage | Time |
+|---|---|
+| Parse (lex, parse, includes) | 20.0 ms |
+| Booking and interpolation | 8.2 ms |
+| Plugins and validation | 9.0 ms |
+| Full load | 37.2 ms |
+
+Parsing is more than half, and it depends on one file's text only; booking runs in date order. That decides the incremental design below.
+
+## Layers
+
+```
+cli · lsp · rava · ffi · wasm
+edit intents (add, change, move, rename)  ·  format  ·  diagnostics  ·  doctor
+Db: files → parses (cached by content) → load (re-booked from the earliest changed date) → identity
+text edits and span shifts
+syntax (tokens, directive and posting spans) · engine (book, plugins, validate) · core
+```
+
+Each layer uses only those below it. The command line, the language server, Rava's server and the FFI are thin layers over the Rust library.
+
+## Text edits
+
+- `TextEdit { file, range: start..end (bytes), text }`; a set of edits to one file never overlaps, and is applied from the end backwards.
+- Every change anything makes to a ledger is a list of `TextEdit`s: a fix, a format, an edit intent, an import. Nothing writes a file any other way, so every change can be shown as a diff before it is written, undone, and sent over the language server unchanged.
+- `shift(span, edits)` moves a span through edits: a span before an edit is kept, one after it moves by the edit's growth, one an edit touches is gone. That is how entries keep their identity across edits (below).
+
+## Syntax
+
+The lossless layer is the token stream (every byte in exactly one token, trivia included) with each directive's and posting's span. That is enough for edits, formatting and the language server; no second syntax tree is built. The LALR parser stays as it is: it is what makes `.bean` files read exactly as Python reads them. The tree-sitter grammar for editors (M3) is separate and never used to read a ledger.
+
+## Format
+
+adzuki's own style, not a copy of `bean-format`:
+
+- Only whitespace changes: the tokens before and after are the same, so the ledger reads the same; a test checks every file of the corpus loads equal before and after, under adzuki and under Python 3.2.3.
+- Posting lines indented 2 spaces, their metadata 4, a transaction's metadata 2.
+- Plain amounts (a number, then a currency) right-aligned so the number's last digit is at a column, 59 by default (what Ledger X writes), counted in UTF-16 units as Ledger X counts; at least 2 spaces after a posting's account, 1 after a `balance` or `price` head; one space before the currency and one after it. Expressions and amounts with a tolerance are left as written.
+- No trailing whitespace; the file ends with one newline.
+- Nothing is reordered, nothing added or removed: no blank lines inserted, postings stay in their order, comments stay where they are.
+- Idempotent; formatting a range touches no byte outside it.
+- Configured in `adzuki.toml` beside the main file (`[format] amount_column = 59`), or `--amount-column`.
+
+Done when: idempotent on the corpus and on generated ledgers; loads equal before and after; the real ledger formats to an empty or near-empty diff.
+
+Status (2026-11-30): `adzuki format` (crate `adzuki-edit`). `oracle/fmt_corpus.py`: 484 of 486 corpus ledgers load equal under Python after formatting (363 of them changed), 2 Python can't load; idempotent on all. A property test checks the meaning tokens and idempotence on generated text. The real ledger: postings already match; 113 `balance` and `price` lines move to the column; Python loads it equal.
+
+## Edit intents
+
+`add`, `change`, `delete`, `move` (to another file), `rename_account`, `rename_payee`: each takes the ledger and an intent and returns `TextEdit`s, written in the format above.
+
+- A new entry goes in the file the ledger's layout says (by year, by account folder, as configured), in date order, after the entries of its day; a new file gets an `include` unless a wildcard already reads it.
+- Postings of a new entry are ordered expenses, income and equity first, then money in, then money out (Ledger X's order). An existing entry's postings are never reordered.
+- Strings are escaped as Beancount reads them.
+- `adzuki add` builds an entry from arguments (or prompts), checks it with the engine and writes it.
+
+Done when: for generated sequences of intents on generated ledgers, every byte outside the edited entries is unchanged, and loading the result equals loading the expected ledger.
+
+## Db and identity
+
+```
+Db
+  files: path → (text, content hash)
+  parses: content hash → Parsed           (reused while the text is the same)
+  load: entries, errors, balances          (rebuilt on change)
+  ids: EntryId → span                      (shifted by edits)
+```
+
+- `Db::set_file(path, text)` and `Db::apply(edits)` invalidate that file's parse only; the next `load()` re-parses changed files and reuses the rest.
+- Booking keeps checkpoints of inventories and balances by date. A change re-books from the earliest date it touches (plus the dates of any entry it removed); entries before it keep their booked form. Plugins and validation re-run over everything (linear, 9 ms on the real ledger).
+- `EntryId` is assigned on first load and kept across edits by shifting spans: an entry the edit doesn't touch keeps its id; an entry it replaces gets a new one, unless the edit came from an intent that names the entry it changes. Ids are not written into files.
+
+Target: after a one-file edit to the real ledger, `load()` in under 15 ms (parse of one file, re-booking from the change, plugins and validation); appending entries for today in under 10 ms.
+
+## Diagnostics
+
+Wrap Beancount's errors; never replace them.
+
+- For `.bean` files the error's kind, file, line and English message stay exactly Beancount's: `dump`, the oracle and `check` output don't change.
+- On top: a stable code (`E0101` style), the precise span (the account, the amount, not only the line), labels on related spans (the open of a closed account, the earlier duplicate), the message in English and Chinese from a catalog, and fixes as `TextEdit`s with a title (declare the commodity, open the account, add the missing amount, quote the string).
+- `adzuki check` prints them like a compiler, with the source line and a caret; `--format beancount` prints Beancount's lines, `--format json` everything.
+
+## Doctor
+
+`adzuki doctor` explains a ledger: `context FILE:LINE` (the balances before and after an entry), `linked`, `missing-open` (the opens to add, as fixes), `roundtrip`, `list-options`, `region` (balances between two lines). New ones as they prove useful.
+
+## Order
+
+1. Text edits and span shifts.
+2. `format`.
+3. Edit intents and `add`.
+4. `Db`: parse cache, checkpoints, identity.
+5. Diagnostics.
+6. `doctor`.
+
+Each step lands with tests against the oracle or the invariants above. Until the side-by-side run with `bean-check` ends (2026-12-27) this work is on the `m2` branch: the ledger repo's CI builds `main`, and its evidence must be about the engine as it was.

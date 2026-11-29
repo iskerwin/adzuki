@@ -40,6 +40,19 @@ enum Command {
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
     },
+    /// Format every file a ledger loads in place (whitespace only), or check that they are formatted.
+    Format {
+        ledger: String,
+        /// Change nothing; list the files that would change and fail if there are any.
+        #[arg(long)]
+        check: bool,
+        /// Only this file of the ledger, printed to stdout.
+        #[arg(long)]
+        stdout: bool,
+        /// The column of an amount's last digit.
+        #[arg(long, default_value_t = 59)]
+        amount_column: usize,
+    },
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
 }
@@ -55,6 +68,12 @@ fn main() -> ExitCode {
             output,
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
+        Command::Format {
+            ledger,
+            check,
+            stdout,
+            amount_column,
+        } => format(&ledger, check, stdout, adzuki_edit::Style { amount_column }),
     }
 }
 
@@ -167,6 +186,49 @@ fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> E
             eprintln!("dump: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn format(ledger: &str, check: bool, stdout: bool, style: adzuki_edit::Style) -> ExitCode {
+    let root = adzuki_core::path::normalize(&absolute(ledger));
+    let paths: Vec<String> = if stdout {
+        vec![root]
+    } else {
+        load_parsed(&root, &FsSource)
+            .sorted_paths()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut changed = 0;
+    for path in &paths {
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("{path}: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let formatted = adzuki_edit::format(&text, style);
+        if stdout {
+            print!("{formatted}");
+            continue;
+        }
+        if formatted == text {
+            continue;
+        }
+        changed += 1;
+        if check {
+            println!("{path}");
+        } else if let Err(e) = std::fs::write(path, formatted) {
+            eprintln!("{path}: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if check && changed > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
     }
 }
 
