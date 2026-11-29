@@ -197,7 +197,7 @@ impl Row<'_> {
             "year" => Value::Int(i64::from(d.date.year)),
             "month" => Value::Int(i64::from(d.date.month)),
             "day" => Value::Int(i64::from(d.date.day)),
-            "filename" => Value::Str(meta.file.clone()),
+            "filename" => Value::Str(meta.file.to_string()),
             "lineno" => Value::Int(i64::from(meta.line)),
             "location" => Value::Str(format!("{}:{}:", meta.file, meta.line)),
             "flag" => opt(txn, |t| Value::Str(t.0.to_string())),

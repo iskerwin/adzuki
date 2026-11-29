@@ -163,14 +163,13 @@ pub(crate) struct BookState {
 fn error_at(kind: ErrorKind, meta: &Meta, message: String) -> Error {
     Error {
         kind,
-        file: meta.file.clone(),
+        file: meta.file.to_string(),
         line: meta.line,
         message,
     }
 }
 
 pub(crate) struct Booker<'o> {
-    options: &'o Options,
     methods: HashMap<String, Booking>,
     default: Booking,
     balances: Balances,
@@ -180,6 +179,8 @@ pub(crate) struct Booker<'o> {
     /// any other use of them crashes.
     unheld: HashMap<String, Vec<(Cur, Cur)>>,
     pub(crate) errors: Vec<Error>,
+    tol: TolOptions<'o>,
+    precise: bool,
 }
 
 impl<'o> Booker<'o> {
@@ -190,12 +191,13 @@ impl<'o> Booker<'o> {
         errors: Vec<Error>,
     ) -> Self {
         Self {
-            options,
             methods,
             default: options.booking_method(),
             balances: state.balances,
             unheld: state.unheld,
             errors,
+            tol: TolOptions::of(options),
+            precise: options.truthy("use_precise_interpolation"),
         }
     }
 
@@ -222,9 +224,9 @@ impl<'o> Booker<'o> {
             return None;
         }
         let groups = replace_currencies(&postings, groups);
-        let tolerances_max = infer_tolerances(&postings, self.options, true);
-        let tolerances_interp = if self.options.truthy("use_precise_interpolation") {
-            infer_tolerances(&postings, self.options, false)
+        let tolerances_max = infer_with(&postings, &self.tol, true);
+        let tolerances_interp = if self.precise {
+            infer_with(&postings, &self.tol, false)
         } else {
             tolerances_max.clone()
         };
@@ -745,16 +747,36 @@ fn accumulate(map: &mut Vec<(String, Decimal)>, k: &str, v: Decimal) {
 
 /// `interpolate.infer_tolerances`, with `mode="max"` or `"min"`.
 pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> Tolerances {
+    infer_with(postings, &TolOptions::of(options), max)
+}
+
+/// The options tolerances are inferred with, looked up once for many transactions.
+pub(crate) struct TolOptions<'o> {
+    use_cost: bool,
+    multiplier: Decimal,
+    defaults: &'o [(String, Decimal)],
+}
+
+impl<'o> TolOptions<'o> {
+    pub(crate) fn of(options: &'o Options) -> Self {
+        Self {
+            use_cost: options.truthy("infer_tolerance_from_cost"),
+            multiplier: match options.get("tolerance_multiplier") {
+                Some(OptValue::Decimal(m)) => *m,
+                _ => half(),
+            },
+            defaults: match options.get("inferred_tolerance_default") {
+                Some(OptValue::Dict(m)) => m.as_slice(),
+                _ => &[],
+            },
+        }
+    }
+}
+
+/// [`infer_tolerances`] with the options looked up.
+pub(crate) fn infer_with(postings: &[Posting], o: &TolOptions<'_>, max: bool) -> Tolerances {
     let agg = |a: Decimal, b: Decimal| if max { py_max(a, b) } else { py_min(a, b) };
-    let use_cost = options.truthy("infer_tolerance_from_cost");
-    let multiplier = match options.get("tolerance_multiplier") {
-        Some(OptValue::Decimal(m)) => *m,
-        _ => half(),
-    };
-    let defaults = match options.get("inferred_tolerance_default") {
-        Some(OptValue::Dict(m)) => m.as_slice(),
-        _ => &[],
-    };
+    let (use_cost, multiplier, defaults) = (o.use_cost, o.multiplier, o.defaults);
     let mut seen: Vec<&str> = Vec::new();
     for p in postings.iter().filter(|_| !defaults.is_empty()) {
         if let Some(u) = &p.units {

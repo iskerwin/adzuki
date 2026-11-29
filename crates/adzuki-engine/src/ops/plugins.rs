@@ -34,7 +34,7 @@ fn nowhere() -> Span {
 /// `meta.get(key)`, where Python's dict also holds `filename` and `lineno`.
 fn meta_lookup(meta: &Meta, key: &str) -> Option<MetaValue> {
     match key {
-        "filename" => Some(MetaValue::Str(meta.file.clone())),
+        "filename" => Some(MetaValue::Str(meta.file.to_string())),
         "lineno" => Some(MetaValue::Number(Decimal::new(false, meta.line.into(), 0))),
         _ => meta.get(key).cloned(),
     }

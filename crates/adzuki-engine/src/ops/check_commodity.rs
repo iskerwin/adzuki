@@ -52,7 +52,7 @@ pub(super) fn validate_commodity_directives(
         let meta = Meta::new("<check_commodity>", 0);
         errors.push(Error {
             kind: ErrorKind::CheckCommodityError,
-            file: meta.file,
+            file: meta.file.to_string(),
             line: meta.line,
             message,
         });

@@ -5,6 +5,13 @@ use std::time::Instant;
 
 use adzuki_engine::{Db, FsSource, Overlay, Stage, load};
 
+/// The median and 90th percentile of a load, the result's drop included (as an editor replacing its last result).
+fn spread(mut times: Vec<std::time::Duration>) -> String {
+    times.sort();
+    let ms = |q: f64| times[((times.len() - 1) as f64 * q) as usize].as_secs_f64() * 1000.0;
+    format!("median {:.1} ms, p90 {:.1} ms", ms(0.5), ms(0.9))
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let ledger = std::path::absolute(args.next().expect("usage: time_db LEDGER [N]"))
@@ -105,28 +112,29 @@ fn main() {
         ] {
             db.set_file(&busiest, base.clone());
             db.load(stage);
-            let start = Instant::now();
+            let mut times = Vec::new();
             for i in 0..n {
                 db.set_file(&busiest, edit(i));
+                let start = Instant::now();
                 std::hint::black_box(db.load(stage));
+                times.push(start.elapsed());
             }
             println!(
-                "{what} in {} ({name}): {:.1} ms",
+                "{what} in {} ({name}): {}",
                 busiest.rsplit('/').next().unwrap(),
-                start.elapsed().as_secs_f64() * 1000.0 / f64::from(n)
+                spread(times)
             );
         }
     }
     db.set_file(&busiest, base.clone());
     db.load(Stage::Full);
-    let start = Instant::now();
+    let mut times = Vec::new();
     for _ in 0..n {
+        let start = Instant::now();
         std::hint::black_box(db.load(Stage::Full));
+        times.push(start.elapsed());
     }
-    println!(
-        "unchanged (full): {:.1} ms; errors {errors}",
-        start.elapsed().as_secs_f64() * 1000.0 / f64::from(n)
-    );
+    println!("unchanged (full): {}; errors {errors}", spread(times));
 
     // the Db's result is a fresh load's, after an entry is added in the middle of the busiest file
     let edited = format!(

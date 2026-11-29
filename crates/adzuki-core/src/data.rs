@@ -162,13 +162,14 @@ pub enum MetaValue {
 /// stored here: they come from [`Meta::file`] and [`Meta::line`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Meta {
-    pub file: String,
+    /// Shared by every entry of a file.
+    pub file: std::sync::Arc<str>,
     pub line: u32,
     pub entries: Vec<(String, MetaValue)>,
 }
 
 impl Meta {
-    pub fn new(file: impl Into<String>, line: u32) -> Self {
+    pub fn new(file: impl Into<std::sync::Arc<str>>, line: u32) -> Self {
         Self {
             file: file.into(),
             line,
@@ -257,11 +258,7 @@ pub struct Posting {
 impl Posting {
     /// Where errors about this posting point: its metadata, or nowhere.
     pub fn source(&self) -> &Meta {
-        static NOWHERE: Meta = Meta {
-            file: String::new(),
-            line: 0,
-            entries: Vec::new(),
-        };
+        static NOWHERE: std::sync::LazyLock<Meta> = std::sync::LazyLock::new(|| Meta::new("", 0));
         self.meta.as_ref().unwrap_or(&NOWHERE)
     }
 

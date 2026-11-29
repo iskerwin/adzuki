@@ -6,15 +6,27 @@ use adzuki_core::{FileId, Span};
 
 use super::{Parsed, parse};
 use crate::lexer::{Token, TokenKind};
-use crate::options::Options;
 
 /// A file's last parse.
 pub struct Prior<'a> {
     pub src: &'a str,
     pub tokens: &'a [Token],
-    pub directives: &'a [Directive],
+    /// The span of each of its directives, in any order: [`Splice`] refers to them by index.
+    pub spans: &'a [Span],
     pub errors: &'a [Error],
-    pub options: &'a Options,
+}
+
+/// How a file's new parse is made from its last one.
+pub struct Splice {
+    pub tokens: Vec<Token>,
+    /// The prior directives before the change, unchanged (indices into [`Prior::spans`]).
+    pub kept: Vec<usize>,
+    /// The prior directives after the change, to move with [`shift`]`(d, delta, line_delta)`.
+    pub moved: Vec<usize>,
+    pub delta: i64,
+    pub line_delta: i64,
+    /// The directives of the changed region, in place.
+    pub new: Vec<Directive>,
 }
 
 /// Lines that change how the rest of the file parses (options, pushed tags and metadata) or what the file includes.
@@ -26,8 +38,42 @@ fn carries_state(kind: TokenKind) -> bool {
     )
 }
 
-/// `parse(file, filename, src)`, from `prior`, the parse of the same file before it changed.
-pub fn reparse(file: FileId, filename: &str, prior: &Prior<'_>, src: &str) -> Option<Parsed> {
+/// `parse(file, filename, src)` from `old`, the parse of `old_src`, the same file before it changed.
+pub fn reparse(
+    file: FileId,
+    filename: &str,
+    old_src: &str,
+    old: &Parsed,
+    src: &str,
+) -> Option<Parsed> {
+    let spans: Vec<Span> = old.directives.iter().map(|d| d.span).collect();
+    let prior = Prior {
+        src: old_src,
+        tokens: &old.tokens,
+        spans: &spans,
+        errors: &old.errors,
+    };
+    let s = splice(file, filename, &prior, src)?;
+    let mut directives: Vec<Directive> =
+        s.kept.iter().map(|&i| old.directives[i].clone()).collect();
+    for &i in &s.moved {
+        let mut d = old.directives[i].clone();
+        shift(&mut d, s.delta, s.line_delta);
+        directives.push(d);
+    }
+    directives.extend(s.new);
+    directives.sort_by_key(Directive::sort_key);
+    Some(Parsed {
+        directives,
+        errors: Vec::new(),
+        options: old.options.clone(),
+        tokens: s.tokens,
+    })
+}
+
+/// How to parse `src`, the new text of `prior`'s file, by parsing only the entries around the change; `None` where
+/// that might differ from parsing the whole file. The file's options stay as they were.
+pub fn splice(file: FileId, filename: &str, prior: &Prior<'_>, src: &str) -> Option<Splice> {
     // after an error, recovery may reach past any boundary
     if !prior.errors.is_empty() || prior.tokens.iter().any(|t| carries_state(t.kind)) {
         return None;
@@ -80,24 +126,21 @@ pub fn reparse(file: FileId, filename: &str, prior: &Prior<'_>, src: &str) -> Op
     let line_delta =
         count_lines(&new[start..new_end]) as i64 - count_lines(&old[start..end]) as i64;
 
-    let mut directives = Vec::with_capacity(prior.directives.len() + region.directives.len());
-    for d in prior.directives {
-        let r = d.span.range();
+    let (mut kept, mut moved) = (Vec::new(), Vec::new());
+    for (i, span) in prior.spans.iter().enumerate() {
+        let r = span.range();
         if r.end <= start {
-            directives.push(d.clone());
+            kept.push(i);
         } else if r.start >= end {
-            let mut d = d.clone();
-            shift(&mut d, delta, line_delta);
-            directives.push(d);
+            moved.push(i);
         } else if r.start < start || r.end > end {
             return None;
         }
     }
-    for mut d in region.directives {
-        shift(&mut d, start as i64, i64::from(lines_before));
-        directives.push(d);
+    let mut new_directives = region.directives;
+    for d in &mut new_directives {
+        shift(d, start as i64, i64::from(lines_before));
     }
-    directives.sort_by_key(Directive::sort_key);
 
     let mut tokens = Vec::with_capacity(prior.tokens.len() + region.tokens.len());
     tokens.extend(
@@ -108,21 +151,23 @@ pub fn reparse(file: FileId, filename: &str, prior: &Prior<'_>, src: &str) -> Op
     );
     tokens.extend(region.tokens.iter().map(|t| Token {
         kind: t.kind,
-        span: moved(t.span, start as i64),
+        span: moved_span(t.span, start as i64),
     }));
     let rest = prior
         .tokens
         .partition_point(|t| (t.span.start as usize) < end);
     tokens.extend(prior.tokens[rest..].iter().map(|t| Token {
         kind: t.kind,
-        span: moved(t.span, delta),
+        span: moved_span(t.span, delta),
     }));
 
-    Some(Parsed {
-        directives,
-        errors: Vec::new(),
-        options: prior.options.clone(),
+    Some(Splice {
         tokens,
+        kept,
+        moved,
+        delta,
+        line_delta,
+        new: new_directives,
     })
 }
 
@@ -130,7 +175,7 @@ fn count_lines(b: &[u8]) -> u32 {
     b.iter().filter(|&&c| c == b'\n').count() as u32
 }
 
-fn moved(s: Span, by: i64) -> Span {
+fn moved_span(s: Span, by: i64) -> Span {
     Span {
         file: s.file,
         start: (i64::from(s.start) + by) as u32,
@@ -143,12 +188,12 @@ fn relined(m: &mut Meta, by: i64) {
 }
 
 /// Moves a directive `by` bytes and `lines` lines.
-fn shift(d: &mut Directive, by: i64, lines: i64) {
-    d.span = moved(d.span, by);
+pub fn shift(d: &mut Directive, by: i64, lines: i64) {
+    d.span = moved_span(d.span, by);
     relined(&mut d.meta, lines);
     if let Kind::Transaction { postings, .. } = &mut d.kind {
         for p in postings {
-            p.span = moved(p.span, by);
+            p.span = moved_span(p.span, by);
             if let Some(m) = &mut p.meta {
                 relined(m, lines);
             }
@@ -162,14 +207,7 @@ mod tests {
 
     fn check(old: &str, new: &str) -> bool {
         let p = parse(FileId(0), "/f.bean", old);
-        let prior = Prior {
-            src: old,
-            tokens: &p.tokens,
-            directives: &p.directives,
-            errors: &p.errors,
-            options: &p.options,
-        };
-        let Some(r) = reparse(FileId(0), "/f.bean", &prior, new) else {
+        let Some(r) = reparse(FileId(0), "/f.bean", old, &p, new) else {
             return false;
         };
         let full = parse(FileId(0), "/f.bean", new);
@@ -278,8 +316,7 @@ mod tests {
             };
             let new = format!("{}{}{}", &old[..a], put.concat(), &old[b..]);
             let p = parse(FileId(0), "/f.bean", &old);
-            let prior = Prior { src: &old, tokens: &p.tokens, directives: &p.directives, errors: &p.errors, options: &p.options };
-            if let Some(r) = reparse(FileId(0), "/f.bean", &prior, &new) {
+            if let Some(r) = reparse(FileId(0), "/f.bean", &old, &p, &new) {
                 let full = parse(FileId(0), "/f.bean", &new);
                 prop_assert_eq!(format!("{:?}", r.errors), format!("{:?}", full.errors));
                 prop_assert_eq!(format!("{:?}", r.directives), format!("{:?}", full.directives));

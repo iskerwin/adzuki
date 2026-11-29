@@ -36,8 +36,8 @@ struct Checkpoint {
 /// What the last load booked, to resume from.
 #[derive(Default)]
 struct Booked {
-    /// The sorted entries, as (parse, index in it).
-    order: Vec<(Arc<FileParse>, usize)>,
+    /// The sorted entries.
+    order: Vec<Arc<Directive>>,
     options: Option<Options>,
     methods: HashMap<String, Booking>,
     entries: Vec<Directive>,
@@ -200,9 +200,9 @@ impl<S: FileSource> Db<S> {
             })
             .collect();
         keyed.sort_unstable();
-        let order: Vec<(Arc<FileParse>, usize)> = keyed
+        let order: Vec<Arc<Directive>> = keyed
             .into_iter()
-            .map(|(_, f, i)| (found.parses[f].clone(), i))
+            .map(|(_, f, i)| found.parses[f].directives[i].clone())
             .collect();
         self.assign_ids(&order, &paths);
 
@@ -213,10 +213,7 @@ impl<S: FileSource> Db<S> {
             options: found.options,
         };
         if stage == Stage::Parse {
-            ledger.directives = order
-                .iter()
-                .map(|(p, i)| p.directives[*i].clone())
-                .collect();
+            ledger.directives = order.iter().map(|d| (**d).clone()).collect();
         } else {
             self.book(order, &ledger.options);
             ledger.directives = self.booked.entries.clone();
@@ -255,10 +252,10 @@ impl<S: FileSource> Db<S> {
     }
 
     /// Books `order`, resuming from the last load where it can.
-    fn book(&mut self, order: Vec<(Arc<FileParse>, usize)>, options: &Options) {
-        let entries: Vec<&Directive> = order.iter().map(|(p, i)| &p.directives[*i]).collect();
+    fn book(&mut self, order: Vec<Arc<Directive>>, options: &Options) {
+        let entries = &order;
         let mut opens = HashMap::default();
-        for e in &entries {
+        for e in entries {
             if let adzuki_core::data::Kind::Open {
                 account,
                 booking: Some(b),
@@ -276,9 +273,7 @@ impl<S: FileSource> Db<S> {
             b.order
                 .iter()
                 .zip(&order)
-                .position(|((p, i), (q, j))| {
-                    !(Arc::ptr_eq(p, q) && i == j) && p.directives[*i] != q.directives[*j]
-                })
+                .position(|(a, b)| !Arc::ptr_eq(a, b) && a != b)
                 .unwrap_or(b.order.len().min(order.len()))
         } else {
             0
@@ -319,7 +314,7 @@ impl<S: FileSource> Db<S> {
                     state: booker.state(),
                 });
             }
-            if let Some(e) = booker.book_entry(entries[i].clone()) {
+            if let Some(e) = booker.book_entry((*entries[i]).clone()) {
                 b.entries.push(e);
             }
         }
@@ -331,10 +326,9 @@ impl<S: FileSource> Db<S> {
     }
 
     /// Gives every parsed entry an id: the one its span had, or a new one.
-    fn assign_ids(&mut self, order: &[(Arc<FileParse>, usize)], paths: &HashMap<FileId, String>) {
+    fn assign_ids(&mut self, order: &[Arc<Directive>], paths: &HashMap<FileId, String>) {
         let mut by_file: HashMap<&str, Vec<Range<usize>>> = HashMap::default();
-        for (p, i) in order {
-            let d = &p.directives[*i];
+        for d in order {
             if let Some(p) = paths.get(&d.span.file) {
                 by_file.entry(p).or_default().push(d.span.range());
             }

@@ -189,7 +189,7 @@ pub fn run_transformations(
 pub(crate) fn error(kind: ErrorKind, meta: &Meta, message: String) -> Error {
     Error {
         kind,
-        file: meta.file.clone(),
+        file: meta.file.to_string(),
         line: meta.line,
         message,
     }
@@ -482,7 +482,7 @@ mod tests {
         let closes: Vec<(&str, &str)> = entries
             .iter()
             .filter_map(|e| match &e.kind {
-                Kind::Close { account } => Some((account.as_str(), e.meta.file.as_str())),
+                Kind::Close { account } => Some((account.as_str(), &*e.meta.file)),
                 _ => None,
             })
             .collect();
@@ -531,7 +531,7 @@ mod tests {
         assert_eq!(
             entries
                 .iter()
-                .filter(|e| e.meta.file == "<currency_accounts>")
+                .filter(|e| &*e.meta.file == "<currency_accounts>")
                 .count(),
             2
         );
@@ -558,7 +558,7 @@ mod tests {
             .find(|e| matches!(e.kind, Kind::Balance { .. }))
             .unwrap();
         assert_eq!(balance.date.to_string(), "2025-01-01");
-        assert_eq!(balance.meta.file, "<check_closing>");
+        assert_eq!(&*balance.meta.file, "<check_closing>");
         assert_eq!(errors, [("BalanceError", "<check_closing>".into(), 0)]);
     }
 

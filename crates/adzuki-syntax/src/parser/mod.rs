@@ -17,7 +17,7 @@ use adzuki_core::data::{Directive, Error, ErrorKind};
 use adzuki_core::{Date, Decimal, FileId};
 
 use self::builder::{Act, Builder, Loc, V};
-pub use self::reparse::{Prior, reparse};
+pub use self::reparse::{Prior, Splice, reparse, shift, splice};
 use self::tables::*;
 use crate::lexer::{Token, TokenKind, lex, parse_date, unescape};
 use crate::options::Options;

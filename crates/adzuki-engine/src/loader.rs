@@ -127,8 +127,8 @@ pub fn load_parsed(root: &str, src: &dyn FileSource) -> Parsed {
 pub(crate) struct FileParse {
     pub text: Arc<str>,
     pub tokens: Arc<[Token]>,
-    /// Sorted as the parser sorts them.
-    pub directives: Vec<Directive>,
+    /// Sorted as the parser sorts them; shared with the next parse of the file where they stay the same.
+    pub directives: Vec<Arc<Directive>>,
     pub errors: Vec<Error>,
     pub options: Options,
 }
@@ -141,16 +141,31 @@ impl FileParse {
 
     /// The file's parse after its text became `text`, re-parsing only around the change when that gives the same.
     pub fn changed(&self, id: FileId, file: &str, text: String) -> Self {
+        let spans: Vec<_> = self.directives.iter().map(|d| d.span).collect();
         let prior = adzuki_syntax::Prior {
             src: &self.text,
             tokens: &self.tokens,
-            directives: &self.directives,
+            spans: &spans,
             errors: &self.errors,
-            options: &self.options,
         };
-        match adzuki_syntax::reparse(id, file, &prior, &text) {
-            Some(p) => Self::of(text, p),
-            None => Self::new(id, file, text),
+        let Some(s) = adzuki_syntax::splice(id, file, &prior, &text) else {
+            return Self::new(id, file, text);
+        };
+        let mut directives: Vec<Arc<Directive>> =
+            s.kept.iter().map(|&i| self.directives[i].clone()).collect();
+        for &i in &s.moved {
+            let mut d = (*self.directives[i]).clone();
+            adzuki_syntax::shift(&mut d, s.delta, s.line_delta);
+            directives.push(Arc::new(d));
+        }
+        directives.extend(s.new.into_iter().map(Arc::new));
+        directives.sort_by_key(|d| d.sort_key());
+        Self {
+            text: text.into(),
+            tokens: s.tokens.into(),
+            directives,
+            errors: Vec::new(),
+            options: self.options.clone(),
         }
     }
 
@@ -158,7 +173,7 @@ impl FileParse {
         Self {
             text: text.into(),
             tokens: p.tokens.into(),
-            directives: p.directives,
+            directives: p.directives.into_iter().map(Arc::new).collect(),
             errors: p.errors,
             options: p.options,
         }
@@ -309,10 +324,14 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
 pub(crate) fn assemble(found: Discovered) -> Parsed {
     let mut directives = Vec::new();
     for p in found.parses {
-        match Arc::try_unwrap(p) {
-            Ok(p) => directives.extend(p.directives),
-            Err(p) => directives.extend(p.directives.iter().cloned()),
-        }
+        let ds = match Arc::try_unwrap(p) {
+            Ok(p) => p.directives,
+            Err(p) => p.directives.clone(),
+        };
+        directives.extend(
+            ds.into_iter()
+                .map(|d| Arc::try_unwrap(d).unwrap_or_else(|d| (*d).clone())),
+        );
     }
     // `entries.sort(key=entry_sortkey)`: stable, and the key has no file name.
     directives.sort_by_key(Directive::sort_key);

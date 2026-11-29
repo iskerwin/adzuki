@@ -10,7 +10,7 @@ use adzuki_syntax::options::Options;
 
 use super::balance::amount_str;
 use super::{entry_accounts, error};
-use crate::booking::{infer_tolerances, weight};
+use crate::booking::{TolOptions, infer_with, weight};
 
 pub fn validate(entries: &[Directive], options: &Options) -> Vec<Error> {
     let mut errors = Vec::new();
@@ -196,6 +196,7 @@ fn documents_paths(entries: &[Directive], errors: &mut Vec<Error>) {
 }
 
 fn transaction_balances(entries: &[Directive], options: &Options, errors: &mut Vec<Error>) {
+    let tol = TolOptions::of(options);
     for e in entries {
         let Kind::Transaction { postings, .. } = &e.kind else {
             continue;
@@ -210,7 +211,7 @@ fn transaction_balances(entries: &[Directive], options: &Options, errors: &mut V
                 residual.add(n, &c, None);
             }
         }
-        let tolerances = infer_tolerances(postings, options, true);
+        let tolerances = infer_with(postings, &tol, true);
         let small = residual
             .iter()
             .all(|r| r.number.abs() <= tolerances.get(&r.currency));

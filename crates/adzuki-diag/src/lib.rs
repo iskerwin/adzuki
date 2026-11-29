@@ -692,7 +692,7 @@ impl<'a> View<'a> {
             } => c == currency || is(&amount.currency),
             _ => false,
         })?;
-        Some((d.meta.file.clone(), d.meta.line, d.date))
+        Some((d.meta.file.to_string(), d.meta.line, d.date))
     }
 
     fn insert(&self, file: &str, date: Date, text: String) -> (String, TextEdit) {
