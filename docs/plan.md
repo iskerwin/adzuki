@@ -1,6 +1,17 @@
 # Plan
 
-adzuki is Beancount rewritten in Rust: a complete replacement for it on a computer — checking, queries (BQL), formatting, the other `bean-*` tools, and a web interface of its own in place of Fava — with no Python. Python Beancount 3.2.3 (with beanquery and Fava for what they cover) is the specification: every result is diffed against it. Ledger X moves onto it once it is complete.
+adzuki is a new bookkeeping core and the tools and apps on it, fully compatible with Beancount. A `.bean` or `.beancount` file is read exactly as Python Beancount 3.2.3 reads it, and that is proved by diffing every result against Python; everything else — the engine's design, editing, diagnostics, plugins, import, the editor, the web interface Rava, Ledger X — is designed anew, for what a bookkeeping tool needs rather than as a copy of Beancount's internals.
+
+## Why adzuki, not rustledger
+
+rustledger already covers most of Beancount's commands. adzuki is worth building only if it is better as a foundation, on four counts:
+
+- **Proved correct:** every Beancount-compatible result is diffed against Python Beancount (real ledger, fixtures, documentation examples, tens of thousands of generated ledgers), and every deliberate difference is listed. rustledger claims compatibility without saying how it is checked, and differed from Python on `cost()` and `convert()` when evaluated.
+- **Open to embed:** Apache-2.0, so Ledger X, Rava and anyone else can link it; rustledger is GPL-3.0.
+- **A core for apps, not only commands:** incremental, with a lossless editing API and diagnostics that carry fixes, so an editor, a web page and a phone app all give instant feedback and write without disturbing the text.
+- **Extensible without Python:** plugins in sandboxed WASM, import and prices as rules; `.adzuki` files may use adzuki's extensions, `.bean` files stay strict Beancount.
+
+Ideas taken from rustledger (never its code): `bean-*` command names as drop-ins (`adzuki compat install`), WASM plugins, an agent/MCP interface, a desktop web app.
 
 ## Decisions
 
@@ -9,12 +20,50 @@ adzuki is Beancount rewritten in Rust: a complete replacement for it on a comput
 | Language | Rust, Cargo workspace |
 | License | Apache-2.0. Beancount (GPL-2.0) and rustledger (GPL-3.0) are reimplemented from behavior and documentation only; their code and test ledgers are never copied in |
 | Reference | `beancount==3.2.3`, pinned in `oracle/uv.lock` |
-| Scope | Standalone first: everything Beancount does on a computer (M1–M5). Ledger X on iOS and macOS, through UniFFI and an XCFramework, comes after (M6) |
-| Files | Beancount's syntax, unchanged, so every file can be checked against Python and every Beancount editor and tool still reads it. `.bean` and `.beancount`, and `.adzuki` too wherever adzuki picks ledger files itself (decided 2026-11-29) |
-| Web interface | adzuki's own, in Rust, in place of Fava; Fava's numbers for the same ledger are the reference for its pages (decided 2026-11-29) |
+| Scope | Every capability below, by milestone; Ledger X moves onto the core last (M9) |
+| Files | `.bean` and `.beancount`: Beancount's syntax, read exactly as Python 3.2.3 reads it. `.adzuki`: the same syntax plus adzuki's extensions, each one written down in `docs/extensions.md` before it is built; a ledger may mix both (decided 2026-11-29) |
+| Web interface | Rava: adzuki's own, in Rust, in place of Fava; Fava's numbers for the same ledger are the reference for the pages they share (decided 2026-11-29) |
 | Numbers | Decimal, never floating point, including across the FFI (decimal strings) |
 | File access | `FileSource` trait; the app implements it, because includes are found while loading |
 | Syntax tree | Lossless, with spans, from the first commit: formatting, LSP and Ledger X's edit round-trip need it |
+
+## Capabilities
+
+Everything a bookkeeping tool needs, each with the milestone that brings it; later ones may move, none is dropped.
+
+| Area | What | When |
+|---|---|---|
+| Ledger | Parsing, booking (all of 3.2.3's methods), tolerances, validation, Beancount's plugins natively, multi-currency, lots and cost basis, prices | M1 (done) |
+| Engine | Incremental: a change re-reads only its file and recomputes only what depends on it; stable entry identities across edits | M2 |
+| Editing | Lossless edits (add, change, delete, move between files) as text edits; `format`; `add` from the command line; account and payee renames; undo through the edit log | M2 |
+| Diagnostics | Every error with its span, an explanation and machine-applicable fixes, in English and Chinese; `doctor` | M2 |
+| Editor | Language server (diagnostics, completion of accounts, payees, currencies and tags, hover with balances, go to an account's open, rename, code actions from fixes, formatting, running balances inline, folding, outline); a tree-sitter grammar; extensions for VS Code, Zed and Neovim | M3 |
+| Query | BQL, as beanquery; typed results; text, CSV, JSON, Excel | M4 |
+| Reports | Balances, trial balance, balance sheet, income statement, cash flow, journal and register, holdings, capital gains, returns, net worth over time, budgets against actuals, statistics; any period, any currency | M4 |
+| Lint | Configurable rules beyond validation (naming, missing assertions, stale prices, unused accounts) | M4 |
+| Rava | The web interface, Rust server and browser front end: every report, the query console, documents, a source editor on the language server, quick entry, import review; also as a desktop app | M5 |
+| Import | Bank and card statements (CSV, OFX, QIF, camt.053, PDF), rules for payee and account, duplicate detection, matching transfers, review before writing | M6 |
+| Reconcile | Statement balances against the ledger, suggested balance assertions, unmatched entries | M6 |
+| Prices | Exchange rates, stocks, funds and crypto from configured sources, scheduled, cached | M6 |
+| Planning | Recurring and scheduled transactions, subscriptions, budgets, forecasts, goals | M7 |
+| Documents | Receipts and statements linked to entries, text extracted for search and import | M7 |
+| History | Git-aware: history and blame of entries, a semantic diff (what changed in balances between two commits), backup | M7 |
+| Extensibility | WASM plugins in any language, sandboxed; a versioned library API; an HTTP/JSON API | M8 |
+| Interfaces | CLI, `bean-*` drop-ins (`adzuki compat install`), terminal app, agent/MCP, WASM in the browser, natural-language entry checked by the engine before writing | M8 |
+| Interop | hledger and ledger import, export to plain Beancount (an `.adzuki` file without its extensions), CSV and Excel | M8 |
+| Apps | Ledger X on iOS and macOS on the same core | M9 |
+
+## Foundation
+
+Hard to change later, so settled in M2 before the tools are built on them:
+
+- **Incremental database:** files, parses, the load and every report as derived queries, invalidated by what changed (in the manner of salsa).
+- **Identity:** each entry keeps an id across edits and reloads, for editing, undo, sync and the apps' selections.
+- **Edits:** one API turns an intent (add, change, move, rename) into text edits on the lossless tree, formatted as `format` would; nothing writes text any other way.
+- **Diagnostics:** one model (code, severity, spans, message key, fixes as edits), localized through a message catalog.
+- **Queries and reports:** one typed query layer under BQL, the reports, Rava and the apps.
+- **Plugins:** a WASM component interface, versioned, sandboxed, with no file or network access unless granted.
+- **APIs:** the Rust library first; the CLI, the language server, Rava's server, the FFI and WASM are thin layers on it, each versioned.
 
 ## Milestones
 
@@ -24,16 +73,20 @@ adzuki is Beancount rewritten in Rust: a complete replacement for it on a comput
 | **M1a** | `core` (Decimal, Amount, Cost, Position, Inventory, Directive), parser to a lossless tree, loader (options, pushtag/pushmeta, plugin declarations), sort | Parse-only dumps match Python's `parser.parse_file` on the corpus |
 | **M1b** | Interpolation, tolerance inference, booking (the methods of 3.2.3: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO, HIFO; AVERAGE only reports that it is not supported, as 3.2.3 does), validation, native plugins starting with `check_commodity`, `adzuki check` and `adzuki dump` | Full dumps match on the whole corpus; errors match by type, file and line |
 | **M1** | Validator ships | Runs beside `bean-check` in the ledger repo's CI for 4 weeks with zero differences; real ledger under 50 ms, 100k entries under 1 s; unsupported features (Python plugins) are refused, never skipped |
-| **M2** | BQL: `adzuki query`, one query or an interactive shell, text and CSV output | Results and errors equal `bean-query`'s (beanquery, pinned) on the corpus and on generated queries |
-| **M3** | The other tools: `adzuki format` (as `bean-format`), `adzuki doctor` (as `bean-doctor`'s commands), `adzuki example` | Output equals the Python tools' on the corpus; `format` round-trips every file |
-| **M4** | Web interface, in Rust: balance sheet, income statement, trial balance, journal, holdings, prices, documents, events, query, errors, statistics, the source editor | Every page's numbers equal Fava's for the same ledger (pinned Fava, its JSON API as the oracle); the real ledger's pages render in under 100 ms |
-| **M5** | Prices and import (`bean-price`, `bean-extract` / beangulp): sources and rules built in or configured, not Python | Planned once M4 is done |
-| **M6** | Ledger X uses adzuki for parsing, booking and validation on iOS and macOS (was M2 until 2026-11-29) | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger loads under 100 ms on iPhone; the engine adds under 5 MB to the linked app per architecture |
+| **M2** | The foundation above: incremental engine, entry identity, edit API, diagnostics with fixes; `adzuki format`, `adzuki add`, `adzuki doctor` | `format` equals `bean-format` byte for byte on the corpus; generated edit sequences leave every untouched byte as it was and reload equal to a fresh load; one changed file of the real ledger rechecks in under 10 ms |
+| **M3** | Editor: `adzuki lsp`, tree-sitter grammar, VS Code / Zed / Neovim extensions | Daily use on the real ledger; every diagnostic and fix of M2 reachable in the editor; completions under 20 ms |
+| **M4** | `adzuki query` (BQL), `adzuki report`, `adzuki lint` | Query results and errors equal beanquery's on the corpus and on generated queries; report numbers equal beanquery's and Fava's |
+| **M5** | Rava | Every page Fava has shows Fava's numbers for the same ledger; the real ledger's pages render in under 100 ms |
+| **M6** | `adzuki import`, reconcile, `adzuki price` | Replaces the importers and price fetching used today on the real ledger |
+| **M7** | Planning, documents, history | Planned in detail once M6 is done |
+| **M8** | WASM plugins, HTTP API, terminal app, agent/MCP, WASM, interop, natural-language entry | Planned in detail once M7 is done |
+| **M9** | Ledger X on the core (its incremental engine and edit API, through UniFFI) | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger under 100 ms on iPhone; under 5 MB per architecture |
 
 ## Architecture
 
 ```
-cli · ffi (Swift) · py (later) · wasm (later)
+cli · lsp · rava (server) · ffi (Swift) · wasm · http
+query · report · edit · diag · import · price · plugin host        (M2 onward)
                  │  load(root, &dyn FileSource) -> Ledger
 engine   parse each file, following its includes → sort → book → plugins → validate
 syntax   lossless lexer and parser, spans
@@ -90,9 +143,9 @@ core     types and errors; no IO, no global state
 | Speed | Met: see M1b's speed row |
 | Beside `bean-check` | Running since 2026-11-29. The ledger repo's `bean-check.yml` has an `adzuki` job: it checks adzuki out with a read-only deploy key (`ADZUKI_DEPLOY_KEY`), builds it, and runs `oracle/diff_corpus.py --stage full` on the ledger. First run: 1 match, 0 differ. Done when it has stayed green until 2026-12-27 |
 
-## M6 (Ledger X) status
+## M9 (Ledger X) status
 
-Started first, as M2, then put after the standalone tools on 2026-11-29: the work below stays on Ledger X's branches and PRs, which change nothing users see, and the switch waits for M5. Decided 2026-11-29:
+Started first, as M2, then put after the standalone tools on 2026-11-29: the work below stays on Ledger X's branches and PRs, which change nothing users see, and the switch waits until the core is complete (M9), when it moves to the incremental engine and edit API. Decided 2026-11-29:
 
 | Question | Choice |
 |---|---|
@@ -116,14 +169,6 @@ Started first, as M2, then put after the standalone tools on 2026-11-29: the wor
 - **Parser tables:** `uv run --no-project scripts/gen-parser-tables.py --check` regenerates `tables.rs` with bison ≥ 3.8 and checks the automaton against Beancount's grammar.
 - **Apple:** CI builds the XCFramework on macOS and runs a Swift smoke test against it.
 
-## Later candidates
-
-Not scheduled; to weigh after M6.
-
-- **Interactive terminal app:** a ratatui TUI over the same engine (accounts, balances, journal, errors), like `codex` or `claude` in the terminal.
-- **Python bindings and WASM:** not needed for the web interface, which is Rust; only if something else needs them.
-- **Natural-language bookkeeping:** describe a transaction in words and get a balanced, formatted entry to confirm, using the engine's validation before anything is written.
-
 ## Not planned
 
-Python plugins (refused with an error; common ones get native versions), encrypted includes, Beancount v2 syntax quirks Python 3.2.3 rejects.
+Running Python plugins (refused with an error; Beancount's own are native, others can be rewritten as WASM plugins), encrypted includes, Beancount v2 syntax quirks Python 3.2.3 rejects.
