@@ -82,7 +82,79 @@ enum Edit {
     Insert(usize, prop::sample::Index, String),
     Delete(usize, prop::sample::Index),
     Replace(usize, prop::sample::Index, String),
-    Plugin(bool),
+    /// Bytes replaced anywhere in a file's entries: inside an entry, across two, a stray quote.
+    Bytes(usize, prop::sample::Index, usize, &'static str),
+    Header(Header),
+}
+
+/// The options, plugin and includes of the main file.
+#[derive(Clone, Debug, Default)]
+struct Header {
+    plugin: bool,
+    booking: Option<&'static str>,
+    tolerance: bool,
+    second_currency: bool,
+    without_b: bool,
+}
+
+impl Header {
+    fn render(&self) -> String {
+        let mut h = String::from("option \"operating_currency\" \"CNY\"\n");
+        if self.second_currency {
+            h.push_str("option \"operating_currency\" \"USD\"\n");
+        }
+        if let Some(b) = self.booking {
+            h.push_str(&format!("option \"booking_method\" \"{b}\"\n"));
+        }
+        if self.tolerance {
+            h.push_str("option \"inferred_tolerance_default\" \"CNY:0.1\"\n");
+        }
+        if self.plugin {
+            h.push_str("plugin \"beancount.plugins.check_commodity\"\n");
+        }
+        h.push_str("include \"a.bean\"\n");
+        if !self.without_b {
+            h.push_str("include \"b.bean\"\n");
+        }
+        h.push_str("\n2024-01-01 open Assets:Cash\n2024-01-01 open Assets:Bank\n2024-01-01 open Assets:Stock\n2024-01-01 open Expenses:Food\n2024-01-01 open Income:Pay\n2024-01-01 open Equity:Open\n");
+        h
+    }
+}
+
+fn header() -> impl Strategy<Value = Header> {
+    (
+        any::<bool>(),
+        prop::option::of(prop::sample::select(vec!["STRICT", "FIFO", "LIFO"])),
+        any::<bool>(),
+        any::<bool>(),
+        prop::bool::weighted(0.2),
+    )
+        .prop_map(
+            |(plugin, booking, tolerance, second_currency, without_b)| Header {
+                plugin,
+                booking,
+                tolerance,
+                second_currency,
+                without_b,
+            },
+        )
+}
+
+fn bytes() -> impl Strategy<Value = &'static str> {
+    prop::sample::select(vec![
+        "",
+        "\n",
+        "\n\n",
+        "  ",
+        "\"",
+        "1",
+        "-",
+        " CNY",
+        "  Assets:Cash 1 CNY\n",
+        "    kk: 1\n",
+        "2024-03-03 * \"z\"\n",
+        "#x",
+    ])
 }
 
 fn edit() -> impl Strategy<Value = Edit> {
@@ -90,7 +162,8 @@ fn edit() -> impl Strategy<Value = Edit> {
         4 => (0..3usize, any::<prop::sample::Index>(), entry()).prop_map(|(f, i, e)| Edit::Insert(f, i, e)),
         2 => (0..3usize, any::<prop::sample::Index>()).prop_map(|(f, i)| Edit::Delete(f, i)),
         2 => (0..3usize, any::<prop::sample::Index>(), entry()).prop_map(|(f, i, e)| Edit::Replace(f, i, e)),
-        1 => prop::bool::ANY.prop_map(Edit::Plugin),
+        3 => (0..3usize, any::<prop::sample::Index>(), 0usize..12, bytes()).prop_map(|(f, i, n, b)| Edit::Bytes(f, i, n, b)),
+        1 => header().prop_map(Edit::Header),
     ]
 }
 
@@ -109,17 +182,6 @@ fn join(blocks: &[String]) -> String {
         .join("\n")
 }
 
-fn main_header(plugin: bool) -> String {
-    let p = if plugin {
-        "plugin \"beancount.plugins.check_commodity\"\n"
-    } else {
-        ""
-    };
-    format!(
-        "option \"operating_currency\" \"CNY\"\n{p}include \"a.bean\"\ninclude \"b.bean\"\n\n2024-01-01 open Assets:Cash\n2024-01-01 open Assets:Bank\n2024-01-01 open Assets:Stock\n2024-01-01 open Expenses:Food\n2024-01-01 open Income:Pay\n2024-01-01 open Equity:Open\n"
-    )
-}
-
 fn same(db: &mut Db<&Mem>, mem: &Mem, stage: Stage) -> Result<(), TestCaseError> {
     let a = db.load(stage).ledger;
     let b = load(FILES[0], mem, stage);
@@ -129,7 +191,17 @@ fn same(db: &mut Db<&Mem>, mem: &Mem, stage: Stage) -> Result<(), TestCaseError>
         prop_assert_eq!(format!("{x:?}"), format!("{y:?}"));
     }
     prop_assert_eq!(format!("{:?}", a.options), format!("{:?}", b.options));
+    prop_assert_eq!(a.files.len(), b.files.len());
+    for (x, y) in a.files.iter().zip(&b.files) {
+        prop_assert_eq!(&x.path, &y.path);
+        prop_assert_eq!(&*x.text, &*y.text);
+        prop_assert_eq!(&*x.tokens, &*y.tokens);
+    }
     Ok(())
+}
+
+fn stage() -> impl Strategy<Value = Stage> {
+    prop_oneof![1 => Just(Stage::Parse), 1 => Just(Stage::Book), 3 => Just(Stage::Full)]
 }
 
 proptest! {
@@ -138,38 +210,42 @@ proptest! {
     fn incremental_loads_equal_fresh_loads(
         a in prop::collection::vec(entry(), 0..25),
         b in prop::collection::vec(entry(), 0..25),
-        edits in prop::collection::vec(edit(), 1..25),
+        edits in prop::collection::vec((edit(), stage()), 1..25),
         every in 1usize..6,
     ) {
         let mem = Mem::default();
-        let mut plugin = false;
-        let mut texts = [main_header(plugin), join(&a), join(&b)];
-        for (f, t) in FILES.iter().zip(&texts) {
-            mem.0.lock().unwrap().insert((*f).to_owned(), t.clone());
+        let mut head = Header::default();
+        // the main file is its header and then entries; the others only entries
+        let mut bodies = [String::new(), join(&a), join(&b)];
+        let text = |head: &Header, bodies: &[String; 3], f: usize| if f == 0 { format!("{}\n{}", head.render(), bodies[0]) } else { bodies[f].clone() };
+        for f in 0..3 {
+            mem.0.lock().unwrap().insert(FILES[f].to_owned(), text(&head, &bodies, f));
         }
         let mut db = Db::new(FILES[0], &mem).with_checkpoint_every(every);
         same(&mut db, &mem, Stage::Full)?;
-        for e in edits {
+        for (e, stage) in edits {
             let file = match &e {
-                Edit::Insert(f, ..) | Edit::Delete(f, _) | Edit::Replace(f, ..) => *f,
-                Edit::Plugin(_) => 0,
+                Edit::Insert(f, ..) | Edit::Delete(f, _) | Edit::Replace(f, ..) | Edit::Bytes(f, ..) => *f,
+                Edit::Header(_) => 0,
             };
-            let is_plugin = matches!(e, Edit::Plugin(_));
-            let header = main_header(plugin);
-            let (head, body) = if file == 0 { texts[0].split_at(header.len()) } else { ("", texts[file].as_str()) };
-            let mut bs = blocks(body);
+            let mut bs = blocks(&bodies[file]);
             match e {
-                Edit::Insert(_, i, s) => bs.insert(i.index(bs.len() + 1), s),
-                Edit::Delete(_, i) if !bs.is_empty() => { bs.remove(i.index(bs.len())); }
-                Edit::Replace(_, i, s) if !bs.is_empty() => { let k = i.index(bs.len()); bs[k] = s; }
-                Edit::Plugin(p) => plugin = p,
+                Edit::Insert(_, i, s) => { bs.insert(i.index(bs.len() + 1), s); bodies[file] = join(&bs); }
+                Edit::Delete(_, i) if !bs.is_empty() => { bs.remove(i.index(bs.len())); bodies[file] = join(&bs); }
+                Edit::Replace(_, i, s) if !bs.is_empty() => { let k = i.index(bs.len()); bs[k] = s; bodies[file] = join(&bs); }
+                Edit::Bytes(_, i, n, put) => {
+                    let body = &bodies[file];
+                    let at = i.index(body.len() + 1);
+                    let end = (at + n).min(body.len());
+                    bodies[file] = format!("{}{put}{}", &body[..at], &body[end..]);
+                }
+                Edit::Header(h) => head = h,
                 _ => {}
             }
-            let body = join(&bs);
-            texts[file] = if file == 0 { format!("{}{}{body}", if is_plugin { main_header(plugin) } else { head.to_owned() }, if body.is_empty() { "" } else { "\n" }) } else { body };
-            mem.0.lock().unwrap().insert(FILES[file].to_owned(), texts[file].clone());
-            db.set_file(FILES[file], texts[file].clone());
-            same(&mut db, &mem, Stage::Full)?;
+            let t = text(&head, &bodies, file);
+            mem.0.lock().unwrap().insert(FILES[file].to_owned(), t.clone());
+            db.set_file(FILES[file], t);
+            same(&mut db, &mem, stage)?;
         }
     }
 }
