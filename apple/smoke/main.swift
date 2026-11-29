@@ -39,4 +39,28 @@ check(errors == [
     "LoadError <load>:0 File glob \"missing.bean\" does not match any files",
     "LexerError /l/journals/2026.bean:2 Invalid token: 'Hello'",
 ], "errors \(errors)")
-print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries)")
+
+// A full load: booking fills in the missing amount, as a decimal string.
+let books = MemorySource([
+    "/b/main.bean": """
+    2025-01-01 open Assets:Cash
+    2025-01-01 open Expenses:Food
+    2025-01-02 * "Café" "lunch"
+      Expenses:Food  12.50 CNY
+      Assets:Cash
+    2025-01-03 balance Assets:Cash  -12 CNY
+
+    """,
+])
+let ledger = load(root: "/b/main.bean", source: books)
+check(ledger.files == ["/b/main.bean"], "files \(ledger.files)")
+check(ledger.directives.count == 4, "directives \(ledger.directives.count)")
+guard case let .transaction(_, payee, _, _, _, postings) = ledger.directives[2].kind else {
+    check(false, "kind \(ledger.directives[2].kind)"); exit(1)
+}
+check(payee == "Café", "payee \(String(describing: payee))")
+check(postings[1].units?.number == "-12.50", "units \(String(describing: postings[1].units))")
+check(ledger.directives[2].source?.firstLine == 3 && ledger.directives[2].source?.lastLine == 5,
+      "source \(String(describing: ledger.directives[2].source))")
+check(ledger.errors.map(\.kind) == ["BalanceError"], "errors \(ledger.errors)")
+print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")

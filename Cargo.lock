@@ -36,7 +36,9 @@ dependencies = [
 name = "adzuki-ffi"
 version = "0.1.0"
 dependencies = [
+ "adzuki-core",
  "adzuki-engine",
+ "adzuki-syntax",
  "thiserror",
  "uniffi",
 ]

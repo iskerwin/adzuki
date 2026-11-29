@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build AdzukiFFI.xcframework (iOS device, iOS simulator, macOS universal) and
-# the Swift bindings into build/apple/. Needs rustup with the targets in
+# the Swift bindings into build/apple/, and zip both as AdzukiFFI.zip (what a
+# release carries). Needs rustup with the targets in
 # rust-toolchain.toml, and Xcode.
 set -eu
 cd "$(dirname "$0")/.."
@@ -34,3 +35,10 @@ xcodebuild -create-xcframework \
     -output "$OUT/AdzukiFFI.xcframework"
 
 du -sh "$OUT/AdzukiFFI.xcframework"/*/"$LIB"
+
+# The zip: AdzukiFFI.xcframework/ and Sources/adzuki_ffi.swift.
+mkdir -p "$OUT/zip/Sources"
+cp -R "$OUT/AdzukiFFI.xcframework" "$OUT/zip/"
+cp "$OUT/bindings/adzuki_ffi.swift" "$OUT/zip/Sources/"
+(cd "$OUT/zip" && zip -qrX ../AdzukiFFI.zip AdzukiFFI.xcframework Sources)
+shasum -a 256 "$OUT/AdzukiFFI.zip"

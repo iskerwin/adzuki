@@ -7,6 +7,10 @@
 
 use std::sync::Arc;
 
+mod ledger;
+
+pub use ledger::*;
+
 uniffi::setup_scaffolding!();
 
 /// File access implemented by the app (sandbox folder, Git checkout, WebDAV cache).
@@ -74,16 +78,29 @@ pub fn ledger_files(root: String, source: Arc<dyn FileSource>) -> LedgerFiles {
     LedgerFiles {
         paths: d.sorted_paths().into_iter().map(str::to_owned).collect(),
         entries: d.directives.len() as u64,
-        errors: d
-            .errors
-            .into_iter()
-            .map(|e| LedgerError {
-                kind: e.kind.name().to_owned(),
-                file: e.file,
-                line: e.line,
-                message: e.message,
-            })
-            .collect(),
+        errors: d.errors.into_iter().map(LedgerError::from).collect(),
+    }
+}
+
+/// Load `root` as `bean-check` does: parse, book, run the plugins and
+/// validate, through the app's file access.
+#[uniffi::export]
+pub fn load(root: String, source: Arc<dyn FileSource>) -> Ledger {
+    ledger::convert(adzuki_engine::load(
+        &root,
+        &Bridge(source),
+        adzuki_engine::Stage::Full,
+    ))
+}
+
+impl From<adzuki_core::data::Error> for LedgerError {
+    fn from(e: adzuki_core::data::Error) -> Self {
+        Self {
+            kind: e.kind.name().to_owned(),
+            file: e.file,
+            line: e.line,
+            message: e.message,
+        }
     }
 }
 

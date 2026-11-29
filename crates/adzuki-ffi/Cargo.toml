@@ -10,7 +10,9 @@ crate-type = ["lib", "staticlib", "cdylib"]
 name = "adzuki_ffi"
 
 [dependencies]
+adzuki-core.workspace = true
 adzuki-engine.workspace = true
+adzuki-syntax.workspace = true
 thiserror = "2.0.21"
 uniffi = "0.33.0"
 

@@ -85,6 +85,24 @@ core     types and errors; no IO, no global state
 | Speed | Met: see M1b's speed row |
 | Beside `bean-check` | Running since 2026-11-29. The ledger repo's `bean-check.yml` has an `adzuki` job: it checks adzuki out with a read-only deploy key (`ADZUKI_DEPLOY_KEY`), builds it, and runs `oracle/diff_corpus.py --stage full` on the ledger. First run: 1 match, 0 differ. Done when it has stayed green until 2026-12-27 |
 
+## M2 status
+
+Decided 2026-11-29:
+
+| Question | Choice |
+|---|---|
+| Numbers | LedgerKit keeps `Double`; its adapter converts adzuki's decimal strings at the boundary. Moving LedgerKit to Decimal is separate work, after M2 |
+| Errors | adzuki decides what is an error, so the app agrees with `bean-check`; LedgerKit maps the errors it knows to its own localized messages and one-tap fixes, and shows Beancount's text for the rest |
+| Rollout | Side by side first: LedgerKit loads as today, adzuki loads too, and tests compare the two on Ledger X's fixtures; the switch comes once they agree |
+| Distribution | A `v*` tag makes a GitHub release carrying `AdzukiFFI.zip` (the XCFramework and `Sources/adzuki_ffi.swift`) and its SHA-256; Ledger X pins tag and checksum and fetches it with a read-only token |
+
+| Item | State |
+|---|---|
+| FFI | `load(root, source) -> Ledger`: every directive after the full load, its source range and lines, decimal strings, metadata, options and errors |
+| Size | The whole engine adds about 3.6 MB to a stripped macOS arm64 binary (target: under 5 MB per slice); the static archives are larger because they are not yet linked |
+| Release | `.github/workflows/release.yml` |
+| Ledger X | Not started: needs the first release and the token |
+
 ## Testing
 
 - **Differential:** `oracle/dump.py` and `adzuki dump` emit the same format ([dump-format.md](dump-format.md)); `oracle/compare.py` reports differences. Deliberate ones are listed in [deviations.md](deviations.md).
