@@ -218,8 +218,8 @@ proptest! {
         // the main file is its header and then entries; the others only entries
         let mut bodies = [String::new(), join(&a), join(&b)];
         let text = |head: &Header, bodies: &[String; 3], f: usize| if f == 0 { format!("{}\n{}", head.render(), bodies[0]) } else { bodies[f].clone() };
-        for f in 0..3 {
-            mem.0.lock().unwrap().insert(FILES[f].to_owned(), text(&head, &bodies, f));
+        for (f, path) in FILES.iter().enumerate() {
+            mem.0.lock().unwrap().insert((*path).to_owned(), text(&head, &bodies, f));
         }
         let mut db = Db::new(FILES[0], &mem).with_checkpoint_every(every);
         same(&mut db, &mem, Stage::Full)?;
