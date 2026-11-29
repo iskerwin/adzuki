@@ -78,14 +78,18 @@ let every = MemorySource([
     2025-01-02 * "buy" #t ^l
       when: 2025-01-02
       ok: TRUE
-      n: 1.5
-      a: Assets:Cash
+      num: 1.5
+      acct: Assets:Cash
       amt: 3 CNY
+      empty:
       Assets:Stock  2 HOOL {10 CNY, 2025-01-01, "lot"} @ 11 CNY
       Assets:Cash  -20 CNY
     2025-01-03 * "bad"
       Assets:Stock  -5 HOOL {99 CNY}
       Assets:Cash
+    2025-01-03 * "a cost left unbooked: interpolation gives up"
+      Assets:Stock  HOOL {0 # 100 CNY}
+      Assets:Cash  -100 CNY
     2025-01-04 price HOOL 12 CNY
     2025-01-05 note Assets:Cash "hi"
     2025-01-05 event "location" "home"
@@ -102,4 +106,26 @@ let every = MemorySource([
 let all = load(root: "/c/main.bean", source: every)
 check(loadLedger(root: "/c/main.bean", source: every) == all, "packed load differs on every kind")
 check(Set(all.directives.map { "\($0.kind)".prefix { $0 != "(" } }).count == 12, "kinds \(all.directives.map(\.kind))")
+
+// Every case the packed reader decodes appears above, so equality covers them all.
+func name(_ v: Any) -> String { String("\(v)".prefix { $0 != "(" }) }
+var cases = Set<String>()
+func note(_ meta: [MetaEntry]?) { for m in meta ?? [] { cases.insert("meta." + name(m.value)) } }
+for d in all.directives {
+    note(d.meta)
+    if case let .transaction(_, _, _, _, _, postings) = d.kind {
+        for p in postings { note(p.meta); if let c = p.cost { cases.insert("cost." + name(c)) } }
+    }
+    if case let .custom(_, values) = d.kind { for v in values ?? [] { cases.insert("meta." + name(v.value)) } }
+}
+func noteOption(_ v: OptionValue) {
+    cases.insert("option." + name(v))
+    if case let .list(items) = v { items.forEach(noteOption) }
+    if case let .pairs(items) = v { items.forEach { noteOption($0.value) } }
+}
+all.options.forEach { noteOption($0.value) }
+let wanted: Set<String> = ["cost.cost", "cost.spec",
+    "meta.str", "meta.account", "meta.number", "meta.date", "meta.bool", "meta.null", "meta.amount", "meta.tolerances",
+    "option.null", "option.bool", "option.int", "option.str", "option.number", "option.list", "option.pairs"]
+check(wanted.isSubset(of: cases), "cases never produced: \(wanted.subtracting(cases).sorted())")
 print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")
