@@ -11,7 +11,7 @@ rustledger already covers most of Beancount's commands. adzuki is worth building
 - **A core for apps, not only commands:** incremental, with a lossless editing API and diagnostics that carry fixes, so an editor, a web page and a phone app all give instant feedback and write without disturbing the text.
 - **Extensible without Python:** plugins in sandboxed WASM, import and prices as rules; `.adzuki` files may use adzuki's extensions, `.bean` files stay strict Beancount.
 
-Ideas taken from rustledger (never its code): `bean-*` command names as drop-ins (`adzuki compat install`), WASM plugins, an agent/MCP interface, a desktop web app.
+Ideas taken from rustledger (never its code): WASM plugins, an agent/MCP interface, a desktop web app.
 
 ## Decisions
 
@@ -25,6 +25,7 @@ Ideas taken from rustledger (never its code): `bean-*` command names as drop-ins
 | Web interface | Rava: adzuki's own, in Rust, in place of Fava; Fava's numbers for the same ledger are the reference for the pages they share (decided 2026-11-29) |
 | Numbers | Decimal, never floating point, including across the FFI (decimal strings) |
 | File access | `FileSource` trait; the app implements it, because includes are found while loading |
+| Commands | adzuki's own, one command with subcommands: `adzuki check`, `query`, `report`, `format`, `doctor`, `lint`, `add`, `import`, `price`, `lsp`, `serve` (Rava) and so on. No `bean-*` names, not even as aliases; scripts and CI move to `adzuki …` (decided 2026-11-30) |
 | Syntax tree | Lossless, with spans, from the first commit: formatting, LSP and Ledger X's edit round-trip need it |
 
 ## Capabilities
@@ -49,7 +50,7 @@ Everything a bookkeeping tool needs, each with the milestone that brings it; lat
 | Documents | Receipts and statements linked to entries, text extracted for search and import | M7 |
 | History | Git-aware: history and blame of entries, a semantic diff (what changed in balances between two commits), backup | M7 |
 | Extensibility | WASM plugins in any language, sandboxed; a versioned library API; an HTTP/JSON API | M8 |
-| Interfaces | CLI, `bean-*` drop-ins (`adzuki compat install`), terminal app, agent/MCP, WASM in the browser, natural-language entry checked by the engine before writing | M8 |
+| Interfaces | CLI, terminal app, agent/MCP, WASM in the browser, natural-language entry checked by the engine before writing | M8 |
 | Interop | hledger and ledger import, export to plain Beancount (an `.adzuki` file without its extensions), CSV and Excel | M8 |
 | Apps | Ledger X on iOS and macOS on the same core | M9 |
 
