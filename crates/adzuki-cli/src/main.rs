@@ -1,3 +1,4 @@
+mod add;
 mod dump;
 
 use std::io::Write;
@@ -53,6 +54,36 @@ enum Command {
         #[arg(long, default_value_t = 59)]
         amount_column: usize,
     },
+    /// Write a transaction where it belongs (in date order), after checking that it adds no error.
+    Add {
+        ledger: String,
+        #[arg(long)]
+        date: String,
+        #[arg(long)]
+        payee: Option<String>,
+        #[arg(long)]
+        narration: String,
+        #[arg(long, default_value_t = '*')]
+        flag: char,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
+        #[arg(long = "link")]
+        links: Vec<String>,
+        /// `ACCOUNT [NUMBER CURRENCY [COST AND PRICE]]`, once per posting.
+        #[arg(long = "posting", required = true)]
+        postings: Vec<String>,
+        /// The file to write to, relative to the main file; `{year}` is the transaction's year. Default: the main file.
+        #[arg(long)]
+        file: Option<String>,
+        /// Print what would be written; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Write even if the transaction adds errors.
+        #[arg(long)]
+        force: bool,
+        #[arg(long, default_value_t = 59)]
+        amount_column: usize,
+    },
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
 }
@@ -68,6 +99,33 @@ fn main() -> ExitCode {
             output,
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
+        Command::Add {
+            ledger,
+            date,
+            payee,
+            narration,
+            flag,
+            tags,
+            links,
+            postings,
+            file,
+            dry_run,
+            force,
+            amount_column,
+        } => add::run(add::Args {
+            ledger,
+            date,
+            payee,
+            narration,
+            flag,
+            tags,
+            links,
+            postings,
+            file,
+            dry_run,
+            force,
+            style: adzuki_edit::Style { amount_column },
+        }),
         Command::Format {
             ledger,
             check,

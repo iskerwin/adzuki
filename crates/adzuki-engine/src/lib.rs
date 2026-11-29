@@ -11,10 +11,14 @@ mod fs;
 mod held;
 mod loader;
 pub mod ops;
+#[cfg(feature = "fs")]
+mod overlay;
 pub use adzuki_core::path;
 mod source;
 
 #[cfg(feature = "fs")]
 pub use fs::FsSource;
 pub use loader::{Parsed, SourceFile, Stage, load, load_parsed};
+#[cfg(feature = "fs")]
+pub use overlay::Overlay;
 pub use source::{FileSource, SourceError, WalkDir};

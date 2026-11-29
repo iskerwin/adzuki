@@ -64,6 +64,8 @@ Status (2026-11-30): `adzuki format` (crate `adzuki-edit`). `oracle/fmt_corpus.p
 
 Done when: for generated sequences of intents on generated ledgers, every byte outside the edited entries is unchanged, and loading the result equals loading the expected ledger.
 
+Status (2026-11-30): `adzuki_edit::intent` has `render`, `insert_dated`, `delete`, `change`, `rename_account` (children too, realigned) and `rename_payee`; `adzuki add` places a transaction by date in the main file or `--file 'journals/{year}.bean'`, adds an `include` for a new file unless a wildcard reads it, and refuses (without `--force`) when the load through an in-memory `Overlay` has errors the ledger didn't. Property tests: generated adds land after every entry dated on or before them and change no other entry; deletes leave the rest and no double gap; strings read back. Not yet: `move`, intents that name an entry by id (they wait for the Db), today as the default date.
+
 ## Db and identity
 
 ```
