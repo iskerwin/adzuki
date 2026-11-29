@@ -50,6 +50,7 @@ dependencies = [
  "adzuki-core",
  "adzuki-syntax",
  "glob",
+ "proptest",
  "regex",
  "unicode-normalization",
 ]

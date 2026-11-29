@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d19906d7a97a62b65c3896faed245fce4c31e3c6b6df6f95b539e43be9e61530 # shrinks to a = [], b = [], edits = [Insert(0, Index(0), "2024-01-01 * \"t\" #x\n  Assets:Cash 0.01 CNY\n  Assets:Cash -0.01")]

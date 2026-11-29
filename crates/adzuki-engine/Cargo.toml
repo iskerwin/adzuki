@@ -19,3 +19,6 @@ unicode-normalization = "0.1.26"
 default = ["fs"]
 # Reading from the local filesystem. Embedders (iOS, WASM) supply their own FileSource instead.
 fs = ["dep:glob"]
+
+[dev-dependencies]
+proptest = "1.11.0"
