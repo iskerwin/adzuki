@@ -1,5 +1,6 @@
 mod add;
 mod check;
+mod doctor;
 mod dump;
 
 use std::io::Write;
@@ -96,6 +97,9 @@ enum Command {
         #[arg(long, default_value_t = 59)]
         amount_column: usize,
     },
+    /// Explain a ledger: an entry's balances, linked entries, missing opens, options, a formatting round trip.
+    #[command(subcommand)]
+    Doctor(doctor::Doctor),
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
 }
@@ -116,6 +120,7 @@ fn main() -> ExitCode {
             output,
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
+        Command::Doctor(d) => doctor::run(d),
         Command::Add {
             ledger,
             date,

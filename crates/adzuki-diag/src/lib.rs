@@ -4,6 +4,8 @@
 //! They wrap the engine's errors and never replace them: [`Diagnostic::error`] is Beancount's error as it was (kind,
 //! file, line, English message), so `dump`, the oracle and `--format beancount` don't change.
 
+pub mod doctor;
+
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::LazyLock;

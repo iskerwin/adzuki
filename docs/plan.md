@@ -144,6 +144,14 @@ core     types and errors; no IO, no global state
 | Speed | Met: see M1b's speed row |
 | Beside `bean-check` | Running since 2026-11-29. The ledger repo's `bean-check.yml` has an `adzuki` job: it checks adzuki out with a read-only deploy key (`ADZUKI_DEPLOY_KEY`), builds it, and runs `oracle/diff_corpus.py --stage full` on the ledger. First run: 1 match, 0 differ. Done when it has stayed green until 2026-12-27 |
 
+## M2 status
+
+On branch `m2` (draft PR #1), to merge after the side-by-side run ends on 2026-12-27; details in [foundation.md](foundation.md).
+
+- Done: text edits and span shifts; `adzuki format`; edit intents and `adzuki add`; the `Db` (in-memory files, parse reuse, entry ids); diagnostics with fixes in `adzuki check` (`--lang`, `--format beancount|json`, `--fix`); `adzuki doctor` (`context`, `linked`, `missing-open`, `list-options`, `roundtrip`).
+- Checked against Python: formatting keeps every corpus ledger loading equal; `doctor context` equals `bean-doctor context`; loading itself unchanged (corpus diff at every stage).
+- Not yet: the reload target (one-file change under 15 ms; now 29–33 ms) needs shared directives and booking from checkpoints; `move` and id-named intents; `doctor region`.
+
 ## M9 (Ledger X) status
 
 Started first, as M2, then put after the standalone tools on 2026-11-29: the work below stays on Ledger X's branches and PRs, which change nothing users see, and the switch waits until the core is complete (M9), when it moves to the incremental engine and edit API. Decided 2026-11-29:
