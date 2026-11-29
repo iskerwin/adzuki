@@ -101,7 +101,7 @@ Decided 2026-11-29:
 | FFI | `load(root, source) -> Ledger`: every directive after the full load, its source range and lines, decimal strings, metadata, options and errors. UniFFI's generated Swift reads that slowly (real ledger: 191 ms, 147 ms of it in Swift), so `loadLedger` in `apple/AdzukiPacked.swift` reads the same `Ledger` from `load_packed`'s bytes, each string written once: 52 ms on an M-series Mac, 40 ms of it the load itself. The smoke test checks the two are equal on every kind of directive |
 | Size | The whole engine adds about 3.6 MB to a stripped macOS arm64 binary; iOS not yet measured. The static archives (22–32 MB per slice) are larger because they are not yet linked |
 | Release | `.github/workflows/release.yml`; v0.1.0 (no packed reader), v0.2.0 |
-| Ledger X | Branch `adzuki-parity` (local): `tools/adzuki/Parity`, a separate Swift package that loads LedgerKit's fixtures with both and lists differences in final balances, failing balance assertions and error lines; pinned to v0.2.0 by `tools/adzuki/release.json`. Not yet compiled: Ledger X builds only on CI, which needs the `ADZUKI_TOKEN` secret |
+| Ledger X | PR #220 (`adzuki-parity`): `tools/adzuki/Parity`, a separate Swift package that loads LedgerKit's fixtures with both and lists differences in final balances, failing balance assertions and error lines; pinned to v0.2.0 by `tools/adzuki/release.json`, run by the `Adzuki Parity` workflow. First run: 12 differences, all LedgerKit departing from Beancount (6 causes). Decided not to fix them in LedgerKit: the switch replaces its parsing, booking and validation. Not started: the switch itself (LedgerKit's `loadLedger` built from adzuki's `Ledger`, its error mapping), iOS size and iPhone timing |
 
 ## Testing
 
