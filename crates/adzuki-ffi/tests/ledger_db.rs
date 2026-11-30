@@ -86,11 +86,18 @@ enum Step {
     Load,
 }
 
-/// `text` with one small change at `at`: a digit, a newline, a whole entry, a comment line, or a byte gone
+/// `text` with one small change at `at`: a digit, a newline, a whole entry, a comment line, a byte gone, or one
+/// byte turned into a newline or a newline into a space (the same length: what follows moves lines, not bytes)
 fn edit(text: &str, at: u16, what: u8) -> String {
     let at = at as usize % (text.len() + 1);
     let mut t = text.to_owned();
-    match what % 5 {
+    match what % 7 {
+        5 | 6 => {
+            if at < t.len() {
+                let by = if t.as_bytes()[at] == b'\n' { " " } else { "\n" };
+                t.replace_range(at..=at, by);
+            }
+        }
         0 => t.insert(at, '1'),
         1 => t.insert(at, '\n'),
         2 => t.insert_str(
@@ -200,4 +207,46 @@ fn a_number_written_another_way_is_sent() {
     );
     assert_eq!(format!("{l:?}"), format!("{fresh:?}"));
     assert!(format!("{l:?}").contains("\"1.0\""));
+}
+
+/// A number another entry works out, written differently after an amount it comes from changes its writing only
+/// (`2` → `2.00` in another file): the balance's own text and place are the same, and its difference the same
+/// value, but the app must get the new writing.
+#[test]
+fn a_worked_out_number_written_another_way_is_sent() {
+    let main = "2024-01-01 open Assets:Cash\n2024-01-01 open Income:Gain\ninclude \"j/2024.bean\"\n\
+                2024-01-05 balance Assets:Cash  1 CNY\n";
+    let journal =
+        |n: &str| format!("2024-01-02 * \"Pay\"\n  Assets:Cash  {n} CNY\n  Income:Gain\n");
+    let files = Arc::new(Files::default());
+    files.0.lock().unwrap().insert(MAIN.into(), main.into());
+    files
+        .0
+        .lock()
+        .unwrap()
+        .insert("/l/j/2024.bean".into(), journal("2"));
+    let db = LedgerDb::new(MAIN.into(), files.clone());
+    let empty = Ledger {
+        files: vec![],
+        directives: vec![],
+        errors: vec![],
+        options: vec![],
+    };
+    let (first, _, generation, _) = db.load_delta_onto(0, &empty);
+    files
+        .0
+        .lock()
+        .unwrap()
+        .insert("/l/j/2024.bean".into(), journal("2.00"));
+    db.set_file("/l/j/2024.bean".into(), journal("2.00"));
+    let (l, _, _, _) = db.load_delta_onto(generation, &first);
+    let fresh = load(
+        MAIN.into(),
+        Arc::new(Files(Mutex::new(files.0.lock().unwrap().clone()))),
+    );
+    assert_eq!(format!("{l:?}"), format!("{fresh:?}"));
+    assert!(
+        format!("{fresh:?}").contains("\"1.00\""),
+        "the difference is written as worked out: {fresh:?}"
+    );
 }

@@ -116,17 +116,19 @@ struct Kept {
 }
 
 impl Kept {
-    /// the ledger as it reads now, as the change from the load numbered `base` when that is the last one, with
-    /// the load it was taken against (0 for none) and its number; it becomes the last load
+    /// the ledger as it reads now, converting again only what changed since the last load, as the change from the
+    /// load numbered `base` when that is the last one, with the load it was taken against (0 for none) and its
+    /// number; it becomes the last load
     fn delta(&mut self, base: u64) -> (ledger::Delta, u64, u64) {
         let loaded = self.db.load(adzuki_engine::Stage::Full);
         let last = self.last.take();
-        let against = last.as_ref().filter(|l| l.generation == base);
+        let held = last
+            .as_ref()
+            .is_some_and(|l| l.generation == base && base != 0);
         let generation = last.as_ref().map_or(0, |l| l.generation) + 1;
-        let (delta, next) = ledger::convert_delta(loaded, against, generation);
-        let base = against.map_or(0, |l| l.generation);
+        let (delta, next) = ledger::convert_delta(loaded, last, held, generation);
         self.last = Some(next);
-        (delta, base, generation)
+        (delta, if held { base } else { 0 }, generation)
     }
 }
 

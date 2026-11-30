@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use adzuki_core::data::{self, Kind};
+use adzuki_core::decimal;
 use adzuki_core::{FileId, LineIndex, Span};
 use adzuki_engine::{EntryId, Loaded, Parsed, SourceFile};
 use adzuki_syntax::options::OptValue;
@@ -240,11 +241,14 @@ pub enum DirectiveKind {
     },
 }
 
-/// What the next load's delta is taken against: the last load's directives, and the engine's id of each.
+/// What the next load is converted and sent against: the last load's directives as converted and as the engine
+/// gave them, the engine's id of each, and where its files' lines are.
 pub(crate) struct Last {
     pub(crate) generation: u64,
     pub(crate) directives: Vec<Directive>,
+    engine: Vec<data::Directive>,
     ids: Vec<Option<EntryId>>,
+    files: Files,
 }
 
 /// A load as the change from the last one: for each directive, the index of the last load's directive it equals,
@@ -256,58 +260,96 @@ pub(crate) struct Delta {
     pub(crate) options: Vec<OptionEntry>,
 }
 
-/// `loaded` converted, as a [`Delta`] against `last` (none: no directive is the same), and what the next delta is
-/// taken against. Each directive is compared, as converted (every field, numbers as written), with the last load's
-/// directive with its id; a plugin's, with no id, with the one in the same place among those.
-pub(crate) fn convert_delta(loaded: Loaded, last: Option<&Last>, generation: u64) -> (Delta, Last) {
+/// `loaded` converted, reusing the conversion of `last`'s directives that have not changed, and as a [`Delta`]
+/// against it when `send_against` (the app holds it), with what the next load is taken against.
+///
+/// Each directive is matched with the last load's directive with its id (a plugin's, with no id: the one in the
+/// same place among those). It has not changed when the two are equal with decimals compared as written
+/// ([`decimal::exactly`]: `001` and `1.0` are equal values written differently) and every place the conversion
+/// reads (the directive's span and its postings') is in the same file at the same lines: [`directive`] then gives
+/// the same result for both.
+pub(crate) fn convert_delta(
+    loaded: Loaded,
+    last: Option<Last>,
+    send_against: bool,
+    generation: u64,
+) -> (Delta, Last) {
     let Loaded {
         ledger: parsed,
         ids,
     } = loaded;
     let files = Files::new(&parsed.files);
-    let directives: Vec<Directive> = parsed
-        .directives
-        .iter()
-        .map(|d| directive(d, &files))
-        .collect();
-    let mut same = vec![None; directives.len()];
-    if let Some(l) = last {
-        let by_id: HashMap<EntryId, usize> = l
-            .ids
+    let mut same = vec![None; parsed.directives.len()];
+    let directives = match last {
+        None => parsed
+            .directives
             .iter()
-            .enumerate()
-            .filter_map(|(i, id)| id.map(|id| (id, i)))
-            .collect();
-        let mut made = l
-            .ids
-            .iter()
-            .enumerate()
-            .filter(|(_, id)| id.is_none())
-            .map(|(i, _)| i);
-        for (i, id) in ids.iter().enumerate() {
-            let j = match id {
-                Some(id) => by_id.get(id).copied(),
-                None => made.next(),
+            .map(|d| directive(d, &files))
+            .collect(),
+        Some(l) => {
+            let by_id: HashMap<EntryId, usize> = l
+                .ids
+                .iter()
+                .enumerate()
+                .filter_map(|(i, id)| id.map(|id| (id, i)))
+                .collect();
+            let mut made = l
+                .ids
+                .iter()
+                .enumerate()
+                .filter(|(_, id)| id.is_none())
+                .map(|(i, _)| i);
+            let mut old: Vec<Option<Directive>> = l.directives.into_iter().map(Some).collect();
+            let unchanged = |j: usize, d: &data::Directive| {
+                decimal::exactly(|| l.engine[j] == *d)
+                    && spans(d).all(|s| l.files.range(s) == files.range(s))
             };
-            if let Some(j) = j.filter(|&j| l.directives[j] == directives[i]) {
-                same[i] = Some(u32::try_from(j).expect("fewer than 4G directives"));
-            }
+            parsed
+                .directives
+                .iter()
+                .zip(&ids)
+                .enumerate()
+                .map(|(i, (d, id))| {
+                    let j = match id {
+                        Some(id) => by_id.get(id).copied(),
+                        None => made.next(),
+                    };
+                    match j.filter(|&j| old[j].is_some() && unchanged(j, d)) {
+                        Some(j) => {
+                            if send_against {
+                                same[i] = Some(u32::try_from(j).expect("fewer than 4G directives"));
+                            }
+                            old[j].take().expect("each directive matched once")
+                        }
+                        None => directive(d, &files),
+                    }
+                })
+                .collect()
         }
-    }
+    };
     let delta = Delta {
         files: parsed.files.iter().map(|f| f.path.clone()).collect(),
         same,
         errors: parsed.errors.into_iter().map(LedgerError::from).collect(),
         options: options(&parsed.options),
     };
-    (
-        delta,
-        Last {
-            generation,
-            directives,
-            ids,
-        },
-    )
+    let last = Last {
+        generation,
+        directives,
+        engine: parsed.directives,
+        ids,
+        files,
+    };
+    (delta, last)
+}
+
+/// every span [`directive`] reads a place from
+fn spans(d: &data::Directive) -> impl Iterator<Item = Span> + '_ {
+    let postings: &[data::Posting] = match &d.kind {
+        Kind::Transaction { postings, .. } => postings,
+        _ => &[],
+    };
+    std::iter::once(d.span).chain(postings.iter().map(|p| p.span))
 }
 
 pub(crate) fn convert(parsed: Parsed) -> Ledger {
@@ -333,16 +375,16 @@ fn options(all: &adzuki_syntax::options::Options) -> Vec<OptionEntry> {
         .collect()
 }
 
-struct Files<'a> {
-    by_id: HashMap<FileId, (&'a str, LineIndex)>,
+struct Files {
+    by_id: HashMap<FileId, (String, LineIndex)>,
 }
 
-impl<'a> Files<'a> {
-    fn new(files: &'a [SourceFile]) -> Self {
+impl Files {
+    fn new(files: &[SourceFile]) -> Self {
         Self {
             by_id: files
                 .iter()
-                .map(|f| (f.id, (f.path.as_str(), LineIndex::new(&f.text))))
+                .map(|f| (f.id, (f.path.clone(), LineIndex::new(&f.text))))
                 .collect(),
         }
     }
@@ -354,7 +396,7 @@ impl<'a> Files<'a> {
         }
         let (path, index) = self.by_id.get(&span.file)?;
         Some(SourceRange {
-            file: (*path).to_owned(),
+            file: path.clone(),
             start: span.start,
             end: span.end,
             first_line: index.line(span.start as usize),

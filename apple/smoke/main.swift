@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.4.0-m2", "version is \(version())")
+check(version() == "0.5.0-m2", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
