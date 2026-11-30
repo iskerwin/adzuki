@@ -120,6 +120,15 @@ fn main() {
         size = bytes.len();
         generation = number(&bytes);
     }
+    // nothing changed: the engine alone, with the conversion, packed, as a delta
+    let mut engine = adzuki_engine::Db::new(&root, adzuki_engine::FsSource);
+    engine.load(adzuki_engine::Stage::Full);
+    let idle = |f: &mut dyn FnMut()| median((0..n).map(|_| time(&mut *f).0).collect());
+    let e = idle(&mut || drop(engine.load(adzuki_engine::Stage::Full)));
+    let c = idle(&mut || drop(db.load()));
+    let p = idle(&mut || drop(db.load_packed()));
+    let d = idle(&mut || generation = number(&db.load_delta(generation)));
+    println!("nothing changed: engine {e}; + convert {c}; + pack {p}; as a delta {d}");
     println!("after one amount changed, in {path}:");
     println!("  engine reload + convert: median {}", median(loads));
     println!("  engine reload + convert + pack: median {}", median(packs));
