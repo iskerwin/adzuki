@@ -72,6 +72,8 @@ pub struct Db<S> {
     pinned: HashMap<String, Vec<(Range<usize>, EntryId)>>,
     /// The text a refresh found, for files not read again since: what their ids are relative to until the next load.
     refreshed: HashMap<String, String>,
+    /// The last load's transaction checks, for the ones still the same entry.
+    balanced: std::cell::RefCell<crate::ops::Balanced>,
     next: u64,
 }
 
@@ -89,6 +91,7 @@ impl<S: FileSource> Db<S> {
             spans: HashMap::default(),
             pinned: HashMap::default(),
             refreshed: HashMap::default(),
+            balanced: Default::default(),
             next: 0,
         }
     }
@@ -259,6 +262,7 @@ impl<S: FileSource> Db<S> {
                     options: &ledger.options,
                     filename: &self.root,
                     fs: &self.source,
+                    balanced: Some(&self.balanced),
                 };
                 let (entries, errors) = crate::ops::finish(
                     std::mem::take(&mut ledger.directives),

@@ -13,7 +13,11 @@ use super::balance::amount_str;
 use super::{entry_accounts, error};
 use crate::booking::{TolOptions, infer_with, weight};
 
-pub fn validate(entries: &[Arc<Directive>], options: &Options) -> Vec<Error> {
+pub fn validate(
+    entries: &[Arc<Directive>],
+    options: &Options,
+    kept: Option<&std::cell::RefCell<Balanced>>,
+) -> Vec<Error> {
     let mut errors = Vec::new();
     open_close(entries, &mut errors);
     active_accounts(entries, &mut errors);
@@ -21,7 +25,7 @@ pub fn validate(entries: &[Arc<Directive>], options: &Options) -> Vec<Error> {
     duplicate_balances(entries, &mut errors);
     duplicate_commodities(entries, &mut errors);
     documents_paths(entries, &mut errors);
-    transaction_balances(entries, options, &mut errors);
+    transaction_balances(entries, options, kept, &mut errors);
     errors
 }
 
@@ -196,38 +200,84 @@ fn documents_paths(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     }
 }
 
-fn transaction_balances(entries: &[Arc<Directive>], options: &Options, errors: &mut Vec<Error>) {
+/// What [`transaction_balances`] found for each transaction, kept between a Db's loads: a transaction that is
+/// still the same object (the same `Arc`, held here so its address names it alone), checked under the same
+/// options, is not checked again, as the check reads only the transaction and the options.
+#[derive(Default)]
+pub struct Balanced {
+    options: Option<Options>,
+    found: HashMap<usize, (Arc<Directive>, Option<String>)>,
+}
+
+fn transaction_balances(
+    entries: &[Arc<Directive>],
+    options: &Options,
+    kept: Option<&std::cell::RefCell<Balanced>>,
+    errors: &mut Vec<Error>,
+) {
     let tol = TolOptions::of(options);
+    let mut last = kept.and_then(|k| {
+        let mut k = k.borrow_mut();
+        let found = std::mem::take(&mut k.found);
+        if k.options.as_ref() == Some(options) {
+            Some(found)
+        } else {
+            k.options = Some(options.clone());
+            None
+        }
+    });
+    let mut found: HashMap<usize, (Arc<Directive>, Option<String>)> = HashMap::default();
     for e in entries {
-        let Kind::Transaction { postings, .. } = &e.kind else {
+        let Kind::Transaction { .. } = &e.kind else {
             continue;
         };
-        // `compute_residual`: every weight but those marked `__residual__`.
-        let mut residual = Inventory::new();
-        for p in postings {
-            if p.meta_get("__residual__").is_some_and(truthy) {
-                continue;
-            }
-            if let Some((Maybe::Some(n), Maybe::Some(c))) = weight(p) {
-                residual.add(n, &c, None);
-            }
+        let key = Arc::as_ptr(e) as usize;
+        let message = match last.as_mut().and_then(|l| l.remove(&key)) {
+            Some((_, m)) => m,
+            None => unbalanced(e, &tol),
+        };
+        if let Some(m) = &message {
+            invalid(errors, e, m.clone());
         }
-        let tolerances = infer_with(postings, &tol, true);
-        let small = residual
-            .iter()
-            .all(|r| r.number.abs() <= tolerances.get(&r.currency));
-        if !small {
-            let shown: Vec<String> = residual
-                .iter()
-                .map(|r| amount_str(r.number, &r.currency))
-                .collect();
-            invalid(
-                errors,
-                e,
-                format!("Transaction does not balance: ({})", shown.join(", ")),
-            );
+        if kept.is_some() {
+            found.insert(key, (e.clone(), message));
         }
     }
+    if let Some(k) = kept {
+        k.borrow_mut().found = found;
+    }
+}
+
+/// `compute_residual` against the tolerances inferred from the postings: the message when it is too large.
+fn unbalanced(e: &Directive, tol: &TolOptions<'_>) -> Option<String> {
+    let Kind::Transaction { postings, .. } = &e.kind else {
+        return None;
+    };
+    // `compute_residual`: every weight but those marked `__residual__`.
+    let mut residual = Inventory::new();
+    for p in postings {
+        if p.meta_get("__residual__").is_some_and(truthy) {
+            continue;
+        }
+        if let Some((Maybe::Some(n), Maybe::Some(c))) = weight(p) {
+            residual.add(n, &c, None);
+        }
+    }
+    let tolerances = infer_with(postings, tol, true);
+    let small = residual
+        .iter()
+        .all(|r| r.number.abs() <= tolerances.get(&r.currency));
+    if small {
+        return None;
+    }
+    let shown: Vec<String> = residual
+        .iter()
+        .map(|r| amount_str(r.number, &r.currency))
+        .collect();
+    Some(format!(
+        "Transaction does not balance: ({})",
+        shown.join(", ")
+    ))
 }
 
 fn truthy(v: &MetaValue) -> bool {

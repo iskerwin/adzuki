@@ -14,6 +14,7 @@ mod pad;
 mod plugins;
 mod pyliteral;
 mod validation;
+pub use validation::Balanced;
 
 use rustc_hash::FxHashSet as HashSet;
 
@@ -29,6 +30,8 @@ pub struct Context<'a> {
     /// The root file, absolute (`options_map["filename"]`).
     pub filename: &'a str,
     pub fs: &'a dyn FileSource,
+    /// A Db's transaction checks from its last load, when there is one.
+    pub balanced: Option<&'a std::cell::RefCell<validation::Balanced>>,
 }
 
 /// A plugin function's result. `Err` is an exception: Python reports it and
@@ -113,7 +116,7 @@ fn module(name: &str) -> Option<&'static [Plugin]> {
 /// `run_transformations` followed by `validation.validate`.
 pub fn finish(entries: Entries, errors: Vec<Error>, ctx: &Context) -> (Entries, Vec<Error>) {
     let (entries, mut errors) = run_transformations(entries, errors, ctx);
-    errors.extend(validation::validate(&entries, ctx.options));
+    errors.extend(validation::validate(&entries, ctx.options, ctx.balanced));
     (entries, errors)
 }
 
@@ -282,6 +285,7 @@ mod tests {
             options: &p.options,
             filename: "/l/main.bean",
             fs,
+            balanced: None,
         };
         let (entries, errors) = finish(entries.into_iter().map(Arc::new).collect(), errors, &ctx);
         (
@@ -634,5 +638,47 @@ mod tests {
             ]
         );
         assert!(diff_amounts(&entries).is_empty());
+    }
+
+    /// A transaction checked again only when it is another object or the options changed: a kept result is used
+    /// for the same entry under the same options, and the options it was found under are not reused for others.
+    #[test]
+    fn kept_transaction_checks_follow_the_options() {
+        let text = |tol: &str| {
+            format!(
+                "{tol}2024-01-01 open Assets:A\n2024-01-01 open Income:X\n\
+                 2024-01-02 * \"t\"\n  Assets:A  1.004 USD\n  Income:X  -1 USD\n"
+            )
+        };
+        let messages =
+            |src: &str, kept: Option<&std::cell::RefCell<Balanced>>, entries: Option<&Entries>| {
+                let p = adzuki_syntax::parse(FileId(0), "/l/main.bean", src);
+                let (booked, _) = crate::booking::book(p.directives, &p.options);
+                let fresh: Entries = booked.into_iter().map(Arc::new).collect();
+                let entries = entries.cloned().unwrap_or(fresh);
+                let errors = validation::validate(&entries, &p.options, kept);
+                (
+                    entries,
+                    errors.into_iter().map(|e| e.message).collect::<Vec<_>>(),
+                )
+            };
+        let kept = std::cell::RefCell::new(Balanced::default());
+        let strict = text("");
+        let loose = text("option \"inferred_tolerance_default\" \"USD:0.01\"\n");
+        let (entries, first) = messages(&strict, Some(&kept), None);
+        assert_eq!(first.len(), 1, "{first:?}");
+        // the same entries, the same options: the kept result
+        assert_eq!(messages(&strict, Some(&kept), Some(&entries)).1, first);
+        // the same entries under options that let it balance: checked again
+        assert_eq!(
+            messages(&loose, Some(&kept), Some(&entries)).1,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            messages(&loose, None, Some(&entries)).1,
+            Vec::<String>::new()
+        );
+        // and back
+        assert_eq!(messages(&strict, Some(&kept), Some(&entries)).1, first);
     }
 }

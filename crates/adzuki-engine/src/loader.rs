@@ -109,6 +109,7 @@ pub(crate) fn finish(root: &str, src: &dyn FileSource, mut out: Parsed, stage: S
             options: &out.options,
             filename: root,
             fs: src,
+            balanced: None,
         };
         let (entries, errors) = crate::ops::finish(
             std::mem::take(&mut out.directives),
