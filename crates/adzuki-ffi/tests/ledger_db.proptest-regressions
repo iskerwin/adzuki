@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e4d3fd01ad7e6f8281ba52d0a488ecfbd1782e46d376de92d7abd3273f6620fd # shrinks to steps = [Journal(1, []), Booking(false)]

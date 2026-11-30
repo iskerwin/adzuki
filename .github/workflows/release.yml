@@ -31,5 +31,7 @@ jobs:
         run: |
           cd build/apple
           shasum -a 256 AdzukiFFI.zip | cut -d' ' -f1 > AdzukiFFI.zip.sha256
-          gh release create "$GITHUB_REF_NAME" AdzukiFFI.zip AdzukiFFI.zip.sha256 \
+          # a tag with a hyphen (v0.3.0-m2) is a pre-release, never the latest
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" AdzukiFFI.zip AdzukiFFI.zip.sha256 $pre \
             --title "$GITHUB_REF_NAME" --notes "AdzukiFFI.zip SHA-256: $(cat AdzukiFFI.zip.sha256)"

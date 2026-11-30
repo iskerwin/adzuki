@@ -101,6 +101,57 @@ pub fn load_packed(root: String, source: Arc<dyn FileSource>) -> Vec<u8> {
     pack::pack(&load(root, source))
 }
 
+/// A ledger kept loaded between changes: after `set_file` or `refresh`, a load re-reads only the files that
+/// changed and re-books from the first entry that differs (`adzuki_engine::Db`). Each load equals a fresh [`load`]
+/// of the same files.
+#[derive(uniffi::Object)]
+pub struct LedgerDb {
+    db: std::sync::Mutex<adzuki_engine::Db<Bridge>>,
+}
+
+#[uniffi::export]
+impl LedgerDb {
+    #[uniffi::constructor]
+    pub fn new(root: String, source: Arc<dyn FileSource>) -> Arc<Self> {
+        Arc::new(Self {
+            db: std::sync::Mutex::new(adzuki_engine::Db::new(&root, Bridge(source))),
+        })
+    }
+
+    /// `path` reads as `text` from now on, whatever the source holds.
+    pub fn set_file(&self, path: String, text: String) {
+        self.lock().set_file(&path, text);
+    }
+
+    /// `path` may read differently from the source now: it is read again at the next load.
+    pub fn refresh(&self, path: String) {
+        self.lock().refresh(&path);
+    }
+
+    /// Every file is read again from the source at the next load.
+    pub fn refresh_all(&self) {
+        self.lock().refresh_all();
+    }
+
+    /// The ledger as it reads now, as [`load`] gives it.
+    pub fn load(&self) -> Ledger {
+        ledger::convert(self.lock().load(adzuki_engine::Stage::Full).ledger)
+    }
+
+    /// [`LedgerDb::load`], packed as [`load_packed`].
+    pub fn load_packed(&self) -> Vec<u8> {
+        pack::pack(&self.load())
+    }
+}
+
+impl LedgerDb {
+    fn lock(&self) -> std::sync::MutexGuard<'_, adzuki_engine::Db<Bridge>> {
+        self.db
+            .lock()
+            .expect("an earlier call on this LedgerDb panicked")
+    }
+}
+
 impl From<adzuki_core::data::Error> for LedgerError {
     fn from(e: adzuki_core::data::Error) -> Self {
         Self {

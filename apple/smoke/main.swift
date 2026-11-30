@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.2.0", "version is \(version())")
+check(version() == "0.3.0-m2", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
@@ -128,4 +128,32 @@ let wanted: Set<String> = ["cost.cost", "cost.spec",
     "meta.str", "meta.account", "meta.number", "meta.date", "meta.bool", "meta.null", "meta.amount", "meta.tolerances",
     "option.null", "option.bool", "option.int", "option.str", "option.number", "option.list", "option.pairs"]
 check(wanted.isSubset(of: cases), "cases never produced: \(wanted.subtracting(cases).sorted())")
+
+// LedgerDb: kept loaded; a file set again is read as set, and the load equals a fresh one of the same files.
+final class Files: FileSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: [String: String]
+    init(_ files: [String: String]) { held = files }
+    var files: [String: String] {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
+    }
+    func read(path: String) throws -> String {
+        guard let text = files[path] else { throw SourceError.NotFound }
+        return text
+    }
+    func glob(pattern: String) throws -> [String] { [] }
+    func exists(path: String) -> Bool { files[path] != nil }
+    func walk(top: String) throws -> [WalkDir] { [] }
+}
+let start = "2025-01-01 open Assets:Cash\n2025-01-01 open Expenses:Food\n"
+let kept = Files(["/k/main.bean": start])
+let db = LedgerDb(root: "/k/main.bean", source: kept)
+check(db.load().directives.count == 2, "LedgerDb first load")
+let more = start + "2025-01-02 * \"lunch\"\n  Expenses:Food  12.50 CNY\n  Assets:Cash\n"
+kept.files["/k/main.bean"] = more
+db.setFile(path: "/k/main.bean", text: more)
+check(db.loadPacked() == loadPacked(root: "/k/main.bean", source: Files(kept.files)), "LedgerDb equals a fresh load")
+let reread = db.load()
+check(reread.directives.count == 3, "LedgerDb reload \(reread.directives.count)")
 print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")
