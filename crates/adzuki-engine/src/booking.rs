@@ -110,9 +110,11 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
 }
 
 /// Each account's booking method, from its `open`.
-pub(crate) fn methods(entries: &[Directive]) -> HashMap<String, Booking> {
+pub(crate) fn methods<D: std::borrow::Borrow<Directive>>(
+    entries: &[D],
+) -> HashMap<String, Booking> {
     let mut methods = HashMap::default();
-    for e in entries {
+    for e in entries.iter().map(std::borrow::Borrow::borrow) {
         if let Kind::Open {
             account,
             booking: Some(b),
@@ -126,9 +128,9 @@ pub(crate) fn methods(entries: &[Directive]) -> HashMap<String, Booking> {
 }
 
 /// "Transaction has incomplete elements", for each booked entry that has some (reported after booking's errors).
-pub(crate) fn incomplete(out: &[Directive]) -> Vec<Error> {
+pub(crate) fn incomplete<D: std::borrow::Borrow<Directive>>(out: &[D]) -> Vec<Error> {
     let mut errors = Vec::new();
-    for e in out {
+    for e in out.iter().map(std::borrow::Borrow::borrow) {
         if let Kind::Transaction { postings, .. } = &e.kind {
             let incomplete = postings.iter().any(|p| {
                 let units_missing = p.units.as_ref().is_none_or(|u| {

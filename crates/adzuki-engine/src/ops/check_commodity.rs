@@ -7,17 +7,17 @@
 
 use rustc_hash::FxHashSet as HashSet;
 
-use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta, PostingCost};
+use adzuki_core::data::{Error, ErrorKind, Kind, Meta, PostingCost};
 use regex::Regex;
 
 use super::pyliteral::{self, Py};
-use super::{Context, Outcome};
+use super::{Context, Entries, Outcome};
 
 const PRICE_CONTEXT: &str = "Price Directive Context";
 const METADATA_CONTEXT: &str = "Metadata Value Context";
 
 pub(super) fn validate_commodity_directives(
-    entries: Vec<Directive>,
+    entries: Entries,
     _: &Context,
     config: Option<&str>,
 ) -> Outcome {

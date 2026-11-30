@@ -21,6 +21,7 @@ use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta};
 use adzuki_syntax::options::{OptValue, Options};
 
 use crate::FileSource;
+use std::sync::Arc;
 
 /// What a plugin sees besides the entries.
 pub struct Context<'a> {
@@ -32,9 +33,13 @@ pub struct Context<'a> {
 
 /// A plugin function's result. `Err` is an exception: Python reports it and
 /// keeps the entries the function was given, which come back with it.
-type Outcome = Result<(Vec<Directive>, Vec<Error>), (Vec<Directive>, String)>;
+type Outcome = Result<(Entries, Vec<Error>), (Entries, String)>;
 
-type Callback = fn(Vec<Directive>, &Context, Option<&str>) -> Outcome;
+/// The entries plugins are given and give back: shared, so one a plugin leaves as it is is not copied
+/// (`Arc::make_mut` copies one it changes).
+pub type Entries = Vec<Arc<Directive>>;
+
+type Callback = fn(Entries, &Context, Option<&str>) -> Outcome;
 
 /// Whether a plugin function takes the configuration string. Python calls
 /// it with one argument more when the `plugin` directive has one, and a
@@ -106,11 +111,7 @@ fn module(name: &str) -> Option<&'static [Plugin]> {
 }
 
 /// `run_transformations` followed by `validation.validate`.
-pub fn finish(
-    entries: Vec<Directive>,
-    errors: Vec<Error>,
-    ctx: &Context,
-) -> (Vec<Directive>, Vec<Error>) {
+pub fn finish(entries: Entries, errors: Vec<Error>, ctx: &Context) -> (Entries, Vec<Error>) {
     let (entries, mut errors) = run_transformations(entries, errors, ctx);
     errors.extend(validation::validate(&entries, ctx.options));
     (entries, errors)
@@ -126,10 +127,10 @@ fn load_error(message: String) -> Error {
 }
 
 pub fn run_transformations(
-    mut entries: Vec<Directive>,
+    mut entries: Entries,
     mut errors: Vec<Error>,
     ctx: &Context,
-) -> (Vec<Directive>, Vec<Error>) {
+) -> (Entries, Vec<Error>) {
     let user: Vec<(String, Option<String>)> = match ctx.options.get("plugin") {
         Some(OptValue::List(list)) => list
             .iter()
@@ -181,7 +182,7 @@ pub fn run_transformations(
                 }
             }
         }
-        entries.sort_by_key(Directive::sort_key);
+        entries.sort_by_key(|d| d.sort_key());
     }
     (entries, errors)
 }
@@ -232,8 +233,8 @@ pub(crate) fn entry_accounts(d: &Directive) -> impl Iterator<Item = &str> {
 }
 
 /// `getters.get_accounts`.
-pub(crate) fn all_accounts(entries: &[Directive]) -> HashSet<&str> {
-    entries.iter().flat_map(entry_accounts).collect()
+pub(crate) fn all_accounts(entries: &[Arc<Directive>]) -> HashSet<&str> {
+    entries.iter().flat_map(|d| entry_accounts(d)).collect()
 }
 
 #[cfg(test)]
@@ -274,7 +275,7 @@ mod tests {
         }
     }
 
-    fn load(src: &str, fs: &Fake) -> (Vec<Directive>, Vec<(&'static str, String, u32)>) {
+    fn load(src: &str, fs: &Fake) -> (Entries, Vec<(&'static str, String, u32)>) {
         let p = adzuki_syntax::parse(FileId(0), "/l/main.bean", src);
         let (entries, errors) = crate::booking::book(p.directives, &p.options);
         let ctx = Context {
@@ -282,7 +283,7 @@ mod tests {
             filename: "/l/main.bean",
             fs,
         };
-        let (entries, errors) = finish(entries, errors, &ctx);
+        let (entries, errors) = finish(entries.into_iter().map(Arc::new).collect(), errors, &ctx);
         (
             entries,
             errors
@@ -299,7 +300,7 @@ mod tests {
         }
     }
 
-    fn diff_amounts(entries: &[Directive]) -> Vec<String> {
+    fn diff_amounts(entries: &[Arc<Directive>]) -> Vec<String> {
         entries
             .iter()
             .filter_map(|e| match &e.kind {

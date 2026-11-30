@@ -20,8 +20,9 @@ use regex::Regex;
 use super::balance::opens;
 use super::pad::{Item, by_account};
 use super::pyliteral::{self, Py};
-use super::{Context, Outcome, entry_accounts, error, is_under};
+use super::{Context, Entries, Outcome, entry_accounts, error, is_under};
 use crate::booking::{infer_tolerances, weight};
+use std::sync::Arc;
 
 fn nowhere() -> Span {
     Span {
@@ -83,7 +84,7 @@ fn plain_error(kind: ErrorKind, file: &str, message: String) -> Error {
 
 // --- auto_accounts, implicit_prices ---------------------------------------
 
-pub(super) fn auto_insert_open(entries: Vec<Directive>, _: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn auto_insert_open(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let opened: HashSet<&str> = entries
         .iter()
         .filter_map(|e| match &e.kind {
@@ -97,10 +98,10 @@ pub(super) fn auto_insert_open(entries: Vec<Directive>, _: &Context, _: Option<&
             first.entry(a).or_insert(e.date);
         }
     }
-    let mut new: Vec<Directive> = Vec::new();
+    let mut new: Entries = Vec::new();
     for (index, (account, date)) in first.iter().enumerate() {
         if !opened.contains(account) {
-            new.push(Directive {
+            new.push(Arc::new(Directive {
                 date: *date,
                 meta: Meta::new("<auto_accounts>", index as u32),
                 kind: Kind::Open {
@@ -109,22 +110,18 @@ pub(super) fn auto_insert_open(entries: Vec<Directive>, _: &Context, _: Option<&
                     booking: None,
                 },
                 span: nowhere(),
-            });
+            }));
         }
     }
     if new.is_empty() {
         return Ok((entries, Vec::new()));
     }
     new.extend(entries);
-    new.sort_by_key(Directive::sort_key);
+    new.sort_by_key(|d| d.sort_key());
     Ok((new, Vec::new()))
 }
 
-pub(super) fn add_implicit_prices(
-    entries: Vec<Directive>,
-    _: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn add_implicit_prices(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let mut out = Vec::with_capacity(entries.len());
     let mut seen: HashSet<(Date, String, Decimal, String)> = HashSet::default();
     let mut balances: HashMap<String, Inventory> = HashMap::default();
@@ -173,18 +170,27 @@ pub(super) fn add_implicit_prices(
             }
         }
         out.push(entry);
-        out.extend(prices);
+        out.extend(prices.into_iter().map(Arc::new));
     }
     Ok((out, Vec::new()))
 }
 
 // --- check_closing, close_tree, check_drained -----------------------------
 
-pub(super) fn check_closing(mut entries: Vec<Directive>, _: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn check_closing(mut entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let mut out = Vec::with_capacity(entries.len());
     for mut entry in entries.drain(..) {
         let date = entry.date;
-        if let Kind::Transaction { postings, .. } = &mut entry.kind {
+        let closing = |p: &Posting| {
+            p.meta
+                .as_ref()
+                .and_then(|m| meta_lookup(m, "closing"))
+                .as_ref()
+                .is_some_and(truthy)
+        };
+        // a copy only of a transaction with a closing posting: the others are left as they are
+        let closes = matches!(&entry.kind, Kind::Transaction { postings, .. } if postings.iter().any(closing));
+        if closes && let Kind::Transaction { postings, .. } = &mut Arc::make_mut(&mut entry).kind {
             for p in postings.iter_mut() {
                 let closing = p.meta.as_ref().and_then(|m| meta_lookup(m, "closing"));
                 if !closing.as_ref().is_some_and(truthy) {
@@ -200,7 +206,7 @@ pub(super) fn check_closing(mut entries: Vec<Directive>, _: &Context, _: Option<
                     .units
                     .as_ref()
                     .map_or(Maybe::Missing, |u| u.currency.clone());
-                out.push(Directive {
+                out.push(Arc::new(Directive {
                     date: next,
                     meta: Meta::new("<check_closing>", 0),
                     kind: Kind::Balance {
@@ -213,7 +219,7 @@ pub(super) fn check_closing(mut entries: Vec<Directive>, _: &Context, _: Option<
                         diff_amount: None,
                     },
                     span: nowhere(),
-                });
+                }));
             }
         }
         out.push(entry);
@@ -221,7 +227,7 @@ pub(super) fn check_closing(mut entries: Vec<Directive>, _: &Context, _: Option<
     Ok((out, Vec::new()))
 }
 
-pub(super) fn close_tree(entries: Vec<Directive>, _: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn close_tree(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let opens: BTreeSet<String> = entries
         .iter()
         .filter_map(|e| match &e.kind {
@@ -249,14 +255,14 @@ pub(super) fn close_tree(entries: Vec<Directive>, _: &Context, _: Option<&str>) 
             .cloned()
             .collect();
         for sub in subs {
-            out.push(Directive {
+            out.push(Arc::new(Directive {
                 date: entry.date,
                 meta: Meta::new("<beancount.plugins.close_tree>", 0),
                 kind: Kind::Close {
                     account: sub.clone(),
                 },
                 span: nowhere(),
-            });
+            }));
             closes.insert(sub);
         }
         // A close of an account never opened is dropped.
@@ -267,7 +273,7 @@ pub(super) fn close_tree(entries: Vec<Directive>, _: &Context, _: Option<&str>) 
     Ok((out, Vec::new()))
 }
 
-pub(super) fn check_drained(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn check_drained(entries: Entries, ctx: &Context, _: Option<&str>) -> Outcome {
     let roots = ctx.options.root_names();
     let covered = |a: &str| roots[..3].contains(&account_type(a));
     let mut currencies: HashMap<String, BTreeSet<String>> = HashMap::default();
@@ -316,7 +322,7 @@ pub(super) fn check_drained(entries: Vec<Directive>, ctx: &Context, _: Option<&s
                     let Some(next) = entry.date.next_day() else {
                         return Err((out, "date value out of range".into()));
                     };
-                    out.push(Directive {
+                    out.push(Arc::new(Directive {
                         date: next,
                         meta: entry.meta.clone(),
                         kind: Kind::Balance {
@@ -326,7 +332,7 @@ pub(super) fn check_drained(entries: Vec<Directive>, ctx: &Context, _: Option<&s
                             diff_amount: None,
                         },
                         span: entry.span,
-                    });
+                    }));
                 }
             }
             _ => {}
@@ -338,11 +344,7 @@ pub(super) fn check_drained(entries: Vec<Directive>, ctx: &Context, _: Option<&s
 
 // --- validations ----------------------------------------------------------
 
-pub(super) fn validate_coherent_cost(
-    entries: Vec<Directive>,
-    _: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn validate_coherent_cost(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let mut with_cost: HashMap<&str, &Directive> = HashMap::default();
     let mut without_cost: HashMap<&str, &Directive> = HashMap::default();
     for e in &entries {
@@ -389,7 +391,7 @@ fn py_contains(values: &[Py], value: &MetaValue) -> bool {
 }
 
 pub(super) fn validate_commodity_attr(
-    entries: Vec<Directive>,
+    entries: Entries,
     _: &Context,
     config: Option<&str>,
 ) -> Outcome {
@@ -457,7 +459,7 @@ pub(super) fn validate_commodity_attr(
     Ok((entries, errors))
 }
 
-pub(super) fn validate_leaf_only(entries: Vec<Directive>, _: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn validate_leaf_only(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let filed = by_account(&entries);
     let accounts: Vec<&str> = filed.iter().map(|(a, _)| *a).collect();
     let opens = opens(&entries);
@@ -628,11 +630,7 @@ fn entry_key(d: &Directive) -> String {
     }
 }
 
-pub(super) fn validate_no_duplicates(
-    entries: Vec<Directive>,
-    _: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn validate_no_duplicates(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let mut seen: HashSet<String> = HashSet::default();
     let mut errors = Vec::new();
     for e in &entries {
@@ -647,11 +645,7 @@ pub(super) fn validate_no_duplicates(
     Ok((entries, errors))
 }
 
-pub(super) fn validate_unused_accounts(
-    entries: Vec<Directive>,
-    _: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn validate_unused_accounts(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let mut open_map: HashMap<&str, &Directive> = HashMap::default();
     let mut referenced: HashSet<&str> = HashSet::default();
     for e in &entries {
@@ -676,7 +670,7 @@ pub(super) fn validate_unused_accounts(
 }
 
 pub(super) fn validate_one_commodity(
-    entries: Vec<Directive>,
+    entries: Entries,
     _: &Context,
     config: Option<&str>,
 ) -> Outcome {
@@ -776,11 +770,7 @@ pub(super) fn validate_one_commodity(
     Ok((entries, errors))
 }
 
-pub(super) fn validate_sell_gains(
-    entries: Vec<Directive>,
-    ctx: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn validate_sell_gains(entries: Entries, ctx: &Context, _: Option<&str>) -> Outcome {
     let roots = ctx.options.root_names();
     let proceeds_types = [roots[0], roots[1], roots[2], roots[4]];
     let two = Decimal::new(false, 2, 0);
@@ -839,11 +829,7 @@ pub(super) fn validate_sell_gains(
     Ok((entries, errors))
 }
 
-pub(super) fn validate_unique_prices(
-    entries: Vec<Directive>,
-    _: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn validate_unique_prices(entries: Entries, _: &Context, _: Option<&str>) -> Outcome {
     let mut groups: HashMap<(Date, &str, Option<&String>), Vec<&Directive>> = HashMap::default();
     for e in &entries {
         if let Kind::Price { currency, amount } = &e.kind {
@@ -929,7 +915,7 @@ fn only_average(inv: &Inventory) -> Result<Option<(Decimal, String, Option<Cost>
 }
 
 pub(super) fn validate_average_cost(
-    entries: Vec<Directive>,
+    entries: Entries,
     _: &Context,
     config: Option<&str>,
 ) -> Outcome {
@@ -1030,7 +1016,7 @@ pub(super) fn validate_average_cost(
 // --- currency_accounts ----------------------------------------------------
 
 pub(super) fn insert_currency_trading_postings(
-    entries: Vec<Directive>,
+    entries: Entries,
     _: &Context,
     config: Option<&str>,
 ) -> Outcome {
@@ -1052,7 +1038,9 @@ pub(super) fn insert_currency_trading_postings(
     let mut new_accounts: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::with_capacity(entries.len());
     for mut entry in entries.iter().cloned() {
-        if let Kind::Transaction { postings, .. } = &mut entry.kind {
+        // the postings a transaction gets instead, when it trades currencies: only that one is copied
+        let mut replaced: Option<Vec<Posting>> = None;
+        if let Kind::Transaction { postings, .. } = &entry.kind {
             // `group_postings_by_weight_currency`.
             let mut groups: Vec<(String, Vec<Posting>)> = Vec::new();
             let mut has_price = false;
@@ -1123,26 +1111,33 @@ pub(super) fn insert_currency_trading_postings(
                         span: nowhere(),
                     });
                 }
-                *postings = new_postings;
-                entry
-                    .meta
-                    .insert("currency_accounts_processed".into(), MetaValue::Bool(true));
+                replaced = Some(new_postings);
             }
+        }
+        if let Some(new_postings) = replaced {
+            let e = Arc::make_mut(&mut entry);
+            if let Kind::Transaction { postings, .. } = &mut e.kind {
+                *postings = new_postings;
+            }
+            e.meta
+                .insert("currency_accounts_processed".into(), MetaValue::Bool(true));
         }
         out.push(entry);
     }
-    let mut result: Vec<Directive> = new_accounts
+    let mut result: Entries = new_accounts
         .into_iter()
         .enumerate()
-        .map(|(i, account)| Directive {
-            date: earliest,
-            meta: Meta::new("<currency_accounts>", i as u32),
-            kind: Kind::Open {
-                account,
-                currencies: None,
-                booking: None,
-            },
-            span: nowhere(),
+        .map(|(i, account)| {
+            Arc::new(Directive {
+                date: earliest,
+                meta: Meta::new("<currency_accounts>", i as u32),
+                kind: Kind::Open {
+                    account,
+                    currencies: None,
+                    booking: None,
+                },
+                span: nowhere(),
+            })
         })
         .collect();
     result.extend(out);

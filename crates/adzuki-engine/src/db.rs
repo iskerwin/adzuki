@@ -40,7 +40,7 @@ struct Booked {
     order: Vec<Arc<Directive>>,
     options: Option<Options>,
     methods: HashMap<String, Booking>,
-    entries: Vec<Directive>,
+    entries: Vec<Arc<Directive>>,
     errors: Vec<Error>,
     checkpoints: Vec<Checkpoint>,
 }
@@ -248,7 +248,7 @@ impl<S: FileSource> Db<S> {
             options: found.options,
         };
         if stage == Stage::Parse {
-            ledger.directives = order.iter().map(|d| (**d).clone()).collect();
+            ledger.directives = order;
         } else {
             self.book(order, &ledger.options);
             ledger.directives = self.booked.entries.clone();
@@ -354,7 +354,7 @@ impl<S: FileSource> Db<S> {
                 });
             }
             if let Some(e) = booker.book_entry((*entries[i]).clone()) {
-                b.entries.push(e);
+                b.entries.push(Arc::new(e));
             }
         }
         b.errors = std::mem::take(&mut booker.errors);

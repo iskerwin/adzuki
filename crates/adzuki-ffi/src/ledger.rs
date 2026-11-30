@@ -5,6 +5,7 @@
 //! are `YYYY-MM-DD`. Paths are those the app's `FileSource` was asked for.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use adzuki_core::data::{self, Kind};
 use adzuki_core::decimal;
@@ -246,7 +247,7 @@ pub enum DirectiveKind {
 pub(crate) struct Last {
     pub(crate) generation: u64,
     pub(crate) directives: Vec<Directive>,
-    engine: Vec<data::Directive>,
+    engine: Vec<Arc<data::Directive>>,
     ids: Vec<Option<EntryId>>,
     files: Files,
 }
@@ -300,8 +301,8 @@ pub(crate) fn convert_delta(
                 .filter(|(_, id)| id.is_none())
                 .map(|(i, _)| i);
             let mut old: Vec<Option<Directive>> = l.directives.into_iter().map(Some).collect();
-            let unchanged = |j: usize, d: &data::Directive| {
-                decimal::exactly(|| l.engine[j] == *d)
+            let unchanged = |j: usize, d: &Arc<data::Directive>| {
+                (Arc::ptr_eq(&l.engine[j], d) || decimal::exactly(|| l.engine[j] == *d))
                     && spans(d).all(|s| l.files.place(s) == files.place(s))
             };
             parsed

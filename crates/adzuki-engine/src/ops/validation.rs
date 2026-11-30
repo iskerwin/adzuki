@@ -1,6 +1,7 @@
 //! `beancount.ops.validation.validate`: the basic validations, in order.
 
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use std::sync::Arc;
 
 use adzuki_core::Decimal;
 use adzuki_core::data::{Amount, Directive, Error, ErrorKind, Kind, Maybe, MetaValue};
@@ -12,7 +13,7 @@ use super::balance::amount_str;
 use super::{entry_accounts, error};
 use crate::booking::{TolOptions, infer_with, weight};
 
-pub fn validate(entries: &[Directive], options: &Options) -> Vec<Error> {
+pub fn validate(entries: &[Arc<Directive>], options: &Options) -> Vec<Error> {
     let mut errors = Vec::new();
     open_close(entries, &mut errors);
     active_accounts(entries, &mut errors);
@@ -28,7 +29,7 @@ fn invalid(errors: &mut Vec<Error>, d: &Directive, message: String) {
     errors.push(error(ErrorKind::ValidationError, &d.meta, message));
 }
 
-fn open_close(entries: &[Directive], errors: &mut Vec<Error>) {
+fn open_close(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     let mut opened: HashMap<&str, &Directive> = HashMap::default();
     let mut closed: HashSet<&str> = HashSet::default();
     for e in entries {
@@ -71,7 +72,7 @@ fn open_close(entries: &[Directive], errors: &mut Vec<Error>) {
     }
 }
 
-fn active_accounts(entries: &[Directive], errors: &mut Vec<Error>) {
+fn active_accounts(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     let mut active: HashSet<&str> = HashSet::default();
     let mut opened: HashSet<&str> = HashSet::default();
     let mut pairs: Vec<(&str, &Directive)> = Vec::new();
@@ -107,7 +108,7 @@ fn active_accounts(entries: &[Directive], errors: &mut Vec<Error>) {
     }
 }
 
-fn currency_constraints(entries: &[Directive], errors: &mut Vec<Error>) {
+fn currency_constraints(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     // The last `open` with currencies wins, as in Python's dict comprehension.
     let mut allowed: HashMap<&str, &Vec<String>> = HashMap::default();
     for e in entries {
@@ -142,7 +143,7 @@ fn currency_constraints(entries: &[Directive], errors: &mut Vec<Error>) {
     }
 }
 
-fn duplicate_balances(entries: &[Directive], errors: &mut Vec<Error>) {
+fn duplicate_balances(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     let mut seen: HashMap<(&str, Option<&String>, adzuki_core::Date), &Amount> = HashMap::default();
     for e in entries {
         let Kind::Balance {
@@ -169,7 +170,7 @@ fn duplicate_balances(entries: &[Directive], errors: &mut Vec<Error>) {
     }
 }
 
-fn duplicate_commodities(entries: &[Directive], errors: &mut Vec<Error>) {
+fn duplicate_commodities(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     let mut seen: HashSet<&str> = HashSet::default();
     for e in entries {
         let Kind::Commodity { currency } = &e.kind else {
@@ -185,7 +186,7 @@ fn duplicate_commodities(entries: &[Directive], errors: &mut Vec<Error>) {
     }
 }
 
-fn documents_paths(entries: &[Directive], errors: &mut Vec<Error>) {
+fn documents_paths(entries: &[Arc<Directive>], errors: &mut Vec<Error>) {
     for e in entries {
         if let Kind::Document { filename, .. } = &e.kind
             && !path::is_absolute(filename)
@@ -195,7 +196,7 @@ fn documents_paths(entries: &[Directive], errors: &mut Vec<Error>) {
     }
 }
 
-fn transaction_balances(entries: &[Directive], options: &Options, errors: &mut Vec<Error>) {
+fn transaction_balances(entries: &[Arc<Directive>], options: &Options, errors: &mut Vec<Error>) {
     let tol = TolOptions::of(options);
     for e in entries {
         let Kind::Transaction { postings, .. } = &e.kind else {
