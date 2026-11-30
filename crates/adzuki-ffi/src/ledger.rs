@@ -287,7 +287,7 @@ pub(crate) fn convert_delta(
             .map(|d| directive(d, &files))
             .collect(),
         Some(l) => {
-            let by_id: HashMap<EntryId, usize> = l
+            let by_id: rustc_hash::FxHashMap<EntryId, usize> = l
                 .ids
                 .iter()
                 .enumerate()
@@ -302,7 +302,7 @@ pub(crate) fn convert_delta(
             let mut old: Vec<Option<Directive>> = l.directives.into_iter().map(Some).collect();
             let unchanged = |j: usize, d: &data::Directive| {
                 decimal::exactly(|| l.engine[j] == *d)
-                    && spans(d).all(|s| l.files.range(s) == files.range(s))
+                    && spans(d).all(|s| l.files.place(s) == files.place(s))
             };
             parsed
                 .directives
@@ -389,23 +389,32 @@ impl Files {
         }
     }
 
-    /// A span that covers text; a plugin's directives have an empty one.
-    fn range(&self, span: Span) -> Option<SourceRange> {
+    /// The file and the first and last lines of a span that covers text; a plugin's directives have an empty one.
+    fn place(&self, span: Span) -> Option<(&str, u32, u32)> {
         if span.end <= span.start {
             return None;
         }
         let (path, index) = self.by_id.get(&span.file)?;
+        Some((
+            path,
+            index.line(span.start as usize),
+            index.line(span.end as usize - 1),
+        ))
+    }
+
+    fn range(&self, span: Span) -> Option<SourceRange> {
+        let (path, first_line, last_line) = self.place(span)?;
         Some(SourceRange {
-            file: path.clone(),
+            file: path.to_owned(),
             start: span.start,
             end: span.end,
-            first_line: index.line(span.start as usize),
-            last_line: index.line(span.end as usize - 1),
+            first_line,
+            last_line,
         })
     }
 
     fn line(&self, span: Span) -> u32 {
-        self.range(span).map_or(0, |r| r.first_line)
+        self.place(span).map_or(0, |p| p.1)
     }
 }
 

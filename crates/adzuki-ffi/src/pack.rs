@@ -19,8 +19,6 @@
 //! count of runs, each a byte 0 with a `u32` start and a `u32` length (that many of `base`'s directives from the
 //! start), or a byte 1 with a `u32` count and that many directives.
 
-use std::collections::HashMap;
-
 use crate::LedgerError;
 use crate::ledger::*;
 
@@ -30,7 +28,7 @@ pub(crate) const DELTA: &[u8; 4] = b"ADZ2";
 #[derive(Default)]
 pub(crate) struct Packer {
     body: Vec<u8>,
-    index: HashMap<String, u32>,
+    index: rustc_hash::FxHashMap<String, u32>,
     table: Vec<String>,
 }
 

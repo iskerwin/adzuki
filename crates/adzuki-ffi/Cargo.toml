@@ -13,6 +13,7 @@ name = "adzuki_ffi"
 adzuki-core.workspace = true
 adzuki-engine.workspace = true
 adzuki-syntax.workspace = true
+rustc-hash = "2.1.3"
 thiserror = "2.0.21"
 uniffi = "0.33.0"
 

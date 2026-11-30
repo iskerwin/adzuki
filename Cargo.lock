@@ -66,6 +66,7 @@ dependencies = [
  "adzuki-engine",
  "adzuki-syntax",
  "proptest",
+ "rustc-hash",
  "thiserror",
  "uniffi",
 ]
