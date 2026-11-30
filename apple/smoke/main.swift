@@ -154,6 +154,7 @@ let more = start + "2025-01-02 * \"lunch\"\n  Expenses:Food  12.50 CNY\n  Assets
 kept.files["/k/main.bean"] = more
 db.setFile(path: "/k/main.bean", text: more)
 check(db.loadPacked() == loadPacked(root: "/k/main.bean", source: Files(kept.files)), "LedgerDb equals a fresh load")
-let reread = db.load()
+let reread = db.loadLedger()
+check("\(reread)" == "\(db.load())", "LedgerDb.loadLedger equals load")
 check(reread.directives.count == 3, "LedgerDb reload \(reread.directives.count)")
 print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")

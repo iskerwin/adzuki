@@ -14,6 +14,16 @@ public func loadLedger(root: String, source: FileSource) -> Ledger {
     }
 }
 
+extension LedgerDb {
+    /// The ledger as it reads now: `load()`, read faster.
+    public func loadLedger() -> Ledger {
+        loadPacked().withUnsafeBytes { raw in
+            var r = PackedReader(raw)
+            return r.ledger()
+        }
+    }
+}
+
 /// Bytes from the engine in this process; a bad one is a bug, so it traps.
 struct PackedReader {
     private let raw: UnsafeRawBufferPointer
