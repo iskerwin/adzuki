@@ -507,8 +507,8 @@ proptest! {
                 }
             }
             // the entry an intent named is kept where it went, when the ledger reads that file and it parses (a
-            // string left open before it swallows the entry) and booking keeps it (an error on its own lines, such
-            // as a posting it cannot categorize, drops it, as Beancount does)
+            // string left open before it swallows the entry) and booking keeps it (a booking error on its own lines,
+            // such as a posting it cannot categorize, drops it, as Beancount does)
             for (id, at) in named.drain() {
                 use adzuki_core::data::ErrorKind::*;
                 let read = at.filter(|(f, _)| l.ledger.files.iter().any(|g| g.path == *f));
@@ -519,7 +519,10 @@ proptest! {
                 };
                 let broken = read.as_ref().is_some_and(|(f, r)| {
                     l.ledger.errors.iter().any(|e| {
-                        e.file == *f && (matches!(e.kind, LexerError | ParserError | ParserSyntaxError) || lines(f, r).contains(&e.line))
+                        e.file == *f
+                            && (matches!(e.kind, LexerError | ParserError | ParserSyntaxError)
+                                || matches!(e.kind, CategorizationError | InterpolationError | ReductionError | AmbiguousMatchError | BookingError)
+                                    && lines(f, r).contains(&e.line))
                     })
                 });
                 let found = now.get(&id).cloned();
