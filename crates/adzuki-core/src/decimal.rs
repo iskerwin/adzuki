@@ -615,9 +615,7 @@ mod tests {
     #[test]
     fn exactly_compares_as_written_and_only_inside() {
         assert_eq!(d("4.50"), d("4.5"));
-        assert!(exactly(|| d("4.50") != d("4.5")
-            && d("4.50") == d("4.50")
-           ));
+        assert!(exactly(|| d("4.50") != d("4.5") && d("4.50") == d("4.50")));
         assert!(exactly(|| vec![Some(d("1.0"))] != vec![Some(d("1"))]));
         assert_eq!(d("4.50"), d("4.5"));
         // restored after a panic inside too

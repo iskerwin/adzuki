@@ -507,11 +507,21 @@ proptest! {
                 }
             }
             // the entry an intent named is kept where it went, when the ledger reads that file and it parses (a
-            // string left open before it swallows the entry)
+            // string left open before it swallows the entry) and booking keeps it (an error on its own lines, such
+            // as a posting it cannot categorize, drops it, as Beancount does)
             for (id, at) in named.drain() {
                 use adzuki_core::data::ErrorKind::*;
                 let read = at.filter(|(f, _)| l.ledger.files.iter().any(|g| g.path == *f));
-                let broken = read.as_ref().is_some_and(|(f, _)| l.ledger.errors.iter().any(|e| e.file == *f && matches!(e.kind, LexerError | ParserError | ParserSyntaxError)));
+                let lines = |f: &str, r: &std::ops::Range<usize>| {
+                    let t = &texts[FILES.iter().position(|p| *p == f).unwrap()];
+                    let line = |at: usize| t[..at.min(t.len())].matches('\n').count() as u32 + 1;
+                    line(r.start)..=line(r.end.saturating_sub(1))
+                };
+                let broken = read.as_ref().is_some_and(|(f, r)| {
+                    l.ledger.errors.iter().any(|e| {
+                        e.file == *f && (matches!(e.kind, LexerError | ParserError | ParserSyntaxError) || lines(f, r).contains(&e.line))
+                    })
+                });
                 let found = now.get(&id).cloned();
                 if broken {
                     prop_assert!(found.is_none() || found == read, "{:?} in {:?}", id, found);
