@@ -8,12 +8,12 @@ use std::collections::HashMap;
 
 use adzuki_core::data::{self, Kind};
 use adzuki_core::{FileId, LineIndex, Span};
-use adzuki_engine::{Parsed, SourceFile};
+use adzuki_engine::{EntryId, Loaded, Parsed, SourceFile};
 use adzuki_syntax::options::OptValue;
 
 use crate::LedgerError;
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Ledger {
     /// Every file read, in the order they were parsed (the root first).
     pub files: Vec<String>,
@@ -24,13 +24,13 @@ pub struct Ledger {
     pub options: Vec<OptionEntry>,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct OptionEntry {
     pub name: String,
     pub value: OptionValue,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum OptionValue {
     Null,
     Bool {
@@ -54,13 +54,13 @@ pub enum OptionValue {
     },
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct OptionPair {
     pub key: String,
     pub value: OptionValue,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Directive {
     pub date: String,
     /// The `filename` and `lineno` Beancount reports: where the directive
@@ -75,7 +75,7 @@ pub struct Directive {
 }
 
 /// Where a directive's text is in its file.
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SourceRange {
     pub file: String,
     /// Byte offsets (UTF-8) of the text: from the date through the end of its
@@ -87,13 +87,13 @@ pub struct SourceRange {
     pub last_line: u32,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct MetaEntry {
     pub key: String,
     pub value: MetaValue,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum MetaValue {
     /// Strings, currencies and tags.
     Str {
@@ -122,7 +122,7 @@ pub enum MetaValue {
     },
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CurrencyNumber {
     pub currency: String,
     pub number: String,
@@ -130,13 +130,13 @@ pub struct CurrencyNumber {
 
 /// Either part is none where Beancount has `MISSING` (only on directives that
 /// failed to book).
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Amount {
     pub number: Option<String>,
     pub currency: Option<String>,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Posting {
     pub account: String,
     pub units: Option<Amount>,
@@ -149,7 +149,7 @@ pub struct Posting {
     pub line: u32,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum PostingCost {
     /// A booked lot.
     Cost {
@@ -171,14 +171,14 @@ pub enum PostingCost {
     },
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CustomValue {
     pub value: MetaValue,
     /// Python's type: `str`, `Decimal`, `date`, `bool`, `Amount` or `account`.
     pub type_name: String,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum DirectiveKind {
     Open {
         account: String,
@@ -240,6 +240,76 @@ pub enum DirectiveKind {
     },
 }
 
+/// What the next load's delta is taken against: the last load's directives, and the engine's id of each.
+pub(crate) struct Last {
+    pub(crate) generation: u64,
+    pub(crate) directives: Vec<Directive>,
+    ids: Vec<Option<EntryId>>,
+}
+
+/// A load as the change from the last one: for each directive, the index of the last load's directive it equals,
+/// if any; the directives themselves are in the [`Last`] made with it. The rest whole.
+pub(crate) struct Delta {
+    pub(crate) files: Vec<String>,
+    pub(crate) same: Vec<Option<u32>>,
+    pub(crate) errors: Vec<LedgerError>,
+    pub(crate) options: Vec<OptionEntry>,
+}
+
+/// `loaded` converted, as a [`Delta`] against `last` (none: no directive is the same), and what the next delta is
+/// taken against. Each directive is compared, as converted (every field, numbers as written), with the last load's
+/// directive with its id; a plugin's, with no id, with the one in the same place among those.
+pub(crate) fn convert_delta(loaded: Loaded, last: Option<&Last>, generation: u64) -> (Delta, Last) {
+    let Loaded {
+        ledger: parsed,
+        ids,
+    } = loaded;
+    let files = Files::new(&parsed.files);
+    let directives: Vec<Directive> = parsed
+        .directives
+        .iter()
+        .map(|d| directive(d, &files))
+        .collect();
+    let mut same = vec![None; directives.len()];
+    if let Some(l) = last {
+        let by_id: HashMap<EntryId, usize> = l
+            .ids
+            .iter()
+            .enumerate()
+            .filter_map(|(i, id)| id.map(|id| (id, i)))
+            .collect();
+        let mut made = l
+            .ids
+            .iter()
+            .enumerate()
+            .filter(|(_, id)| id.is_none())
+            .map(|(i, _)| i);
+        for (i, id) in ids.iter().enumerate() {
+            let j = match id {
+                Some(id) => by_id.get(id).copied(),
+                None => made.next(),
+            };
+            if let Some(j) = j.filter(|&j| l.directives[j] == directives[i]) {
+                same[i] = Some(u32::try_from(j).expect("fewer than 4G directives"));
+            }
+        }
+    }
+    let delta = Delta {
+        files: parsed.files.iter().map(|f| f.path.clone()).collect(),
+        same,
+        errors: parsed.errors.into_iter().map(LedgerError::from).collect(),
+        options: options(&parsed.options),
+    };
+    (
+        delta,
+        Last {
+            generation,
+            directives,
+            ids,
+        },
+    )
+}
+
 pub(crate) fn convert(parsed: Parsed) -> Ledger {
     let files = Files::new(&parsed.files);
     Ledger {
@@ -250,15 +320,17 @@ pub(crate) fn convert(parsed: Parsed) -> Ledger {
             .map(|d| directive(d, &files))
             .collect(),
         errors: parsed.errors.into_iter().map(LedgerError::from).collect(),
-        options: parsed
-            .options
-            .iter()
-            .map(|(name, v)| OptionEntry {
-                name: name.to_owned(),
-                value: option(v),
-            })
-            .collect(),
+        options: options(&parsed.options),
     }
+}
+
+fn options(all: &adzuki_syntax::options::Options) -> Vec<OptionEntry> {
+    all.iter()
+        .map(|(name, v)| OptionEntry {
+            name: name.to_owned(),
+            value: option(v),
+        })
+        .collect()
 }
 
 struct Files<'a> {

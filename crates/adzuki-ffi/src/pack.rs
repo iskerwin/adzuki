@@ -13,6 +13,11 @@
 //!   table index, `u32` and `i64` as they are, `bool` and option tags one byte
 //!   (0 none, 1 some), a list a `u32` count then its items, an enum a one-byte
 //!   case index (declaration order) then that case's fields.
+//!
+//! `load_delta`'s form starts `ADZ2` and the same string table, then the `u64`s `base` (the load it is the change
+//! from, 0 for none) and `generation` (this load's number), then the ledger with `directives` as runs: a `u32`
+//! count of runs, each a byte 0 with a `u32` start and a `u32` length (that many of `base`'s directives from the
+//! start), or a byte 1 with a `u32` count and that many directives.
 
 use std::collections::HashMap;
 
@@ -20,6 +25,7 @@ use crate::LedgerError;
 use crate::ledger::*;
 
 pub(crate) const MAGIC: &[u8; 4] = b"ADZ1";
+pub(crate) const DELTA: &[u8; 4] = b"ADZ2";
 
 #[derive(Default)]
 pub(crate) struct Packer {
@@ -55,9 +61,13 @@ impl Packer {
     }
 
     pub(crate) fn finish(self) -> Vec<u8> {
+        self.finish_as(MAGIC)
+    }
+
+    fn finish_as(self, magic: &[u8; 4]) -> Vec<u8> {
         let size: usize = self.table.iter().map(|s| 4 + s.len()).sum();
         let mut out = Vec::with_capacity(8 + size + self.body.len());
-        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(magic);
         out.extend_from_slice(&(self.table.len() as u32).to_le_bytes());
         for s in &self.table {
             out.extend_from_slice(&(s.len() as u32).to_le_bytes());
@@ -265,4 +275,42 @@ pub(crate) fn pack(ledger: &Ledger) -> Vec<u8> {
     let mut p = Packer::default();
     ledger.pack(&mut p);
     p.finish()
+}
+
+pub(crate) fn pack_delta(
+    delta: &Delta,
+    directives: &[Directive],
+    base: u64,
+    generation: u64,
+) -> Vec<u8> {
+    let mut p = Packer::default();
+    p.body.extend_from_slice(&base.to_le_bytes());
+    p.body.extend_from_slice(&generation.to_le_bytes());
+    delta.files.pack(&mut p);
+    // runs of directives the same as base's consecutive ones (0, start there), and runs of others (1, start here)
+    let mut runs: Vec<(u8, usize, usize)> = vec![];
+    for (i, same) in delta.same.iter().enumerate() {
+        match (same, runs.last_mut()) {
+            (Some(j), Some((0, start, len))) if *start + *len == *j as usize => *len += 1,
+            (Some(j), _) => runs.push((0, *j as usize, 1)),
+            (None, Some((1, _, len))) => *len += 1,
+            (None, _) => runs.push((1, i, 1)),
+        }
+    }
+    p.len(runs.len());
+    for (kind, start, len) in runs {
+        p.byte(kind);
+        if kind == 0 {
+            p.len(start);
+            p.len(len);
+        } else {
+            p.len(len);
+            for d in &directives[start..start + len] {
+                d.pack(&mut p);
+            }
+        }
+    }
+    delta.errors.pack(&mut p);
+    delta.options.pack(&mut p);
+    p.finish_as(DELTA)
 }

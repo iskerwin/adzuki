@@ -1,5 +1,6 @@
 //! Times what the app pays for a reload through `LedgerDb`, after changing one amount in memory (nothing is
-//! written): the engine's reload, then turning it into the FFI's `Ledger`, then packing it.
+//! written): the engine's reload, then turning it into the FFI's `Ledger`, then packing it; and `load_delta`, the
+//! change from the load before, with its size.
 //! `cargo run --release -p adzuki-ffi --example time_ledger_db -- LEDGER [N]`.
 
 use std::sync::Arc;
@@ -101,7 +102,26 @@ fn main() {
         db.set_file(path.clone(), edit(i + 1));
         packs.push(time(|| db.load_packed()).0);
     }
+    // a delta's own number: after the string table, the load it was taken against, then its own
+    fn number(bytes: &[u8]) -> u64 {
+        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        let mut at = 8;
+        for _ in 0..u32_at(4) {
+            at += 4 + u32_at(at);
+        }
+        u64::from_le_bytes(bytes[at + 8..at + 16].try_into().unwrap())
+    }
+    let (mut deltas, mut size) = (vec![], 0);
+    let mut generation = number(&db.load_delta(0));
+    for i in 0..n {
+        db.set_file(path.clone(), edit(i));
+        let (t, bytes) = time(|| db.load_delta(generation));
+        deltas.push(t);
+        size = bytes.len();
+        generation = number(&bytes);
+    }
     println!("after one amount changed, in {path}:");
     println!("  engine reload + convert: median {}", median(loads));
     println!("  engine reload + convert + pack: median {}", median(packs));
+    println!("  load_delta: median {} ({size} bytes)", median(deltas));
 }

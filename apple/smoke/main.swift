@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.3.0-m2", "version is \(version())")
+check(version() == "0.4.0-m2", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
@@ -157,4 +157,28 @@ check(db.loadPacked() == loadPacked(root: "/k/main.bean", source: Files(kept.fil
 let reread = db.loadLedger()
 check("\(reread)" == "\(db.load())", "LedgerDb.loadLedger equals load")
 check(reread.directives.count == 3, "LedgerDb reload \(reread.directives.count)")
+// loadLedger(since:): each load sent as the change from the one before equals load(), whatever changed
+var held = db.loadLedger(since: nil)
+check("\(held.ledger)" == "\(db.load())", "loadLedger(since: nil) equals load")
+let lunch = "2025-01-02 * \"lunch\"\n  Expenses:Food  12.50 CNY\n  Assets:Cash\n"
+for (what, text) in [
+    ("nothing changed", more),
+    ("an amount, the same length", more.replacingOccurrences(of: "12.50", with: "13.50")),
+    ("an entry in front", start + lunch.replacingOccurrences(of: "lunch", with: "tea") + lunch),
+    ("a line in front", "\n" + start + lunch),
+    ("an entry at the end dated first", "\n" + start + lunch + "2024-12-31 open Assets:Bank\n"),
+    ("that entry gone, the rest kept from after it", "\n" + start + lunch),
+    ("the same number written another way", start + lunch.replacingOccurrences(of: "12.50", with: "012.5")),
+    ("an entry gone", start),
+] {
+    kept.files["/k/main.bean"] = text
+    db.setFile(path: "/k/main.bean", text: text)
+    let next = db.loadLedger(since: held)
+    check(next.generation == held.generation + 1, "loadLedger(since:) numbers its loads (\(what))")
+    check("\(next.ledger)" == "\(load(root: "/k/main.bean", source: Files(kept.files)))", "loadLedger(since:) equals a fresh load: \(what)")
+    held = next
+}
+// against a load it does not hold any more: everything sent
+let again = db.loadLedger(since: nil)
+check("\(again.ledger)" == "\(held.ledger)", "loadLedger(since: nil) after others")
 print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")
