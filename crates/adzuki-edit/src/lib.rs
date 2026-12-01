@@ -2,6 +2,7 @@
 
 pub mod format;
 pub mod intent;
+pub mod print;
 pub mod text;
 
 pub use format::{Style, format, format_edits};

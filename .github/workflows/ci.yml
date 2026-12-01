@@ -55,6 +55,7 @@ jobs:
           uv run fuzz_full.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-full"
           uv run fuzz_plugins.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-plugins"
           uv run fmt_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
+          uv run print_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" ledgers
           uv run doctor_context.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 30
           uv run doctor_region.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 20
           uv run query_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" queries.bql --messages --text
@@ -63,7 +64,7 @@ jobs:
           uv run query_diff.py ../target/release/adzuki ledgers/render.beancount render.bql --messages --text
           uv run gen_printable.py --check
           uv run query_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" parse_errors.bql --messages --text
-          uv run fuzz_query.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/periods.beancount ledgers/render.beancount --cases 300 --seed 1 --keep "$RUNNER_TEMP/fuzz-query"
+          uv run fuzz_query.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/periods.beancount ledgers/render.beancount ledgers/print.beancount --cases 300 --seed 1 --keep "$RUNNER_TEMP/fuzz-query"
           uv run query_catalog.py --check ../target/release/adzuki
 
   apple:

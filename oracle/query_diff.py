@@ -35,6 +35,36 @@ def sorted_sets(text: str) -> str:
     return FROZENSET.sub(lambda m: 'frozenset({' + ', '.join(sorted(m.group(1).split(', '))) + '})', text)
 
 
+ENTRY = re.compile(r"\d{4}-\d\d-\d\d \S+")
+
+
+def sorted_ties(text: str) -> str:
+    """A PRINT's entries with those tied on date and type sorted: plugins insert some from a set, which Python orders
+    by hash, adzuki by account and currency (deviation 12). Blank lines keep their places."""
+    chunks: list[list[str]] = []  # [blank lines before, the entry's lines]
+    blank = ''
+    for line in text.splitlines(keepends=True):
+        if line == '\n':
+            blank += line
+        elif ENTRY.match(line) or not chunks:
+            chunks.append([blank, line])
+            blank = ''
+        else:
+            chunks[-1][1] += blank + line
+            blank = ''
+    out = []
+    i = 0
+    while i < len(chunks):
+        m = ENTRY.match(chunks[i][1])
+        j = i + 1
+        while m and j < len(chunks) and (n := ENTRY.match(chunks[j][1])) and n.group() == m.group():
+            j += 1
+        group = chunks[i:j]
+        out.extend(b + e for (b, _), e in zip(group, sorted(e for _, e in group)))
+        i = j
+    return ''.join(out) + blank
+
+
 def unrendered(want: dict) -> bool:
     """Whether beanquery answered but its text renderer raised (so there is no text to compare)."""
     return isinstance(want.get('text'), dict)
@@ -42,11 +72,13 @@ def unrendered(want: dict) -> bool:
 
 def text_difference(want: dict, got: dict) -> str | None:
     """How adzuki's text differs from beanquery's, byte for byte but for the order in sets (deviation 16), or None.
-    Not compared: a PRINT (no text yet), a result with an `id` column, and text beanquery's renderer failed to write."""
+    Not compared: a result with an `id` column, and text beanquery's renderer failed to write."""
     w, g = want.get('text'), got.get('text')
     if not isinstance(w, str) or any(name == 'id' for name, _ in want['columns']):
         return None
     w = sorted_sets(w)
+    if got['q'].lstrip()[:5].upper() == 'PRINT':
+        w, g = sorted_ties(w), sorted_ties(g or '')
     if w == g:
         return None
     wl, gl = w.splitlines(keepends=True), (g or '').splitlines(keepends=True)

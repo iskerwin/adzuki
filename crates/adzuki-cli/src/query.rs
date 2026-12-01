@@ -23,12 +23,21 @@ pub fn run(
         return ExitCode::FAILURE;
     };
     let parsed = load(&crate::absolute(ledger), &FsSource, Stage::Full);
-    // the result, and its text unless it is a PRINT's entries
+    // the result, and its text: a table, or a PRINT's entries as ledger text
+    let commas = parsed.options.truthy("render_commas");
     let answer = |q: &str| {
         compile(q).map(|plan| {
             let t = execute(&parsed, &plan);
-            let text = (!plan.prints_entries()).then(|| render::text(&t, &parsed.display));
-            (t, text)
+            let text = if plan.prints_entries() {
+                let entries = t.rows.iter().flatten().filter_map(|v| match v {
+                    Value::Entry(d) => Some(&**d),
+                    _ => None,
+                });
+                adzuki_edit::print::entries(entries, commas)
+            } else {
+                render::text(&t, &parsed.display)
+            };
+            (t, Some(text))
         })
     };
     if let Some(file) = dump {
@@ -46,14 +55,8 @@ pub fn run(
         return ExitCode::FAILURE;
     };
     match answer(q) {
-        Ok((_, Some(text))) => {
-            print!("{text}");
-            ExitCode::SUCCESS
-        }
-        Ok((t, None)) => {
-            for r in &t.rows {
-                println!("{}", r.iter().map(canon).collect::<Vec<_>>().join("\t"));
-            }
+        Ok((_, text)) => {
+            print!("{}", text.unwrap_or_default());
             ExitCode::SUCCESS
         }
         Err(e) => {

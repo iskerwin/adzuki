@@ -14,6 +14,7 @@ import sys
 
 from beancount import loader
 from beanquery import query, query_render, types
+from beanquery.render import beancount as print_render
 
 from beancount.core import data
 from beancount.core.inventory import Inventory
@@ -50,12 +51,14 @@ def canon(v) -> str:
     return plain(v)
 
 
-def text(cols, rows, options) -> str:
-    """The result as beanquery's shell prints it (`render.text`): nothing for no rows."""
-    if not rows:
-        return ''
+def text(cols, rows, options, prints: bool) -> str:
+    """The result as beanquery's shell prints it: a table (`render.text`, nothing for no rows), or a PRINT's entries
+    as ledger text (`render.beancount`)."""
     out = io.StringIO()
-    query_render.render_text(cols, rows, options['dcontext'], out)
+    if prints:
+        print_render.render(cols, rows, out, dcontext=options['dcontext'])
+    elif rows:
+        query_render.render_text(cols, rows, options['dcontext'], out)
     return out.getvalue()
 
 
@@ -68,7 +71,7 @@ def answer(entries, options, q: str) -> dict:
                                   'end': getattr(p, 'endpos', None), 'message': str(e)}}
     prints = q.lstrip()[:5].upper() == 'PRINT'
     try:
-        shown = None if prints else text(cols, rows, options)
+        shown = text(cols, rows, options, prints)
     except Exception as e:  # beanquery's renderer fails on some values: the kind is the class
         shown = {'kind': type(e).__name__, 'message': str(e)}
     return {'q': q, 'columns': [[c.name, types.name(c.datatype)] for c in cols],
