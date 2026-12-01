@@ -4,7 +4,6 @@
 //! The language is taken from beanquery's documentation and behavior (`oracle/query_dump.py`), never its code.
 
 mod ast;
-mod lexer;
 mod parser;
 
 pub use ast::{

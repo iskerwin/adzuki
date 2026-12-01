@@ -47,6 +47,47 @@ const REJECTED: &[&str] = &[
     "SELECT 1 = 1 = TRUE",
     "SELECT 1e3",
     "SELECT account AS x y",
+    "SELECT account NOT BETWEEN 1 AND 2",
+    "SELECT 1 AS 'x'",
+    "SELECT +(1)",
+    "SELECT (account).x",
+    "SELECT 1 IN (1, year)",
+    "SELECT 1 LIMIT 2 PIVOT BY 1, 2",
+    "SELECT 1 ORDER BY 1.5",
+    "SELECT 1 FROM open_date > 2014-01-01",
+];
+
+/// Statements that only beanquery's way of reading accepts.
+const READ_TOO: &[&str] = &[
+    "SELECT 1 IN (1,,2)",
+    "SELECT 'it''s'",
+    "SELECT 1; anything",
+    "SELECT * FROM #",
+    "SELECT count(, 1)",
+    "SELECT account = any(other_accounts)",
+    "SELECT 1 IN (SELECT 1)",
+    "SELECT account, year, count(*) GROUP BY 1, 2 PIVOT BY 1, 2 LIMIT 3",
+];
+
+/// Where beanquery puts the syntax error (`oracle/parse_errors.bql` has many more).
+const POSITIONS: &[(&str, usize)] = &[
+    // a reserved word where a name is wanted: its end
+    ("SELECT nosuch, DISTINCT x", 23),
+    ("SELECT * FROM FROM #postings LIMIT 6", 18),
+    ("BALANCES AT TRUE", 16),
+    // a clause left out after its first word: where reading stopped, at that word
+    ("SELECT year ORDER AND BY 1 LIMIT 12", 12),
+    ("SELECT * FROM #postings LIMIT", 24),
+    ("SELECT * FROM #documents LIMIT TRUE", 25),
+    // an integer read where one is wanted first
+    ("SELECT 1 ORDER BY 1.5", 19),
+    ("SELECT 1 GROUP BY 2014-01-01", 22),
+    // inside a call, a list, a comment
+    ("SELECT count(*, 1)", 13),
+    ("SELECT 1 IN (1, year)", 16),
+    ("SELECT 1 /* unterminated", 10),
+    ("SELECT 1 FROM OPEN ON year", 22),
+    ("SELECT 1 FROM CLOSE ON x", 20),
 ];
 
 #[test]
@@ -56,6 +97,35 @@ fn reads_what_beanquery_reads() {
             panic!("{q}: {e}");
         }
     }
+}
+
+#[test]
+fn reads_beanquery_quirks() {
+    for q in READ_TOO {
+        if let Err(e) = parse(q) {
+            panic!("{q}: {e}");
+        }
+    }
+}
+
+#[test]
+fn errors_where_beanquery_puts_them() {
+    for (q, at) in POSITIONS {
+        assert_eq!(parse(q).map(|_| ()).unwrap_err().at, *at, "{q}");
+    }
+}
+
+#[test]
+fn names_are_lowercased_unless_quoted() {
+    let Statement::Select(s) = parse("SELECT Account AS aOR, 1 AS \"Bar\"").unwrap() else {
+        panic!()
+    };
+    let Targets::List(ts) = &s.targets else {
+        panic!()
+    };
+    assert_eq!(ts[0].expr.kind, ExprKind::Name("account".into()));
+    assert_eq!(ts[0].alias.as_deref(), Some("aor"));
+    assert_eq!(ts[1].alias.as_deref(), Some("Bar"));
 }
 
 #[test]

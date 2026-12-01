@@ -77,8 +77,15 @@ pub enum Node {
     Cast(Box<Typed>),
     And(Box<Typed>, Box<Typed>),
     Or(Box<Typed>, Box<Typed>),
-    /// `(a, b, …)`, the right side of `IN`.
-    List(Vec<Typed>),
+    /// A subquery's first column, as a list (null if it has no rows); run once, when first read.
+    Subquery(Box<Plan>),
+    /// `left op ANY(right)` (or `ALL`), `op` one of `OPERATORS`' comparisons.
+    Quantified {
+        op: Op,
+        all: bool,
+        left: Box<Typed>,
+        right: Box<Typed>,
+    },
     /// An attribute of a structured value, by its index in the type's attributes.
     Attr(Box<Typed>, usize),
     /// `dict[key]`.
@@ -153,14 +160,15 @@ type Read = (Source, Vec<(String, Type)>, Entries, Option<Typed>);
 fn reads_columns(n: &Node) -> bool {
     match n {
         Node::Column(_) | Node::Row => true,
-        Node::Const(_) | Node::Aggregate(_) => false,
-        Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
-            a.iter().any(|x| reads_columns(&x.node))
-        }
+        Node::Const(_) | Node::Aggregate(_) | Node::Subquery(_) => false,
+        Node::Func(_, a) | Node::Op(_, a) => a.iter().any(|x| reads_columns(&x.node)),
         Node::Cast(a) | Node::Attr(a, _) => reads_columns(&a.node),
-        Node::And(a, b) | Node::Or(a, b) | Node::Subscript(a, b) => {
-            reads_columns(&a.node) || reads_columns(&b.node)
-        }
+        Node::And(a, b)
+        | Node::Or(a, b)
+        | Node::Subscript(a, b)
+        | Node::Quantified {
+            left: a, right: b, ..
+        } => reads_columns(&a.node) || reads_columns(&b.node),
     }
 }
 
@@ -168,12 +176,17 @@ fn reads_columns(n: &Node) -> bool {
 fn aggregates_in(n: &Node) -> Vec<usize> {
     match n {
         Node::Aggregate(i) => vec![*i],
-        Node::Column(_) | Node::Row | Node::Const(_) => Vec::new(),
-        Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
+        Node::Column(_) | Node::Row | Node::Const(_) | Node::Subquery(_) => Vec::new(),
+        Node::Func(_, a) | Node::Op(_, a) => {
             a.iter().flat_map(|x| aggregates_in(&x.node)).collect()
         }
         Node::Cast(a) | Node::Attr(a, _) => aggregates_in(&a.node),
-        Node::And(a, b) | Node::Or(a, b) | Node::Subscript(a, b) => {
+        Node::And(a, b)
+        | Node::Or(a, b)
+        | Node::Subscript(a, b)
+        | Node::Quantified {
+            left: a, right: b, ..
+        } => {
             let mut v = aggregates_in(&a.node);
             v.extend(aggregates_in(&b.node));
             v
@@ -213,7 +226,7 @@ pub fn compile(text: &str) -> Result<Plan, Error> {
         message: "syntax error".into(),
     })?;
     match statement {
-        Statement::Select(s) => Compiler { text }.select(&s),
+        Statement::Select(s) => Compiler { text }.select(&s, "postings"),
         Statement::Balances { at, from, filter } => {
             Compiler { text }.balances(at.as_deref(), from.as_ref(), filter.as_ref())
         }
@@ -222,6 +235,9 @@ pub fn compile(text: &str) -> Result<Plan, Error> {
         }
         Statement::Print { from } => Compiler { text }.print(from.as_ref()),
         Statement::CreateTable { .. } => Err(err(None, "not supported yet")),
+        Statement::Insert { table, span } => {
+            Err(err(Some(span), format!("table \"{table}\" does not exist")))
+        }
     }
 }
 
@@ -238,18 +254,61 @@ fn matches(param: Type, arg: Type) -> bool {
     param == Type::Any || param == arg || (param == Type::Dict && arg == Type::Metadata)
 }
 
-/// The first of `name`'s signatures whose parameters `args` match.
+/// The types an argument of type `t` is also taken as, as Python's classes are: a bool is an int.
+fn bases(t: Type) -> &'static [Type] {
+    match t {
+        Type::Bool => &[Type::Bool, Type::Int],
+        Type::Int => &[Type::Int],
+        _ => &[],
+    }
+}
+
+/// Each combination of the arguments' types and their bases, the first argument's changing slowest (Python's
+/// `itertools.product`).
+fn signatures(args: &[Type]) -> Vec<Vec<Type>> {
+    args.iter().fold(vec![Vec::new()], |acc, t| {
+        let own = [*t];
+        let ts: &[Type] = if bases(*t).is_empty() {
+            &own
+        } else {
+            bases(*t)
+        };
+        acc.iter()
+            .flat_map(|prefix| {
+                ts.iter().map(move |t| {
+                    let mut v = prefix.clone();
+                    v.push(*t);
+                    v
+                })
+            })
+            .collect()
+    })
+}
+
+/// The first of `name`'s signatures whose parameters `args` match, trying each argument as its own type, then as
+/// its bases.
 fn function(name: &str, args: &[Type], aggregate: Option<bool>) -> Option<usize> {
-    FUNCTIONS.iter().position(|f| {
-        f.name == name
-            && aggregate.is_none_or(|a| a == f.aggregate)
-            && f.args.len() == args.len()
-            && f.args.iter().zip(args).all(|(p, a)| matches(*p, *a))
+    signatures(args).iter().find_map(|args| {
+        FUNCTIONS.iter().position(|f| {
+            f.name == name
+                && aggregate.is_none_or(|a| a == f.aggregate)
+                && f.args.len() == args.len()
+                && f.args.iter().zip(args).all(|(p, a)| matches(*p, *a))
+        })
     })
 }
 
 /// The first of `op`'s signatures that `args` match: an `object` operand read as the other one's type.
 fn operator(op: Op, args: &[Type]) -> Option<(usize, Vec<Option<Type>>)> {
+    // a unary operator takes a bool as an int too
+    if let [t] = args {
+        return signatures(&[*t]).iter().find_map(|a| {
+            OPERATORS
+                .iter()
+                .position(|o| o.op == op && o.args.len() == 1 && matches(o.args[0], a[0]))
+                .map(|i| (i, vec![None]))
+        });
+    }
     let object = args.iter().filter(|t| **t == Type::Object).count();
     let casts: Vec<Option<Type>> = if object == 1 && args.len() == 2 {
         let other = args[if args[0] == Type::Object { 1 } else { 0 }];
@@ -277,6 +336,41 @@ fn operator(op: Op, args: &[Type]) -> Option<(usize, Vec<Option<Type>>)> {
                 && o.args.iter().zip(&effective).all(|(p, a)| matches(*p, *a))
         })
         .map(|i| (i, casts))
+}
+
+/// A Python class's `__name__`, as beanquery's "not a list or set" message shows it.
+fn python_class(t: Type) -> &'static str {
+    match t {
+        Type::Null => "NoneType",
+        Type::Decimal => "Decimal",
+        Type::Amount => "Amount",
+        Type::Position => "Position",
+        Type::Inventory => "Inventory",
+        Type::Metadata => "dict",
+        t => t.name(),
+    }
+}
+
+/// How Python prints a class: `<class 'decimal.Decimal'>`.
+fn python_class_path(t: Type) -> String {
+    let path = match t {
+        Type::Decimal => "decimal.Decimal",
+        Type::Date => "datetime.date",
+        Type::Amount => "beancount.core.amount.Amount",
+        Type::Position => "beancount.core.position.Position",
+        Type::Inventory => "beancount.core.inventory.Inventory",
+        t => python_class(t),
+    };
+    format!("<class '{path}'>")
+}
+
+/// The table a SELECT without FROM inside a query reads: that query's table (`postings` inside a subquery's rows or
+/// `#`, which a nested query can't read here).
+fn inner_base(table: &str) -> &'static str {
+    catalog::TABLES
+        .iter()
+        .find(|(t, _)| *t == table)
+        .map_or("postings", |(t, _)| *t)
 }
 
 /// The name an operator has in beanquery's messages.
@@ -333,10 +427,14 @@ fn ast_repr(e: &bql::Expr) -> String {
     match &bare(e).kind {
         ExprKind::Literal(Literal::Int(n)) => n.clone(),
         ExprKind::Name(n) => format!("Column(name='{}')", n.to_lowercase()),
-        ExprKind::Call { name, args, .. } => format!(
+        ExprKind::Call { name, args, star } => format!(
             "Function(fname='{}', operands=[{}])",
             name.to_lowercase(),
-            args.iter().map(ast_repr).collect::<Vec<_>>().join(", ")
+            if *star {
+                "Asterisk()".to_owned()
+            } else {
+                args.iter().map(ast_repr).collect::<Vec<_>>().join(", ")
+            }
         ),
         _ => format!("{:?}", e.kind),
     }
@@ -393,8 +491,9 @@ impl Compiler<'_> {
         self.text_of(b)
     }
 
-    fn select(&self, s: &bql::Select) -> Result<Plan, Error> {
-        let (source, columns, entries, from) = self.source(s.from.as_ref(), "postings")?;
+    /// A `SELECT`; with no FROM it reads `base`: `postings`, or the table of the query it is part of.
+    fn select(&self, s: &bql::Select, base: &'static str) -> Result<Plan, Error> {
+        let (source, columns, entries, from) = self.source(s.from.as_ref(), base)?;
         let table = match &source {
             Source::Table(t) => *t,
             Source::Subquery(_) => "",
@@ -542,7 +641,7 @@ impl Compiler<'_> {
                     // Python can't hash these
                     if matches!(
                         t.ty,
-                        Type::Set | Type::Dict | Type::Metadata | Type::Inventory
+                        Type::Set | Type::Dict | Type::Metadata | Type::Inventory | Type::List
                     ) {
                         return Err(err(
                             None,
@@ -687,11 +786,16 @@ impl Compiler<'_> {
     }
 
     /// A function of one argument applied as `AT f` applies it, or beanquery's error.
-    fn at(&self, f: &str, arg: Typed) -> Result<Typed, Error> {
+    /// `f(arg)` for `AT f`. beanquery compiles BALANCES and JOURNAL as a SELECT it writes itself, so an unknown `f`
+    /// is reported at `f(position)` in that text, which starts at `offset`.
+    fn at(&self, f: &str, arg: Typed, offset: usize) -> Result<Typed, Error> {
         let name = f.to_lowercase();
         let Some(i) = function(&name, &[arg.ty], Some(false)) else {
             return Err(err(
-                None,
+                Some(Span {
+                    start: offset,
+                    end: offset + f.len() + "(position)".len(),
+                }),
                 format!(
                     "no function matches \"{name}({})\" name and argument types",
                     class_name(arg.ty)
@@ -736,7 +840,7 @@ impl Compiler<'_> {
         let position = Self::column(&columns, "position");
         let (arg, name) = match at {
             Some(f) => (
-                self.at(f, position)?,
+                self.at(f, position, 28)?,
                 format!("SUM({}(position))", f.to_lowercase()),
             ),
             None => (position, "SUM((position))".to_owned()),
@@ -821,8 +925,8 @@ impl Compiler<'_> {
             Some(f) => {
                 let f = f.to_lowercase();
                 (
-                    (format!("{f}(position)"), self.at(&f, col("position"))?),
-                    (format!("{f}(balance)"), self.at(&f, col("balance"))?),
+                    (format!("{f}(position)"), self.at(&f, col("position"), 150)?),
+                    (format!("{f}(balance)"), self.at(&f, col("balance"), 150)?),
                 )
             }
             None => (
@@ -919,12 +1023,16 @@ impl Compiler<'_> {
         };
         match from {
             None => Ok((Source::Table(base), table(base), Entries::default(), None)),
+            // `#` alone: beanquery's table of one row and no columns
+            Some(bql::From::Table(name, _)) if name.is_empty() => {
+                Ok((Source::Table(""), Vec::new(), Entries::default(), None))
+            }
             Some(bql::From::Table(name, span)) => match named(name) {
                 Some(t) => Ok((Source::Table(t), table(t), Entries::default(), None)),
                 None => Err(err(Some(*span), format!("table \"{name}\" does not exist"))),
             },
             Some(bql::From::Subquery(s)) => {
-                let plan = self.select(s)?;
+                let plan = self.select(s, base)?;
                 let columns = plan.result();
                 Ok((
                     Source::Subquery(Box::new(plan)),
@@ -939,18 +1047,16 @@ impl Compiler<'_> {
                 close,
                 clear,
             }) => {
-                // `FROM name` with no clauses: a column of the table first, then a table
+                // `FROM name`: a column of the table first, else that table, as it is (beanquery leaves out OPEN,
+                // CLOSE and CLEAR then); `(name)` and `+name` are the name
                 let columns = table(base);
-                let mut filter = filter.as_ref();
+                let filter = filter.as_ref();
                 if let Some(f) = filter
-                    && let ExprKind::Name(n) = &f.kind
-                    && !columns.iter().any(|(c, _)| c.eq_ignore_ascii_case(n))
+                    && let ExprKind::Name(n) = &bare(f).kind
+                    && !columns.iter().any(|(c, _)| c == n)
                     && let Some(t) = named(n)
                 {
-                    if open.is_none() && close.is_none() && !clear {
-                        return Ok((Source::Table(t), table(t), Entries::default(), None));
-                    }
-                    filter = None;
+                    return Ok((Source::Table(t), table(t), Entries::default(), None));
                 }
                 let scope = Scope {
                     table: base,
@@ -987,6 +1093,32 @@ impl Compiler<'_> {
         }
     }
 
+    /// The right side of `IN`, `ANY` and `ALL`: a subquery of one column, read as a list of that column's type
+    /// (returned), or any expression.
+    fn list_or_subquery(
+        &self,
+        e: &bql::Expr,
+        scope: &Scope,
+        aggs: &mut Vec<Aggregate>,
+    ) -> Result<(Typed, Option<Type>), Error> {
+        let ExprKind::Select(s) = &bare(e).kind else {
+            return Ok((self.expr(e, scope, aggs)?, None));
+        };
+        let plan = self.select(s, inner_base(scope.table))?;
+        let columns = plan.result();
+        if columns.len() != 1 {
+            return Err(err(Some(bare(e).span), "subquery has too many columns"));
+        }
+        let element = columns[0].1;
+        Ok((
+            Typed {
+                node: Node::Subquery(Box::new(plan)),
+                ty: Type::List,
+            },
+            Some(element),
+        ))
+    }
+
     fn expr(
         &self,
         e: &bql::Expr,
@@ -1005,14 +1137,7 @@ impl Compiler<'_> {
                     }),
                     None => Err(err(
                         span,
-                        format!(
-                            "column \"{n}\" not found in table \"{}\"",
-                            if scope.table.is_empty() {
-                                "postings"
-                            } else {
-                                scope.table
-                            }
-                        ),
+                        format!("column \"{n}\" not found in table \"{}\"", scope.table),
                     )),
                 }
             }
@@ -1035,6 +1160,16 @@ impl Compiler<'_> {
                 } else {
                     typed.iter().map(|t| t.ty).collect()
                 };
+                if lname == "coalesce" && tys.iter().any(|t| *t != tys[0]) {
+                    let found: Vec<&str> = tys.iter().map(|t| python_class(*t)).collect();
+                    return Err(err(
+                        span,
+                        format!(
+                            "coalesce() function arguments must have uniform type, found: {}",
+                            found.join(", ")
+                        ),
+                    ));
+                }
                 let Some(i) = function(&lname, &tys, None) else {
                     return Err(err(
                         span,
@@ -1049,8 +1184,11 @@ impl Compiler<'_> {
                 };
                 let f = &FUNCTIONS[i];
                 // `any` in, the argument's type out: first, last, min, max
-                let ty = if f.result == Type::Any {
-                    typed.first().map_or(Type::Any, |t| t.ty)
+                // sum(int) is typed as its operand: sum of bools is a bool (Python adds them as ints)
+                let operand_typed = f.result == Type::Any
+                    || (f.aggregate && f.name == "sum" && f.args == [Type::Int]);
+                let ty = if operand_typed {
+                    typed.first().map_or(f.result, |t| t.ty)
                 } else {
                     f.result
                 };
@@ -1114,47 +1252,101 @@ impl Compiler<'_> {
             }
             ExprKind::Binary(op, a, b) => {
                 let a = self.expr(a, scope, aggs)?;
-                let b = match (&b.kind, op) {
-                    (ExprKind::Tuple(items), BinaryOp::In | BinaryOp::NotIn) => {
-                        let items = items
-                            .iter()
-                            .map(|x| self.expr(x, scope, aggs))
-                            .collect::<Result<Vec<_>, _>>()?;
-                        Typed {
-                            node: Node::List(items),
-                            ty: Type::List,
-                        }
-                    }
+                let b = match op {
+                    BinaryOp::In | BinaryOp::NotIn => self.list_or_subquery(b, scope, aggs)?.0,
                     _ => self.expr(b, scope, aggs)?,
                 };
                 self.apply(op_of(*op), vec![a, b], e)
             }
-            ExprKind::Between {
-                value,
-                low,
-                high,
-                not,
-            } => {
+            ExprKind::Between { value, low, high } => {
                 let args = vec![
                     self.expr(value, scope, aggs)?,
                     self.expr(low, scope, aggs)?,
                     self.expr(high, scope, aggs)?,
                 ];
-                let t = self.apply(Op::Between, args, e)?;
-                if *not {
-                    let i = operator(Op::Not, &[Type::Bool]).expect("not").0;
-                    return Ok(Typed {
-                        node: Node::Op(i, vec![t]),
-                        ty: Type::Bool,
-                    });
-                }
-                Ok(t)
+                self.apply(Op::Between, args, e)
             }
+            // a column of the table by that name (as written), else the string
+            ExprKind::Quoted(q) => match scope.columns.iter().position(|(c, _)| c == q) {
+                Some(i) => Ok(Typed {
+                    node: Node::Column(i),
+                    ty: scope.columns[i].1,
+                }),
+                None => Ok(Typed {
+                    node: Node::Const(Value::Str(q.clone())),
+                    ty: Type::Str,
+                }),
+            },
+            ExprKind::Placeholder => Err(err(span, "a query parameter was not given")),
             ExprKind::IsNull(x, not) => {
                 let a = self.expr(x, scope, aggs)?;
                 self.apply(if *not { Op::IsNotNull } else { Op::IsNull }, vec![a], e)
             }
-            ExprKind::Tuple(_) => Err(err(span, "a list is only allowed after IN")),
+            // a list of literals is a constant
+            ExprKind::Tuple(items) => Ok(Typed {
+                node: Node::Const(Value::List(
+                    items
+                        .iter()
+                        .filter_map(|x| match &x.kind {
+                            ExprKind::Literal(l) => literal(l),
+                            ExprKind::Quoted(s) => Some(Value::Str(s.clone())),
+                            _ => None,
+                        })
+                        .collect(),
+                )),
+                ty: Type::List,
+            }),
+            ExprKind::Select(s) => {
+                let plan = self.select(s, inner_base(scope.table))?;
+                Ok(Typed {
+                    node: Node::Subquery(Box::new(plan)),
+                    ty: Type::List,
+                })
+            }
+            ExprKind::Quantified {
+                op,
+                all,
+                left,
+                right,
+            } => {
+                let (r, element) = self.list_or_subquery(right, scope, aggs)?;
+                let element = match (r.ty, element) {
+                    (_, Some(t)) => t,
+                    (Type::List | Type::Set | Type::FrozenSet, None) => Type::Object,
+                    (Type::StrSet, None) => Type::Str,
+                    (t, None) => {
+                        return Err(err(
+                            Some(right.span),
+                            format!("not a list or set but {}", python_class_path(t)),
+                        ));
+                    }
+                };
+                let l = self.expr(left, scope, aggs)?;
+                let op = op_of(*op);
+                if !OPERATORS
+                    .iter()
+                    .any(|o| o.op == op && o.args == [element, l.ty])
+                {
+                    return Err(err(
+                        span,
+                        format!(
+                            "operator \"{}({}, {})\" not supported",
+                            op_message_name(op),
+                            python_class(l.ty),
+                            python_class(element)
+                        ),
+                    ));
+                }
+                Ok(Typed {
+                    node: Node::Quantified {
+                        op,
+                        all: *all,
+                        left: Box::new(l),
+                        right: Box::new(r),
+                    },
+                    ty: Type::Bool,
+                })
+            }
             ExprKind::Attribute(base, name) => {
                 let b = self.expr(base, scope, aggs)?;
                 let Some(attrs) = catalog::attributes(b.ty) else {
@@ -1201,6 +1393,25 @@ impl Compiler<'_> {
             operator(op, &tys)
         };
         let Some((i, casts)) = lookup else {
+            // beanquery reads an untyped operand as the other's type (an int's as a decimal) before it gives up, and
+            // names the types it last tried
+            let mut tys = tys;
+            if tys.len() == 2 && !matches!(op, Op::In | Op::NotIn) {
+                let object = |t: Type| t == Type::Object;
+                if let Some(o) = (0..2).find(|&i| object(tys[i]) && !object(tys[1 - i])) {
+                    let other = tys[1 - o];
+                    if matches!(
+                        other,
+                        Type::Bool | Type::Date | Type::Decimal | Type::Int | Type::Str
+                    ) {
+                        tys[o] = if other == Type::Int {
+                            Type::Decimal
+                        } else {
+                            other
+                        };
+                    }
+                }
+            }
             let names: Vec<&str> = tys
                 .iter()
                 .map(|t| if *t == Type::Null { "NULL" } else { t.name() })
@@ -1255,7 +1466,6 @@ fn same(a: &Node, b: &Node, aggs: &[Aggregate]) -> bool {
         (Node::Func(f, x), Node::Func(g, y)) | (Node::Op(f, x), Node::Op(g, y)) => {
             f == g && all(x, y)
         }
-        (Node::List(x), Node::List(y)) => all(x, y),
         (Node::Cast(x), Node::Cast(y)) => same(&x.node, &y.node, aggs),
         (Node::Attr(x, i), Node::Attr(y, j)) => i == j && same(&x.node, &y.node, aggs),
         (Node::And(a1, b1), Node::And(a2, b2))
@@ -1271,13 +1481,14 @@ fn same(a: &Node, b: &Node, aggs: &[Aggregate]) -> bool {
 pub(crate) fn uses_aggregate(n: &Node) -> bool {
     match n {
         Node::Aggregate(_) => true,
-        Node::Column(_) | Node::Const(_) | Node::Row => false,
-        Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
-            a.iter().any(|x| uses_aggregate(&x.node))
-        }
+        Node::Column(_) | Node::Const(_) | Node::Row | Node::Subquery(_) => false,
+        Node::Func(_, a) | Node::Op(_, a) => a.iter().any(|x| uses_aggregate(&x.node)),
         Node::Cast(a) | Node::Attr(a, _) => uses_aggregate(&a.node),
-        Node::And(a, b) | Node::Or(a, b) | Node::Subscript(a, b) => {
-            uses_aggregate(&a.node) || uses_aggregate(&b.node)
-        }
+        Node::And(a, b)
+        | Node::Or(a, b)
+        | Node::Subscript(a, b)
+        | Node::Quantified {
+            left: a, right: b, ..
+        } => uses_aggregate(&a.node) || uses_aggregate(&b.node),
     }
 }

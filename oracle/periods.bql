@@ -95,3 +95,81 @@ SELECT close, 'name' FROM #accounts ORDER BY 2
 SELECT account, 'name', 3 FROM #accounts ORDER BY 3
 SELECT account, 'name', 3 FROM #accounts ORDER BY 2
 SELECT DISTINCT account, account FROM #accounts ORDER BY 2
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT (1, 2)
+SELECT 1 IN (1, 2)
+SELECT 'a' IN ('a',)
+SELECT 1 IN (1,,2)
+SELECT 1 IN (1, -2)
+SELECT 1 IN (1, year)
+SELECT account = any(other_accounts)
+SELECT 'a' = all(other_accounts)
+SELECT SELECT 1
+SELECT 1 IN (SELECT 1)
+SELECT 'it''s'
+SELECT "a""b"
+SELECT "abc"
+SELECT 1; foo
+SELECT 1 /* c */ LIMIT 2
+SELECT 1 /* unterminated
+SELECT 1 FROM open_date > 2014-01-01
+SELECT 1 AS as_x
+SELECT 1 AS "x y"
+SELECT 1 AS 'x'
+SELECT +(1)
+SELECT (account).x
+SELECT +account.x
+SELECT NULL(1)
+SELECT null
+SELECT * FROM #
+SELECT * FROM "postings" LIMIT 1
+SELECT account NOT BETWEEN 1 AND 2
+SELECT 1 LIMIT 2 PIVOT BY 1, 2
+SELECT account, year, count(*) GROUP BY 1, 2 PIVOT BY 1, 2 LIMIT 3
+SELECT 1 ORDER BY 1.5
+SELECT 1 ORDER BY 1 + 1
+SELECT 1 GROUP BY 2014-01-01
+SELECT 1 FROM year = 2014 OPEN ON 2014-01-01
+SELECT 1 FROM OPEN ON year
+SELECT 1 FROM CLOSE ON x
+SELECT 1 FROM CLOSE
+SELECT 1 FROM CLEAR
+SELECT count() 
+SELECT count(*, 1)
+SELECT 2014-01-012
+SELECT 1.5.5
+SELECT .5
+SELECT 1.
+SELECT account FROM #postings WHERE account ~ 'x' AND NOT year IN (2014, 2015)
+JOURNAL AT 1
+JOURNAL "Assets"
+BALANCES FROM #postings
+PRINT FROM year = 2014
+INSERT INTO t VALUES (1)
+SELECT 1 ;
+SELECT TRUEx
+SELECT x.BY
+SELECT account['k']
+SELECT meta['k']['j']
+SELECT 1 IS NOT NULL IS NULL
+SELECT 1 = 2 = 3
+SELECT NOT NOT TRUE
+SELECT -  -1
+SELECT 1 - - 1
+SELECT 'Assets:Bank' = any(SELECT account FROM #accounts)
+SELECT 'x' = all(SELECT account FROM #accounts)
+SELECT account IN (SELECT account, 1 FROM #accounts)
+SELECT 1 = any(tags)
+SELECT 'a' = any(account)
+SELECT year IN (SELECT year FROM #postings WHERE year > 3000)
+SELECT abs(TRUE), -TRUE, str(TRUE + 1)
+SELECT "account", "nosuch", ("account", 'x') LIMIT 2
+SELECT 1 FROM #
+SELECT ACCOUNT AS Foo, "X" AS "Bar" LIMIT 1
+SELECT repr(tags), repr(links), repr(accounts) FROM #postings WHERE length(accounts) < 2 LIMIT 20
+SELECT repr(tags) FROM #notes LIMIT 3
+SELECT repr(entry.tags) LIMIT 3
+BALANCES AT nosuch
+JOURNAL AT nosuch
+JOURNAL "Assets" AT nosuch FROM year = 2020
+BALANCES AT NoSuchFn WHERE year = 2020

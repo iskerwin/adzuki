@@ -88,8 +88,13 @@ fn canon(v: &Value) -> String {
             ps.sort();
             ps.join("; ")
         }
-        Value::Set(s) | Value::List(s) => {
+        Value::Set(s) => {
             let mut s = s.clone();
+            s.sort();
+            s.join(",")
+        }
+        Value::List(s) => {
+            let mut s: Vec<String> = s.iter().map(canon).collect();
             s.sort();
             s.join(",")
         }

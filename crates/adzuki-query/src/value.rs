@@ -103,7 +103,8 @@ pub enum Value {
     /// Metadata as beanquery reads it: `filename`, `lineno`, then the entry's own keys in order.
     Dict(Vec<(String, Value)>),
     /// An Open's currencies.
-    List(Vec<String>),
+    /// A Python list: an Open's currencies, a list of literals, a subquery's column.
+    List(Vec<Value>),
     /// A calendar interval.
     Interval(Interval),
     /// An entry: an Open, a Close or a Transaction, read through its attributes.
@@ -211,7 +212,9 @@ impl Value {
                     (a.iter().collect(), b.iter().collect());
                 x == y
             }
-            (V::List(a), V::List(b)) => a == b,
+            (V::List(a), V::List(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.py_eq(y))
+            }
             (V::Amount(an, ac), V::Amount(bn, bc)) => ac == bc && an.cmp_value(*bn).is_eq(),
             (V::Position(a), V::Position(b)) => position_eq(a, b),
             (V::Inventory(a), V::Inventory(b)) => {
@@ -235,7 +238,11 @@ impl Value {
                     (a.iter().collect(), b.iter().collect());
                 x.len() < y.len() && x.is_subset(&y)
             }
-            (V::List(a), V::List(b)) => a < b,
+            // the first pair not equal decides; else the shorter
+            (V::List(a), V::List(b)) => match a.iter().zip(b).find(|(x, y)| !x.py_eq(y)) {
+                Some((x, y)) => x.py_lt(y),
+                None => a.len() < b.len(),
+            },
             _ => self.order(other).is_lt(),
         }
     }
@@ -346,12 +353,21 @@ impl fmt::Display for Value {
             Self::Date(d) => write!(f, "{d}"),
             Self::Amount(n, c) => write!(f, "{n} {c}"),
             Self::Position(p) => f.write_str(&position_text(p)),
+            // as Python's `str(Inventory)`: the positions sorted
             Self::Inventory(i) => write!(
                 f,
                 "({})",
-                i.iter().map(position_text).collect::<Vec<_>>().join(", ")
+                sorted_positions(i)
+                    .into_iter()
+                    .map(position_text)
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
-            Self::Set(s) | Self::List(s) => write!(f, "{}", s.join(", ")),
+            Self::Set(s) => write!(f, "{}", s.join(", ")),
+            Self::List(s) => {
+                let items: Vec<String> = s.iter().map(ToString::to_string).collect();
+                write!(f, "{}", items.join(", "))
+            }
             Self::Dict(d) => write!(
                 f,
                 "{{{}}}",

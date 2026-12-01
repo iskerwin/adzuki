@@ -55,6 +55,8 @@ struct Ctx<'r, 'a> {
 /// Runs a plan.
 pub fn run(ledger: &Parsed, plan: &Plan) -> Table {
     let mut ev = Eval {
+        ledger,
+        subqueries: HashMap::new(),
         regexes: HashMap::new(),
         env: Env::new(ledger),
         running: Inventory::default(),
@@ -105,7 +107,10 @@ impl Env {
     }
 }
 
-struct Eval {
+struct Eval<'l> {
+    ledger: &'l Parsed,
+    /// Each subquery's value, by its plan, once read.
+    subqueries: HashMap<*const Plan, Value>,
     regexes: HashMap<(String, bool), Option<Regex>>,
     env: Env,
     /// The postings whose `balance` has been read, summed: beanquery adds a posting the first time its balance is
@@ -366,7 +371,7 @@ impl Row<'_> {
                             .collect();
                         others.sort();
                         others.dedup();
-                        Value::List(others)
+                        Value::List(others.into_iter().map(Value::Str).collect())
                     }
                     "number" => opt(pos.as_ref(), |p| Value::Decimal(p.number)),
                     "currency" => opt(pos.as_ref(), |p| Value::Str(p.currency.clone())),
@@ -401,6 +406,7 @@ fn table_rows<'a>(ledger: &'a Parsed, table: &str, entries: &[&'a Arc<Directive>
             .collect()
     };
     match table {
+        "" => vec![Row::Values(Vec::new())],
         "postings" => {
             let mut out = Vec::new();
             for d in entries {
@@ -478,7 +484,8 @@ fn truthy(v: &Value) -> bool {
         Value::Int(i) => *i != 0,
         Value::Decimal(d) => !d.is_zero(),
         Value::Str(s) => !s.is_empty(),
-        Value::Set(s) | Value::List(s) => !s.is_empty(),
+        Value::Set(s) => !s.is_empty(),
+        Value::List(s) => !s.is_empty(),
         Value::Dict(d) => !d.is_empty(),
         Value::Inventory(i) => !i.is_empty(),
         _ => true,
@@ -584,7 +591,7 @@ fn order(a: &Value, b: &Value) -> Ordering {
     a.order(b)
 }
 
-impl Eval {
+impl Eval<'_> {
     /// A compiled pattern, ignoring case (`~`, `!~` and the functions) or not (`?~`).
     fn regex_case(&mut self, pattern: &str, ignore_case: bool) -> Option<&Regex> {
         self.regexes
@@ -656,12 +663,54 @@ impl Eval {
                 }
             }
             Node::Cast(a) => cast(self.eval(a, ctx), t.ty),
-            Node::List(items) => Value::Dict(
-                items
-                    .iter()
-                    .map(|x| (String::new(), self.eval(x, ctx)))
-                    .collect(),
-            ),
+            Node::Subquery(plan) => {
+                let key: *const Plan = &**plan;
+                if let Some(v) = self.subqueries.get(&key) {
+                    return v.clone();
+                }
+                // the outer query's running balance is its own
+                let running = std::mem::take(&mut self.running);
+                let table = self.run(self.ledger, plan);
+                self.running = running;
+                let column: Vec<Value> = table
+                    .rows
+                    .into_iter()
+                    .filter_map(|r| r.into_iter().next())
+                    .collect();
+                // no rows: null
+                let v = if column.is_empty() {
+                    Value::Null
+                } else {
+                    Value::List(column)
+                };
+                self.subqueries.insert(key, v.clone());
+                v
+            }
+            Node::Quantified {
+                op,
+                all,
+                left,
+                right,
+            } => {
+                let l = self.eval(left, ctx);
+                if matches!(l, Value::Null) {
+                    return Value::Null;
+                }
+                let items = match self.eval(right, ctx) {
+                    Value::Null => return Value::Null,
+                    Value::List(v) => v,
+                    Value::Set(s) => s.into_iter().map(Value::Str).collect(),
+                    _ => return Value::Null,
+                };
+                let mut hits = items
+                    .into_iter()
+                    .map(|x| matches!(self.operator(*op, vec![l.clone(), x]), Value::Bool(true)));
+                Value::Bool(if *all {
+                    hits.all(|h| h)
+                } else {
+                    hits.any(|h| h)
+                })
+            }
             Node::Attr(base, i) => attribute(self.eval(base, ctx), *i),
             Node::Subscript(base, k) => {
                 let (b, k) = (self.eval(base, ctx), self.eval(k, ctx));
@@ -674,10 +723,20 @@ impl Eval {
                 }
             }
             Node::Func(i, args) => {
-                let a: Vec<Value> = args.iter().map(|x| self.eval(x, ctx)).collect();
+                let a = as_params(
+                    FUNCTIONS[*i].args,
+                    args.iter().map(|x| self.eval(x, ctx)).collect(),
+                );
                 // beanquery's functions give null for a null argument (all of them evaluated first); getitem is the
                 // exception, and the columns some functions are given are not arguments
                 let f = &FUNCTIONS[*i];
+                // Python's repr of a set depends on its class: an entry's tags and links are frozensets, `accounts`
+                // a set
+                if f.name == "repr"
+                    && let (Some(arg), Value::Set(s)) = (args.first(), &a[0])
+                {
+                    return Value::Str(set_repr(s, arg.ty != Type::StrSet));
+                }
                 if f.name != "getitem"
                     && a[..f.args.len().min(a.len())]
                         .iter()
@@ -691,7 +750,10 @@ impl Eval {
                 }
             }
             Node::Op(i, args) => {
-                let a: Vec<Value> = args.iter().map(|x| self.eval(x, ctx)).collect();
+                let a = as_params(
+                    OPERATORS[*i].args,
+                    args.iter().map(|x| self.eval(x, ctx)).collect(),
+                );
                 self.operator(OPERATORS[*i].op, a)
             }
         }
@@ -853,10 +915,11 @@ impl Eval {
             }
             Op::In | Op::NotIn => {
                 let found = match &a[1] {
-                    V::Set(s) | V::List(s) => match &a[0] {
+                    V::Set(s) => match &a[0] {
                         V::Str(x) => s.contains(x),
                         _ => false,
                     },
+                    V::List(s) => s.iter().any(|x| x.py_eq(&a[0])),
                     V::Dict(d) => d.iter().any(|(k, v)| {
                         if k.is_empty() {
                             order(v, &a[0]) == Ordering::Equal && v.ty() == a[0].ty()
@@ -997,7 +1060,8 @@ impl Eval {
                 V::Str(parts[..usize::try_from(n).unwrap_or(0)].join(":"))
             }
             ("length", [V::Str(s)]) => V::Int(s.chars().count() as i64),
-            ("length", [V::Set(s) | V::List(s)]) => V::Int(s.len() as i64),
+            ("length", [V::Set(s)]) => V::Int(s.len() as i64),
+            ("length", [V::List(s)]) => V::Int(s.len() as i64),
             ("lower", [V::Str(s)]) => V::Str(s.to_lowercase()),
             ("upper", [V::Str(s)]) => V::Str(s.to_uppercase()),
             ("maxwidth", [V::Str(s), V::Int(n)]) => {
@@ -1040,10 +1104,18 @@ impl Eval {
                     String::new()
                 })
             }
-            ("joinstr", [V::Set(s) | V::List(s)]) => V::Str(s.join(",")),
+            ("joinstr", [V::Set(s)]) => V::Str(s.join(",")),
+            ("joinstr", [V::List(s)]) => match strings(s) {
+                Some(s) => V::Str(s.join(",")),
+                None => V::Null,
+            },
             // Python's `re` without flags: case matters. findfirst matches at the start, over the values sorted
-            ("findfirst", [V::Str(p), V::Set(s) | V::List(s)]) => {
-                let mut sorted = s.clone();
+            ("findfirst", [V::Str(p), v @ (V::Set(_) | V::List(_))]) => {
+                let mut sorted = match v {
+                    V::Set(s) => s.clone(),
+                    V::List(s) => strings(s).unwrap_or_default(),
+                    _ => unreachable!(),
+                };
                 sorted.sort();
                 match self.regex_case(&format!("^(?:{p})"), false) {
                     Some(r) => sorted
@@ -1079,10 +1151,15 @@ impl Eval {
                     _ => V::Null,
                 }
             }
-            ("splitcomp", [V::Str(s), V::Str(sep), V::Int(n)]) => usize::try_from(*n)
-                .ok()
-                .and_then(|n| s.split(sep.as_str()).nth(n))
-                .map_or(V::Null, |x| V::Str(x.to_owned())),
+            // Python's `s.split(sep)[n]`: a negative n counts from the end
+            ("splitcomp", [V::Str(s), V::Str(sep), V::Int(n)]) if !sep.is_empty() => {
+                let parts: Vec<&str> = s.split(sep.as_str()).collect();
+                let i = if *n < 0 { *n + parts.len() as i64 } else { *n };
+                usize::try_from(i)
+                    .ok()
+                    .and_then(|i| parts.get(i))
+                    .map_or(V::Null, |x| V::Str((*x).to_owned()))
+            }
             ("int", [v]) => match v {
                 V::Int(i) => V::Int(*i),
                 V::Bool(b) => V::Int(i64::from(*b)),
@@ -1684,7 +1761,9 @@ fn attribute(v: Value, i: usize) -> Value {
                     return V::Str(account.clone());
                 }
                 (Kind::Open { currencies, .. }, 3) => {
-                    return opt(currencies.clone(), V::List);
+                    return opt(currencies.as_ref(), |c| {
+                        V::List(c.iter().cloned().map(V::Str).collect())
+                    });
                 }
                 (Kind::Open { booking, .. }, 4) => {
                     return opt(booking.as_ref(), |b| {
@@ -1754,6 +1833,42 @@ fn arith(op: Op, a: &Value, b: &Value) -> Value {
             }
         }
     }
+}
+
+/// Arguments as a signature takes them: a bool passed where an int is taken is that int (compile's `bases`).
+fn as_params(params: &[Type], mut args: Vec<Value>) -> Vec<Value> {
+    for (p, a) in params.iter().zip(args.iter_mut()) {
+        if *p == Type::Int
+            && let Value::Bool(b) = a
+        {
+            *a = Value::Int(i64::from(*b));
+        }
+    }
+    args
+}
+
+/// Python's `repr()` of a set of strings. With more than one item Python's order is its hash order, which changes
+/// from run to run; they are sorted here (deviations.md).
+fn set_repr(items: &[String], frozen: bool) -> String {
+    let mut items: Vec<String> = items.iter().map(|s| repr(&Value::Str(s.clone()))).collect();
+    items.sort();
+    match (items.is_empty(), frozen) {
+        (true, true) => "frozenset()".into(),
+        (true, false) => "set()".into(),
+        (false, true) => format!("frozenset({{{}}})", items.join(", ")),
+        (false, false) => format!("{{{}}}", items.join(", ")),
+    }
+}
+
+/// A list's items, if all are strings.
+fn strings(items: &[Value]) -> Option<Vec<String>> {
+    items
+        .iter()
+        .map(|v| match v {
+            Value::Str(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Python's `int(Decimal)`: toward zero.
@@ -1831,14 +1946,13 @@ fn aggregate(name: &str, has_arg: bool, result: Type, vals: Vec<Value>) -> Value
             .unwrap_or(Value::Null),
         // a sum starts from zero, so a group of nulls sums to zero (an empty inventory)
         _ => match result {
-            Type::Int => Value::Int(
+            // a sum of bools counts the true ones
+            Type::Int | Type::Bool => Value::Int(
                 present()
-                    .filter_map(|v| {
-                        if let Value::Int(i) = v {
-                            Some(*i)
-                        } else {
-                            None
-                        }
+                    .filter_map(|v| match v {
+                        Value::Int(i) => Some(*i),
+                        Value::Bool(b) => Some(i64::from(*b)),
+                        _ => None,
                     })
                     .sum(),
             ),

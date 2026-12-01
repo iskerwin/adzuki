@@ -26,10 +26,16 @@ pub enum Statement {
     Print {
         from: Option<From>,
     },
-    /// `CREATE TABLE name (column type, …)`
+    /// `CREATE TABLE name (column type, …) [USING 'source']`, `CREATE TABLE name USING 'source'` or
+    /// `CREATE TABLE name AS SELECT …`
     CreateTable {
         name: String,
         columns: Vec<(String, String)>,
+    },
+    /// `INSERT INTO table [(column, …)] VALUES (expression, …)`
+    Insert {
+        table: String,
+        span: Span,
     },
 }
 
@@ -104,19 +110,31 @@ pub enum ExprKind {
     Attribute(Box<Expr>, String),
     /// `a[b]`
     Subscript(Box<Expr>, Box<Expr>),
-    /// `a [NOT] BETWEEN b AND c`
+    /// `a BETWEEN b AND c`
     Between {
         value: Box<Expr>,
         low: Box<Expr>,
         high: Box<Expr>,
-        not: bool,
+    },
+    /// `a op ANY(b)`, `a op ALL(b)`: `op` a comparison
+    Quantified {
+        op: BinaryOp,
+        all: bool,
+        left: Box<Expr>,
+        right: Box<Expr>,
     },
     /// `a IS [NOT] NULL`
     IsNull(Box<Expr>, bool),
-    /// `(a, b, …)`: the right side of `IN`
+    /// `(literal, …)`: a list, its empty items left out
     Tuple(Vec<Expr>),
     /// `(a)`: kept so the name is the inner text
     Paren(Box<Expr>),
+    /// A string in double quotes: a column's name where the table has that column, else the string.
+    Quoted(String),
+    /// `SELECT …` as a value: the right side of `IN` or of `ANY` and `ALL`
+    Select(Box<Select>),
+    /// `%s` or `%(name)s`: a parameter, which `adzuki query` never passes
+    Placeholder,
 }
 
 #[derive(Clone, Debug, PartialEq)]

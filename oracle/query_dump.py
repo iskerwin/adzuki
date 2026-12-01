@@ -30,7 +30,7 @@ def plain(v) -> str:
     if isinstance(v, (Amount, Position)):
         return str(v)
     if isinstance(v, (set, frozenset, list)):
-        return ",".join(sorted(v))
+        return ",".join(sorted(plain(x) for x in v))
     if isinstance(v, bool):
         return "True" if v else "False"
     return str(v)

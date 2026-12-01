@@ -16,3 +16,6 @@ mod summarize;
 mod value;
 
 pub use value::{Interval, Type, Value};
+
+#[cfg(test)]
+mod tests;

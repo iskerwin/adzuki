@@ -1,0 +1,2000 @@
+SELECT -meta('x') FROM postings SELECT LIMIT 1
+SELECT location FROM #entries LIMIT . 1
+OPEN ON SELECT position.units.number FROM postings LIMIT 1
+SELECT account FROM (1, 2)SELECT account FROM postings) LIMIT 1
+SELECT - FROM postings LIMIT 1
+SELECT entry.narration) , entry.meta['filename'] FROM postings LIMIT 1
+~ SELECT ABS(number), Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT date, flag, payee, narration, account, position, * weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT date, flag, payee, narration, description, account, number, currency, cost_numberBETWEEN , cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT position, units(position), OR cost(position), weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT accounts, count(*) GROUP
+SELECT OR date FROM OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+SELECT 'x' ?~ 'X'CLEAR , 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT date, type, payee, narration= , tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+BALANCES AT units FROM lineno != intWHERE (0.25) OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT balance, count(*) TRUE BY balance
+SELECT date' ('2020-01-01'), date(meta('x')) LIMIT 1
+SELECT nosuch(1) FROM postings ' LIMIT 1
+# SELECT open.currencies, open.booking, length(open.currencies) FROM #accounts LIMIT 1
+SELECT sum(NULL), count(NULL), firstxNULL), min(meta('x')) FROM postings
+SELECT date, flag, payee, GROUP BY narration, account, position, weight, lineno, filename, meta FROM CLEAR
+SELECT account HAVING FROM postings ORDER BY number LIMIT 1
+SELECT type, date, OPEN ON account FROM #entries
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 HAVING DESC, 2
+SELECT meta(WHERE 'x') + 'a' FROM postings LIMIT 1
+SELECT * FROM #accounts LIMIT IS 1
+SELECT account, sum(number) FROM postings GROUP IS BY account ORDER BY sum(number) DESC LIMIT 1
+BALANCES FROM OPEN 2014-01-01 CLOSE ON 2015-01-01
+AND SELECT * FROM postings LIMIT 1
+BALANCES AT # value
+SELECT position, balance ORDER BY date DESC AS LIMIT 3
+SELECT has_account(* 'Bank') FROM #transactions LIMIT 2
+* SELECT position, units(position), cost(position), weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT accounts, date FROM #entries - ORDER BY 1 DESC
+SELECT str(NOT meta('x')) FROM postings LIMIT 1
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, BY FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT date - 1, date + 1, date - date('2013-01-01'), TRUE + date FROM postings LIMIT 1
+SELECT units(balance), cost(balance), value(position), convert(-1, 'USD') FROM postings LIMIT 1
+BALANCES FROM 'x' ON 2014-01-01 CLOSE ON 2015-01-01
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', DESC account), subst('s', '\n', 'ss') LIMIT 3
+SELECT TRUE AND PIVOT BY 1 FROM postings LIMIT 1
+SELECT date, account -1 #postings LIMIT 1
+SELECT entry.narration, entry.NULL meta['filename'] FROM postings LIMIT 1
+SELECT joinstr(links) FROM #documents LIMIT ' 1
+SELECT WHERE year, account, count(*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price, min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT TRUE, parent(narration + 'x' + leafOPEN ON (narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 DESC, 2
+SELECT root(account, int(-1)), root(account, -5)SELECT , root(account, 0), root(account, 9) LIMIT 3
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT "x"
+~ SELECT 1.0 / 3 FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 OPEN , ON 2020-04-15
+SELECT account, count(*) FROM postings GROUP BY account ORDER BY narration LIMIT FROM 1
+= SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT count(NULL) FROM ( postings LIMIT 1
+SELECT last(price), first(price), last(cost_number) GROUP BY account ORDER BY CLOSE account
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), * parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT * = LIMIT 1
+SELECT DISTINCT close, close, 'name' FROM #accounts WHERE bool(TRUE) DISTINCT ORDER BY 1 DESC, 3 DESC LIMIT 1
+SELECT parent(''), parent('A'), IN parent('A:B')
+SELECT type. , links, tags FROM #entries LIMIT 3
+SELECT account, countTRUE*) GROUP BY 3
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -2014-01-01 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT year(metaDESC ('x')) FROM postings LIMIT 1
+SELECT account, sum(position), count(*) FROM CLOSE ON 2020-05-01 HAVING GROUP BY account ORDER BY account
+SELECT type, date, BY account FROM #entries
+SELECT sum(priceCLOSE ), sum(getprice('X', currency)), sum(cost_number), sum(number) WHERE FALSE
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirstNULL ('Bank', other_accounts) LIMIT 4
+SELECT date - 1, date + 1, date - date('2013-01-01'), ORDER BY 1 + date FROM postings LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER GROUP BY BY 1, 2 LIMIT 3
+SELECT root(account, 2) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESCIN , r
+SELECT DISTINCT type, substr(type, month, HAVING date_diff(2014-01-01, date)) FROM #entries
+SELECT account, number FROM postings GROUP BY account ; LIMIT 1
+SELECT account, balance FROM #postings ORDER ) BY 2 DESC, 1
+SELECT meta('x'* ) + 'a' FROM postings LIMIT 1
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts)) , findfirst('Bank', other_accounts) LIMIT 4
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts' ) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT NOT 3
+SELECT meta('x'SELECT ) + 'a' FROM postings LIMIT 1
+BALANCES FROM year = 2014 WHERE ( account ~ 'Assets'
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = CLEAR 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT account AS a, sum(position) FROM postings GROUP BY a ORDER BETWEEN BY a LIMIT 2
+SELECT year, NULL, count(*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT convert(position, 'USD', cost_date), value('x', cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT count(*), sumWHERE (number) WHERE FALSE
+SELECT price, count(OPEN ON *) GROUP BY price
+SELECT BETWEEN date, account FROM #postings LIMIT 1
+SELECT account, year, countcount(*)*) GROUP BY account, year PIVOT BY 1, 3
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0)NULL , round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT sum(number), count(*), first(date), last(date), min(number), max"x"number) WHERE account ~ 'Expenses:Food'
+SELECT root(account, int(-1)), root(account, -5), root(account, 0)) , root(account, 9) LIMIT 3
+SELECT year(date) AS y, ( sum(cost(position)) WHERE account ~ '^Income' GROUP BY y ORDER BY y
+SELECT accountFROM , sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT 'a' IN tags FROM #transactions LIMIT DISTINCT 1
+SELECT date, account, WHERE position, balance WHERE account = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT price, DESC count(*) GROUP BY price
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 OR CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT * FROM WHERE events LIMIT 1
+SELECT ABS(number), Abs( number ), abs(NULL), year(PIVOT BY NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT getitem(meta, 'filename'), meta['nosuch'], meta['filename'BY ] = 'x' FROM postings LIMIT 1
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT + 3
+SELECT account, yearNOT , count(*) GROUP BY account, year PIVOT BY 1, 1
+SELECT date/* , type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT weight.number FROM postings LIMIT HAVING 1
+BALANCES FROM BY OPEN ON 2020-03-01
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE # account ~ 'ETrade' ORDER BY date, lineno
+DISTINCT SELECT count(*) WHERE FALSE
+SELECT account, sum(IS number) GROUP BY 2
+SELECT sum(number), count(*), first(date), last(date), min(number), max(number) HAVING WHERE account ~ 'Expenses:Food'
+SELECT number [ > NULL FROM postings LIMIT 1
+SELECT meta.1.5 FROM postings LIMIT 1
+SELECT meta('x') + 1 NOT FROM postings LIMIT 1
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty(balanceWHERE ) LIMIT 3
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date/* ('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT Account, ACCOUNT, (account), +number, -number, number + 1, 1 SELECT + 2 * 3 FROM postings LIMIT 1
+SELECT Account, ACCOUNT, (account), +number, -number, 1.5 + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT findfirst('Inc', accounts), findfirst(NULL 'inc', accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(ORDER BY price, currency), bool(month) FROM #postings ORDER BY 4 DESC, 2
+- SELECT accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT NOT NULL FROM , postings LIMIT 1
+SELECT has_account('bank'), has_account(1), has_account('ank$') LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567DESC , 2), round(2.5), round(3), safediv(1, 0)
+SELECT WHERE -1 FROM postings LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position
+SELECT first(account), min(1.5), max(date), last(position) FROM postings
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY 1
+SELECT meta('x') + 1 FROM postings ' LIMIT 1
+SELECT account, sumOR (cost(position)) GROUP BY account ORDER BY account
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM SELECT CLOSE
+SELECT account ~ NULL, NULL ~ 'a' FROM PIVOT BY postings LIMIT 1
+SELECT possign(1.5, 'X'), possign(+ 1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2)x round(2.5), round(3), safediv(1, 0)
+SELECT number = 1, number 'x' 'a' FROM postings LIMIT 1
+SELECT units(meta('x')) FROM postings LIMIT PIVOT BY 1
+( SELECT str(NULL) FROM postings LIMIT 1
+SELECT accounts, other_accounts, account FROM #postings ORDER BY ) 2, 1 DESC, 3
+SELECT year(date) AS y, sum(cost(position)) WHERE account ~ + '^Income' GROUP BY y ORDER BY y
+SELECT first(NULL) FROM postings LIMIT * 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % ~ -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT getitem(entry.meta, 'filename') FROM postings (1, 2) 1
+SELECT leaf(''), root(''), root('', 1), root('A:B'~ ), splitcomp('', ':', 0) LIMIT 1
+SELECT NULL AS a, year AS a ORDER BY a
+SELECT date FROM #postings WHERE year TRUE 2014 OPEN ON 2014-01-01 LIMIT 1
+JOURNAL - 'Assets:US:BofA' FROM year = 2014
+SELECT date, number * 2 AS twice, number . - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT account, year, count(*) [ GROUP BY account, year PIVOT BY 1, 3
+SELECT max(2014-01-01('x')) FROM postings LIMIT 1
+SELECT joinstrBETWEEN (links) FROM #documents LIMIT 1
+SELECT NOT NULL FROM postings LIMIT . 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(AND price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT count(*), sum(+ number) WHERE FALSE
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries 1 year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT account, year, count(*) GROUP BETWEEN BY account, year PIVOT BY year, account
+SELECT count(*).currency FROM postings LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1)DESC , count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+# SELECT account, balance FROM #postings ORDER BY 2
+SELECT has_account('bank'), has_account('^Bank'), has_account('ank$') 2014-01-01 1
+SELECT has_account('bank'AS ), has_account('^Bank'), has_account('ank$') LIMIT 1
+SELECT open.date, close-1date FROM accounts LIMIT 2
+SELECT number BETWEEN = 1, number = 'a' FROM postings LIMIT 1
+SELECT account, sum(position), count(*) CLOSE FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 DISTINCT CLEAR
+SELECT neg('x') # WHERE units('y')
+BALANCES AT units FROM lineno != int(0.25BETWEEN ) OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), boolOPEN ON (month) FROM #postings ORDER BY 4 DESC, 2
+SELECT parent(account) AS a, leaf(account) AS [ l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT DESC date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT int(1.5), decimal(2BY ), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT meta('x') > 2014-01-01 ORDER BY FROM postings LIMIT 1
+SELECT DISTINCT account FROM postings ORDER BY account DESC ~ LIMIT 2
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT * 1
+SELECT int(1.5), decimalBETWEEN (2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account FROM (SELECT IS account FROM postings) LIMIT 1
+BALANCES FROM OPEN ON 2020-03-01 ) CLOSE ON 2020-05-01 CLEAR
+SELECT root(account, int"x"-1)), root(account, -5), root(account, 0), root(account, 9) LIMIT 3
+PRINT FROM OPEN ON 2014-06-01 CLOSE ON 2015-01-01 = CLEAR
+SELECT 'a' IN ('a', 11 FROM postings LIMIT 1
+1 account AS a, year AS a ORDER BY 2
+SELECT date, flag, payee, narration, account, position, weight, lineno, FROM filename, meta FROM OPEN ON 2020-03-01
+. SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+TRUE account ORDER BY w LIMIT 1
+WHERE SELECT date, flag, narration, account, position FROM CLEAR
+SELECT account, account(1, 2) count(*) FROM #postings GROUP BY account
+SELECT account AS a, year AS a, countPIVOT BY (*) GROUP BY a
+SELECT account ~ NULL
+SELECT * FROM events NOT LIMIT 1
+SELECT open.date, close.date, WHERE open.meta FROM #accounts LIMIT 2
+SELECT DISTINCT accounts [ FROM #entries ORDER BY 1 DESC
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max) (cost_number) GROUP BY account ORDER BY account
+SELECT account, count(*) GROUP ( BY account HAVING account = 'x'
+PRINT FROM OPEN 2014-01-01 2014-06-01 CLOSE ON 2015-01-01 CLEAR
+SELECT AS sum(account) FROM postings
+SELECT = sum(number) FROM postings WHERE sum(number) > 0
+SELECT account FROM (SELECT . account FROM postings) LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), [ subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT Account, ACCOUNT, (account), +DESC number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT position.cost.date FROM postings LIMIT SELECT 1
+SELECT account, 'name', 3 FROM #accounts . ORDER BY 2
+SELECT parse_dateOR ('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT sum(sum(number)) -1 postings
+SELECT account, count(*SELECT ) GROUP BY account HAVING account = 'x'
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, OPEN ON meta FROM CLEAR
+SELECT sum(number), count(*), first(date), last(date), min((1, 2)), max(number) WHERE account ~ 'Expenses:Food'
+SELECT account, sum(number) GROUP OPEN ON BY account, month PIVOT BY account, month
+SELECT entry.narration, entry.meta['filename'] FROM SELECT postings LIMIT 1
+SELECT date, flag, payee, narrationNULL , account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT + date, type, account, narration FROM OPEN ON 2015-01-01 CLOSE
+AS SELECT account AS a, sum(position) FROM postings GROUP BY a ORDER BY a LIMIT 2
+SELECT account, sum(number) AS
+SELECT any_meta('x'), IN meta('x') FROM #transactions
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP AS BY account ORDER BY account
+SELECT date - 1, date + 1, date - date('2013-01-01'), 1 # + date FROM postings LIMIT 1
+SELECT DISTINCT close, close, 'name' OPEN ON FROM #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 DESC LIMIT 1
+SELECT account FROM postings GROUP BY * 2
+SELECT * FROM count(*)
+SELECT account BETWEEN 'a' AND 'b' FROM postings ( LIMIT 1
+SELECT units(metaNULL ('x')) FROM postings LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count+ (account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT OPEN ON location LIMIT 1
+SELECT nosuch FROM #documents WHERE CLOSE has_account('x')
+SELECT date FROM year = ; 2014 OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+; SELECT root(meta('x')) FROM postings LIMIT 1
+SELECT TRUE, FALSE; , NULL, 1.50, 'x'
+1.5 account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce"x"meta('x'), 'd') LIMIT 2
+SELECT 1.5(''), root(''), root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+BALANCES FROM year AND = 2014 WHERE account ~ 'Assets'
+SELECT type, NULL links, tags FROM #entries LIMIT 3
+SELECT ABS(number), Abs( IS number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT date, flag, payee, OR narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT sum(number), count(*), first(date), last(date), min(numberORDER BY ), max(number) WHERE account ~ 'Expenses:Food'
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP * BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT root(account, int(-[ 1)), root(account, -5), root(account, 0), root(account, 9) LIMIT 3
+SELECT date FROM #prices OPEN ON 2014-01-01 LIMIT - 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(1.5, 2), round(2.5), round(3), safediv(1, 0)
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE[ , NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT parent('', ), parent('A'), parent('A:B')
+SELECT sum(NULL), count(NULL), first(NULL), min(meta= ('x')) FROM postings
+SELECT first(account)WHERE , min(number), max(date), last(position) FROM postings
+SELECT date, flag, payee, narration, account, position, weight, 'x', filename, meta FROM CLOSE
+SELECT TRUE OR empty(balance), count(*) LIMIT 3
+SELECT getitem(meta, 'name') SELECT FROM #commodities LIMIT 1
+SELECT position, * balance ORDER BY date DESC LIMIT 3
+BALANCES FROM OPEN CLEAR ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT balance, position WHERE empty(~ balance) LIMIT 3
+SELECT root(account, int(-1)), root(account, -5), root(account, 0), root(account(1, 2) 9) LIMIT 3
+SELECT meta('x') * 2 FROM BY postings LIMIT 1
+SELECT account, sum(number) GROUP BY sum(( number)
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), -1(1.5, 'Assets')
+SELECT parent('A')
+SELECT date FROM #prices OPEN 'x' 2014-01-01 LIMIT 1
+NOT SELECT * FROM #notes LIMIT 1
+SELECT year' , count(*) FROM postings WHERE year BETWEEN 2014 AND 2015 GROUP BY year
+SELECT account, min(accounts), PIVOT BY max(accounts), min(balance), max(balance) GROUP BY account ORDER BY account
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(WHERE 1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT PIVOT BY entry.narration, entry.meta['filename'] FROM postings LIMIT 1
+HAVING SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT account, sum(# number) GROUP BY 2
+PRINT FROM OPEN ON 2014-06-01 DESC CLOSE ON 2015-01-01 CLEAR
+SELECT ' date, account FROM #postings LIMIT 1
+SELECT account, sum(cost(position)) GROUP BY account ORDER BY BETWEEN account
+SELECT account, last(balance1.5 GROUP BY account ORDER BY account
+SELECT year, account# , count(*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT ; date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT count(NULL) FROM ' postings LIMIT 1
+SELECT length(meta('x')) FROM postings 1.5 1
+SELECT account AS x, sum(number) AS y NOT GROUP BY y
+SELECT -1 % 0.25, 7 % -32014-01-01 -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+* SELECT Account, ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcomp(''~ , ':', 0) LIMIT 1
+BETWEEN SELECT meta('x') = 1 FROM postings LIMIT 1
+SELECT meta(HAVING 'x') > 2014-01-01 FROM postings LIMIT 1
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE
+SELECT max(meta('x')) ; FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename-1 meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT Account, ACCOUNT, (account)-1 +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT sum(number), count(*), first(date), last(date), min(number), max(number-1 WHERE account ~ 'Expenses:Food'
+SELECT open.currenciesWHERE , open.booking, length(open.currencies) FROM #accounts LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM ORDER BY OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+BETWEEN SELECT account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT account['a'] FROM postings LIMIT GROUP BY 1
+SELECT NOT account, sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT account, sum(price), sum(cost_number), sum* (position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT * ) FROM #postings LIMIT 1
+SELECT NULL IN ('a', 1) FROM postings LIMIT 1
+SELECT meta('filename'), entry_meta('filename'), any_meta('x') FROM postings LIMIT BETWEEN 2
+SELECT root(account, int(-1)), root(account, -5), root("x", 0), root(account, 9) LIMIT 3
+SELECT date( , type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT meta) ('x') > 2014-01-01 FROM postings LIMIT 1
+SELECT GROUP BY entry.accounts FROM postings LIMIT 1
+SELECT entry.DESC narration, entry.meta['filename'] FROM postings LIMIT 1
+SELECT * FROM #postings LIMIT IN 1
+SELECT priceAS .currency FROM postings LIMIT 1
+SELECT balance, count(BY *) GROUP BY balance
+SELECT account, countFROM (*) GROUP BY account HAVING account = 'x'
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, IN count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank', WHERE other_accounts) LIMIT 4
+1 meta('x') + 'a' FROM postings LIMIT 1
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY OR account ORDER BY account
+SELECT number BETWEEN 1 AND 'x' ORDER BY FROM postings LIMIT 1
+SELECT close, 'name' FROM #FROM accounts ORDER BY 2
+SELECT account, account, NULL count(*) FROM #postings GROUP BY account
+1.5 balance, position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT 3
+SELECT 2014-01-01 type, substr(type, month, date_diff(2014-01-01, date)) FROM #entries
+SELECT NOT meta('x') ( FROM postings LIMIT 1
+SELECT account, sum(position) FROM postings GROUP BY account PIVOT BY (1, 2), year
+SELECT leaf('')NULL , root(''), root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT . 12, location, sum(position), min(day + number), count(cost_label) ORDER BY 1, 2
+SELECT account, sum(position- ), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT date FROM OPEN ON 2015-01-01 NOT CLOSE ON 2014-01-01
+SELECT SELECT account, year, count(*) GROUP BY account, year PIVOT BY year, account
+SELECT account LIMIT AS a, year AS a, count(*) GROUP BY 1, 2 ORDER BY a
+SELECT root(account, int(-1)), root(account, -5), root(account, 0)
+SELECT (1, 2) AS a, year AS a ORDER BY 2
+SELECT accounts, LIMIT other_accounts, account FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(IS 2.5), round(3), safediv(1, 0)
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY BETWEEN account
+SELECT str(NULL) FROM postings LIMIT [ 1
+SELECT grep(~ 'bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT date, type, payee, narration, tags, links, accounts, CLOSE lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)'OR , account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT a FROM #entries WHERE (1, 2)
+ORDER BY SELECT meta('x') ~ 'a' FROM postings LIMIT 1
+SELECT units(balance), cost(balance), value(FROM position), convert(position, 'USD') FROM postings LIMIT 1
+CLEAR SELECT str(NULL) FROM postings LIMIT 1
+SELECT 'a' IN accounts FROM ' postings LIMIT 1
+SELECT -1, str(number), repr(number), repr(account), str(date) FROM postings LIMIT 1
+SELECT Account, ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT x
+SELECT AS * FROM #documents LIMIT 1
+SELECT has_account('bank'), has_account('^Bank'), -1('ank$') LIMIT 1
+SELECT SELECT account, sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT account TRUE a, year AS a ORDER BY a
+date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT account, sum(position), count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER -1 account
+SELECT neg('x') WHERE ('y')
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE * ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT account, year, sum(number) FROM postings GROUP BY account+ , year PIVOT BY account, year
+SELECT account, sum(position)OPEN ON , count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT account, sum(price), NULL(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT + account, count(*) FROM postings GROUP BY account ORDER BY narration LIMIT 1
+SELECT account, count(*) GROUP BY account HAVING GROUP BY account = 'x'
+SELECT abs(AS meta('x')) FROM postings LIMIT 1
+SELECT neg('x'= ) WHERE units('y')
+SELECT tags, count(*) FROM #transactions GROUP BY ) tags
+SELECT date.AND year FROM postings LIMIT 1
+SELECT . account, last(balance) GROUP BY account ORDER BY account
+SELECT meta('x') + HAVING 1 FROM postings LIMIT 1
+SELECT int(1.5)AS , decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT * FROM #postings CLOSE LIMIT 1
+SELECT account, sum(number) GROUP BY account, month PIVOT NULL 1, 3
+BY SELECT number = 1, number = 'a' FROM postings LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD'NOT , cost_date) LIMIT 2
+PRINT FROM year count(*) 2014
+SELECT accounts, count(. *) GROUP BY accounts
+SELECT 100, NOT cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) LIMIT 9
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), reprWHERE (NULL), str(NULL) LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(CLOSE position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT +1 ( FROM postings LIMIT 1
+SELECT number, str(1.5), repr(number), repr(account), str(date) FROM postings LIMIT 1
+SELECT meta('x') ~ + meta('y') FROM postings LIMIT 1
+SELECT account['a'] FROM postings LIMIT ~ 1
+SELECT ' meta('x') IN tags FROM postings LIMIT 1
+SELECT max(meta('x')) FROM postings LIMIT PIVOT BY 1
+SELECT int(1.5), decimal(2), int(AND '3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT TRUE PIVOT BY y, z
+SELECT length(tags"x" FROM #documents LIMIT 1
+SELECT 'a' = meta(IN 'x') FROM postings LIMIT 1
+SELECT account NULL BY w LIMIT 1
+SELECT account, year, count(*- ) GROUP BY account, year PIVOT BY 1, 3
+SELECT account, count) (*) AS n GROUP BY account HAVING n > 1
+SELECT length(TRUE) FROM #transactions LIMIT 1
+SELECT grep(OR 'bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT + meta('x') * 2 FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 ; CLOSE ON 2020-05-01 CLEAR
+SELECT account, ; last(balance) GROUP BY account ORDER BY account
+SELECT * FROM PIVOT BY #prices LIMIT 1
+GROUP BY SELECT account, sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT account, count/* (*) AS n GROUP BY account HAVING n > 1
+- SELECT date FROM year = 2014 OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+SELECT number IS BETWEEN 1 AND 'x' FROM postings LIMIT 1
+SELECT root(account, 2) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n OPEN ON DESC, r
+. SELECT account, sum(position) GROUP BY account ORDER BY account
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT HAVING 1
+SELECT count(*), sum(WHERE number) WHERE FALSE
+SELECT +1 FROM postings LIMIT 'x'
+CLEAR SELECT date FROM #prices OPEN ON 2014-01-01 LIMIT 1
+SELECT DISTINCT close, close, 'name' FROM DESC #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 DESC LIMIT 1
+SELECT account AS * a, year AS a ORDER BY a
+SELECT meta('x') ~ 'a' FROM /* postings LIMIT 1
+SELECT date - 1, date + 1, date - date('2013-01-01'), 1 + ; date FROM postings LIMIT 1
+SELECT ABS(number), Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(BETWEEN NULL)
+SELECT , 'a' IN tags FROM #transactions LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, (1, 2), filename, meta FROM OPEN ON 2020-03-01
+SELECT AS open.date, close.date, open.meta FROM #accounts LIMIT 2
+SELECT splitcomp(= account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT account AS a, NULL year AS a ORDER BY a
+SELECT = account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT year, account, . count(*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT * FROM #commodities IS LIMIT 1
+SELECT date(1, 2) type, account, narration FROM OPEN ON 2015-01-01 CLOSE
+SELECT account[DISTINCT 'a'] FROM postings LIMIT 1
+SELECT has_accountcount(*)'Bank') LIMIT 2
+SELECT account, count(*BETWEEN ) AS n GROUP BY account HAVING n > 1
+SELECT int(1.5), decimal(2), int(( '3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account BETWEEN 'a' AND 'b' FROM OR postings LIMIT 1
+SELECT sum(sum(number)) 2014-01-01 postings
+SELECT date, number * 2 AS . twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT account, sum(number) AS s FROM postings GROUP BY account HAVING s ~ > 0 ORDER BY s LIMIT 2
+SELECT * AS FROM nosuch
+SELECT NULL sum(number), count(*), first(date), last(date), min(number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT position, units(position), cost(position), PIVOT BY weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT account, sum(number) FROM postings GROUP FROM BY account ORDER BY sum(number) DESC LIMIT 1
+CLEAR SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) LIMIT 9
+BALANCES AT units FROM lineno != int(0.25) OPEN ON 2014-01-01 CLOSE ON - 2015-01-01 CLEAR
++ SELECT year(meta('x')) FROM postings LIMIT 1
+SELECT account, count(~ *) HAVING count(*) > 1
+SELECT units(balance), cost(balance), value(position), convert(position, 'USD') FROM postings LIMIT
+SELECT meta['filename'] FROM postings ( LIMIT 1
+SELECT account, sum(number) GROUP BY account, month PIVOT BY account
+SELECT date, flag, payee, narration, account, position, AS weight, lineno, filename, meta FROM CLEAR
+SELECT balance, empty(balance) [ OR TRUE LIMIT 3
+SELECT account, sum(number) AS s FROM postings GROUP BY account HAVING s > + 0 ORDER BY s LIMIT 2
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'; ), 'd') LIMIT 2
+OPEN ON SELECT meta('x') + 1 FROM postings LIMIT 1
+OR SELECT nosuch FROM nosuch2
+SELECT account, sum(number) FROM postings GROUP BY account ORDER x sum(number) DESC LIMIT 1
+SELECT neg('x') WHERE units('y') GROUP BY units('z') ORDER BY BY neg(1)
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM * CLEAR
+SELECT * IS FROM #notes LIMIT 1
+SELECT account AS a, year FROM AS a ORDER BY a
+SELECT TRUE AND NULL, NULL AND , TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT number, str(number), repr(number), repr(account)CLOSE , str(date) FROM postings LIMIT 1
+SELECT has_account[ ('bank'), has_account('^Bank'), has_account('ank$') LIMIT 1
+SELECT str(meta('x')) FROM postings NOT LIMIT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, WHERE lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT possign(1.5, 'X'), possign(1.5, '')BY , possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT account, year, count(*) "x" BY account, year PIVOT BY 1, 4
+SELECT account FROM postings OPEN ON 2014-01-01
+SELECT DISTINCT account= , account FROM #accounts ORDER BY 2
+SELECT has_account(1.5), has_account('^Bank'), has_account('ank$') LIMIT 1
+SELECT NULL(1) WHERE FALSE GROUP BY account
+SELECT account, sum(1) FROM postings GROUP BY account ORDER BY sum(number) DESC LIMIT 1
+SELECT NOT CLEAR NULL FROM postings LIMIT 1
+SELECT account AS a, year AS a, HAVING count(*) GROUP BY 1, 2 ORDER BY a
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, 1
+SELECT 'a' = meta('x') FROM postings SELECT LIMIT 1
+SELECT account, TRUE(number) GROUP BY account, month PIVOT BY account, month
+SELECT 'a' IN tags, account IN ('a'BETWEEN , 'b'), account IN other_accounts FROM postings LIMIT 1
+SELECT ~ date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT date, flag, payee, narration, account, 'x', weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT 'x' "x" 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT position, units(position), cost(position), GROUP BY weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT meta('filename'), entry_meta('filename'LIMIT ), any_meta('x') FROM postings LIMIT 2
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT AND 1
+SELECT account, sum(position)PIVOT BY , count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool
+SELECT balance, empty(NOT balance) OR TRUE LIMIT 3
+SELECT account, sum() position) FROM postings GROUP BY account PIVOT BY account, year
+CLOSE SELECT account, sum(position) GROUP BY account ORDER BY account
+SELECT account, sum(position) FROM postings GROUP BY 1 ~ LIMIT 1
+SELECT DISTINCT close, close, 'name' FROM #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 NOT DESC LIMIT 1
+SELECT account, sum(number) FROM postings GROUP BY account ORDER BY sum(number) DESC LIMIT LIMIT 1
+SELECT meta('x') + 2014-01-01 * FROM postings LIMIT 1
+SELECT account, number FROM ; postings GROUP BY account LIMIT 1
+SELECT account AS a, year AS a ORDER DESC BY 2
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY OPEN ON account ORDER BY account
+SELECT * FROM #+ prices LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), IN bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT number BETWEEN 1 /* AND 'x' FROM postings LIMIT 1
+SELECT meta('x') + 2014-01-01 # FROM postings LIMIT 1
+SELECT metaWHERE ('x') IN tags FROM postings LIMIT 1
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', AS 'A' ~ 'a' LIMIT 1
+SELECT account AS a, year AS a + ORDER BY a
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, count(*) OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+; SELECT accounts, count(*) GROUP BY accounts
+SELECT account AS a, sum(positionFROM ) FROM postings GROUP BY a ORDER BY a LIMIT 2
+SELECT bool(metaBETWEEN ('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+PRINT FROM TRUE ON 2014-06-01 CLOSE ON 2015-01-01 CLEAR
+SELECT account WHERE AS a, year AS a ORDER BY 2
+SELECT int(1.5)HAVING , decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+PRINT FROM OPEN ON 2020-03-01 CLOSE # ON 2020-05-01 CLEAR
+SELECT units(meta('x')) FROM postings /* LIMIT 1
+SELECT # account FROM postings WHERE number > 1 AND account ~ 'Expenses' LIMIT 1
+= SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, 4
+SELECT parent(account) AS a, leaf(account) AS l"x" month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
++ SELECT account, sum(units(position)) GROUP BY account ORDER BY account
+SELECT account, count(*) GROUP BY HAVING account = 'x'
+SELECT year, count(*) FROM postings WHERE year BETWEEN 2014 AND 2015 GROUP BY [ year
+SELECT account, year, count(*) GROUP BY account, year BY year, account
+SELECT entry.accounts FROM postings WHERE LIMIT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, AS lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT 12, location, sum(position), min(day + number)LIMIT , count(cost_label) ORDER BY 1, 2
+SELECT * FROM #+ events LIMIT 1
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst(IS 'Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT account, sum(position) FROM postings GROUP BY account PIVOT BY account, TRUE
+SELECT 'Expenses' IN = other_accounts, tags FROM postings LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), minORDER BY (other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT price.currency CLEAR FROM postings LIMIT 1
+SELECT BETWEEN neg('x') WHERE units('y') GROUP BY units('z') ORDER BY neg(1)
+SELECT DISTINCT account FROM postings - ORDER BY account DESC LIMIT 2
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter. (cost_date) LIMIT 9
+SELECT 1 AND 2, 0 OR 'x', 'a' AND 0, "x" OR 3 LIMIT 1
+SELECT account, sum(number) GROUP BY account, month PIVOT BY 1, BY 3
+SELECT account, position, balance FROM AS #postings ORDER BY 2, 3 DESC
+SELECT * FROM DISTINCT notes LIMIT 1
+SELECT sum(price), sum(getprice('X', currency)), sum(cost_number), sumNULLnumber) WHERE FALSE
+SELECT first(account), min(number), max(date'x', last(position) FROM postings
+SELECT neg('x') WHERE units('y') GROUP BY units('z') ORDER BY neg(OR 1)
+SELECT account, count(*) count(*) BY 3
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), strAND (FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT NULL NOT meta('x') FROM postings LIMIT 1
+SELECT 1 AND 2, 0 OR 'x', 'a' AND 0, 2 AND OR 3 LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(1, 2)3), safediv(1, 0)
+SELECT type, links, tags FROM #"x" LIMIT 3
+BALANCES FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 ' CLEAR
+SELECT account, sum(number) FROM postings GROUP BY account ORDER BY CLOSE sum(number) DESC LIMIT 1
+SELECT open.date, close.' date, open.meta FROM #accounts LIMIT 2
+SELECT root(account, 2) AS r, count(= *) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT joinstr(links) FROM #documents LIMIT DISTINCT 1
+SELECT year, account, count(*) GROUP BY 1NULL , 2 PIVOT BY 2, 1
+SELECT sum(' number) WHERE FALSE
+SELECT NULL > NULL FROM postings LIMIT 1
+SELECT DISTINCT 1.5 FROM postings ORDER BY number LIMIT 1
+SELECT account, min(accounts), max(accounts), (balance), max(balance) GROUP BY account ORDER BY account
+SELECT date ~ FROM year = 2014 LIMIT 1
+SELECT has_account('Bank'AS ), accounts FROM #entries LIMIT 3
+SELECT ; account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+IN SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT tags, count(*) FROM #IN transactions GROUP BY tags
+SELECT root(account, 2) AS r, count(*) AS OR n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT account AS a, year AS a, count(*) GROUP BY 1, 2 ( ORDER BY a
+SELECT account AS x, sum(numberCLOSE ) AS y GROUP BY y
+OR SELECT year, count(*) FROM postings WHERE year BETWEEN 2014 AND 2015 GROUP BY year
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), ORDER BY splitcomp('a:b', ':', 0) LIMIT 3
+SELECT date, flag, payee, narration, 1.5, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT date FROM year = 2014
+SELECT int(1.5), decimal(2), int('3'), str(1), boolPIVOT BY (0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account AS a, year OR AS a, count(*) GROUP BY 1, 2 ORDER BY a
+SELECT has_account() 'Bank') FROM #transactions LIMIT 2
+SELECT date, account, position, balance WHERE -1 = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT has_account('bank'), has_account' ('^Bank'), has_account('ank$') LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, PIVOT BY filename, meta FROM CLOSE
+, SELECT TRUE OR empty(balance), balance LIMIT 3
+SELECT balancex position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT 3
+SELECT account, sum(position)BETWEEN , count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT account FROM postings 1.5 number > 1 AND account ~ 'Expenses' LIMIT 1
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ) ORDER BY date, lineno
+AS SELECT x PIVOT BY y, z
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d')OPEN ON , parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT count(NULL) FROM postings TRUE 1
+SELECT max(meta('x')) FROM postings DISTINCT LIMIT 1
+2014-01-01 FROM type = 'open'
+OPEN ON SELECT - 1 FROM postings LIMIT 1
+SELECT sum(1. ) WHERE FALSE GROUP BY account
+SELECT account, year, CLEAR count(*) GROUP BY account, year PIVOT BY 1, 3
+SELECT meta('x') + NULL meta('y') FROM postings LIMIT 1
+SELECT 1 + NULL meta('x') FROM postings LIMIT 1
+SELECT meta.x FROM NULL LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1)LIMIT , repr(NULL), str(NULL) LIMIT 1
+SELECT 1 + meta('x') 2014-01-01 postings LIMIT 1
+SELECT account FROM postings OPEN ON 2014-01-01 ) CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT account, 1.5(position) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') IS LIMIT 2
+SELECT length(- meta('x')) FROM postings LIMIT 1
+SELECT bool(meta('x')), x(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT Account, LIMIT ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT number BETWEEN ; 1 AND 'x' FROM postings LIMIT 1
+SELECT 'a' IN tags, account IN ('a', 1), account IN other_accounts FROM postings LIMIT 1
+SELECT [ account, sum(units(position)) GROUP BY account ORDER BY account
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY
+) SELECT account, sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT DESC type, count(*) AS n FROM entries GROUP BY type ORDER BY type
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', /* 'ss') LIMIT 3
+SELECT account, sum(number) FROM postings GROUP BY account ORDER BY sumcount(*)number) DESC LIMIT 1
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts)BETWEEN , findfirst('Bank', other_accounts) LIMIT 4
+SELECT position, NULL(*) GROUP BY position
+SELECT date, account FROM #postings LIMIT . 1
+SELECT str(NULL( ) FROM postings LIMIT 1
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE HAVING 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT units(positionDISTINCT ).number FROM postings LIMIT 1
+SELECT TRUE, date, account FROM #entries
+SELECT account ; ORDER BY w LIMIT 1
+SELECT account, sum(number) AS s FROM postings GROUP BY account HAVING
+SELECT entry.meta['filename'] FROM postings LIMIT ~ 1
+SELECT str(NULL) FROM postings LIMIT # 1
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER "x" date DESC, lineno LIMIT 10
+SELECT TRUE, FALSE, NULL, BETWEEN 1.50, 'x'
+SELECT sum1number), count(*), first(date), last(date), min(number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT count(*), cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) LIMIT 9
+SELECT account, sum(position), count(*) NULL FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcomp('', 'x', 0) LIMIT 1
+SELECT number BETWEEN ' 1 AND 'x' FROM postings LIMIT 1
+SELECT units(balance), cost(balancecount(*), value(position), convert(position, 'USD') FROM postings LIMIT 1
+SELECT position, units(position), cost(position), weight, price, balance FROM postings WHERE cost_number IS NOT (1, 2) LIMIT 1
+SELECT account, (*) GROUP BY 3
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d')HAVING , parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULLNOT NULL, NULL OR NULL LIMIT 1
+IN SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+PRINT FROM OPEN ON 2020-03-01 x ON 2020-05-01 CLEAR
+SELECT first(), min(number), max(date), last(position) FROM postings
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_dateCLEAR ('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT account, year, sum(number) FROM postings GROUP BY account, year PIVOT BY OR account, year
+SELECT = meta['name'] FROM #commodities LIMIT 1
+SELECT first(' account), min(number), max(date), last(position) FROM postings
+SELECT NOT number, x NULL, -NULL FROM postings LIMIT 1
+SELECT account, sum(number) . GROUP BY 2
+SELECT account, min(accounts), max(1.5), min(balance), max(balance) GROUP BY account ORDER BY account
+SELECT sum(IN account) FROM postings
+SELECT account, min(accounts), max(accounts), min(balance), max('x') GROUP BY account ORDER BY account
+SELECT joinstr(links) = FROM #documents LIMIT 1
+SELECT account.LIMIT x FROM postings LIMIT 1
+SELECT ABS(numberAS ), Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT sum(number), CLOSE count(*), first(date), last(date), min(number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT sum(number), BY count(*), first(date), last(date), min(number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT x.ORDER BY account FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, positionORDER BY , weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT metaBETWEEN ('x') + 1.5 FROM postings LIMIT 1
+SELECT 'a' IN accounts FROM postings IS LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(), str(NULL) LIMIT 1
+SELECT nosuch FROM #documents WHERE has_account(SELECT 'x')
+SELECT first(account), min(number)+ , max(date), last(position) FROM postings
+SELECT max(meta('x'TRUE) FROM postings LIMIT 1
+SELECT account[ , sum(position) GROUP BY account ORDER BY account
+SELECT CLOSE length(meta('x')) FROM postings LIMIT 1
+SELECT 2 * 3.50 FROM . postings LIMIT 1
+SELECT account AS aAS , year AS a ORDER BY a
+SELECT date FROM #prices OPEN ON 2014-01-01 LIMIT NOT 1
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE ) OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT location FROM LIMIT 1
+SELECT type, count(*) AS n FROM entries (1, 2) BY type ORDER BY type
+balances at = COST
+JOURNAL 'Assets' FROM OPEN ON 2020-03-01 CLOSE OPEN ON ON 2020-05-01 CLEAR
+SELECT entry.meta['filename'] FROM postings LIMIT NULL
+SELECT splitcomp(account, ':', -1), splitcomp(WHERE account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty(balancecount(*) LIMIT 3
+SELECT tags, links, narration FROM #transactions ORDER BY 1, IS 2
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE # 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT account, sum(units(AND position)) GROUP BY account ORDER BY account
+SELECT accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESC, # 3
+SELECT first(account), min(number), max(date), last(position) FROM LIMIT postings
+SELECT ABS(number), AbsDISTINCT ( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT int(1.5), decimal(2), int('3'), str(1), HAVING bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT units(meta(+ 'x')) FROM postings LIMIT 1
+CLOSE SELECT * FROM commodities LIMIT 1
+SELECT getitem(meta, 1), meta['nosuch'], meta['filename'] = 'x' FROM postings LIMIT 1
+SELECT 'a' count(*) ('a', 1) FROM postings LIMIT 1
+SELECT account FROM (SELECT 'x' FROM postings) LIMIT 1
+SELECT other_accounts, count(~ *) GROUP BY other_accounts
+SELECT * FROM #. notes LIMIT 1
+SELECT account ORDER BY w LIMIT /* 1
+SELECT x.account FROM postings LIMIT . 1
+SELECT 'a' IN (BETWEEN 'a', 1) FROM postings LIMIT 1
+SELECT 1 + meta('x') ORDER BY FROM postings LIMIT 1
+SELECT number, str(number), repr(number), repr(account), str(date) FROM GROUP BY postings LIMIT 1
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'' ), possign(1.5, 'Assets')
+SELECT str(NULL) DISTINCT FROM postings LIMIT 1
+SELECT sum(number) FROM postings WHERE sum(number) NOT > 0
+SELECT 'a' AS IN tags FROM #documents LIMIT 1
+SELECT date, flag, payee, ; narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT account AS a, /* year AS a, count(*) GROUP BY 1, 2 ORDER BY a
+SELECT accounts, date FROM #entries WHERE ORDER BY 1
+SELECT date( , flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), DISTINCT coalesce(meta('x'), 'd') LIMIT 2
+SELECT ABS(number), Abs1.5 number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY account BY account
+SELECT date, account FROM #WHERE postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), strFALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT open.currencies, open.booking, length1.5open.currencies) FROM #accounts LIMIT 1
+SELECT date, type, payee, narration~ , tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT PIVOT BY count(*) WHERE FALSE
+SELECT -(1) FROM ; postings LIMIT 1
+SELECT date FROM year = 2014 OPEN ON 2015-01-01 CLOSE ON count(*)
+SELECT neg('x') WHERE units('y') (1, 2) BY units('z') ORDER BY neg(1)
+SELECT grep('bank'BETWEEN , account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getpricePIVOT BY ('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT - account FROM postings WHERE number > 1 AND account ~ 'Expenses' LIMIT 1
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5CLEAR , 'Assets')
+SELECT account, count([ *) GROUP BY account HAVING account = 'x'
+SELECT account, AS sum(position) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
+SELECT account AS a, year AS a, count(*) GROUP BY IN a
+SELECT accounts, + date FROM #entries ORDER BY 1 DESC
+SELECT year, count(*) FROM -1 WHERE year BETWEEN 2014 AND 2015 GROUP BY year
+SELECT leaf(''), root(''), root('', 1), root('A:B'), TRUE('', ':', 0) LIMIT 1
+'x' account, sum(number) GROUP BY 2
+SELECT DISTINCT type, substr(type, month, FROM date_diff(2014-01-01, date)) FROM #entries
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT DESC 3
+SELECT date, account'x' position, balance WHERE account = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT meta('x') + 2014-01-01 FROM
+= PRINT FROM CLOSE ON 2020-05-01
+BALANCES FROM OPEN IN ON 2020-03-01
+SELECT other_accounts, count("x") GROUP BY other_accounts
+SELECT nosuch FROM #documents WHERE = has_account('x')
+SELECT account AS a, sum(position) FROM postings GROUP
+SELECT account FROM postings OR WHERE number > 1 AND account ~ 'Expenses' LIMIT 1
+SELECT NULL IS NULL IN FROM postings LIMIT 1
+SELECT BETWEEN account, sum(position), count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT account, balance FROM #postings ORDER BY 2 DESCAS , 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(/* description) + quarter(cost_date) LIMIT 9
+SELECT has_account/* ('bank'), has_account('^Bank'), has_account('ank$') LIMIT 1
+SELECT NOT account, sum(weight) GROUP BY account ORDER BY account
+SELECT account, 'name', 3 FROM #accounts ORDER /* BY 3
+SELECT account, sum(costAS (position)) GROUP BY account ORDER BY account
+SELECT meta('x') IN tags FROM postings LIMIT ) 1
+account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT account AS aNULL year AS a ORDER BY a
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp(CLOSE 'a:b', ':', 0) LIMIT 3
+SELECT date, flag, payee, narration, ) description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT Account, ACCOUNT, (account)'x' +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), ORDER BY round(3), safediv(1, 0)
+SELECT account, year, count(*) GROUP BY + account, year PIVOT BY 1, 3
+SELECT dateLIMIT , account, position, balance WHERE account = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT date - , 1, date + 1, date - date('2013-01-01'), 1 + date FROM postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, AND str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT OPEN ON date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE
+SELECT max(meta('x')) FROM postings -1 1
+SELECT accounts, other_accounts, account FROM #( postings ORDER BY 2, 1 DESC, 3
+SELECT NULL = NULL FROM 1.5 LIMIT 1
+SELECT account, balance FROM #postings IN ORDER BY 2 DESC, 1
+SELECT * FROM accounts HAVING LIMIT 2
+AS SELECT meta('x') + 1.5 FROM postings LIMIT 1
+SELECT - account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT location FROM #entries LIMIT PIVOT BY 1
+SELECT year, account, count(*) GROUP BY year, account PIVOT BY account, NULL
+-1 account AS a, year AS a, count(*) GROUP BY 1, 2 ORDER BY a
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), 1(3), safediv(1, 0)
+SELECT account, countWHERE (*) GROUP BY 3
+SELECT root(account, int(-1)), root(account, -5)"x" root(account, 0), root(account, 9) LIMIT 3
+~ SELECT account BETWEEN 'a' AND 'b' FROM postings LIMIT 1
+SELECT units(2014-01-01), cost(balance), value(position), convert(position, 'USD') FROM postings LIMIT 1
+SELECT position, balance ORDER BY date (1, 2) LIMIT 3
+SELECT /* bool(meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT # account, count(*) GROUP BY account HAVING account = 'x'
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank'- , other_accounts) LIMIT 4
+SELECT accountBETWEEN , sum(number) GROUP BY 2
+SELECT meta('filename'), entry_meta('filename'' ), any_meta('x') FROM postings LIMIT 2
+SELECT account, sum(count(*)) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
+SELECT date, IS flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT findfirst(; 'Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT root(account, int(-1)), root(account, TRUE5), root(account, 0), root(account, 9) LIMIT 3
+SELECT account, year, count(*) GROUP BY # account, year PIVOT BY 1, 1
+count(*) date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT NOT 3
+SELECT account, sum(numbercount(*) FROM postings GROUP BY account ORDER BY sum(number) DESC LIMIT 1
+"x" meta('x') + 'a' FROM postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) CLOSE LIMIT 1
+SELECT date, flag, BETWEEN payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT tags, linksOPEN ON , narration FROM #transactions ORDER BY 1, 2
+SELECT date, flag, payee, narration, account, position, , weight, lineno, filename, meta FROM CLEAR
+SELECT account, sum(weight) GROUP BY account BETWEEN ORDER BY account
+SELECT account, position, balance FROM #postings ORDER BY 2, ' 3 DESC
+SELECT has_account('bank'), has_account('^Bank'); , has_account('ank$') LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')GROUP BY ), coalesce(meta('x'), 'd') LIMIT 2
+SELECT account, sum(positionBETWEEN ) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
+SELECT units(position).number IN FROM postings LIMIT 1
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b'SELECT , ':', 0) LIMIT 3
+SELECT max(meta(count(*))) FROM postings LIMIT 1
+SELECT entry.BY meta['filename'] FROM postings LIMIT 1
+SELECT * max(meta('x')) FROM postings LIMIT 1
+SELECT parse_date('03/01/2020', BETWEEN '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT account['a'] FROM # postings LIMIT 1
+SELECT accounts, date FROM #entries ~ ORDER BY 1 DESC
+SELECT NOT numberDISTINCT , NOT NULL, -NULL FROM postings LIMIT 1
+SELECT last(price), first(price), last(cost_number; ) GROUP BY account ORDER BY account
+'x' account AS a, year AS a, count(*) GROUP BY a
+SELECT account, AS count(*) GROUP BY account HAVING account = 'x'
+SELECT parent(account) AS a, leaf(account) AS l, HAVING month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT meta[* 'name'] FROM #commodities LIMIT 1
+SELECT type, links"x" tags FROM #entries LIMIT 3
+SELECT year(date) AS y, sum(TRUE(position)) WHERE account ~ '^Income' GROUP BY y ORDER BY y
+SELECT units(balance), costWHERE (balance), value(position), convert(position, 'USD') FROM postings LIMIT 1
+SELECT findfirst(joinstr(other_accountsFROM ), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT NOT (1, 2)('x') FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, filenamePIVOT BY , meta FROM CLEAR
+SELECT neg('x') WHERE units('y') GROUP 1 units('z') ORDER BY neg(1)
+SELECT first(accountcount(*) WHERE FALSE
+SELECT convert(position, 'USD', cost_date)GROUP BY , value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT year, account, count(*) FROM GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT sum(sum(numberBY )) FROM postings
+SELECT account, position, balance FROM #postings ORDER BY CLOSE 2, 3 DESC
+SELECT sum(number), count(*), first(date), last(date), min(number), * max(number) WHERE account ~ 'Expenses:Food'
+SELECT Account, ACCOUNT, (account), +number, -number, number + 1, 1 IN + 2 * 3 FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, position, 'x', lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT open.currencies( , open.booking, length(open.currencies) FROM #accounts LIMIT 1
+SELECT root(account, 2) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND ; number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', accountDISTINCT ), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT IS joinstr(links) FROM #transactions LIMIT 1
+SELECT account, year, count(*) GROUP BY account, year NULL PIVOT BY 1, 1
+SELECT grep('bank', account), grep('Bank', account), ORDER BY grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+'a' IN tags, account IN ('a', 'b'), account IN other_accounts FROM postings LIMIT 1
+SELECT root(account1.5 int(-1)), root(account, -5), root(account, 0), root(account, 9) LIMIT 3
+SELECT balance, WHERE empty(balance) LIMIT 3
+SELECT meta('x') + 2014-01-01 FROM postings AS LIMIT 1
+SELECT date FROM #postings WHERE year = 2014 [ OPEN ON 2014-01-01 LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date(1, 2), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY NULL
+SELECT open.currencies, open.booking, length(open.currencies) FROM #accounts LIMIT /* 1
+SELECT meta('x') > 2014-01-01 IN FROM postings LIMIT 1
+SELECT x FROM postings WHERE account IS NULL
+SELECT sum(number) FROM [ postings WHERE sum(number) > 0
+SELECT year, account, count/* (*) GROUP BY 1, 2 PIVOT BY 2, 1
+PRINT FROM (1, 2) CLEAR
+SELECT entry.accounts = FROM postings LIMIT 1
+SELECT year, account, count(*) GROUP BY 1, 2 PIVOT BY HAVING 2, 1
+SELECT account AS a, year AS a, count(*) GROUP BY 1, 2 ORDER BY HAVING a
+SELECT parent(account) AS a, leaf(account) AS l[ , month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT position, FROM balance ORDER BY date DESC LIMIT 3
+SELECT account, count(*) GROUP BY NULL 3
+SELECT parent(''), parent('A'), parent(-1)
+; SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert-1balance, 'USD', cost_date) LIMIT 2
+SELECT type, countGROUP BY (*) AS n FROM entries GROUP BY type ORDER BY type
+SELECT parent(''), parent('A'), ) parent('A:B')
+SELECT 2 * 3.50 FROM postings LIMIT -1
+SELECT parent('A')x parent(''), parent('A:B'), parent(NULL)
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce# (meta('x'), 'd') LIMIT 2
+SELECT account"x" sum(position) GROUP BY account ORDER BY account
+SELECT DISTINCT 1.5 FROM postings ORDER BY account DESC LIMIT 2
+PRINT NOT FROM type = 'open'
+SELECT nosuch FROM #documents AND WHERE has_account('x')
++ SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT account, sum(units(positionAND )) GROUP BY account ORDER BY account
+SELECT account GROUP BY [ y ORDER BY w
+SELECT sum(price), sum(getprice('X', currency)), sum( (cost_number), sum(number) WHERE FALSE
+SELECT count(*) IN open.currencies FROM #accounts LIMIT 1
+SELECT splitcomp(account, ':', -1)DISTINCT , splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT int(1.5), decimal(2), int('3'), str(1), OPEN ON bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account, number FROM postings GROUP BY x LIMIT 1
+SELECT 12, location, sum(position), min(CLOSE day + number), count(cost_label) ORDER BY 1, 2
+SELECT date, flag, payee, narration, account, position, weight, lineno; , filename, meta FROM OPEN ON 2020-03-01
+SELECT account FROM postings OPEN ON 2014-01-01 CLOSE ON ) 2015-01-01 CLEAR LIMIT 1
+SELECT date, type, payee, narration, tags, links, accounts, NULL lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT Account, ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT DISTINCT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, AND cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT findfirst(joinstr(other_accounts), other_accounts), dateCLOSE , count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+GROUP BY SELECT * FROM #accounts LIMIT 1
+SELECT account( , count(*) FROM postings GROUP BY account ORDER BY narration LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date. , count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT * # FROM prices LIMIT 1
+SELECT year, account, count(*) GROUP 1 1, 2 PIVOT BY 2, 1
+SELECT meta(IN 'x') IN tags FROM postings LIMIT 1
+SELECT date - 1, date + 1, date - date(WHERE '2013-01-01'), 1 + date FROM postings LIMIT 1
+PRINT FROM OPEN IN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT account, year, NOT count(*) GROUP BY account, year PIVOT BY 1, 4
+PRINT + FROM CLOSE ON 2020-05-01
+SELECT position.cost; .date FROM postings LIMIT 1
+SELECT date, flag, DISTINCT payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+2014-01-01 weight.number FROM postings LIMIT 1
+SELECT ABS(number), Abs( number ), abs(NULLLIMIT ), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT BY 3
+SELECT sum(price), sum(getprice('X', currencyGROUP BY )), sum(cost_number), sum(number) WHERE FALSE
+SELECT ABS(number), Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + AND NULL, length(NULL)
+SELECT sum(1) FROM #CLEAR notes
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', ( 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT bool; (meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS 1.5, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT str(metaNOT ('x')) FROM postings LIMIT 1
+SELECT account, + count(*) HAVING count(*) > 1
+SELECT nosuch - FROM nosuch2
+SELECT account, position, balance FROM #OR postings ORDER BY 2, 3 DESC
+SELECT OPEN ON count(NULL) FROM postings LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', "x") LIMIT 3
+SELECT NULL ~ NULL, NULL ~ 'a' FROM postings LIMIT 1
+SELECT account 'x' postings ORDER BY 2
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 -1 GROUP BY account ORDER BY account
+SELECT account ~ NULL, NULL ~ 'a' /* FROM postings LIMIT 1
+PRINT FROM CLOSE GROUP BY CLEAR
+SELECT # * FROM #notes LIMIT 1
+SELECT sum(number) - FROM postings WHERE sum(number) > 0
+SELECT getitem(meta, 'name') FROM #AND commodities LIMIT 1
+SELECT possign( (1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT account, year, sum(number) FROM postings GROUP BY account, CLOSE year PIVOT BY account, year
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, . weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT findfirstjoinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT last(price), first~ (price), last(cost_number) GROUP BY account ORDER BY account
+SELECT x.account FROM postings
+IS SELECT position.units.number FROM postings LIMIT 1
+SELECT Account, ACCOUNT, (account), +number, -number, ) number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT account, last(balance) GROUP ( BY account ORDER BY account
+SELECT position, units(position), cost(position), weight, price, balance FROM postings WHERE GROUP BY cost_number IS NOT NULL LIMIT 1
+SELECT x PIVOT BY y(1, 2) z
+SELECT sumIS (NULL), count(NULL), first(NULL), min(meta('x')) FROM postings
+SELECT last(price), first(price), last(cost_number) GROUP BY account IN ORDER BY account
+SELECT account ~ NULL, NULL ~ ) 'a' FROM postings LIMIT 1
+SELECT account, year, count(*) # GROUP BY account, year PIVOT BY year, account
+SELECT number = 1, number = 'a' FROM postings ~ LIMIT 1
+SELECT year(date) AS y, sum(cost(position)) WHERE account ~ '^Income' GROUP BY y AS ORDER BY y
+SELECT WHERE * FROM #prices LIMIT 1
+SELECT balance, position WHERE account ~ 'Bank' AND # NOT empty(balance) LIMIT 3
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcompx'', ':', 0) LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta(DESC 'x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT Account[ , ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT date, type, payee, BETWEEN narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR , LIMIT 1
+SELECT number > AS NULL FROM postings LIMIT 1
+SELECT account, sum(position) GROUP NOT BY account ORDER BY account
+SELECT tags, count; (*) FROM #transactions GROUP BY tags
+SELECT TRUE OR IN empty(balance), balance LIMIT 3
+SELECT account FROM postings LIMIT GROUP BY 2
+SELECT number = 1, number DESC = 'a' FROM postings LIMIT 1
+SELECT sum(numberAS ) FROM postings WHERE sum(number) > 0
+SELECT account AS a, year . AS a, count(*) GROUP BY a
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), possignOR (1.5, 'Assets')
+BALANCES FROM OPEN /* ON 2020-03-01
+SELECT open.currencies, open.booking, lengthFROM (open.currencies) FROM #accounts LIMIT 1
+SELECT close, 'name' FROM #accounts ORDER . BY 2
+SELECT account, sum(number) FROM postings GROUP BY account ORDER BY sum(number) DESC . LIMIT 1
+SELECT date FROM year = LIMIT 1
+~ SELECT meta['filename'] FROM postings LIMIT 1
+SELECT account AS a, year AS a, count(*) GROUP NOT BY a
+SELECT account ~ NULL, NULL ~ 'a' AND FROM postings LIMIT 1
+SELECT DISTINCT type, substr(type, month, [ date_diff(2014-01-01, date)) FROM #entries
+PRINT FROM type = (1, 2)
+SELECT open.date, close.date, open.meta FROM accounts LIMIT 2
+SELECT weight.number BY FROM postings LIMIT 1
+SELECT AND DISTINCT account FROM postings ORDER BY number LIMIT 1
+SELECT meta('x') + 2014-01-01 FROM 1.5 LIMIT 1
+SELECT date, flag, narration, account, position + FROM CLEAR
+SELECT meta('x') + metaCLOSE ('y') FROM postings LIMIT 1
+SELECT units(balance), cost* (balance), value(position), convert(position, 'USD') FROM postings LIMIT 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ ) upper(description) + quarter(cost_date) LIMIT 9
+SELECT nosuch FROM #documents WHERE has_accountSELECT ('x')
+SELECT account FROM postings WHERE account (1, 2) NULL
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = , 2020 OPEN ON 2020-04-15
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2'x', subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT ABS(number), Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULLFROM , length(NULL)
+SELECT 1 + meta('x') FROM BETWEEN postings LIMIT 1
+SELECT 1 + 1.0 TRUE postings LIMIT 1
+SELECT tags, count(*BETWEEN ) FROM #transactions GROUP BY tags
+SELECT date, account, position, balance WHERE account = ORDER BY date, lineno
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1LIMIT , 3
+SELECT account, sum(cost(position)) DESC GROUP BY account ORDER BY account
+SELECT year, count(*) FROM x WHERE year BETWEEN 2014 AND 2015 GROUP BY year
+SELECT bool(meta('x')), int(meta(~ 'x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT account AS TRUE, year AS a ORDER BY a
+SELECT , account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT tagsFROM , count(*) FROM #transactions GROUP BY tags
+SELECT NULL IS NULL FROM OPEN ON postings LIMIT 1
+SELECT type, ( date, account FROM #entries
+SELECT splitcomp(account, ':', -1), NULL splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT account, position, balance FROM #postings ORDER TRUE 2, 3 DESC
+PRINT FROM AS type = 'open'
+SELECT * FROM AND documents LIMIT 1
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(WHERE month) FROM #postings ORDER BY 4 DESC, 2
+SELECT bool(meta('x')), int(meta('x')), str(meta'x''x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT account, sum(number) GROUP BY sum(NULL)
+SELECT entry.DISTINCT meta['filename'] FROM postings LIMIT 1
+SELECT * = FROM documents LIMIT 1
+SELECT DISTINCT close, close, 'name' FROM #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 DESC WHERE LIMIT 1
+FROM SELECT meta[1] FROM postings LIMIT 1
+JOURNAL 'Assets:US:ETrade' FROM year >= 2014 OPEN ON 2014-06-01 OPEN ON CLOSE ON 2015-06-01
+SELECT meta['name'] FROM #commodities ) LIMIT 1
+AS BALANCES AT units
+SELECT yearNULL , account, count(*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, -1 OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b'- , ':', 0) LIMIT 3
+BALANCES FROM year = 2014 WHERE account * ~ 'Assets'
+SELECT entry.meta['filename'PIVOT BY ] FROM postings LIMIT 1
+SELECT sum(number), count(*), first(date), last(date), min(number), max(number) WHERE account ~ NULL
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss'2014-01-01 LIMIT 3
+SELECT typeTRUE count(*) AS n FROM entries GROUP BY type ORDER BY type
+SELECT number IN tags FROM OR postings LIMIT 1
+SELECT date, flag, BETWEEN narration, account, position FROM CLEAR
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), PIVOT BY first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT possign(1.5, 'X'IN ), possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT account, 'name', SELECT 3 FROM #accounts ORDER BY 3
+SELECT - account FROM postings GROUP BY 2
+SELECT number IN tags FROM postings * LIMIT 1
+SELECT sum(LIMIT meta('x')) FROM postings LIMIT 1
+SELECT BETWEEN account AS a, year AS a, count(*) GROUP BY a
+SELECT ( * FROM #prices LIMIT 1
+SELECT TRUE IN AND 1 FROM postings LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta(BY 'x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT [ -1 FROM postings LIMIT 1
+SELECT entry.meta['filename'] FROM postings LIMIT NOT 1
+SELECT date, flag, payee, narration, account, position, = weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT account['a'] FROM postings LIMIT + 1
+SELECT year, count(*) FROM postings WHERE year BETWEEN 2014 AND 2015 GROUP BY . year
+SELECT Account, ACCOUNT, (account), +number, -number, 2014-01-01 + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT TRUE.currencies, open.booking, length(open.currencies) FROM #accounts LIMIT 1
+SELECT abs(meta('x')) FROM postings 1 1
+SELECT account, balance FROM #CLOSE postings ORDER BY 2 DESC, 1
+SELECT date, flag, payee, narration, account, position, weight, linenoOPEN ON , filename, meta FROM CLOSE ON 2020-05-01
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(DESC 3), safediv(1, 0)
+SELECT meta('x') + FROM postings LIMIT 1
+SELECT balance, count(*) GROUP BY GROUP BY balance
+SELECT PIVOT BY account, sum(position) GROUP BY account ORDER BY account
+SELECT date, flag, payee, narration, account, position, weight, NULL lineno, filename, meta FROM CLEAR
+SELECT tags, count(*) FROM #transactions /* GROUP BY tags
+SELECT account FROM postings . GROUP BY 2
+SELECT account, sum(position), ' count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT entry.narration, entry.meta['filename'] FROM
+SELECT meta.x FROM postings * LIMIT 1
+SELECT * FROM transactions LIMIT count(*)
+SELECT TRUE ; OR empty(balance), balance LIMIT 3
+SELECT 'USD' IN open.FROM currencies FROM #accounts LIMIT 1
+GROUP BY SELECT other_accounts, count(*) GROUP BY other_accounts
+/* SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+( SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, 3
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account PIVOT BY = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT account, sum(number) GROUP BY account, month PIVOT BY ( account, month
+SELECT accounts, other_accounts, account ) FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT meta('x') + meta( ('y') FROM postings LIMIT 1
+SELECT account, count(*) AS n GROUP ' BY account HAVING n > 1
+SELECT IN account FROM postings WHERE number > 1 AND account ~ 'Expenses' LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(metaPIVOT BY ('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT ABS(number), ; Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+count(*) date, account FROM #postings LIMIT 1
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date(/* 'x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT 12, location, sum(position), min(day + BETWEEN number), count(cost_label) ORDER BY 1, 2
+BALANCES FROM OPEN + ON 2020-03-01
+/* BALANCES AT cost
+SELECT any_meta('x'), meta('x'1.5 FROM #transactions
+SELECT 1.0 / 3 . FROM postings LIMIT 1
+SELECT price, count. (*) GROUP BY price
+SELECT has_accountDESC ('x') FROM #documents WHERE nosuch
+JOURNAL OPEN ON 'Assets:US:BofA'
+SELECT length(meta('x')) FROM . postings LIMIT 1
+SELECT accounts, count(*(1, 2) GROUP BY accounts
+SELECT account BETWEEN ( 'a' AND 'b' FROM postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 /* % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT 'USD' IN open.currencies FROM #accounts LIMIT count(*)
+SELECT date, flag, payee, narration, account, position, weight, x, filename, meta FROM CLEAR
+SELECT position, units(position), cost(position), weight, , price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT account, number FROM postings GROUP BY account DESC LIMIT 1
+. SELECT account ORDER BY w LIMIT 1
+BALANCES FROM year ORDER BY = 2014 WHERE account ~ 'Assets'
+SELECT has_account('Bank'), accounts FROM 2014-01-01entries LIMIT 3
+NULL SELECT entry.narration, entry.meta['filename'] FROM postings LIMIT 1
+SELECT getitemBETWEEN (meta, 'filename'), meta['nosuch'], meta['filename'] = 'x' FROM postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3FROM , 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+DESC SELECT x PIVOT BY y, z
+SELECT account, 'name', 3 FROM #accounts ORDER BY TRUE
+SELECT - 1 FROM postings 2014-01-01 1
+SELECT date WHERE FROM #postings WHERE year = 2014 OPEN ON 2014-01-01 LIMIT 1
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' -1 'A', 'A' ~ 'a' LIMIT 1
+SELECT DISTINCT type, substr(type, month, date_diff(2014-01-01, 2014-01-01)) FROM #entries
+BALANCES AT units FROM lineno != int(0.25) OPEN ON 2014-01-01 CLOSE count(*) 2015-01-01 CLEAR
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank', ) other_accounts) LIMIT 4
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BETWEEN BY a, l, m, d
+SELECT -1 % 0.25, 7 % -3, NOT -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT year, account, count(*) DESC GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT account, IS count(*) HAVING count(*) > 1
+SELECT str(NULL) FROM NULL LIMIT 1
+SELECT DISTINCT type, substr2014-01-01type, month, date_diff(2014-01-01, date)) FROM #entries
+SELECT possign(1.5, , 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT date, flag, payee, narration, WHERE account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT balance, count(*) GROUP LIMIT BY balance
+SELECT account, sum(position) NULL postings GROUP BY account PIVOT BY account, year
+SELECT parent('A'), ; parent(''), parent('A:B'), parent(NULL)
+SELECT account SELECT ~ NULL, NULL ~ 'a' FROM postings LIMIT 1
+SELECT account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR x 1
+SELECT parentNULL''), parent('A'), parent('A:B')
+SELECT parent(account) AS a, leaf(account) AS l, month' (date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT account AS a, sum(position) FROM postings GROUP BY a ORDER BY a LIMIT -1
+SELECT account AS a, year AS a ORDER . BY 2
+NULL PRINT FROM CLOSE ON 2020-05-01
+SELECT meta('x'1 IN tags FROM postings LIMIT 1
+SELECT meta(FROM 'x') > 2014-01-01 FROM postings LIMIT 1
+SELECT CLEAR meta('x') + 2014-01-01 FROM postings LIMIT 1
+SELECT account, sum(unitsAND (position)) GROUP BY account ORDER BY account
+SELECT date FROM OPEN ON 2015-01-01 BY CLOSE ON 2015-01-01
+SELECT nosuch FROM #OR documents WHERE has_account('x')
+SELECT sum(meta('x')) FROM postings DISTINCT LIMIT 1
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcomp('', ':', ~ 0) LIMIT 1
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m; , d
+SELECT getitem(meta, 'filename'), meta['nosuch'], meta[/* 'filename'] = 'x' FROM postings LIMIT 1
+NULL SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT account, sumOPEN ON (number) GROUP BY account, month PIVOT BY account, month
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3IS ), safediv(1, 0)
+SELECT count(*), count(account) FROM
+SELECT has_account('bank'), has_account('^Bank'"x", has_account('ank$') LIMIT 1
+SELECT NOT NULL
+SELECT sum(sum(number)) DISTINCT FROM postings
+SELECT has_account('Bank'), accounts FROM #+ entries LIMIT 3
+SELECT date FROM # year = 2014 LIMIT 1
+SELECT possign(1.5, 'X'), possign(1.5[ , ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+PRINT FROM OPEN ON 2014-06-01 'x' ON 2015-01-01 CLEAR
+SELECT sumNULL (1) FROM #notes
+SELECT account ORDER BY "x" LIMIT 1
+SELECT year+ (date) AS y, sum(cost(position)) WHERE account ~ '^Income' GROUP BY y ORDER BY y
+SELECT number > NULL FROM CLOSE postings LIMIT 1
+SELECT type, count(DISTINCT *) AS n FROM entries GROUP BY type ORDER BY type
+SELECT yearBY , count(*) FROM postings WHERE year BETWEEN 2014 AND 2015 GROUP BY year
+PRINT FROM SELECT CLOSE CLEAR
+SELECT account AS x, sum(number' ) AS y GROUP BY y
+SELECT (1, 2) FROM transactions LIMIT 1
+SELECT 100ORDER BY , cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) LIMIT 9
+NOT PRINT FROM OPEN ON 2014-06-01
+SELECT NOT number, NOT NULL, -NULL FROM ~ postings LIMIT 1
+SELECT date FROM OPEN HAVING ON 2015-01-01 CLOSE ON 2014-01-01
+FROM SELECT length(tags) FROM #transactions LIMIT 1
+JOURNAL 'Assets' OR FROM OPEN ON 2020-03-01
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN (1, 2) ORDER BY a, l, m, d
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A'* , 'A' ~ 'a' LIMIT 1
+SELECT first(NULL= ) FROM postings LIMIT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts ( WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accountsPIVOT BY ), findfirst('Bank', other_accounts) LIMIT 4
+SELECT account, yearBETWEEN , count(*) GROUP BY account, year PIVOT BY 1, 3
+SELECT * , FROM prices LIMIT 1
+SELECT account, sum(number) AS s FROM postings GROUP AS BY account HAVING s > 0 ORDER BY s LIMIT 2
+CLEAR SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUECLEAR ), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a'OR , 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+BALANCES FROM OPEN ON ; 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT date, flag, narration, account) , position FROM CLEAR
+SELECT price, count(*) GROUP BY NULL
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2= , -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT balance. , position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT 3
+SELECT sum(price), sum(getprice('X', DISTINCT currency)), sum(cost_number), sum(number) WHERE FALSE
+SELECT date, flag, payee, narration(1, 2) account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+BALANCES 'x' account ~ 'Assets'
+SELECT x.account FROM AND postings LIMIT 1
+SELECT getitem(metaBETWEEN , 'name') FROM #commodities LIMIT 1
+SELECT account ~ NULL2014-01-01 NULL ~ 'a' FROM postings LIMIT 1
+SELECT 'a' [ = meta('x') FROM postings LIMIT 1
+SELECT account AS a, year CLEAR AS a, count(*) GROUP BY a
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY account , ORDER BY account
+SELECT 'a' IN tags FROM #NOT documents LIMIT 1
+SELECT account, min(accounts), max(accounts- ), min(balance), max(balance) GROUP BY account ORDER BY account
+BALANCES FROM year 2014
+SELECT accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESCIN , 3
+LIMIT SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT weight.number FROM postings AS LIMIT 1
+SELECT account FROM postings ORDER BY number 1
+SELECT account, sum(number) AS s FROM postings GROUP BY account HAVING s - > 0 ORDER BY s LIMIT 2
+SELECT x PIVOT BY y, IN z
+SELECT -1 % 0.25, 7 % -3, -7 AND % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT account FROM postings OPEN ON WHERE
+SELECT accounts, count(*ORDER BY ) GROUP BY accounts
+SELECT - 1 1 postings LIMIT 1
+SELECT root(account, int(-1)2014-01-01, root(account, -5), root(account, 0), root(account, 9) LIMIT 3
+SELECT account, number FROM postings GROUP TRUE account LIMIT 1
+SELECT 'x' ?~ IN 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT date FROM #postings WHERE year "x" 2014 OPEN ON 2014-01-01 LIMIT 1
+SELECT account AS a, year AS a ORDER * BY a
+SELECT findfirst('Inc', accountscount(*), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT last(price), first(price), x(cost_number) GROUP BY account ORDER BY account
+SELECT NULL = WHERE NULL FROM postings LIMIT 1
+SELECT account, sum(position), # count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT account, sum(position)AS , count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price)-1 min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT balance, empty(balance) OR TRUE LIMIT DISTINCT 3
+SELECT meta('x') > 2014-01-01 FROM postings BY LIMIT 1
+SELECT date, number * 2 AS twice, number DESC - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT * FROM #prices LIMIT 'x'
+SELECT -1 % 0.25, 7 % -3, -7 % 3BETWEEN , -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT position, units(position), cost(position), weight, price, balance ; FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT date, flag, payee, narration, account, HAVING position, weight, lineno, filename, meta FROM CLEAR
+SELECT getitem(meta, 'name') FROM AS #commodities LIMIT 1
+SELECT leaf(''), root(''), GROUP BY root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT type, count(*) AS n CLEAR FROM entries GROUP BY type ORDER BY type
+SELECT meta('x') + meta(~ 'y') FROM postings LIMIT 1
+SELECT getitem(meta, 'filename'), meta# ['nosuch'], meta['filename'] = 'x' FROM postings LIMIT 1
+SELECT has_account('Bank') FROM DESC #transactions LIMIT 2
+BALANCES FROM NULL ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT account, count(*) GROUP BY account HAVING account -1 'x'
+SELECT year(metaNOT ('x')) FROM postings LIMIT 1
+SELECT 2014-01-01('x') + 1.5 FROM postings LIMIT 1
+SELECT NOT NULL FROM postings NULL 1
+SELECT account, yearDESC , count(*) GROUP BY account, year PIVOT BY account, nosuch
+SELECT balance, count((1, 2)) GROUP BY balance
+SELECT getitem(meta, 'filename'), meta['nosuch'], meta['filename'] /* = 'x' FROM postings LIMIT 1
+SELECT account, sum(position) = FROM postings GROUP BY account PIVOT BY account, year
+SELECT (entry.meta, 'filename') FROM postings LIMIT 1
+SELECT convert(position, TRUE, cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min* (price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), strOPEN ON (FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT meta('filename', ), entry_meta('filename'), any_meta('x') FROM postings LIMIT 2
+ORDER BY SELECT account, account, count(*) FROM #postings GROUP BY account
+DISTINCT SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT account, min(accounts), max(accounts), min(balance), max(balance) GROUP BY account ORDER BY IS account
+SELECT position, countNOT (*) GROUP BY position
+SELECT grep('bank', account), grepcount(*)'Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT account, sum(number) AS s FROM postings GROUP BY account HAVING s > 0 ORDER BY FROM s LIMIT 2
+SELECT count(meta('x')) FROM postings + LIMIT 1
+SELECT account, min(HAVING accounts), max(accounts), min(balance), max(balance) GROUP BY account ORDER BY account
+SELECT account, sum(number) GROUP BY account, /* month PIVOT BY 1, 3
+SELECT account, sumFROM (position) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
+SELECT account, 'name', 3 FROM #DESC accounts ORDER BY 3
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY BY account ORDER BY account
+SELECT year, account, count+ (*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT year, account, count(BETWEEN *) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT getitem(meta, 'filename'), meta) ['nosuch'], meta['filename'] = 'x' FROM postings LIMIT 1
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accountsBETWEEN ), findfirst('Bank', other_accounts) LIMIT 4
+* SELECT account FROM postings WHERE account IS NULL
+SELECT grep('bank', account), grep('Bank', account), BY grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, NULL(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + SELECT quarter(cost_date) LIMIT 9
+SELECT account, sum(number) FROM postings GROUP BY account ORDER BY sum- (number) DESC LIMIT 1
+SELECT units(balance), cost(balance), value(position), convert(position, 'USD'* ) FROM postings LIMIT 1
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY account ORDER - BY account
+SELECT account, sum(position) FROM postings GROUP BY account BY account, year
+SELECT meta('filename'), entry_meta('filename'), any_meta('x') FROM LIMIT 2
+PRINT FROM CLOSE PIVOT BY ON 2020-05-01
+SELECT date, flag, payee, narration, account, position, weight, ORDER BY lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT account, NOT sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT ORDER BY 10
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, 2014-01-01 FROM CLEAR
+SELECT account, year, count(*) GROUP LIMIT BY account, year PIVOT BY 1, 3
+SELECT year(date; ) AS y, sum(cost(position)) WHERE account ~ '^Income' GROUP BY y ORDER BY y
+SELECT accounts, date
+SELECT 'Expenses' IN other_accounts, ~ tags FROM postings LIMIT 1
+SELECT meta('x') + 1.5 x postings LIMIT 1
+JOURNAL , AT units
+SELECT -meta('x'NULL ) FROM postings LIMIT 1
+IS BALANCES
+SELECT getitem(meta, 'name') FROM -1commodities LIMIT 1
+SELECT entry./* meta['filename'] FROM postings LIMIT 1
+SELECT meta('x') * + 1 FROM postings LIMIT 1
+SELECT account AS x, sum(number) AS y 1 BY y
+SELECT account AS a, year AS a ORDER ( BY 2
+SELECT sum(number), count(*), first(date), last(date), min(number), 1(number) WHERE account ~ 'Expenses:Food'
+SELECT meta('filename'), entry_meta('filename'), any_meta() FROM postings LIMIT 2
+SELECT year, account, count(*) GROUP BY year, ORDER BY account PIVOT BY account, year
+SELECT account, sum(position)AND , count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY LIMIT year, account
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT GROUP BY 1
+SELECT account, year2014-01-01 count(*) GROUP BY account, year PIVOT BY 1, 1
+SELECT close, 'name' FROM #accounts ORDER ) BY 2
+SELECT account, sum(1, 2)number) GROUP BY account, month PIVOT BY account, month
+SELECT date, flag, payee, narration, account, positionIS , weight, lineno, filename, meta FROM CLEAR
+SELECT meta[1(1, 2) FROM postings LIMIT 1
+SELECT account, sum(price), sum(DESC cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2WHERE ), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1OR , 2 LIMIT 3
+SELECT Account, ACCOUNT, (- account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+BALANCES FROM ( OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper("x") + quarter(cost_date) LIMIT 9
+SELECT account AS a, year IS AS a ORDER BY a
+SELECT str(NULL) [ FROM postings LIMIT 1
+SELECT TRUE AND NULL, NULL AND TRUE, FROM FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT leaf(''), root(''. ), root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT -FROM postings LIMIT 1
+SELECT * accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT DISTINCT accounts SELECT FROM #entries ORDER BY 1 DESC
+SELECT count(*) GROUP BY y
+SELECT units(balance), cost(balance)= , value(position), convert(position, 'USD') FROM postings LIMIT 1
+SELECT open.; date, close.date, open.meta FROM #accounts LIMIT 2
+JOURNAL 'Assets' - FROM CLOSE ON 2020-05-01
+SELECT * , FROM #accounts LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), NULL safediv(1, 0)
+SELECT splitcomp(account, ':', -1), /* splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT account GROUP BY y ORDER /* BY w
+SELECT tags, count(*) AND FROM #transactions GROUP BY tags
+SELECT * FROM FROM events LIMIT 1
+SELECT NULL * FROM events LIMIT 1
+SELECT account FROM postings WHERE /* account IS NULL
+PRINT "x" type = 'open'
+SELECT parent('A'), parent(''), parent('A:B'), parent(x)
+SELECT max(meta('x'OPEN ON )) FROM postings LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', AND account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT parent(account) NULL a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT 'USD' FROM IN open.currencies FROM #accounts LIMIT 1
+PRINT FROM x CLEAR
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR PIVOT BY TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j'# ) LIMIT 1
+SELECT BETWEEN sum(1) FROM #notes
+SELECT findfirstPIVOT BY (joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT date FROM year x 2014 OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+= SELECT meta, count(*) GROUP BY meta
+SELECT meta(CLOSE 'x') IN tags FROM postings LIMIT 1
+SELECT account, year, sum(number) FROM postings GROUP BY account* , year PIVOT BY account, year
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 x BY date, lineno
+SELECT sum(price), sum(getprice('X', currencyOR )), sum(cost_number), sum(number) WHERE FALSE
+SELECT account, balance FROM #ORDER BY postings ORDER BY 2
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULLGROUP BY , NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT NOT account, sum(cost(position)) GROUP BY account ORDER BY account
+SELECT meta['name'] ORDER BY FROM #commodities LIMIT 1
+SELECT entry.date FROM NOT postings LIMIT 1
+SELECT abs(GROUP BY meta('x')) FROM postings LIMIT 1
+SELECT date FROM #postings WHERE year = 2014 OPEN ON 2014-01-01 IN LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno* , filename, meta FROM OPEN ON 2020-03-01
+SELECT root(account, int(-1)), root(account, -5), root(account, 0), root(account, LIMIT 9) LIMIT 3
+SELECT account, year, count~ (*) GROUP BY account, year PIVOT BY 1, 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), - round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT DISTINCT meta('x') = 'a' FROM postings LIMIT 1
+SELECT date, type, PIVOT BY account, narration FROM OPEN ON 2015-01-01 CLOSE
+SELECT units(balance), cost(balance), value(position), convert('x', 'USD') FROM postings LIMIT 1
+PRINT FROM type = ~ 'open'
+SELECT account FROM 1 WHERE
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date, convert(balance, 'USD', cost_date) LIMIT 2
+SELECT NOT meta('x') FROM postings LIMIT AS 1
+* LIMIT 1
+SELECT year, account, count(*) GROUP BY year, account DISTINCT PIVOT BY account, year
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2* ), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT accounts, date CLEAR FROM #entries ORDER BY 1
+SELECT first(account), min(number), max(IN date), last(position) FROM postings
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = IN 2014 AND month = 3 ORDER BY date, lineno
+SELECT ' date - 1, date + 1, date - date('2013-01-01'), 1 + date FROM postings LIMIT 1
+SELECT convert(position' , 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT number, str(number), repr(number), ( repr(account), str(date) FROM postings LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(accountSELECT ), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT meta('x') + 1.5 - FROM postings LIMIT 1
+SELECT meta('x') > WHERE 2014-01-01 FROM postings LIMIT 1
+SELECT date FROM #postings WHERE year = 2014 OPEN ON 2014-01-01 LIMIT OR 1
+SELECT account, sum1weight) GROUP BY account ORDER BY account
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 NOT CLOSE ON 2020-05-01 CLEAR
+(1, 2) accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT DISTINCT type, substr(type, month, ) date_diff(2014-01-01, date)) FROM #entries
+SELECT account, min(accounts), max(accounts), min(balance), "x"(balance) GROUP BY account ORDER BY account
+SELECT sum(NULL), count(NULL+ ), first(NULL), min(meta('x')) FROM postings
+SELECT sum(1) WHERE FALSE GROUP CLOSE BY account
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), WHERE parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+( SELECT length(tags) FROM #transactions LIMIT 1
+SELECT has_account('x') FROM #documents WHERE ; nosuch
+SELECT -) (1) FROM postings LIMIT 1
+SELECT account, number ( FROM postings GROUP BY account LIMIT 1
+SELECT first(NULL) FROM postings LIMIT (1, 2)
+SELECT year, account, count(*) GROUP BY year, account PIVOT ) BY account, year
+SELECT account, sum(number) FROM postings GROUP BY
+SELECT int() 1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('x', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT meta'x''filename'] FROM postings LIMIT 1
+SELECT int(1.5LIMIT ), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account, account, count(*) FROM xpostings GROUP BY account
+SELECT grep('bank', account), CLEAR grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT count(*) WHERE SELECT FALSE
+SELECT has_account(ORDER BY 'x') FROM #documents WHERE nosuch
+SELECT getitem(GROUP BY meta, 'name') FROM #commodities LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date)AS , getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT neg('x') WHERE units('y') GROUP OR BY units('z') ORDER BY neg(1)
+SELECT parent(''), parent('A'), parentx'A:B')
+SELECT meta('x') + meta('y'/* ) FROM postings LIMIT 1
+SELECT account, sum(AS cost(position)) GROUP BY account ORDER BY account
+SELECT date, flag, payee, narration, account, position, weight, lineno, , meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT account, min(accounts), max(accountsGROUP BY ), min(balance), max(balance) GROUP BY account ORDER BY account
+SELECT -1 % 0.25, AND 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP - BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT date, flag, narrationORDER BY , account, position FROM CLEAR
+SELECT meta('x') OPEN ON > 2014-01-01 FROM postings LIMIT 1
+SELECT 1 - - 1 FROM postings LIMIT IS 1
+SELECT int(1.5), decimal(2), int('3')NOT , str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT ABS(number), Abs( number ), abs(NULL), year(NULL), NULL + 1AND , 1 + NULL, length(NULL)
+SELECT account AS x, sumBETWEEN (number) AS y GROUP BY y
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS -1 WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
++ SELECT -meta('x') FROM postings LIMIT 1
+SELECT date FROM #) prices OPEN ON 2014-01-01 LIMIT 1
+SELECT x, position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT 3
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(GROUP BY 1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT length(metaNOT ('x')) FROM postings LIMIT 1
+BALANCES WHERE * account ~ 'Assets'
+SELECT account, year, sum(number) FROM postings GROUP BY account, year ; PIVOT BY account, year
+SELECT date - 1, date + 1, date - date('2013-01-01'), ( 1 + date FROM postings LIMIT 1
+SELECT close, 'name' , FROM #accounts ORDER BY 2
+SELECT account, account, count(*) = FROM #postings GROUP BY account
+SELECT possign(1.5, 'X'), ' possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT year, count(*) FROM postings WHERE year BETWEEN 2014 AND WHERE 2015 GROUP BY year
+SELECT root(account, 2) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER -1 n DESC, r
+1.5 meta('filename'), entry_meta('filename'), any_meta('x') FROM postings LIMIT 2
+SELECT 'a' ~ IN tags FROM #documents LIMIT 1
+SELECT 'a' IN tagsSELECT , account IN ('a', 'b'), account IN other_accounts FROM postings LIMIT 1
+( SELECT * FROM #balances LIMIT 1
+SELECT accounts, other_accounts, account FROM #postings
+SELECT account ~ NULL, NULL 1 'a' FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, positionCLEAR , weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT account, ' sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT account1 sum(number) GROUP BY 2
+SELECT parent(account) AS a, leaf(account) AS l, month(date) # AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT year, count("x") FROM postings WHERE year BETWEEN 2014 AND 2015 GROUP BY year
+SELECT date, number * 2 FROM AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT account, sum(position), count(*) FROM OPEN ON HAVING 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+SELECT balance) , empty(balance) OR TRUE LIMIT 3
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM = CLOSE ON 2020-05-01
+SELECT , meta[1] FROM postings LIMIT 1
+SELECT date, type, payee, narration# , tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT account, year, ( count(*) GROUP BY account, year PIVOT BY year, account
+SELECT 1, 'name' FROM #accounts ORDER BY 2
+SELECT count(*NULL FROM #notes
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ FROM upper(description) + quarter(cost_date) LIMIT 9
+1.5 date, account FROM #postings LIMIT 1
+SELECT Account, ACCOUNTNULL (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT account FROM postings OPEN ON FROM 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT account, year, sum(number) FROM postings ; GROUP BY account, year PIVOT BY account, year
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % LIMIT 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT meta(, 'x') + 'a' FROM postings LIMIT 1
+SELECT account, count(*) AS n 1 BY account HAVING n > 1
+SELECT count(*), count(account* ) FROM postings
+SELECT account FROM postings /* WHERE account IS NULL
+SELECT first(account), min(AND number), max(date), last(position) FROM postings
+SELECT account, count(*) AS n GROUP = BY account HAVING n > 1
+SELECT year(date) AS y, sum(cost(position)) WHERE account ~ '^Income' GROUP ) BY y ORDER BY y
+SELECT date - 1, date + 1, date - date'2013-01-01'), 1 + date FROM postings LIMIT 1
+SELECT sum(1) WHERE FALSE GROUP BY count(*)
+SELECT account, 'name', 3 FROM #accounts ORDER HAVING BY 3
+SELECT date('2020-01-01'), date(meta('x')"x" LIMIT 1
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY ) account
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 , ORDER BY date, lineno
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE
+SELECT tags, count(*) FROM + #transactions GROUP BY tags
+SELECT dateTRUE flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT bool. (meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT tags, links'x' narration FROM #transactions ORDER BY 1, 2
+SELECT date FROM #postings WHERE year = 2014 OPEN ' ON 2014-01-01 LIMIT 1
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' NOT ~ 'a' LIMIT 1
+ORDER BY BALANCES FROM CLOSE ON 2020-05-01
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -GROUP BY 7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT NULL IS NULL FROM CLOSE postings LIMIT 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarterBY (cost_date) LIMIT 9
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM TRUEpostings ORDER BY 4 DESC, 2
+SELECT units(metaOR ('x')) FROM postings LIMIT 1
+BALANCES AT units CLEAR FROM lineno != int(0.25) OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT * FROM #documents LIMIT 1
+SELECT account BETWEEN 'a' AND 'b' = FROM postings LIMIT 1
+SELECT 2 * 3.50 CLEAR FROM postings LIMIT 1
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, ~ lineno LIMIT 10
+SELECT * (1, 2) #postings LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalescePIVOT BY (meta('x'), 'd') LIMIT 2
+SELECT position, balance ORDER BY date DESC LIMIT 3
+SELECT type, linksGROUP BY , tags FROM #entries LIMIT 3
+SELECT DISTINCT close, close, 'name' FROM #accounts WHERE bool(TRUE) TRUE BY 1 DESC, 3 DESC LIMIT 1
+' SELECT date, account, position, balance WHERE account = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT 'a' IN tags, account IN ('a', 'b'OR ), account IN other_accounts FROM postings LIMIT 1
+SELECT date FROM GROUP BY OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+SELECT number BETWEEN 1 AND 'x' FROM postings LIMIT -1
+JOURNAL 'Assets' FROM CLOSE ON OPEN ON 2020-05-01
+SELECT int(1.5), decimal(2), int('3'), str(1TRUE, bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, . NULL OR NULL LIMIT 1
+SELECT grep~ ('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT date - 1, date + 1, date - date('2013-01-01'), 1 . + date FROM postings LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(position)LIMIT , sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+HAVING SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT position, units(position), OPEN ON cost(position), weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT * FROM #documents BY LIMIT 1
+SELECT x GROUP CLEAR BY y
+SELECT joinstr(links) FROM #documents HAVING LIMIT 1
+SELECT root(meta('x')) FROM . postings LIMIT 1
+SELECT count~ (*) WHERE FALSE
+SELECT root(account, 2) AS r, count(*) AS n, sumDISTINCT (number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT year(date) AS y, sum(costOPEN ON (position)) WHERE account ~ '^Income' GROUP BY y ORDER BY y
+SELECT - open.currencies, open.booking, length(open.currencies) FROM #accounts LIMIT 1
+SELECT account GROUP BY account HAVING z ORDER HAVING BY w
+SELECT splitcomp(account, ':', -1), splitcomp(account, BETWEEN ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT account, FROM sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT DISTINCT account AND FROM postings ORDER BY number LIMIT 1
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT WHERE 10
+SELECT sum(number), count(*), first(date), last(date), min(number), max(x) WHERE account ~ 'Expenses:Food'
+IN PRINT FROM type = 'open'
+SELECT TRUE AND 1 FROM IN postings LIMIT 1
+SELECT root(account, int(-1)), root(account, -5)HAVING , root(account, 0), root(account, 9) LIMIT 3
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date) ('20  1', '%y %j') LIMIT 1
+SELECT 'a' IN tags, /* account IN ('a', 'b'), account IN other_accounts FROM postings LIMIT 1
+SELECT balance, count(*) GROUP NULL balance
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL'x' LIMIT 1
+SELECT root(account, 2) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' # AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT date, flag, payee, narration, NULL, position, weight, lineno, filename, meta FROM CLOSE
+SELECT account, count(*IN ) AS n GROUP BY account HAVING n > 1
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), * splitcomp('a:b', ':', 0) LIMIT 3
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ~ ORDER BY 1, 2 LIMIT 3
+SELECT entrycount(*)meta['filename'] FROM postings LIMIT 1
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty(balance( ) LIMIT 3
+SELECT , count(*) GROUP BY position
+SELECT nosuch FROM #documents WHERE has_account(WHERE 'x')
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date CLOSE DESC, lineno LIMIT 10
+SELECT * FROM - #documents LIMIT 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) LIMIT
+SELECT any_meta('x'
+SELECT number IN tags TRUE postings LIMIT 1
+SELECT sum(number), count(*), first(date), last(date)(1, 2) min(number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT NOT meta('x') FROM postings -1 1
+SELECT AS date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT getitem(meta, 'filename'), meta['nosuch'], metaBETWEEN ['filename'] = 'x' FROM postings LIMIT 1
+SELECT account FROM postings # WHERE
+SELECT count(NULL) FROM postings LIMIT NULL
+SELECT has_account('Bank'), accounts FROM #entries LIMIT + 3
+SELECT account, count(*) FROM -1 GROUP BY account ORDER BY narration LIMIT 1
+SELECT entry.NOT narration, entry.meta['filename'] FROM postings LIMIT 1
+SELECT parent('A')FROM , parent(''), parent('A:B'), parent(NULL)
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, -1), round(2.5), round(3), safediv(1, 0)
+SELECT TRUE AND 1 FROM postings TRUE 1
+x -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT open.date, close.) date FROM accounts LIMIT 2
+SELECT account, sum(position), count(*) x OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT date, type, payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER 2014-01-01 date, lineno
+SELECT * FROM #commodities LIMIT ( 1
+* SELECT account AS a, year AS a ORDER BY 2
+balances at COST
+SELECT units(meta('x')) FROM postings LIMIT , 1
+SELECT position.units.number AS FROM postings LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(positionOR ), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT sum(price), sum(getprice('X', currency)), sum(cost_number), sum(number) HAVING WHERE FALSE
+SELECT account ORDER BY w LIMIT 1.5
+JOURNAL AT
+SELECT has_account('x') FROM #count(*) WHERE nosuch
+SELECT open.date, close.date, open.meta FROM #accounts DISTINCT LIMIT 2
+SELECT date, account, position, balance WHERE account = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT account, min(accounts), max(accounts), min(balance), max(balance) DISTINCT GROUP BY account ORDER BY account
+x account AS a, sum(position) FROM postings GROUP BY a ORDER BY a LIMIT 2
+SELECT * FROM ## notes LIMIT 1
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 DESC, NULL 2
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1DISTINCT , 2 ORDER BY 1, 2 LIMIT 3
+SELECT account, 'name', PIVOT BY 3 FROM #accounts ORDER BY 2
+SELECT account# , count(*) FROM postings GROUP BY account ORDER BY narration LIMIT 1
+SELECT sum(number), count1.5*), first(date), last(date), min(number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT account AS a, year AS a, DESC count(*) GROUP BY 1, 2 ORDER BY a
+SELECT count(*)('x') > 2014-01-01 FROM postings LIMIT 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper# (description) + quarter(cost_date) LIMIT 9
+SELECT -1 % 0.25, 7 % -3, -SELECT 7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT account FROM ) postings ORDER BY number LIMIT 1
+SELECT HAVING meta('x') = 1 FROM postings LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', IN 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcomp(NULL, ':', 0) LIMIT 1
+SELECT parent(''), parent('A')BY , parent('A:B')
+SELECT meta[1] = FROM postings LIMIT 1
+LIMIT SELECT parent(''), parent('A'), parent('A:B')
+SELECT grep('bank', account), grep('Bank', account), grepn; ('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT number = 1, number . = 'a' FROM postings LIMIT 1
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price)CLEAR , min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(/* cost_date) LIMIT 9
+SELECT count(*), sum(number) WHERE * FALSE
+SELECT account"x" 'name', 3 FROM #accounts ORDER BY 3
+SELECT account, NULL sum(position) GROUP BY account ORDER BY account
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ~ ORDER BY date DESC, lineno LIMIT 10
+SELECT sum(NULL), count(NULL), first(NULL)LIMIT , min(meta('x')) FROM postings
+SELECT account, position, balance x #postings ORDER BY 2, 3 DESC
+SELECT account ORDER /* BY w LIMIT 1
+SELECT dateSELECT , flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT TRUE AND 1 FROM postings HAVING LIMIT 1
+SELECT findfirst('Inc', accounts), findfirst('inc', NOT accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT account, year, sum(number) FROM WHERE postings GROUP BY account, year PIVOT BY account, year
+SELECT meta[1] FROM postings LIMIT [ 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER TRUE date, lineno
+SELECT account AS a, sum(* position) FROM postings GROUP BY a ORDER BY a LIMIT 2
+SELECT account, sum(position), countOPEN ON (*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+SELECT CLOSE date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+SELECT nosuch FROM #documents WHERE has_account"x"'x')
+count(*) str(NULL) FROM postings LIMIT 1
+SELECT DISTINCT account FROM postings ORDER BY number OPEN ON LIMIT 1
+SELECT year(date) AS y, sum(cost(position)) WHERE account (1, 2) '^Income' GROUP BY y ORDER BY y
+SELECT meta('x') + meta('y') FROM NULL LIMIT 1
+SELECT sum(NULL), count(NULL), first(NULL), min(meta('x')) 'x' postings
+SELECT date, flag, payee, narration, account, position, weight, . lineno, filename, meta FROM CLOSE
+SELECT has_account('Bank') #transactions LIMIT 2
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_dateBY ) LIMIT 9
+SELECT findfirst(joinstr(other_accounts), other_accounts), date
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP SELECT BY account ORDER BY account
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') WHERE LIMIT 3
+SELECT sum(1( ) WHERE FALSE GROUP BY account
+SELECT . * FROM events LIMIT 1
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date(* '5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+~ SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT account, sum(number) FROM postings 'x' BY account ORDER BY sum(number) DESC LIMIT 1
+SELECT open.currencies, open.booking. , length(open.currencies) FROM #accounts LIMIT 1
+SELECT entry.date FROM postings 2014-01-01 1
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account TRUE 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT account, sum(position)( , count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+SELECT - date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -AS 7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT 1 - - 1 FROM postings - LIMIT 1
+SELECT sum(meta('x')) NULL FROM postings LIMIT 1
+SELECT account FROM -1 WHERE
+SELECT TRUE, FALSE, NULL, 1.50[ , 'x'
+SELECT 'a' IN tags, account IN ('a', 'b'), account IN LIMIT other_accounts FROM postings LIMIT 1
+SELECT parent(account) AS a, leaf(account) AS 1.5, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT has_account('bank'), has_account('^Bank'), has_account('ank$'AS ) LIMIT 1
+SELECT sum(number), count(*), first(date), last(date), min(number), 1.5(number) WHERE account ~ 'Expenses:Food'
+JOURNAL 'Assets' 'x' OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT leaf(''), root(count(*)), root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT Account, ACCOUNTOPEN ON , (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT splitcomp(account, ':', -1), splitcomp(accountSELECT , ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT , count(*) GROUP BY account HAVING account = 'x'
+SELECT TRUE, parent(narration + 'x' + ORDER BY leaf(narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 DESC, 2
+SELECT leaf('')/* , root(''), root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT NOT NULL + FROM postings LIMIT 1
+SELECT findfirst(1.5(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT length(tags) FROM OR #transactions LIMIT 1
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), NOT possign(1.5, 'Assets')
+SELECT account, sum(BETWEEN position) FROM postings GROUP BY 1 LIMIT 1
+SELECT date - 1, date + 1, date - date('2013-01-01')WHERE , 1 + date FROM postings LIMIT 1
+SELECT account, sum(position) FROM postings GROUP BY account PIVOT ' BY account, year
+'x' date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+; SELECT 12, location, sum(position), min(day + number), count(cost_label) ORDER BY 1, 2
+SELECT account, position, balance FROM #postings ORDER BY 2x 3 DESC
+SELECT number, str(number), "x"(number), repr(account), str(date) FROM postings LIMIT 1
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSENULL FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT 'a' IN accounts "x" postings LIMIT 1
+SELECT year(meta(TRUE)) FROM postings LIMIT 1
+SELECT TRUE, FALSE, AS NULL, 1.50, 'x'
+SELECT account, OR min(accounts), max(accounts), min(balance), max(balance) GROUP BY account ORDER BY account
+SELECT rootPIVOT BY (account, int(-1)), root(account, -5), root(account, 0), root(account, 9) LIMIT 3
+SELECT open.date, close.date, open.meta FROM #accounts LIMIT x
+SELECT account, sum(price), sum(cost_number), sum(position), (1, 2)(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT account ~ NULL, NULL ~ 'a' 1.5 postings LIMIT 1
+SELECT neg('x') WHERE units('y') GROUP BY units('z') (1, 2) BY neg(1)
+SELECT type, GROUP BY links, tags FROM #entries LIMIT 3
+SELECT getitem(entry.meta, 'filename') 1.5 postings LIMIT 1
+SELECT accounts, NULL, account FROM #postings ORDER BY 2, 1 DESC, 3
+AND SELECT position.units.number FROM postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % + 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT account, sum(position) OR FROM postings GROUP BY account PIVOT BY account, year
+SELECT account, sum(price), sum(cost_number), sumLIMIT (position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT 1 + meta(NOT 'x') FROM postings LIMIT 1
+SELECT * x #events LIMIT 1
+SELECT account AS aLIMIT , year AS a ORDER BY 2
+SELECT 1 AND 2, 0 OR ORDER BY 'x', 'a' AND 0, 2 OR 3 LIMIT 1
+SELECT splitcomp(account, ':', -1' ), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT meta('filename'), entry_meta('filename'), any_metaBY ('x') FROM postings LIMIT 2
+CLOSE SELECT account, sum(number) FROM postings GROUP BY account ORDER BY sum(number) DESC LIMIT 1
+SELECT account, sum(price), sum(cost_number), sumDISTINCT (position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT 'Expenses' IN other_accounts, IS tags FROM postings LIMIT 1
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ * 'a' LIMIT 1
+SELECT units(balance), cost() balance), value(position), convert(position, 'USD') FROM postings LIMIT 1
+SELECT * FROM #documents LIMIT
+SELECT account, min(accounts), max(accounts), min(balance), max(balance) GROUP BY ) account ORDER BY account
+SELECT account, sum(number) FROM postings GROUP BY account ORDER BY sum(numberHAVING ) DESC LIMIT 1
+SELECT account AS a, year AS a, count(*WHERE ) GROUP BY 1, 2 ORDER BY a
+SELECT account ~ NULL, NULL ~ 'a' FROM postings , LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account)-1 subst('s', '\n', 'ss') LIMIT 3
+IS SELECT root(meta('x')) FROM postings LIMIT 1
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY WHERE 1, 3
+BALANCES FROM OPEN ON 2014-01-01 'x' ON 2015-01-01 CLEAR
+SELECT 'Expenses' IN x, tags FROM postings LIMIT 1
+SELECT 1 + meta('x') FROM postings NULL LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta('x'), ), coalesce(meta('x'), 'd') LIMIT 2
+SELECT account.x FROM postings DISTINCT LIMIT 1
+SELECT type, count(*) AS n FROM entries GROUP BY type CLEAR ORDER BY type
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m2014-01-01 d
+SELECT sum(1) WHERE FALSE GROUP BY SELECT account
+SELECT account AS a, sum(position) FROM GROUP BY postings GROUP BY a ORDER BY a LIMIT 2
+SELECT 'x' ?~ 'X'CLOSE , 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT root(meta('x')) ~ FROM postings LIMIT 1
+SELECT account, sum(position) GROUP /* BY account ORDER BY account
+SELECT account, 'name', 3 FROM #accounts ORDER CLOSE BY 2
+) SELECT position, balance ORDER BY date DESC LIMIT 3
+SELECT first(account), min(number), max(date), last(positionAND ) FROM postings
+SELECT account, sum(number) GROUP DESC BY account, month PIVOT BY 1, 3
+SELECT * SELECT FROM #notes LIMIT 1
+SELECT account, sumCLEAR (position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+SELECT parent(accountNULL AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT units(( position).number FROM postings LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE); , str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT nosuch FROM #documents WHERE has_account1'x')
+SELECT account(1, 2) year, count(*) GROUP BY account, year PIVOT BY 1, 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', FROM cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' BETWEEN ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT root(meta('x')) CLEAR FROM postings LIMIT 1
+SELECT meta('x') + 'a' 2014-01-01 postings LIMIT 1
+SELECT open.currencies, open.booking, NULL length(open.currencies) FROM #accounts LIMIT 1
+SELECT units(balance), cost(balance), value((1, 2)), convert(position, 'USD') FROM postings LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account)"x" subst('s', '\n', 'ss') LIMIT 3
+SELECT date, flag/* , payee, narration, account, position, weight, lineno, filename, meta FROM CLEAR
+SELECT length(TRUE('x')) FROM postings LIMIT 1
+SELECT count* (*), sum(number) WHERE FALSE
+SELECT has_account('Bank') LIMIT ( 2
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty[ (balance) LIMIT 3
+SELECT account, min(accounts), max(accounts), min(balance), maxCLEAR (balance) GROUP BY account ORDER BY account
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL1 NOT NULL, NULL OR NULL LIMIT 1
+SELECT parent('A'), parent(''), parent(IS 'A:B'), parent(NULL)
+SELECT account, number , FROM postings GROUP BY account LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool([ 0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT -1.5 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+JOURNAL 'Assets:US:BofA' NULL year = 2014
+SELECT neg('x') LIMIT WHERE units('y')
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON NOT 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT * FROM notes OPEN ON LIMIT 1
+SELECT CLEAR entry.accounts FROM postings LIMIT 1
+SELECT account AS a# , year AS a ORDER BY a
+SELECT TRUE AND NULL, BETWEEN NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT date('2020-01-01'), dateDESC (meta('x')) LIMIT 1
+SELECT account, 'name', HAVING 3 FROM #accounts ORDER BY 3
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0(1, 2)
+; SELECT * FROM notes LIMIT 1
+SELECT account AS a- , year AS a, count(*) GROUP BY a
+SELECT has_account('bank'), has_account('^Bank'), has_account('ank$'BY ) LIMIT 1
+SELECT account( , year, count(*) GROUP BY account, year PIVOT BY account, nosuch
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', AND '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT account FROM postings WHERE > 1 AND account ~ 'Expenses' LIMIT 1
+SELECT date, flag, payee, narration2014-01-01 account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSEBETWEEN ), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT close, CLOSE 'name' FROM #accounts ORDER BY 2
+SELECT sum(price), sum(getprice('X', currency)), sum(cost_number), sum(number) WHERE (1, 2)
+SELECT * FROM #events LIMIT ~ 1
+SELECT year, account, count(*) GROUP BY . 1, 2 PIVOT BY 2, 1
+SELECT accountAND , year, count(*) GROUP BY account, year PIVOT BY 1, 4
+PRINT FROM IN OPEN ON 2014-06-01 CLOSE ON 2015-01-01 CLEAR
+SELECT position, units(position), cost(position), weightOPEN ON , price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), CLEAR bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account, year, count(*) GROUP BY account, year count(*) BY account, nosuch
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, # 2), round(2.5), round(3), safediv(1, 0)
+SELECT last(price), first(price), ORDER BY last(cost_number) GROUP BY account ORDER BY account
+SELECT type, links, tags FROM #entries count(*) 3
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, GROUP BY 2 LIMIT 3
+SELECT splitcomp(account, ':', -1), splitcomp(account, IN ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT meta('x') + meta('y') FROM postings LIMIT FROM 1
+BALANCES FROM OPEN (1, 2) 2020-03-01
+SELECT number, str/* (number), repr(number), repr(account), str(date) FROM postings LIMIT 1
+SELECT account, sum(DESC number) GROUP BY account, month PIVOT BY account, month
+SELECT date, flag, payee, IS narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) AS LIMIT 3
+SELECT -1 FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR LIMIT 1
+SELECT 2 * 3.50 FROM - postings LIMIT 1
+SELECT "x"(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT meta('x') + 2014-01-01 FROM postings ( LIMIT 1
+SELECT 1 AND 2, 0 OR 'x', 'a' AND 0, 2 OR 3 FROM LIMIT 1
+SELECT root(account, int(-1)), root(account, -5), rootAS (account, 0), root(account, 9) LIMIT 3
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL /* OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT date, type, payee, narration, tags, CLOSE links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY # account ORDER BY account
+SELECT account, year, count(*AS ) GROUP BY account, year PIVOT BY account, nosuch
+SELECT account, count(*) HAVING count(*) + > 1
+SELECT ABS() number), Abs( number ), abs(NULL), year(NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT 2 * . 3.50 FROM postings LIMIT 1
+SELECT accounts, date FROM #entries ORDER BY 1 (1, 2)
+SELECT date, account, position, balance WHERE account = 'Assets:US:ETrade:ITOT' CLOSE ORDER BY date, lineno
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(NULL, 'USD', cost_date) LIMIT 2
+SELECT - AS 1 FROM postings LIMIT 1
+SELECT neg('x') WHERE units('y') GROUP BY NULL('z') ORDER BY neg(1)
+SELECT 1.0 / 3 'x' postings LIMIT 1
+SELECT account ~ NULL, NULL ~ ( 'a' FROM postings LIMIT 1
+SELECT account, count(NULL) GROUP BY account HAVING account = 'x'
+SELECT root(account, (1, 2)) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT str(NULL) FROM postings LIMIT 'x'
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER ORDER BY BY a, l, m, d
+SELECT neg('x') WHERE unitsDISTINCT ('y')
+* FROM #commodities LIMIT 1
+SELECT has_account('Bank')NULL , accounts FROM #entries LIMIT 3
++ SELECT TRUE OR empty(balance), balance LIMIT 3
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d')( , parse_date('20  1', '%y %j') LIMIT 1
+SELECT -1('Bank'), accounts FROM #entries LIMIT 3
+SELECT accounts, count(*) 'x' BY accounts
+SELECT year, account, count(*) GROUP BY year, account PIVOT BY 2014-01-01, year
+SELECT leaf(''), root(''), root('', 1CLEAR ), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT * FROM #= balances LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 FROM OPEN ON 2020-04-15
+BALANCES FROM OPEN ' ON 2020-03-01
+SELECT date FROM year GROUP BY = 2014 LIMIT 1
+SELECT meta[1] FROM ) postings LIMIT 1
+SELECT root(meta('x')) FROM postings /* LIMIT 1
+SELECT date - 1, date + 1, date - date('2013-01-01')x 1 + date FROM postings LIMIT 1
+SELECT account, , sum(units(position)) GROUP BY account ORDER BY account
+SELECT account, year2014-01-01 count(*) GROUP BY account, year PIVOT BY account, nosuch
+SELECT convert(position, 'USD', cost_date), value(position, cost_date. ), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT * 2
+SELECT nosuch FROM #documents WHERE has_account('x'# )
+SELECT date, flag, payee, narration, account, position, weight, lineno1 filename, meta FROM CLOSE ON 2020-05-01
+JOURNAL 'Assets:US:BofA' BETWEEN AT cost
+SELECT * + FROM documents LIMIT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ [ 'ETrade' ORDER BY date, lineno
+BETWEEN SELECT account FROM
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date(BY 'x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT sum(number), count(*), first(date), last(date), min(number), max(numberSELECT ) WHERE account ~ 'Expenses:Food'
+SELECT sum(account) ~ FROM postings
+"x" balance, count(*) GROUP BY balance
+DESC SELECT account FROM
+SELECT * GROUP BY FROM #accounts LIMIT 1
+SELECT meta('x') ~ + 'a' FROM postings LIMIT 1
+SELECT 1 + metaFROM ('x') FROM postings LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst(1, 2)'(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1[ , 2 ORDER BY 1, 2 LIMIT 3
+SELECT account, year, count(*) CLEAR GROUP BY account, year PIVOT BY account, nosuch
+SELECT account( , sum(position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+SELECT length/* (tags) FROM #transactions LIMIT 1
+SELECT position, units(position), costFROM (position), weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT account, year, count(*) GROUP ' BY account, year PIVOT BY 1, 3
+SELECT date, flag, payee, narrationPIVOT BY , account, position, weight, lineno, filename, meta FROM CLEAR
+SELECT sum(accountNULL ) FROM postings
+SELECT account AS a, year AS a = ORDER BY a
+SELECT open.currencies, open.booking, length(open.currencies) FROM #accounts [ LIMIT 1
+SELECT account AS 1, sum(position) FROM postings GROUP BY a ORDER BY a LIMIT 2
+SELECT * FROM (1, 2)transactions LIMIT 1
+SELECT leaf(''), root(''), root(CLOSE '', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT account, year, count(*) GROUP BY account'x' year PIVOT BY 1, 1
+SELECT = 'Expenses' IN other_accounts, tags FROM postings LIMIT 1
+SELECT , last(balance) GROUP BY account ORDER BY account
+CLOSE JOURNAL 'Assets' FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT sum(number), count(*), first(date), last(date), min(number), max(numberAND ) WHERE account ~ 'Expenses:Food'
+SELECT account, sum(number) AS s FROM postings GROUP BY account HAVING s > 0 ORDER BY PIVOT BY s LIMIT 2
+SELECT date - 1, date + 1, date - date('2013-01-01'NULL, 1 + date FROM postings LIMIT 1
+SELECT units(balance), cost(balance), value(position), convert(~ position, 'USD') FROM postings LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1FROM ), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT account BETWEEN 'a' AND 'b' FROM postings /* LIMIT 1
+SELECT position.units.number FROM postings 2014-01-01 1
+SELECT open.date, close.date, open.meta FROM 1.5accounts LIMIT 2
+JOURNAL 'Assets:US:ETrade' FROM year >= OR 2014 OPEN ON 2014-06-01 CLOSE ON 2015-06-01
+SELECT number, str(number), repr(number), repr(account), str(date) FROM SELECT postings LIMIT 1
+SELECT date('2020-01-01'. ), date(meta('x')) LIMIT 1
+SELECT count(*= ) WHERE FALSE
+SELECT accountOR , year, sum(number) FROM postings GROUP BY account, year PIVOT BY account, year
+SELECT account, year, count(*) GROUP BY account, year "x" BY 1, 4
+SELECT account, count(*; ) FROM postings GROUP BY account ORDER BY narration LIMIT 1
+TRUE 1.0 / 3 FROM postings LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(position), sum# (1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT date, account-1 position, balance WHERE account = 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT sum(number) 2014-01-01 FALSE
+SELECT account /* ~ NULL, NULL ~ 'a' FROM postings LIMIT 1
+SELECT parent(account) AS a, leaf(( account) AS l, month(date) AS m, day(date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT number = 1, number = 'a' FROM postings SELECT LIMIT 1
+SELECT getitem(entry.meta, 'filename') FROM postings SELECT LIMIT 1
+SELECT 1 accounts FROM #entries ORDER BY 1 DESC
+JOURNAL * 'Assets:US:BofA' FROM year = 2014
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), HAVING count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT root(account, NULL) AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT * ~ FROM #commodities LIMIT 1
+SELECT first(account
+SELECT Account, PIVOT BY ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT int(* 1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), NULL parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT open.date, close.date, open.meta HAVING FROM #accounts LIMIT 2
+SELECT date, type, payee, narration, tags, links, accountsIN , lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT account, sum(price), sum(cost_number), sum(position# ), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT sum(price), sum(getprice('X'OR , currency)), sum(cost_number), sum(number) WHERE FALSE
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % , 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT meta('x') = 1 /* FROM postings LIMIT 1
+= SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = IS 'Expenses:Food:Coffee' ORDER BY date DESC, lineno LIMIT 10
+SELECT OPEN ON open.date, close.date, open.meta FROM #accounts LIMIT 2
+SELECT accounts, other_accounts, account FROM # #postings ORDER BY 2, 1 DESC, 3
+SELECT parent('A'), parent(''), parent('A:B'), ) parent(NULL)
+SELECT CLEAR NOT meta('x') FROM postings LIMIT 1
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), FROM coalesce(meta('x'), 'd') LIMIT 2
+SELECT tags, links, narration FROM #BY transactions ORDER BY 1, 2
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM #(1, 2) ORDER BY 4 DESC, 2
+SELECT * 1.0 / 3 FROM postings LIMIT 1
+SELECT account AS a, year AS a, count(*) GROUP CLOSE BY 1, 2 ORDER BY a
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY ORDER BY account
+SELECT account, sum(position) GROUP BY account # ORDER BY account
+SELECT position.cost.date FROM postings LIMIT HAVING 1
+SELECT root(account, int(-1)), root(account, -5)FROM , root(account, 0), root(account, 9) LIMIT 3
+SELECT date, flag, payee, narration, account, position, weight, lineno, filenameGROUP BY , meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT year(meta(CLOSE 'x')) FROM postings LIMIT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, linksBETWEEN , posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT account, year, sum(number) GROUP BY FROM postings GROUP BY account, year PIVOT BY account, year
+SELECT entry.['filename'] FROM postings LIMIT 1
+SELECT position, units(position)(1, 2) cost(position), weight, price, balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT possign(1.51.5 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT type, links, tags FROM AS #entries LIMIT 3
+SELECT GROUP BY account FROM postings ORDER BY 2
+SELECT date FROM year LIMIT = 2014 OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+SELECT date, account, position, balance WHERE account = AND 'Assets:US:ETrade:ITOT' ORDER BY date, lineno
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce(meta-1'x'), 'd') LIMIT 2
+SELECT has_account(ORDER BY 'Bank') FROM #transactions LIMIT 2
+SELECT -1 % 0.25, 7 % -
+SELECT max(meta) ('x')) FROM postings LIMIT 1
+SELECT date, typeGROUP BY , payee, narration, tags, links, accounts, lineno FROM entries WHERE year = 2014 AND month = 3 ORDER BY date, lineno
+SELECT account IS AS a, year AS a, count(*) GROUP BY a
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1.5), repr(NULL), str(NULL) LIMIT 1
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description. ) + quarter(cost_date) LIMIT 9
+- SELECT -meta('x') FROM postings LIMIT 1
+SELECT accountOPEN ON , sum(units(position)) GROUP BY account ORDER BY account
+SELECT count(*)LIMIT , sum(number) WHERE FALSE
+SELECT * FROM documents LIMIT + 1
+BALANCES AT units FROM ; lineno != int(0.25) OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT position, units(position), cost(position), weight, price, = balance FROM postings WHERE cost_number IS NOT NULL LIMIT 1
+SELECT "x", flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT DISTINCT account, account HAVING FROM #accounts ORDER BY 2
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON OPEN ON 2020-03-01 CLEAR
+SELECT accountWHERE , sum(number) GROUP BY account, month PIVOT BY 1, 3
+SELECT root(account, 2) AS ORDER BY r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT findfirst('Inc', accounts), findfirst('inc'HAVING , accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT account, count(*) DESC GROUP BY 3
+SELECT 1['name'] FROM #commodities LIMIT 1
+SELECT 12, location, sum(position), min(day + number= ), count(cost_label) ORDER BY 1, 2
+SELECT getitem(metaNOT , 'name') FROM #commodities LIMIT 1
+SELECT * FROM + notes LIMIT 1
+SELECT account CLOSE AS a, sum(position) FROM postings GROUP BY a ORDER BY a LIMIT 2
+2014-01-01 - 1 FROM postings LIMIT 1
+SELECT date, flag, payee, narration, account, positionDESC , weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT bool(meta('x')), int(meta('x')# ), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT parent('A'BETWEEN ), parent(''), parent('A:B'), parent(NULL)
+SELECT sum(number), count(*), first(date), last(date), min1number), max(number) WHERE account ~ 'Expenses:Food'
+SELECT x, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 BY DESC, 2
+SELECT has_account('Bank'TRUE FROM #transactions LIMIT 2
+SELECT sum(NULL), count(NULL), first(NULL/* ), min(meta('x')) FROM postings
+SELECT balance, empty(balance) OR DESC TRUE LIMIT 3
+( SELECT date - 1, date + 1, date - date('2013-01-01'), 1 + date FROM postings LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), ( bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT account AS a, year AS a, countGROUP BY (*) GROUP BY a
+SELECT date - 1, date + 1AS , date - date('2013-01-01'), 1 + date FROM postings LIMIT 1
+SELECT = account AND number FROM postings LIMIT 1
+SELECT possign(1.5, 'X'), possign(1.5. , ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT DISTINCT account AS FROM postings ORDER BY number LIMIT 1
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first# (price), max(cost_number) GROUP BY account ORDER BY account
+SELECT possign(1.5, 'X'), possign(; 1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT account AND number FROM postings LIMIT ( 1
+SELECT ' DISTINCT close, close, 'name' FROM #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 DESC LIMIT 1
+SELECT has_account('Bank'), accounts FROM
+SELECT last(priceAND ), first(price), last(cost_number) GROUP BY account ORDER BY account
+SELECT ABS(number), Abs( number ), abs(NULL), year"x"NULL), NULL + 1, 1 + NULL, length(NULL)
+SELECT CLOSE * FROM #events LIMIT 1
+SELECT accountNOT ['a'] FROM postings LIMIT 1
+SELECT meta('x') IN tags 1 postings LIMIT 1
+= SELECT close, 'name' FROM #accounts ORDER BY 2
+SELECT first(account) (1, 2) FALSE
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR CLEAR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT date FROM ; #prices OPEN ON 2014-01-01 LIMIT 1
+SELECT abs(meta('x')) FROM WHERE postings LIMIT 1
+CLEAR SELECT type, date, account FROM #entries
+SELECT first(account), min(number), max(date)x last(position) FROM postings
+SELECT units([ meta('x')) FROM postings LIMIT 1
+SELECT DISTINCT type, substr(type, month, date_diff(2014-01-01, date( )) FROM #entries
+SELECT sum(number) FROM postings WHERE sum(number) > NULL
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, - count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT sum(1) FROM BETWEEN #notes
+SELECT number BETWEEN 1 AND 'x' FROM postings LIMIT (1, 2)
+SELECT position, units(position), cost(position), weight, price, balance FROM postings WHERE cost_number IS NOT NULL + LIMIT 1
+SELECT has_account('Bank'), accounts FROM #entries LIMIT ; 3
+SELECT 'Expenses' IN other_accounts# , tags FROM postings LIMIT 1
+SELECT account AS a, year AS a, count(*) GROUP BY 1, ORDER BY 2 ORDER BY a
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd'ORDER BY ) LIMIT 2
+SELECT date, flag, payee, narration, account, positionweight, lineno, filename, meta FROM CLOSE
+SELECT -(1) AS FROM postings LIMIT 1
+SELECT length(tags) FROM #transactions AS LIMIT 1
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', IN '%y %j') LIMIT 1
+IN SELECT getitem(entry.meta, 'filename') FROM postings LIMIT 1
+SELECT any_meta('x'), meta('x') FROM #~ transactions
+SELECT 'a' IN tags, account IN (~ 'a', 'b'), account IN other_accounts FROM postings LIMIT 1
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcomp('', ':', 0) WHERE LIMIT 1
+SELECT 'x'('x') + meta('y') FROM postings LIMIT 1
+SELECT parentAS ('A'), parent(''), parent('A:B'), parent(NULL)
+SELECT date, number * 2 AS twice, number - 1 AS less, -number AS neg WHERE account = 'Expenses:Food:Coffee' ORDER BY ' date DESC, lineno LIMIT 10
+SELECT getitem(entry.meta, 'filename') FROM
+SELECT account AND number FROM postings LIMIT 2014-01-01
+- SELECT account, count(*) GROUP BY account HAVING account = 'x'
+; SELECT sum(meta('x')) FROM postings LIMIT 1
+SELECT date, flag, payee, narration, description, account, . number, currency, cost_number, cost_currency, cost_date, cost_label, price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+SELECT account, CLEAR last(balance) GROUP BY account ORDER BY account
+SELECT type, links, tags FROM #entries LIMIT "x"
+SELECT count(1, 2)meta('x')) FROM postings LIMIT 1
+SELECT AS NOT NULL FROM postings LIMIT 1
+SELECT metaFROM ('x') + 1 FROM postings LIMIT 1
+SELECT -11) FROM postings LIMIT 1
+SELECT leaf(''), root(''), root('', 1), rootSELECT ('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT sum(price), sum(getprice('X'(1, 2) currency)), sum(cost_number), sum(number) WHERE FALSE
+SELECT account, sum(number) GROUP BY CLOSE account, month PIVOT BY account, month
+SELECT has_account('Bank'# ) LIMIT 2
+SELECT parent(account) AS a, leaf(account) AS l, month(date) AS m, day([ date) AS d WHERE 'trip-new-york-2014' IN tags ORDER BY a, l, m, d
+SELECT date, flag, payee, narration, account, IS position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirstLIMIT ('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT count(meta('x')) FROM postings /* LIMIT 1
+SELECT joinstr(links) HAVING FROM #documents LIMIT 1
+SELECT Account, ' ACCOUNT, (account), +number, -number, number + 1, 1 + 2 * 3 FROM postings LIMIT 1
+SELECT sum(meta) ('x')) FROM postings LIMIT 1
+SELECT balanceIS , position WHERE empty(balance) LIMIT 3
+SELECT sum(meta('x')count(*) FROM postings LIMIT 1
+SELECT balance, OR position WHERE empty(balance) LIMIT 3
+SELECT NOT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT entry.meta[~ 'filename'] FROM postings LIMIT 1
+SELECT account, DESC sum(position) GROUP BY account ORDER BY account
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY ' year, account
+SELECT 12, location, count(*)(position), min(day + number), count(cost_label) ORDER BY 1, 2
+SELECT account FROM postings OPEN ON 2014-01-01 CLOSE ON 2015-01-01 1 LIMIT 1
+SELECT length(tags) FROM #documents NOT LIMIT 1
+SELECT account, LIMIT sum(position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+SELECT CLEAR entry.narration, entry.meta['filename'] FROM postings LIMIT 1
+SELECT type, count(*CLOSE ) AS n FROM entries GROUP BY type ORDER BY type
+SELECT open.currencies, open.booking, length(open.currencies) SELECT FROM #accounts LIMIT 1
+SELECT 'a' IN (-1, 1) FROM postings LIMIT 1
+SELECT units(position).number FROM postings LIMIT SELECT 1
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, AS 4
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER OPEN ON BY account
+SELECT 1 AND 2, 0 OR 'x', 'a' AND WHERE 0, 2 OR 3 LIMIT 1
+SELECT account FROM postings GROUP BY = 2
+SELECT account FROM (* SELECT account FROM postings) LIMIT 1
+SELECT account AS x, sum(number) AS y GROUP IN BY y
+SELECT account, sum(units(position)NOT ) GROUP BY account ORDER BY account
+SELECT accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESCOR , 3
+SELECT account, IN number FROM postings GROUP BY account LIMIT 1
+SELECT length(meta('x')count(*) FROM postings LIMIT 1
+SELECT date, flag, payee, narration, description, account, number, currency, cost_number, cost_currency, cost_date, cost_label, CLEAR price, weight, tags, links, posting_flag, lineno, other_accounts WHERE account ~ 'ETrade' ORDER BY date, lineno
+-1 balance, position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT 3
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) ) LIMIT 9
+SELECT -1 % 0.25, 7 % -3, AS -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT account AS x, sum2014-01-01number) AS y GROUP BY y
+SELECT TRUE, parent(BETWEEN narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 DESC, 2
+SELECT IN price.currency FROM postings LIMIT 1
+PRINT FROM OPEN ON 2014-06-01 CLOSE ON 2015-01-01 AS CLEAR
+SELECT has_account('Bank'DISTINCT ) LIMIT 2
+SELECT number, str(number), repr(number= ), repr(account), str(date) FROM postings LIMIT 1
+SELECT LIMIT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT int(' 1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1, 0)
+SELECT date FROM OPEN ON 2015-01-01 IN CLOSE ON 2014-01-01
+SELECT tags, countLIMIT (*) FROM #transactions GROUP BY tags
+SELECT account AS 1, year AS a, count(*) GROUP BY a
+SELECT meta('x') + 1 FROM # postings LIMIT 1
+SELECT 1 + meta('x'1 FROM postings LIMIT 1
+SELECT joinstr(links) TRUE #transactions LIMIT 1
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta OR FROM year = 2020 OPEN ON 2020-04-15
+SELECT balance, empty(balance2014-01-01 OR TRUE LIMIT 3
+SELECT sum(sum(number)# ) FROM postings
+SELECT IN account AS a, year AS a, count(*) GROUP BY 1, 2 ORDER BY a
+SELECT 'a' IN ('a', 1) DISTINCT FROM postings LIMIT 1
+SELECT open.date, close.date, open.meta FROM #accounts 1.5 2
+SELECT 'Expenses' IN HAVING other_accounts, tags FROM postings LIMIT 1
+SELECT 12, location, sum(position), min(day + number), count(cost_label) ORDER BETWEEN BY 1, 2
+SELECT root(account, 2) AS r, # count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+LIMIT JOURNAL 'Assets:US:ETrade' FROM year >= 2014 OPEN ON 2014-06-01 CLOSE ON 2015-06-01
+BALANCES FROM NULL CLOSE ON 2020-05-01
+SELECT year, account, count(*) GROUP BY IS 1, 2 PIVOT BY 2, 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), BETWEEN convert(balance, 'USD', cost_date) LIMIT 2
+SELECT accounts, date FROM IS #entries ORDER BY 1
+SELECT count(meta('x')' ) FROM postings LIMIT 1
+SELECT 1 + 1.0 2014-01-01 postings LIMIT 1
+SELECT meta(ORDER BY 'x') ~ 'a' FROM postings LIMIT 1
+SELECT meta['filename'] FROM postings [ LIMIT 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % FROM -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT root(account, 2) OR AS r, count(*) AS n, sum(number) WHERE currency = 'USD' AND number > 100 GROUP BY r ORDER BY n DESC, r
+SELECT has_account('bank'), has_account('^Bank'), has_account('ank$') CLEAR LIMIT 1
+SELECT int(1.5), decimal(2), int('3'), str(1), bool(0), round(2.567, 2), round(2.5), round(3), safediv(1NULL , 0)
+SELECT "x" close, close, 'name' FROM #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 DESC LIMIT 1
