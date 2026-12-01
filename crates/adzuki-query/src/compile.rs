@@ -20,7 +20,7 @@ use adzuki_core::{Date, Decimal};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
     pub kind: ErrorKind,
-    /// Bytes of the query text; beanquery gives none for some compilation errors.
+    /// Characters of the query text (as beanquery counts them); none for some compilation errors.
     pub span: Option<Span>,
     pub message: String,
 }
@@ -48,6 +48,15 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// A span of bytes of `text` in characters.
+fn chars(text: &str, s: Span) -> Span {
+    let at = |b: usize| text.get(..b).map_or(b, |t| t.chars().count());
+    Span {
+        start: at(s.start),
+        end: at(s.end),
+    }
+}
 
 fn err(span: Option<Span>, message: impl Into<String>) -> Error {
     Error {
@@ -143,6 +152,20 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// A PRINT: its rows are entries, to be written as a ledger's text.
+    pub fn prints_entries(&self) -> bool {
+        matches!(
+            self.targets.first(),
+            Some((
+                _,
+                Typed {
+                    node: Node::Row,
+                    ..
+                }
+            ))
+        )
+    }
+
     /// The result's columns before any pivot.
     pub fn result(&self) -> Vec<(String, Type)> {
         self.targets[..self.visible]
@@ -217,13 +240,23 @@ fn aggregate_check(t: &Option<Typed>, clause: &str) -> Result<(), Error> {
 
 /// Parses and compiles a query.
 pub fn compile(text: &str) -> Result<Plan, Error> {
-    let statement = bql::parse(text).map_err(|e| Error {
-        kind: ErrorKind::Parse,
-        span: Some(Span {
-            start: e.at,
-            end: e.at + 1,
-        }),
-        message: "syntax error".into(),
+    let statement = bql::parse(text).map_err(|e| {
+        let at = chars(
+            text,
+            Span {
+                start: e.at,
+                end: e.at,
+            },
+        )
+        .start;
+        Error {
+            kind: ErrorKind::Parse,
+            span: Some(Span {
+                start: at,
+                end: at + 1,
+            }),
+            message: "syntax error".into(),
+        }
     })?;
     match statement {
         Statement::Select(s) => Compiler { text }.select(&s, "postings"),
@@ -235,9 +268,10 @@ pub fn compile(text: &str) -> Result<Plan, Error> {
         }
         Statement::Print { from } => Compiler { text }.print(from.as_ref()),
         Statement::CreateTable { .. } => Err(err(None, "not supported yet")),
-        Statement::Insert { table, span } => {
-            Err(err(Some(span), format!("table \"{table}\" does not exist")))
-        }
+        Statement::Insert { table, span } => Err(err(
+            Some(chars(text, span)),
+            format!("table \"{table}\" does not exist"),
+        )),
     }
 }
 
@@ -379,9 +413,9 @@ fn op_message_name(op: Op) -> &'static str {
         Op::Eq => "equal",
         Op::Ne => "notequal",
         Op::Lt => "less",
-        Op::Le => "lessequal",
+        Op::Le => "lesseq",
         Op::Gt => "greater",
-        Op::Ge => "greaterequal",
+        Op::Ge => "greatereq",
         Op::Match => "match",
         Op::NotMatch => "notmatch",
         Op::Matches => "matches",
@@ -475,6 +509,11 @@ struct Compiler<'t> {
 }
 
 impl Compiler<'_> {
+    /// A compilation error at bytes of the query, given in characters as beanquery counts them.
+    fn err(&self, span: Option<Span>, message: impl Into<String>) -> Error {
+        err(span.map(|s| chars(self.text, s)), message)
+    }
+
     fn text_of(&self, e: &bql::Expr) -> String {
         self.text[e.span.start..e.span.end].to_owned()
     }
@@ -537,10 +576,9 @@ impl Compiler<'_> {
                 for t in list {
                     let typed = self.expr(&t.expr, &scope, &mut aggregates)?;
                     if reads_columns(&typed.node) && uses_aggregate(&typed.node) {
-                        return Err(err(
-                            None,
-                            "mixed aggregates and non-aggregates are not allowed",
-                        ));
+                        return Err(
+                            self.err(None, "mixed aggregates and non-aggregates are not allowed")
+                        );
                     }
                     if aggregates_in(&typed.node).iter().any(|&i| {
                         aggregates[i]
@@ -548,7 +586,7 @@ impl Compiler<'_> {
                             .as_ref()
                             .is_some_and(|a| uses_aggregate(&a.node))
                     }) {
-                        return Err(err(None, "aggregates of aggregates are not allowed"));
+                        return Err(self.err(None, "aggregates of aggregates are not allowed"));
                     }
                     let name = t
                         .alias
@@ -589,7 +627,7 @@ impl Compiler<'_> {
             }
             let typed = self.expr(e, &scope, aggregates)?;
             if group && uses_aggregate(&typed.node) {
-                return Err(err(
+                return Err(self.err(
                     None,
                     format!(
                         "GROUP-BY expressions may not be aggregates: \"{}\"",
@@ -615,7 +653,7 @@ impl Compiler<'_> {
                 usize::try_from(n - 1)
                     .ok()
                     .filter(|i| *i < limit)
-                    .ok_or_else(|| err(None, format!("invalid {what} column index {n}"))),
+                    .ok_or_else(|| self.err(None, format!("invalid {what} column index {n}"))),
             )
         };
 
@@ -630,7 +668,7 @@ impl Compiler<'_> {
                     };
                     let t = &targets[i].1;
                     if uses_aggregate(&t.node) {
-                        return Err(err(
+                        return Err(self.err(
                             None,
                             format!(
                                 "GROUP-BY expressions may not reference aggregates: \"{}\"",
@@ -643,7 +681,7 @@ impl Compiler<'_> {
                         t.ty,
                         Type::Set | Type::Dict | Type::Metadata | Type::Inventory | Type::List
                     ) {
-                        return Err(err(
+                        return Err(self.err(
                             None,
                             format!(
                                 "GROUP-BY a non-hashable type is not supported: \"{}\"",
@@ -660,10 +698,7 @@ impl Compiler<'_> {
             (Some(_), Some(e)) => {
                 let t = self.expr(e, &scope, &mut aggregates)?;
                 if !uses_aggregate(&t.node) {
-                    return Err(err(
-                        None,
-                        "the HAVING clause must be an aggregate expression",
-                    ));
+                    return Err(self.err(None, "the HAVING clause must be an aggregate expression"));
                 }
                 Some(t)
             }
@@ -711,7 +746,7 @@ impl Compiler<'_> {
                 })
                 .collect();
             if !missing.is_empty() {
-                return Err(err(
+                return Err(self.err(
                     None,
                     format!(
                         "all non-aggregates must be covered by GROUP-BY clause in aggregate query: the following \
@@ -731,7 +766,7 @@ impl Compiler<'_> {
                         Some(i) => i?,
                         None => match &bare(e).kind {
                             ExprKind::Name(n) => names(&targets, n).ok_or_else(|| {
-                                err(
+                                self.err(
                                     None,
                                     format!(
                                         "PIVOT BY column {} is not in the targets list",
@@ -740,26 +775,26 @@ impl Compiler<'_> {
                                 )
                             })?,
                             _ => {
-                                return Err(err(None, "PIVOT BY columns must be names or indexes"));
+                                return Err(
+                                    self.err(None, "PIVOT BY columns must be names or indexes")
+                                );
                             }
                         },
                     };
                     at.push(i);
                 }
                 if at.len() != 2 {
-                    return Err(err(None, "PIVOT BY requires exactly 2 columns"));
+                    return Err(self.err(None, "PIVOT BY requires exactly 2 columns"));
                 }
                 if at[0] == at[1] {
-                    return Err(err(
-                        None,
-                        "the two PIVOT BY columns cannot be the same column",
-                    ));
+                    return Err(
+                        self.err(None, "the two PIVOT BY columns cannot be the same column")
+                    );
                 }
                 if !group_by.as_ref().is_some_and(|g| g.contains(&at[1])) {
-                    return Err(err(
-                        None,
-                        "the second PIVOT BY column must be a GROUP BY column",
-                    ));
+                    return Err(
+                        self.err(None, "the second PIVOT BY column must be a GROUP BY column")
+                    );
                 }
                 Some((at[0], at[1]))
             }
@@ -846,7 +881,7 @@ impl Compiler<'_> {
             None => (position, "SUM((position))".to_owned()),
         };
         let Some(sum) = function("sum", &[arg.ty], Some(true)) else {
-            return Err(err(
+            return Err(self.err(
                 None,
                 format!(
                     "no function matches \"sum({})\" name and argument types",
@@ -1029,7 +1064,7 @@ impl Compiler<'_> {
             }
             Some(bql::From::Table(name, span)) => match named(name) {
                 Some(t) => Ok((Source::Table(t), table(t), Entries::default(), None)),
-                None => Err(err(Some(*span), format!("table \"{name}\" does not exist"))),
+                None => Err(self.err(Some(*span), format!("table \"{name}\" does not exist"))),
             },
             Some(bql::From::Subquery(s)) => {
                 let plan = self.select(s, base)?;
@@ -1070,9 +1105,9 @@ impl Compiler<'_> {
                 let day = |e: &bql::Expr| -> Result<Date, Error> {
                     match &e.kind {
                         ExprKind::Literal(Literal::Date(d)) => {
-                            date(d).ok_or_else(|| err(Some(e.span), "invalid date"))
+                            date(d).ok_or_else(|| self.err(Some(e.span), "invalid date"))
                         }
-                        _ => Err(err(Some(e.span), "expected a date")),
+                        _ => Err(self.err(Some(e.span), "expected a date")),
                     }
                 };
                 let entries = Entries {
@@ -1086,7 +1121,7 @@ impl Compiler<'_> {
                 if let (Some(o), Some(Some(c))) = (entries.open, entries.close)
                     && o > c
                 {
-                    return Err(err(None, "CLOSE date must follow OPEN date"));
+                    return Err(self.err(None, "CLOSE date must follow OPEN date"));
                 }
                 Ok((Source::Table(base), columns, entries, filter))
             }
@@ -1107,7 +1142,7 @@ impl Compiler<'_> {
         let plan = self.select(s, inner_base(scope.table))?;
         let columns = plan.result();
         if columns.len() != 1 {
-            return Err(err(Some(bare(e).span), "subquery has too many columns"));
+            return Err(self.err(Some(bare(e).span), "subquery has too many columns"));
         }
         let element = columns[0].1;
         Ok((
@@ -1135,14 +1170,14 @@ impl Compiler<'_> {
                         node: Node::Column(i),
                         ty: scope.columns[i].1,
                     }),
-                    None => Err(err(
+                    None => Err(self.err(
                         span,
                         format!("column \"{n}\" not found in table \"{}\"", scope.table),
                     )),
                 }
             }
             ExprKind::Literal(l) => {
-                let v = literal(l).ok_or_else(|| err(span, "invalid literal"))?;
+                let v = literal(l).ok_or_else(|| self.err(span, "invalid literal"))?;
                 Ok(Typed {
                     ty: v.ty(),
                     node: Node::Const(v),
@@ -1162,7 +1197,7 @@ impl Compiler<'_> {
                 };
                 if lname == "coalesce" && tys.iter().any(|t| *t != tys[0]) {
                     let found: Vec<&str> = tys.iter().map(|t| python_class(*t)).collect();
-                    return Err(err(
+                    return Err(self.err(
                         span,
                         format!(
                             "coalesce() function arguments must have uniform type, found: {}",
@@ -1171,7 +1206,7 @@ impl Compiler<'_> {
                     ));
                 }
                 let Some(i) = function(&lname, &tys, None) else {
-                    return Err(err(
+                    return Err(self.err(
                         span,
                         format!(
                             "no function matches \"{lname}({})\" name and argument types",
@@ -1214,7 +1249,7 @@ impl Compiler<'_> {
                 for c in needs {
                     let Some(at) = scope.columns.iter().position(|x| x.0 == *c) else {
                         let at = if lname == "has_account" { None } else { span };
-                        return Err(err(
+                        return Err(self.err(
                             at,
                             format!("column \"{c}\" not found in table \"{}\"", scope.table),
                         ));
@@ -1277,7 +1312,7 @@ impl Compiler<'_> {
                     ty: Type::Str,
                 }),
             },
-            ExprKind::Placeholder => Err(err(span, "a query parameter was not given")),
+            ExprKind::Placeholder => Err(self.err(span, "a query parameter was not given")),
             ExprKind::IsNull(x, not) => {
                 let a = self.expr(x, scope, aggs)?;
                 self.apply(if *not { Op::IsNotNull } else { Op::IsNull }, vec![a], e)
@@ -1315,7 +1350,7 @@ impl Compiler<'_> {
                     (Type::List | Type::Set | Type::FrozenSet, None) => Type::Object,
                     (Type::StrSet, None) => Type::Str,
                     (t, None) => {
-                        return Err(err(
+                        return Err(self.err(
                             Some(right.span),
                             format!("not a list or set but {}", python_class_path(t)),
                         ));
@@ -1327,7 +1362,7 @@ impl Compiler<'_> {
                     .iter()
                     .any(|o| o.op == op && o.args == [element, l.ty])
                 {
-                    return Err(err(
+                    return Err(self.err(
                         span,
                         format!(
                             "operator \"{}({}, {})\" not supported",
@@ -1350,7 +1385,7 @@ impl Compiler<'_> {
             ExprKind::Attribute(base, name) => {
                 let b = self.expr(base, scope, aggs)?;
                 let Some(attrs) = catalog::attributes(b.ty) else {
-                    return Err(err(span, "column type is not structured"));
+                    return Err(self.err(span, "column type is not structured"));
                 };
                 let lower = name.to_lowercase();
                 match attrs.iter().position(|(a, _)| *a == lower) {
@@ -1358,16 +1393,15 @@ impl Compiler<'_> {
                         ty: attrs[i].1,
                         node: Node::Attr(Box::new(b), i),
                     }),
-                    None => Err(err(
-                        span,
-                        format!("structured type has no attribute \"{name}\""),
-                    )),
+                    None => {
+                        Err(self.err(span, format!("structured type has no attribute \"{name}\"")))
+                    }
                 }
             }
             ExprKind::Subscript(base, key) => {
                 let b = self.expr(base, scope, aggs)?;
                 if !matches!(b.ty, Type::Dict | Type::Metadata) {
-                    return Err(err(span, "column type is not subscriptable"));
+                    return Err(self.err(span, "column type is not subscriptable"));
                 }
                 let k = self.expr(key, scope, aggs)?;
                 Ok(Typed {
@@ -1428,7 +1462,7 @@ impl Compiler<'_> {
                     names.join(", ")
                 )
             };
-            return Err(err(Some(e.span), message));
+            return Err(self.err(Some(e.span), message));
         };
         let args = args
             .into_iter()

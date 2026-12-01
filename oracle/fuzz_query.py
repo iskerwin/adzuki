@@ -5,8 +5,8 @@ Usage: uv run fuzz_query.py ADZUKI_BIN LEDGER [LEDGER …] [--cases N] [--seed S
 Queries are generated from beanquery's own catalog (`query_catalog.py`): each table's columns, every function and
 operator signature, with literals of each type. Most are well typed; some are made wrong on purpose (an argument of
 another type, a name that doesn't exist, a clause cut short) to compare errors. Each query runs on each ledger
-through beanquery and `adzuki query --dump`; column names and types, rows, and the error's kind and position must be
-equal (messages are compared by `query_diff.py --messages` and listed in deviations.md where they differ).
+through beanquery and `adzuki query --dump`; column names and types, rows, the text output byte for byte, and the
+error's kind, position and message must be equal.
 
 Left out, as deviations.md records: the `id` column's values (beanquery hashes Python's fields), `today()`, and
 function arguments of type `set[str]` (beanquery crashes on them). A query on which beanquery raises a Python
@@ -183,7 +183,7 @@ def main() -> int:
                 if crashed(want):
                     skipped += 1
                     continue
-                problem = difference(want, got)
+                problem = difference(want, got, messages=True, text=True)
                 if problem:
                     fails += 1
                     print(f"{ledger.name}: {problem}")

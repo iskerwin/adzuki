@@ -173,3 +173,7 @@ BALANCES AT nosuch
 JOURNAL AT nosuch
 JOURNAL "Assets" AT nosuch FROM year = 2020
 BALANCES AT NoSuchFn WHERE year = 2020
+SELECT 1 WHERE 1.5 <= 'x'
+SELECT 1 WHERE 1.5 >= 'x'
+SELECT 1 WHERE 1.5 < 'x'
+SELECT 1 WHERE 1.5 > 'x'

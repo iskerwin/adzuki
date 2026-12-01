@@ -2,6 +2,7 @@
 //! moved into place. It gives up (`None`) wherever that might differ from parsing the whole file.
 
 use adzuki_core::data::{Directive, Error, Kind, Meta};
+use adzuki_core::display::DisplayPrecision;
 use adzuki_core::{FileId, Span};
 
 use super::{Parsed, parse};
@@ -27,6 +28,18 @@ pub struct Splice {
     pub line_delta: i64,
     /// The directives of the changed region, in place.
     pub new: Vec<Directive>,
+    /// The amounts' fractional digits of the region as it was, and as it is.
+    pub display: (DisplayPrecision, DisplayPrecision),
+}
+
+impl Splice {
+    /// The new parse's [`Parsed::display`] from the prior one's.
+    pub fn display(&self, prior: &DisplayPrecision) -> DisplayPrecision {
+        let mut d = prior.clone();
+        d.unmerge(&self.display.0);
+        d.merge(&self.display.1);
+        d
+    }
 }
 
 /// Lines that change how the rest of the file parses (options, pushed tags and metadata) or what the file includes.
@@ -61,12 +74,14 @@ pub fn reparse(
         shift(&mut d, s.delta, s.line_delta);
         directives.push(d);
     }
+    let display = s.display(&old.display);
     directives.extend(s.new);
     directives.sort_by_key(Directive::sort_key);
     Some(Parsed {
         directives,
         errors: Vec::new(),
         options: old.options.clone(),
+        display,
         tokens: s.tokens,
     })
 }
@@ -137,6 +152,10 @@ pub fn splice(file: FileId, filename: &str, prior: &Prior<'_>, src: &str) -> Opt
             return None;
         }
     }
+    let display = (
+        parse(file, filename, &prior.src[start..end]).display,
+        region.display,
+    );
     let mut new_directives = region.directives;
     for d in &mut new_directives {
         shift(d, start as i64, i64::from(lines_before));
@@ -168,6 +187,7 @@ pub fn splice(file: FileId, filename: &str, prior: &Prior<'_>, src: &str) -> Opt
         delta,
         line_delta,
         new: new_directives,
+        display,
     })
 }
 
@@ -218,6 +238,7 @@ mod tests {
         );
         assert_eq!(r.tokens, full.tokens, "{new}");
         assert_eq!(format!("{:?}", r.options), format!("{:?}", full.options));
+        assert_eq!(r.display, full.display);
         true
     }
 
@@ -322,6 +343,7 @@ mod tests {
                 prop_assert_eq!(format!("{:?}", r.directives), format!("{:?}", full.directives));
                 prop_assert_eq!(r.tokens, full.tokens);
                 prop_assert_eq!(format!("{:?}", r.options), format!("{:?}", full.options));
+                prop_assert_eq!(&r.display, &full.display);
             }
         }
     }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use adzuki_core::FileId;
 use adzuki_core::data::{Directive, Error, ErrorKind};
+use adzuki_core::display::DisplayPrecision;
 use adzuki_syntax::options::{OptValue, Options};
 use adzuki_syntax::{Token, parse};
 
@@ -34,6 +35,8 @@ pub struct Parsed {
     pub errors: Vec<Error>,
     /// The root file's options, with `operating_currency` gathered from all files.
     pub options: Options,
+    /// The fractional digits of every amount in all files, by currency (`options["dcontext"]`).
+    pub display: DisplayPrecision,
 }
 
 impl Parsed {
@@ -136,6 +139,7 @@ pub(crate) struct FileParse {
     pub directives: Vec<Arc<Directive>>,
     pub errors: Vec<Error>,
     pub options: Options,
+    pub display: DisplayPrecision,
 }
 
 impl FileParse {
@@ -163,6 +167,7 @@ impl FileParse {
             adzuki_syntax::shift(&mut d, s.delta, s.line_delta);
             directives.push(Arc::new(d));
         }
+        let display = s.display(&self.display);
         directives.extend(s.new.into_iter().map(Arc::new));
         directives.sort_by_key(|d| d.sort_key());
         Self {
@@ -171,6 +176,7 @@ impl FileParse {
             directives,
             errors: Vec::new(),
             options: self.options.clone(),
+            display,
         }
     }
 
@@ -181,6 +187,7 @@ impl FileParse {
             directives: p.directives.into_iter().map(Arc::new).collect(),
             errors: p.errors,
             options: p.options,
+            display: p.display,
         }
     }
 }
@@ -230,6 +237,23 @@ pub(crate) struct Discovered {
     /// Parse errors and load errors, in the order Python reports them.
     pub errors: Vec<Error>,
     pub options: Options,
+}
+
+impl Discovered {
+    /// All files' amounts' fractional digits together, as Python's loader merges each file's display context, with
+    /// the root file's `display_precision`: Python fixes each file's own, and merging keeps the root's.
+    pub fn display(&self) -> DisplayPrecision {
+        let mut display = DisplayPrecision::default();
+        for p in &self.parses {
+            display.merge(&p.display);
+        }
+        if let Some(OptValue::Dict(fixed)) = self.options.get("display_precision") {
+            for (currency, example) in fixed {
+                display.fix(currency, -example.exponent());
+            }
+        }
+        display
+    }
 }
 
 /// Follows the includes from `root`, opening each file through `files`, which may give an earlier parse under the
@@ -327,6 +351,7 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
 
 /// The discovered files' entries in one list, sorted as `loader._load` sorts them.
 pub(crate) fn assemble(found: Discovered) -> Parsed {
+    let display = found.display();
     let mut directives: Vec<Arc<Directive>> = Vec::new();
     for p in found.parses {
         directives.extend(p.directives.iter().cloned());
@@ -338,6 +363,7 @@ pub(crate) fn assemble(found: Discovered) -> Parsed {
         directives,
         errors: found.errors,
         options: found.options,
+        display,
     }
 }
 

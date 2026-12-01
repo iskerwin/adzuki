@@ -146,13 +146,16 @@ impl Parser<'_> {
         let found = rest
             .get(..w.len())
             .is_some_and(|x| x.eq_ignore_ascii_case(w));
+        if !found {
+            return Err(self.here());
+        }
         let guarded = w.starts_with(|c: char| c.is_ascii_alphabetic())
             && w.chars().all(|c| c.is_ascii_alphanumeric())
-            && rest[w.len().min(rest.len())..]
+            && rest[w.len()..]
                 .chars()
                 .next()
                 .is_some_and(char::is_alphanumeric);
-        if !found || guarded {
+        if guarded {
             return Err(self.here());
         }
         self.pos += w.len();

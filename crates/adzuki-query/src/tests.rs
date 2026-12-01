@@ -8,13 +8,16 @@ use crate::exec::run;
 
 /// A fictional ledger.
 const LEDGER: &str = "\
-2020-01-01 open Assets:Bank USD
-2020-01-01 open Income:Salary USD
+2020-01-01 open Assets:Bank
+2020-01-01 open Income:Salary
 2020-01-05 * \"Employer\" \"Pay\" #b #a
   Assets:Bank  1000 USD
   Income:Salary
 2020-01-06 * \"Employer\" \"Bonus\"
   Assets:Bank  10 USD
+  Income:Salary
+2020-01-07 * \"Shop\" \"Coffee\"
+  Assets:Bank  -3 EUR
   Income:Salary
 ";
 
@@ -103,4 +106,23 @@ fn parse_date_without_a_format_reads_iso_dates() {
 fn regex_without_lookaround() {
     assert_eq!(first("SELECT 'Assets' ~ '(?=A)'")[0], Value::Null);
     assert_eq!(first("SELECT 'Assets' ~ '^a'")[0], Value::Bool(true));
+}
+
+/// Positions in a query are characters, as beanquery counts them, and text that isn't ASCII reads.
+#[test]
+fn error_positions_count_characters() {
+    let e = compile("SELECT '食堂', nosuch").unwrap_err();
+    assert_eq!(e.span.map(|s| (s.start, s.end)), Some((13, 19)));
+    let e = compile("SELECT 'Café' AS é").unwrap_err();
+    assert_eq!(e.span.map(|s| (s.start, s.end)), Some((17, 18)));
+    assert_eq!(text("SELECT '食堂'"), "食堂");
+}
+
+/// `max` keeps a value Python's `>` finds greater: for positions that is by units' number first, while `min` uses
+/// Beancount's sort key (currency rank first).
+#[test]
+fn max_of_positions_compares_numbers_first() {
+    let row = first("SELECT max(position), min(position)");
+    assert_eq!(row[0].to_string(), "1000 USD");
+    assert_eq!(row[1].to_string(), "-1000 USD");
 }

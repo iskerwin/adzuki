@@ -10,7 +10,7 @@ use adzuki_engine::Parsed;
 use adzuki_syntax::options::OptValue;
 use serde_json::{Map, Value, json};
 
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
 /// Options that describe the run rather than the ledger (as in dump.py).
 const SKIP_OPTIONS: [&str; 6] = [
@@ -58,6 +58,9 @@ impl Dumper {
             "stage": stage,
             "files": files,
             "options": options,
+            "display": ledger.display.currencies().into_iter().map(|c| {
+                (c.to_owned(), json!([ledger.display.most_common(c), ledger.display.max(c)]))
+            }).collect::<Map<_, _>>(),
             "entries": ledger.directives.iter().map(|d| self.directive(d)).collect::<Vec<_>>(),
             "errors": ledger.errors.iter().map(|e| self.error(e)).collect::<Vec<_>>(),
         })

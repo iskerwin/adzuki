@@ -16,7 +16,7 @@ use regex::{Regex, RegexBuilder};
 use crate::catalog::{FUNCTIONS, OPERATORS, Op};
 use crate::compile::{Node, Plan, Source, Typed};
 use crate::prices::PriceMap;
-use crate::value::{Interval, Type, Value, int_dec, lineno};
+use crate::value::{Interval, Type, Value, int_dec, lineno, py_repr, set_repr};
 
 /// A query's result.
 #[derive(Clone, Debug, PartialEq)]
@@ -207,6 +207,85 @@ fn meta_value(v: &MetaValue) -> Value {
                 .map(|(c, n)| (c.clone(), Value::Decimal(*n)))
                 .collect(),
         ),
+    }
+}
+
+/// Python's `repr()` of an entry, a namedtuple: every field, metadata in full.
+pub(crate) fn entry_repr(d: &Directive) -> String {
+    let date = py_repr(&Value::Date(d.date));
+    let meta = py_repr(&meta_dict(&d.meta));
+    let q = |s: &str| py_repr(&Value::Str(s.to_owned()));
+    let amount = |a: &adzuki_core::data::Amount| match (some_num(&a.number), some_str(&a.currency))
+    {
+        (Some(n), Some(c)) => format!("{} {c}", n.to_fixed()),
+        _ => "MISSING".to_owned(),
+    };
+    match &d.kind {
+        Kind::Open {
+            account,
+            currencies,
+            booking,
+        } => format!(
+            "Open(meta={meta}, date={date}, account={}, currencies={}, booking={})",
+            q(account),
+            currencies.as_ref().map_or_else(
+                || "None".to_owned(),
+                |c| py_repr(&Value::List(
+                    c.iter().map(|c| Value::Str(c.clone())).collect()
+                ))
+            ),
+            booking.map_or_else(
+                || "None".to_owned(),
+                |b| py_repr(&Value::Booking(format!("{b:?}").to_uppercase()))
+            ),
+        ),
+        Kind::Close { account } => {
+            format!("Close(meta={meta}, date={date}, account={})", q(account))
+        }
+        Kind::Transaction {
+            flag,
+            payee,
+            narration,
+            tags,
+            links,
+            postings,
+        } => {
+            let set = |s: &std::collections::BTreeSet<String>| {
+                set_repr(&s.iter().cloned().collect::<Vec<_>>(), true)
+            };
+            let postings: Vec<String> = postings
+                .iter()
+                .map(|p| {
+                    format!(
+                        "Posting(account={}, units={}, cost={}, price={}, flag={}, meta={})",
+                        q(&p.account),
+                        p.units
+                            .as_ref()
+                            .map_or_else(|| "MISSING".to_owned(), amount),
+                        match &p.cost {
+                            Some(PostingCost::Cost(c)) => Value::Cost(c.clone()).to_string(),
+                            _ => "None".to_owned(),
+                        },
+                        p.price.as_ref().map_or_else(|| "None".to_owned(), amount),
+                        p.flag
+                            .map_or_else(|| "None".to_owned(), |f| q(&f.to_string())),
+                        p.meta
+                            .as_ref()
+                            .map_or_else(|| "None".to_owned(), |m| py_repr(&meta_dict(m))),
+                    )
+                })
+                .collect();
+            format!(
+                "Transaction(meta={meta}, date={date}, flag={}, payee={}, narration={}, tags={}, links={}, postings=[{}])",
+                q(&flag.to_string()),
+                payee.as_deref().map_or_else(|| "None".to_owned(), q),
+                q(narration),
+                set(tags),
+                set(links),
+                postings.join(", ")
+            )
+        }
+        _ => format!("{} {}:{}", d.type_name(), d.meta.file, lineno(&d.meta)),
     }
 }
 
@@ -949,7 +1028,7 @@ impl Eval<'_> {
                     v => V::Str(text(v)),
                 };
             }
-            "repr" => return V::Str(repr(&a[0])),
+            "repr" => return V::Str(py_repr(&a[0])),
             "bool" => return V::Bool(truthy(&a[0])),
             "today" => return today(),
             "getitem" => {
@@ -1847,19 +1926,6 @@ fn as_params(params: &[Type], mut args: Vec<Value>) -> Vec<Value> {
     args
 }
 
-/// Python's `repr()` of a set of strings. With more than one item Python's order is its hash order, which changes
-/// from run to run; they are sorted here (deviations.md).
-fn set_repr(items: &[String], frozen: bool) -> String {
-    let mut items: Vec<String> = items.iter().map(|s| repr(&Value::Str(s.clone()))).collect();
-    items.sort();
-    match (items.is_empty(), frozen) {
-        (true, true) => "frozenset()".into(),
-        (true, false) => "set()".into(),
-        (false, true) => format!("frozenset({{{}}})", items.join(", ")),
-        (false, false) => format!("{{{}}}", items.join(", ")),
-    }
-}
-
 /// A list's items, if all are strings.
 fn strings(items: &[Value]) -> Option<Vec<String>> {
     items
@@ -1939,7 +2005,7 @@ fn aggregate(name: &str, has_arg: bool, result: Type, vals: Vec<Value>) -> Value
             .unwrap_or(Value::Null),
         "max" => present()
             .fold(None, |m: Option<&Value>, v| match m {
-                Some(m) if !m.py_lt(v) => Some(m),
+                Some(m) if !v.py_gt(m) => Some(m),
                 _ => Some(v),
             })
             .cloned()
@@ -1973,15 +2039,4 @@ fn aggregate(name: &str, has_arg: bool, result: Type, vals: Vec<Value>) -> Value
 /// Python's `str()` of a value.
 pub(crate) fn text(v: &Value) -> String {
     v.to_string()
-}
-
-/// Python's `repr()` of a value.
-fn repr(v: &Value) -> String {
-    match v {
-        Value::Null => "None".into(),
-        Value::Str(s) => format!("'{s}'"),
-        Value::Decimal(d) => format!("Decimal('{d}')"),
-        Value::Date(d) => format!("datetime.date({}, {}, {})", d.year, d.month, d.day),
-        other => other.to_string(),
-    }
 }

@@ -1,0 +1,634 @@
+//! A query's result as text: the table beanquery prints (`render_text` with the shell's defaults).
+//!
+//! Each column is formatted by its declared type. Numbers line up on the decimal point; an amount's number is shown
+//! with its currency's precision in the ledger (see [`DisplayPrecision`]) and its currencies line up too; an
+//! inventory is a row of positions, one slot per currency. Null is blank. Widths count characters, as Python does.
+
+use std::collections::HashMap;
+
+use adzuki_core::Decimal;
+use adzuki_core::data::Cost;
+use adzuki_core::display::DisplayPrecision;
+use adzuki_core::inventory::{Inventory, Position};
+
+use crate::exec::Table;
+use crate::value::py_str;
+use crate::{Type, Value};
+
+/// Between list items (an inventory's positions, a set's strings) and between columns.
+const SEP: &str = "  ";
+
+/// The table as text; nothing at all when there are no rows.
+pub fn text(table: &Table, display: &DisplayPrecision) -> String {
+    if table.rows.is_empty() {
+        return String::new();
+    }
+    let mut columns: Vec<Column> = table
+        .columns
+        .iter()
+        .map(|(_, ty)| Column::new(*ty))
+        .collect();
+    for row in &table.rows {
+        for (c, v) in columns.iter_mut().zip(row) {
+            if *v != Value::Null {
+                c.update(v, display);
+            }
+        }
+    }
+    let widths: Vec<usize> = columns
+        .iter_mut()
+        .map(|c| c.prepare().max(1) as usize)
+        .collect();
+
+    let mut out = String::new();
+    let header: Vec<String> = table
+        .columns
+        .iter()
+        .zip(&widths)
+        .map(|((name, _), w)| center(&name.chars().take(*w).collect::<String>(), *w))
+        .collect();
+    out.push_str(&header.join(SEP));
+    out.push('\n');
+    let rule: Vec<String> = widths.iter().map(|w| "-".repeat(*w)).collect();
+    out.push_str(&rule.join(SEP));
+    out.push('\n');
+    for row in &table.rows {
+        let cells: Vec<String> = columns
+            .iter()
+            .zip(row)
+            .zip(&widths)
+            .map(|((c, v), w)| {
+                let cell = if *v == Value::Null {
+                    String::new()
+                } else {
+                    c.format(v)
+                };
+                if c.right() {
+                    rjust(&cell, *w)
+                } else {
+                    ljust(&cell, *w)
+                }
+            })
+            .collect();
+        out.push_str(&cells.join(SEP));
+        out.push('\n');
+    }
+    out
+}
+
+fn len(s: &str) -> usize {
+    s.chars().count()
+}
+
+fn ljust(s: &str, w: usize) -> String {
+    format!("{s}{}", " ".repeat(w.saturating_sub(len(s))))
+}
+
+fn rjust(s: &str, w: usize) -> String {
+    format!("{}{s}", " ".repeat(w.saturating_sub(len(s))))
+}
+
+/// Python's `str.center`: an odd margin puts the extra space on the left only when the width is odd too.
+fn center(s: &str, w: usize) -> String {
+    let margin = w.saturating_sub(len(s));
+    let left = margin / 2 + (margin & w & 1);
+    format!("{}{s}{}", " ".repeat(left), " ".repeat(margin - left))
+}
+
+/// How a column's values are written, chosen by its type as beanquery chooses a renderer.
+enum Column {
+    /// `str()` of the value, left-aligned: strings and anything without a renderer of its own.
+    Object(usize),
+    /// `str()`, right-aligned.
+    Int(usize),
+    Bool(usize),
+    /// Whether it has a date.
+    Date(bool),
+    /// Metadata without `filename`, `lineno` and internal keys.
+    Metadata(usize),
+    /// Most digits before the point (with the sign) and after it.
+    Decimal {
+        integral: i64,
+        fractional: i64,
+    },
+    Set(i64),
+    Amount(Amounts),
+    Position(Positions),
+    Inventory(Inventories),
+    Cost {
+        amounts: Amounts,
+        dated: bool,
+        label: usize,
+    },
+    /// An enum by its name (an Open's booking method).
+    Enum(usize),
+}
+
+impl Column {
+    fn new(ty: Type) -> Self {
+        match ty {
+            Type::Int => Self::Int(0),
+            Type::Bool => Self::Bool(0),
+            Type::Date => Self::Date(false),
+            Type::Metadata => Self::Metadata(0),
+            Type::Decimal => Self::Decimal {
+                integral: 0,
+                fractional: 0,
+            },
+            Type::Set | Type::StrSet => Self::Set(0),
+            Type::Amount => Self::Amount(Amounts::default()),
+            Type::Position => Self::Position(Positions::default()),
+            Type::Inventory => Self::Inventory(Inventories::default()),
+            Type::Cost => Self::Cost {
+                amounts: Amounts::default(),
+                dated: false,
+                label: 0,
+            },
+            Type::Booking => Self::Enum(0),
+            _ => Self::Object(0),
+        }
+    }
+
+    fn right(&self) -> bool {
+        matches!(self, Self::Int(_))
+    }
+
+    fn update(&mut self, v: &Value, display: &DisplayPrecision) {
+        match self {
+            Self::Object(w) | Self::Int(w) | Self::Enum(w) => {
+                *w = (*w).max(len(&plain(v)));
+            }
+            Self::Metadata(w) => *w = (*w).max(len(&metadata(v))),
+            Self::Bool(w) => *w = (*w).max(if *v == Value::Bool(true) { 4 } else { 5 }),
+            Self::Date(seen) => *seen = true,
+            Self::Decimal {
+                integral,
+                fractional,
+            } => {
+                let d = decimal(v);
+                let exp = i64::from(d.exponent());
+                if exp > 0 {
+                    *integral = (*integral).max(len(&d.to_string()) as i64);
+                } else {
+                    *integral =
+                        (*integral).max(int_digits(d).max(1) + i64::from(d.is_sign_negative()));
+                    *fractional = (*fractional).max(-exp);
+                }
+            }
+            Self::Set(w) => {
+                let items = set_items(v);
+                let total: i64 = items.iter().map(|s| (len(s) + SEP.len()) as i64).sum();
+                *w = (*w).max(total - SEP.len() as i64);
+            }
+            Self::Amount(a) => {
+                if let Value::Amount(n, c) = v {
+                    a.update(*n, c, display);
+                }
+            }
+            Self::Position(p) => {
+                if let Value::Position(pos) = v {
+                    p.update(pos, display);
+                }
+            }
+            Self::Inventory(i) => {
+                if let Value::Inventory(inv) = v {
+                    i.update(inv, display);
+                }
+            }
+            Self::Cost {
+                amounts,
+                dated,
+                label,
+            } => {
+                if let Value::Cost(c) = v {
+                    amounts.update(c.number, &c.currency, display);
+                    *dated |= c.date.is_some();
+                    if let Some(l) = &c.label {
+                        *label = (*label).max(len(l) + 4);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The column's width (negative for a set or inventory column with only empty values, as in Python).
+    fn prepare(&mut self) -> i64 {
+        match self {
+            Self::Object(w) | Self::Int(w) | Self::Bool(w) | Self::Enum(w) | Self::Metadata(w) => {
+                *w as i64
+            }
+            Self::Date(seen) => {
+                if *seen {
+                    10
+                } else {
+                    0
+                }
+            }
+            Self::Decimal {
+                integral,
+                fractional,
+            } => *integral + *fractional + i64::from(*fractional > 0),
+            Self::Set(w) => *w,
+            Self::Amount(a) => a.prepare() as i64,
+            Self::Position(p) => p.prepare() as i64,
+            Self::Inventory(i) => i.prepare(),
+            Self::Cost {
+                amounts,
+                dated,
+                label,
+            } => (amounts.prepare() + if *dated { 12 } else { 0 } + *label) as i64,
+        }
+    }
+
+    fn format(&self, v: &Value) -> String {
+        match self {
+            Self::Metadata(_) => metadata(v),
+            Self::Object(_) | Self::Int(_) | Self::Enum(_) => plain(v),
+            Self::Bool(_) => (if *v == Value::Bool(true) {
+                "TRUE"
+            } else {
+                "FALSE"
+            })
+            .to_owned(),
+            Self::Date(_) => plain(v),
+            Self::Decimal {
+                integral,
+                fractional,
+            } => {
+                let d = decimal(v);
+                let width = (*integral + *fractional + i64::from(*fractional > 0)) as usize;
+                if d.exponent() > 0 {
+                    return ljust(&rjust(&d.to_string(), *integral as usize), width);
+                }
+                let left = (*integral - (int_digits(d).max(1) + i64::from(d.is_sign_negative())))
+                    .max(0) as usize;
+                format!(
+                    "{}{}",
+                    " ".repeat(left),
+                    ljust(&d.to_string(), width.saturating_sub(left))
+                )
+            }
+            Self::Set(_) => set_items(v).join(SEP),
+            Self::Amount(a) => match v {
+                Value::Amount(n, c) => a.format(*n, c),
+                _ => plain(v),
+            },
+            Self::Position(p) => match v {
+                Value::Position(pos) => p.format(pos),
+                _ => plain(v),
+            },
+            Self::Inventory(i) => match v {
+                Value::Inventory(inv) => i.format(inv),
+                _ => plain(v),
+            },
+            Self::Cost { amounts, .. } => match v {
+                Value::Cost(c) => cost(amounts, c),
+                _ => plain(v),
+            },
+        }
+    }
+}
+
+fn cost(amounts: &Amounts, c: &Cost) -> String {
+    let mut parts = vec![amounts.format(c.number, &c.currency)];
+    if let Some(d) = c.date {
+        parts.push(d.to_string());
+    }
+    if let Some(l) = &c.label {
+        parts.push(format!("\"{l}\""));
+    }
+    parts.join(", ")
+}
+
+/// `str()` of metadata without the keys beanquery leaves out: `filename`, `lineno` and those starting with `__`.
+fn metadata(v: &Value) -> String {
+    match v {
+        Value::Dict(d) => py_str(&Value::Dict(
+            d.iter()
+                .filter(|(k, _)| k != "filename" && k != "lineno" && !k.starts_with("__"))
+                .cloned()
+                .collect(),
+        )),
+        v => py_str(v),
+    }
+}
+
+/// `str()` of a value; an enum by its name.
+fn plain(v: &Value) -> String {
+    match v {
+        Value::Booking(b) => b.clone(),
+        v => py_str(v),
+    }
+}
+
+fn decimal(v: &Value) -> Decimal {
+    match v {
+        Value::Decimal(d) => *d,
+        Value::Int(i) => crate::value::int_dec(*i),
+        _ => Decimal::new(false, 0, 0),
+    }
+}
+
+/// Digits before the decimal point, as `len(digits) + exponent`: negative for `0.05`.
+fn int_digits(d: Decimal) -> i64 {
+    i64::from(d.digit_count()) + i64::from(d.exponent())
+}
+
+fn set_items(v: &Value) -> Vec<String> {
+    match v {
+        Value::Set(s) => s.clone(),
+        Value::List(l) => {
+            let mut s: Vec<String> = l.iter().map(py_str).collect();
+            s.sort();
+            s
+        }
+        v => vec![py_str(v)],
+    }
+}
+
+/// `format(d, " {width}.{digits}f")`: rounded half even, a space where a positive number has no sign.
+fn fixed(d: Decimal, digits: i64, width: usize) -> String {
+    let q = Decimal::new(false, 1, -(digits as i32));
+    let text = d
+        .quantize(q)
+        .map_or_else(|_| d.to_fixed(), Decimal::to_fixed);
+    let text = if text.starts_with('-') {
+        text
+    } else {
+        format!(" {text}")
+    };
+    rjust(&text, width)
+}
+
+/// What a column's display context learns of one currency (Beancount's `_CurrencyContext`); a new one already counts
+/// a sign and one integer digit.
+#[derive(Clone)]
+struct Seen {
+    integer_max: i64,
+    /// fractional digits → how many numbers had them
+    fractional: Vec<(i64, u64)>,
+}
+
+impl Default for Seen {
+    fn default() -> Self {
+        Self {
+            integer_max: 1,
+            fractional: Vec::new(),
+        }
+    }
+}
+
+impl Seen {
+    fn update(&mut self, d: Decimal) {
+        self.integer_max = self.integer_max.max(int_digits(d));
+        let f = -i64::from(d.exponent());
+        match self.fractional.iter_mut().find(|(k, _)| *k == f) {
+            Some((_, n)) => *n += 1,
+            None => self.fractional.push((f, 1)),
+        }
+    }
+
+    /// The fractional digits seen most often, the larger on a tie.
+    fn most_common(&self) -> Option<i64> {
+        let mut sorted = self.fractional.clone();
+        sorted.sort_unstable();
+        let mut best = None;
+        let mut most = 0;
+        for (f, n) in sorted {
+            if n >= most {
+                most = n;
+                best = Some(f);
+            }
+        }
+        best
+    }
+}
+
+/// An amount column: numbers line up on the point across currencies, each currency shown with the precision its
+/// numbers have here once rounded to the ledger's, and currencies padded to the longest.
+#[derive(Default)]
+struct Amounts {
+    /// In the order first seen.
+    currencies: Vec<(String, Seen)>,
+    currency_width: usize,
+    /// After `prepare`: each currency's fractional digits and padding after the number, and the numbers' width.
+    built: HashMap<String, (i64, usize)>,
+    width: usize,
+    total: usize,
+}
+
+impl Amounts {
+    fn update(&mut self, number: Decimal, currency: &str, display: &DisplayPrecision) {
+        let n = match display.most_common(currency) {
+            Some(f) => number
+                .quantize(Decimal::new(false, 1, -f))
+                .unwrap_or(number),
+            None => number,
+        };
+        match self.currencies.iter_mut().find(|(c, _)| c == currency) {
+            Some((_, s)) => s.update(n),
+            None => {
+                let mut s = Seen::default();
+                s.update(n);
+                self.currencies.push((currency.to_owned(), s));
+            }
+        }
+        self.currency_width = self.currency_width.max(len(currency));
+    }
+
+    /// Beancount's dot-aligned formats; the empty default context takes part, so a sign and one digit always count.
+    fn prepare(&mut self) -> usize {
+        let integer = self
+            .currencies
+            .iter()
+            .map(|(_, s)| s.integer_max)
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let fracs: Vec<Option<i64>> = self
+            .currencies
+            .iter()
+            .map(|(_, s)| s.most_common())
+            .collect();
+        let mut fractional = fracs.iter().flatten().copied().max().unwrap_or(-1);
+        let period = i64::from(fracs.iter().flatten().any(|f| *f > 0));
+        if fractional == -1 {
+            fractional = 8;
+        }
+        let width = (1 + integer + period + fractional) as usize;
+        for ((c, _), f) in self.currencies.iter().zip(&fracs) {
+            let f = f.unwrap_or(fractional);
+            let mut padding = fractional - f;
+            if fractional > 0 && f == 0 {
+                padding += 1;
+            }
+            self.built.insert(c.clone(), (f, padding as usize));
+        }
+        self.width = width;
+        self.total = if self.currencies.is_empty() {
+            0
+        } else {
+            width + 1 + self.currency_width
+        };
+        self.total
+    }
+
+    fn format(&self, number: Decimal, currency: &str) -> String {
+        let (digits, padding) = self.built.get(currency).copied().unwrap_or((8, 0));
+        format!(
+            "{}{} {}",
+            fixed(number, digits, self.width.saturating_sub(padding)),
+            " ".repeat(padding),
+            ljust(currency, self.currency_width)
+        )
+    }
+}
+
+/// A position column: units and costs each line up as amounts do.
+#[derive(Default)]
+struct Positions {
+    units: Amounts,
+    costs: Amounts,
+    width: usize,
+}
+
+impl Positions {
+    fn update(&mut self, p: &Position, display: &DisplayPrecision) {
+        self.units.update(p.number, &p.currency, display);
+        if let Some(c) = &p.cost {
+            self.costs.update(c.number, &c.currency, display);
+        }
+    }
+
+    fn prepare(&mut self) -> usize {
+        let units = self.units.prepare();
+        let costs = self.costs.prepare();
+        self.width = units + costs + if costs > 0 { 3 } else { 0 };
+        self.width
+    }
+
+    fn format(&self, p: &Position) -> String {
+        let units = self.units.format(p.number, &p.currency);
+        match &p.cost {
+            None => ljust(&units, self.width),
+            Some(c) => format!("{units} {{{}}}", self.costs.format(c.number, &c.currency)),
+        }
+    }
+}
+
+/// An inventory column: one slot per position of each currency (as many as the most any value has of it), currencies
+/// in order; past five slots, just the positions one after another.
+#[derive(Default)]
+struct Inventories {
+    /// By currency, in the order first seen.
+    positions: Vec<(String, Positions, usize)>,
+    slots: usize,
+    width: i64,
+}
+
+impl Inventories {
+    fn update(&mut self, inv: &Inventory, display: &DisplayPrecision) {
+        let mut counts: Vec<(&str, usize)> = Vec::new();
+        for p in inv.iter() {
+            let i = match self.positions.iter().position(|(c, _, _)| *c == p.currency) {
+                Some(i) => i,
+                None => {
+                    self.positions
+                        .push((p.currency.clone(), Positions::default(), 0));
+                    self.positions.len() - 1
+                }
+            };
+            self.positions[i].1.update(p, display);
+            match counts.iter_mut().find(|(c, _)| *c == p.currency) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((&p.currency, 1)),
+            }
+        }
+        for (c, n) in counts {
+            if let Some(slot) = self.positions.iter_mut().find(|(k, _, _)| k == c) {
+                slot.2 = slot.2.max(n);
+            }
+        }
+    }
+
+    fn prepare(&mut self) -> i64 {
+        let mut width = 0;
+        for (_, p, count) in &mut self.positions {
+            let w = p.prepare();
+            self.slots += *count;
+            width += (*count * (w + SEP.len())) as i64;
+        }
+        self.width = width - SEP.len() as i64;
+        self.width
+    }
+
+    fn renderer(&self, currency: &str) -> Option<&(String, Positions, usize)> {
+        self.positions.iter().find(|(c, _, _)| c == currency)
+    }
+
+    fn format(&self, inv: &Inventory) -> String {
+        let sorted = render_order(inv);
+        if self.slots > 5 {
+            let items: Vec<String> = sorted
+                .iter()
+                .filter_map(|p| self.renderer(&p.currency).map(|(_, r, _)| r.format(p)))
+                .collect();
+            return ljust(&items.join(SEP), self.width.max(0) as usize);
+        }
+        let mut by_currency: Vec<&(String, Positions, usize)> = self.positions.iter().collect();
+        by_currency.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut items = Vec::new();
+        for (currency, r, count) in by_currency {
+            let mine: Vec<&&Position> = sorted.iter().filter(|p| p.currency == *currency).collect();
+            items.extend(mine.iter().map(|p| r.format(p)));
+            items.extend(std::iter::repeat_n(
+                " ".repeat(r.width),
+                count.saturating_sub(mine.len()),
+            ));
+        }
+        items.join(SEP)
+    }
+}
+
+/// The order beanquery shows an inventory's positions in: by currency, the largest number first, then those without
+/// a cost, then by cost currency, the largest cost first, and the earliest date.
+fn render_order(inv: &Inventory) -> Vec<&Position> {
+    let mut v: Vec<&Position> = inv.iter().collect();
+    v.sort_by(|a, b| {
+        a.currency
+            .cmp(&b.currency)
+            .then_with(|| b.number.cmp_value(a.number))
+            .then_with(|| match (&a.cost, &b.cost) {
+                (None, None) => std::cmp::Ordering::Equal,
+                (None, Some(_)) => std::cmp::Ordering::Less,
+                (Some(_), None) => std::cmp::Ordering::Greater,
+                (Some(x), Some(y)) => x
+                    .currency
+                    .cmp(&y.currency)
+                    .then_with(|| y.number.cmp_value(x.number))
+                    .then_with(|| x.date.cmp(&y.date)),
+            })
+    });
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn center_as_python() {
+        assert_eq!(center("date", 10), "   date   ");
+        assert_eq!(center("ab", 5), "  ab ");
+        assert_eq!(center("abc", 6), " abc  ");
+        assert_eq!(center("a", 4), " a  ");
+    }
+
+    #[test]
+    fn fixed_rounds_half_even_and_keeps_the_sign_of_zero() {
+        let d = |s| Decimal::from_literal(s).unwrap();
+        assert_eq!(fixed(d("2.5"), 0, 3), "  2");
+        assert_eq!(fixed(Decimal::new(true, 1, -3), 2, 6), " -0.00");
+        assert_eq!(fixed(Decimal::new(false, 1, 2), 2, 8), "  100.00");
+    }
+}

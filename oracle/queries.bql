@@ -225,3 +225,5 @@ SELECT 1 GROUP BY count(*), sum(1)
 SELECT meta('x') + 2014-01-01
 SELECT meta('x') * 2
 SELECT meta('x') + position
+SELECT max(position), min(position), max(units(position)), min(units(position)), max(cost(position))
+SELECT account, max(position), max(price) GROUP BY account

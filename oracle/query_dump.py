@@ -8,11 +8,12 @@ its error (kind, start and end offset in the query, message). `adzuki query --du
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 
 from beancount import loader
-from beanquery import query, types
+from beanquery import query, query_render, types
 
 from beancount.core import data
 from beancount.core.inventory import Inventory
@@ -49,6 +50,15 @@ def canon(v) -> str:
     return plain(v)
 
 
+def text(cols, rows, options) -> str:
+    """The result as beanquery's shell prints it (`render.text`): nothing for no rows."""
+    if not rows:
+        return ''
+    out = io.StringIO()
+    query_render.render_text(cols, rows, options['dcontext'], out)
+    return out.getvalue()
+
+
 def answer(entries, options, q: str) -> dict:
     try:
         cols, rows = query.run_query(entries, options, q)
@@ -56,8 +66,13 @@ def answer(entries, options, q: str) -> dict:
         p = getattr(e, 'parseinfo', None)
         return {'q': q, 'error': {'kind': type(e).__name__, 'start': getattr(p, 'pos', None),
                                   'end': getattr(p, 'endpos', None), 'message': str(e)}}
+    prints = q.lstrip()[:5].upper() == 'PRINT'
+    try:
+        shown = None if prints else text(cols, rows, options)
+    except Exception as e:  # beanquery's renderer fails on some values: the kind is the class
+        shown = {'kind': type(e).__name__, 'message': str(e)}
     return {'q': q, 'columns': [[c.name, types.name(c.datatype)] for c in cols],
-            'rows': [[canon(v) for v in r] for r in rows]}
+            'rows': [[canon(v) for v in r] for r in rows], 'text': shown}
 
 
 def main() -> int:

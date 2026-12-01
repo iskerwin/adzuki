@@ -8,6 +8,7 @@ which beanquery raises a Python exception at run time is skipped and counted.
 from __future__ import annotations
 
 import argparse
+import re
 import json
 import subprocess
 import sys
@@ -26,7 +27,31 @@ def crashed(want: dict) -> bool:
     return 'error' in want and want['error']['kind'] not in BQL_ERRORS
 
 
-def difference(want: dict, got: dict, messages: bool = False) -> str | None:
+FROZENSET = re.compile(r"frozenset\(\{([^{}]*)\}\)")
+
+
+def sorted_sets(text: str) -> str:
+    """The items of each `frozenset({...})` sorted: Python writes them in hash order, adzuki sorted (deviation 16)."""
+    return FROZENSET.sub(lambda m: 'frozenset({' + ', '.join(sorted(m.group(1).split(', '))) + '})', text)
+
+
+def text_difference(want: dict, got: dict) -> str | None:
+    """How adzuki's text differs from beanquery's, byte for byte but for the order in sets (deviation 16), or None.
+    Not compared: a PRINT (no text yet), a result with an `id` column, and text beanquery's renderer failed to write."""
+    w, g = want.get('text'), got.get('text')
+    if not isinstance(w, str) or any(name == 'id' for name, _ in want['columns']):
+        return None
+    w = sorted_sets(w)
+    if w == g:
+        return None
+    wl, gl = w.splitlines(keepends=True), (g or '').splitlines(keepends=True)
+    first = next(i for i, (x, y) in enumerate(zip(wl + [None], gl + [None])) if x != y)
+    return (f"TEXT {got['q']} (line {first})\n"
+            f"  beanquery {wl[first] if first < len(wl) else None!r}\n"
+            f"  adzuki    {gl[first] if first < len(gl) else None!r}")
+
+
+def difference(want: dict, got: dict, messages: bool = False, text: bool = False) -> str | None:
     """How adzuki's answer differs from beanquery's, or None. The `id` column, a hash of Python's fields, is not
     compared (deviations.md)."""
     if 'error' in want or 'error' in got:
@@ -40,7 +65,7 @@ def difference(want: dict, got: dict, messages: bool = False) -> str | None:
     ids = [i for i, (name, _) in enumerate(want['columns']) if name == 'id']
     rows = [[[v for i, v in enumerate(r) if i not in ids] for r in x['rows']] for x in (want, got)]
     if rows[0] == rows[1]:
-        return None
+        return text_difference(want, got) if text else None
     first = next(i for i, (x, y) in enumerate(zip(rows[0] + [None], rows[1] + [None])) if x != y)
     return (f"ROWS {got['q']} ({len(rows[0])} vs {len(rows[1])}; first difference at {first})\n"
             f"  beanquery {rows[0][first] if first < len(rows[0]) else None}\n"
@@ -53,6 +78,7 @@ def main() -> int:
     ap.add_argument('ledger')
     ap.add_argument('queries')
     ap.add_argument('--messages', action='store_true', help='also compare error messages')
+    ap.add_argument('--text', action='store_true', help='also compare the text output')
     a = ap.parse_args()
     entries, _, options = loader.load_file(a.ledger)
     out = subprocess.run([a.adzuki, 'query', a.ledger, '--dump', a.queries], capture_output=True, text=True, check=True)
@@ -63,7 +89,7 @@ def main() -> int:
         if crashed(want):
             crashes += 1
             continue
-        d = difference(want, got, a.messages)
+        d = difference(want, got, a.messages, a.text)
         if d:
             bad += 1
             print(d)

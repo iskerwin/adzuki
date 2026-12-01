@@ -248,6 +248,37 @@ impl Value {
     }
 }
 
+impl Value {
+    /// Python's `>`. Amounts and positions are named tuples that define only `<` (by sort key), so `>` compares their
+    /// fields in order: number, currency, then the cost (a position with a cost against one without can't be ordered
+    /// in Python; here it is not greater). Anything else is `other < self`.
+    pub(crate) fn py_gt(&self, other: &Self) -> bool {
+        use Value as V;
+        let amount = |(n, c): (Decimal, &str), (m, d): (Decimal, &str)| match n.cmp_value(m) {
+            Ordering::Equal => c.cmp(d),
+            o => o,
+        };
+        match (self, other) {
+            (V::Amount(n, c), V::Amount(m, d)) => amount((*n, c), (*m, d)).is_gt(),
+            (V::Position(a), V::Position(b)) => {
+                match amount((a.number, &a.currency), (b.number, &b.currency)) {
+                    Ordering::Equal => match (&a.cost, &b.cost) {
+                        (Some(x), Some(y)) => {
+                            amount((x.number, &x.currency), (y.number, &y.currency))
+                                .then_with(|| x.date.cmp(&y.date))
+                                .then_with(|| x.label.cmp(&y.label))
+                                .is_gt()
+                        }
+                        _ => false,
+                    },
+                    o => o.is_gt(),
+                }
+            }
+            _ => other.py_lt(self),
+        }
+    }
+}
+
 /// Beancount's `Position.sortkey()`: the common currencies first (others by the length of their name, not the name),
 /// then the cost's number and currency, then the units.
 fn sortkey(p: &Position) -> (usize, Decimal, &str, Decimal) {
@@ -324,7 +355,7 @@ pub(crate) fn int_dec(i: i64) -> Decimal {
 }
 
 fn cost_text(c: &Cost) -> String {
-    let mut s = format!("{} {}", c.number, c.currency);
+    let mut s = format!("{} {}", c.number.to_fixed(), c.currency);
     if let Some(d) = c.date {
         s.push_str(&format!(", {d}"));
     }
@@ -336,9 +367,79 @@ fn cost_text(c: &Cost) -> String {
 
 pub(crate) fn position_text(p: &Position) -> String {
     match &p.cost {
-        Some(c) => format!("{} {} {{{}}}", p.number, p.currency, cost_text(c)),
-        None => format!("{} {}", p.number, p.currency),
+        Some(c) => format!(
+            "{} {} {{{}}}",
+            p.number.to_fixed(),
+            p.currency,
+            cost_text(c)
+        ),
+        None => format!("{} {}", p.number.to_fixed(), p.currency),
     }
+}
+
+/// Python's `str()` of a value.
+pub(crate) fn py_str(v: &Value) -> String {
+    v.to_string()
+}
+
+/// Python's `repr()` of a value.
+pub(crate) fn py_repr(v: &Value) -> String {
+    match v {
+        Value::Str(s) => quote(s),
+        Value::Decimal(d) => format!("Decimal('{d}')"),
+        Value::Date(d) => format!("datetime.date({}, {}, {})", d.year, d.month, d.day),
+        Value::Booking(b) => format!("<Booking.{b}: '{b}'>"),
+        other => other.to_string(),
+    }
+}
+
+/// Python's `repr()` of a set of strings, sorted (deviation 16): a `frozenset`, or a `set`.
+pub(crate) fn set_repr(items: &[String], frozen: bool) -> String {
+    let mut items: Vec<String> = items.iter().map(|s| quote(s)).collect();
+    items.sort();
+    match (items.is_empty(), frozen) {
+        (true, true) => "frozenset()".into(),
+        (true, false) => "set()".into(),
+        (false, true) => format!("frozenset({{{}}})", items.join(", ")),
+        (false, false) => format!("{{{}}}", items.join(", ")),
+    }
+}
+
+/// Python's `repr()` of a string: in single quotes unless it has one and no double quote; backslashes, the quote,
+/// and characters that don't print escaped.
+pub(crate) fn quote(s: &str) -> String {
+    let q = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push(q);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c == q => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if printable(c) => out.push(c),
+            c if (c as u32) <= 0xff => out.push_str(&format!("\\x{:02x}", c as u32)),
+            c if (c as u32) <= 0xffff => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push_str(&format!("\\U{:08x}", c as u32)),
+        }
+    }
+    out.push(q);
+    out
+}
+
+/// Python's `str.isprintable()` for one character: not a control or format character, and no space but ' '.
+fn printable(c: char) -> bool {
+    !(c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}'))
 }
 
 /// As beanquery prints values with `str()`: an inventory is its positions in parentheses.
@@ -351,7 +452,8 @@ impl fmt::Display for Value {
             Self::Decimal(d) => write!(f, "{d}"),
             Self::Str(s) => f.write_str(s),
             Self::Date(d) => write!(f, "{d}"),
-            Self::Amount(n, c) => write!(f, "{n} {c}"),
+            // Beancount writes an amount's number in fixed point
+            Self::Amount(n, c) => write!(f, "{} {c}", n.to_fixed()),
             Self::Position(p) => f.write_str(&position_text(p)),
             // as Python's `str(Inventory)`: the positions sorted
             Self::Inventory(i) => write!(
@@ -363,22 +465,31 @@ impl fmt::Display for Value {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            Self::Set(s) => write!(f, "{}", s.join(", ")),
+            // a set of strings is an entry's tags or links, a frozenset in Python
+            Self::Set(s) => f.write_str(&set_repr(s, true)),
             Self::List(s) => {
-                let items: Vec<String> = s.iter().map(ToString::to_string).collect();
-                write!(f, "{}", items.join(", "))
+                let items: Vec<String> = s.iter().map(py_repr).collect();
+                write!(f, "[{}]", items.join(", "))
             }
             Self::Dict(d) => write!(
                 f,
                 "{{{}}}",
                 d.iter()
-                    .map(|(k, v)| format!("{k}: {v}"))
+                    .map(|(k, v)| format!("{}: {}", quote(k), py_repr(v)))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
             Self::Interval(i) => f.write_str(&i.text()),
-            Self::Entry(d) => write!(f, "{} {}:{}", d.type_name(), d.meta.file, lineno(&d.meta)),
-            Self::Cost(c) => f.write_str(&cost_text(c)),
+            Self::Entry(d) => f.write_str(&crate::exec::entry_repr(d)),
+            Self::Cost(c) => write!(
+                f,
+                "Cost(number={}, currency={}, date={}, label={})",
+                py_repr(&Self::Decimal(c.number)),
+                quote(&c.currency),
+                c.date
+                    .map_or_else(|| "None".to_owned(), |d| py_repr(&Self::Date(d))),
+                c.label.as_deref().map_or_else(|| "None".to_owned(), quote)
+            ),
             Self::Booking(b) => write!(f, "Booking.{b}"),
         }
     }

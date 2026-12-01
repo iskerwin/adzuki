@@ -244,7 +244,9 @@ impl<S: FileSource> Db<S> {
             .collect();
         self.assign_ids(&order, &paths);
 
+        let display = found.display();
         let mut ledger = Parsed {
+            display,
             files: found.files,
             directives: Vec::new(),
             errors: found.errors,
