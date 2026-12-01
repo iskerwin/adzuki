@@ -37,3 +37,37 @@ BALANCES AT nosuch FROM narration = '午饭'
 SELECT x FROM (SELECT '食' AS y) WHERE z
 SELECT max(position), min(position), max(units(position)), min(units(position)), max(cost(position))
 SELECT account, max(position), max(price) GROUP BY account
+BALANCES AT nosuch WHERE 'x' = 2020
+JOURNAL AT nosuch WHERE 'x' = 2020
+BALANCES AT nosuch FROM 'x' = 2020
+JOURNAL 'A' AT nosuch FROM 'x' = 2020
+BALANCES AT nosuch FROM 'x' = 2020 WHERE 'y' = 1
+JOURNAL AT nosuch FROM nosuchcol WHERE 'x' = 1
+SELECT account, sum(NOT number) GROUP BY account
+SELECT max(NOT units(position)), NOT units(position), NOT position LIMIT 3
+SELECT 'a' IN 'é食', 'é' IN 'é食', meta('x') IN 1, 1 IN units(position), 'USD' IN units(position), units(position) IN position LIMIT 2
+SELECT account NOT IN 'Assets' LIMIT 2
+SELECT 1 GROUP BY sum(1)
+SELECT 1 GROUP BY sum(1.50)
+SELECT 1 GROUP BY count('x')
+SELECT 1 GROUP BY count(2020-01-01)
+SELECT 1 GROUP BY count(TRUE)
+SELECT 1 GROUP BY count(NULL)
+SELECT 1 GROUP BY count((1, 'a'))
+SELECT 1 GROUP BY (1, 2.5)
+SELECT 1 GROUP BY count(-1)
+SELECT 1 GROUP BY count(account)
+SELECT repr('‍')
+SELECT repr('　')
+SELECT repr(' ')
+SELECT repr('')
+SELECT repr('͸')
+SELECT repr('😀')
+SELECT repr('')
+SELECT repr('­')
+SELECT repr('a b')
+SELECT repr('󠀁')
+SELECT repr('é食')
+SELECT repr('it''s')
+SELECT repr('"q"')
+SELECT repr('b''\')

@@ -556,8 +556,10 @@ fn dec(v: &Value) -> Option<Decimal> {
 }
 
 /// Python's truth value.
-fn truthy(v: &Value) -> bool {
+/// Python's truth value: an amount is true when its number isn't zero (`Amount.__bool__`).
+pub(crate) fn truthy(v: &Value) -> bool {
     match v {
+        Value::Amount(n, _) => !n.is_zero(),
         Value::Null => false,
         Value::Bool(b) => *b,
         Value::Int(i) => *i != 0,
@@ -1006,7 +1008,25 @@ impl Eval<'_> {
                             matches!(&a[0], V::Str(x) if x == k)
                         }
                     }),
-                    _ => false,
+                    // Python's `in` on the rest: a substring; an amount's or position's fields (named tuples); an
+                    // inventory's keys, which are tuples; anything else raises, which is null here (deviation 15)
+                    V::Str(s) => match &a[0] {
+                        V::Str(x) => s.contains(x.as_str()),
+                        _ => return V::Null,
+                    },
+                    V::Amount(n, c) => match &a[0] {
+                        V::Str(x) => x == c,
+                        x => x.py_eq(&V::Decimal(*n)),
+                    },
+                    V::Position(p) => {
+                        let units = V::Amount(p.number, p.currency.clone());
+                        a[0].py_eq(&units)
+                            || p.cost
+                                .as_ref()
+                                .is_some_and(|c| a[0].py_eq(&V::Cost(c.clone())))
+                    }
+                    V::Inventory(_) => false,
+                    _ => return V::Null,
                 };
                 V::Bool(if op == Op::In { found } else { !found })
             }

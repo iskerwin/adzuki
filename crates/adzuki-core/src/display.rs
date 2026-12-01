@@ -19,12 +19,12 @@ pub struct DisplayPrecision {
 impl DisplayPrecision {
     /// One number read with its currency.
     pub fn update(&mut self, number: Decimal, currency: &str) {
-        *self
-            .seen
-            .entry(currency.to_owned())
-            .or_default()
-            .entry(-number.exponent())
-            .or_default() += 1;
+        // most amounts are in a currency seen before: no new key to allocate
+        let counts = match self.seen.get_mut(currency) {
+            Some(c) => c,
+            None => self.seen.entry(currency.to_owned()).or_default(),
+        };
+        *counts.entry(-number.exponent()).or_default() += 1;
     }
 
     /// Add what another file's parse saw (an included file).

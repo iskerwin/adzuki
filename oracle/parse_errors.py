@@ -2,7 +2,7 @@
 each token, with a keyword or symbol put in before each token, or with a token swapped for a literal. A sample of
 them, the same for the same seed, goes to stdout, one per line.
 
-  uv run parse_errors.py queries.bql periods.bql [--count N] [--seed S] > parse_errors.bql
+  uv run parse_errors.py queries.bql periods.bql render.bql [--count N] [--seed S] > parse_errors.bql
 
 Most are syntax errors, so where beanquery puts the error is compared (`query_diff.py`); the rest parse and are
 compared as any query is.
@@ -19,8 +19,8 @@ import sys
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9][0-9.\-]*|\.[0-9]+|'[^']*'|\"[^\"]*\"|[!<>?]=|!~|\?~|\S")
 INSERTED = ["SELECT", "FROM", "WHERE", "GROUP BY", "ORDER BY", "BY", "PIVOT BY", "LIMIT", "HAVING", "AS", "AND",
             "OR", "NOT", "IN", "IS", "NULL", "BETWEEN", "DESC", "OPEN ON", "CLOSE", "CLEAR", "DISTINCT", ",", "(",
-            ")", "[", ".", "*", "+", "-", "=", "~", "#", ";", "/*", "'"]
-SWAPPED = ["1", "1.5", "2014-01-01", "'x'", '"x"', "TRUE", "NULL", "x", "(1, 2)", "count(*)", "-1"]
+            ")", "[", ".", "*", "+", "-", "=", "~", "#", ";", "/*", "'", "'食'", "é"]
+SWAPPED = ["1", "1.5", "2014-01-01", "'x'", '"x"', "TRUE", "NULL", "x", "(1, 2)", "count(*)", "-1", "'é食'", "食"]
 
 
 def mutations(q: str) -> list[str]:

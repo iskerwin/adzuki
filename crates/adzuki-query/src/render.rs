@@ -11,7 +11,7 @@ use adzuki_core::data::Cost;
 use adzuki_core::display::DisplayPrecision;
 use adzuki_core::inventory::{Inventory, Position};
 
-use crate::exec::Table;
+use crate::exec::{Table, truthy};
 use crate::value::py_str;
 use crate::{Type, Value};
 
@@ -159,7 +159,7 @@ impl Column {
                 *w = (*w).max(len(&plain(v)));
             }
             Self::Metadata(w) => *w = (*w).max(len(&metadata(v))),
-            Self::Bool(w) => *w = (*w).max(if *v == Value::Bool(true) { 4 } else { 5 }),
+            Self::Bool(w) => *w = (*w).max(if truthy(v) { 4 } else { 5 }),
             Self::Date(seen) => *seen = true,
             Self::Decimal {
                 integral,
@@ -244,12 +244,7 @@ impl Column {
         match self {
             Self::Metadata(_) => metadata(v),
             Self::Object(_) | Self::Int(_) | Self::Enum(_) => plain(v),
-            Self::Bool(_) => (if *v == Value::Bool(true) {
-                "TRUE"
-            } else {
-                "FALSE"
-            })
-            .to_owned(),
+            Self::Bool(_) => (if truthy(v) { "TRUE" } else { "FALSE" }).to_owned(),
             Self::Date(_) => plain(v),
             Self::Decimal {
                 integral,

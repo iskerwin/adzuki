@@ -26,14 +26,14 @@ from pathlib import Path
 from beancount import loader
 
 from query_catalog import catalog
-from query_diff import crashed, difference
+from query_diff import crashed, difference, unrendered
 from query_dump import answer
 
 R = random.Random()
 CAT = catalog()
 # today() changes; joinstr() of a set joins in Python's hash order, which changes from run to run (deviations.md)
 SKIP_FUNCS = {"today", "joinstr"}
-STRS = ["'Assets'", "'Expenses:Food'", "'USD'", "'^Income'", "'x'", "''", "'filename'", "'name'", "'Hoogle'"]
+STRS = ["'Assets'", "'Expenses:Food'", "'USD'", "'^Income'", "'x'", "''", "'filename'", "'name'", "'Hoogle'", "'Café'", "'食堂 é'"]
 LITERALS = {
     "int": lambda: str(R.choice([0, 1, 2, 3, 12, 100, -1])),
     "decimal": lambda: R.choice(["1.5", "0.25", "100.00", "2.0", "-3.75"]),
@@ -143,7 +143,7 @@ def broken(q: str) -> str:
         return q.replace("SELECT ", "SELECT nosuch, ", 1)
     if how < 0.7:
         i = R.randrange(len(words))
-        words[i] = R.choice(["'x'", "1", "2014-01-01", "NULL", "TRUE", "1.5"])
+        words[i] = R.choice(["'x'", "'é食'", "1", "2014-01-01", "NULL", "TRUE", "1.5"])
         return " ".join(words)
     if how < 0.85:
         i = R.randrange(len(words))
@@ -166,7 +166,7 @@ def main() -> int:
     for _ in range(a.cases):
         q = query()
         queries.append(broken(q) if R.random() < 0.25 else q)
-    fails = skipped = 0
+    fails = skipped = raised = 0
     with tempfile.TemporaryDirectory() as tmp:
         qfile = Path(tmp) / "queries.bql"
         qfile.write_text("\n".join(queries) + "\n")
@@ -177,12 +177,15 @@ def main() -> int:
             if out.returncode:
                 print(f"adzuki failed on {ledger}: {out.stderr.strip()[:500]}")
                 return 1
-            ours = [json.loads(line) for line in out.stdout.splitlines()]
+            ours = [json.loads(line) for line in out.stdout.split("\n") if line]
             for got in ours:
                 want = answer(entries, options, got["q"])
                 if crashed(want):
                     skipped += 1
                     continue
+                if unrendered(want):
+                    raised += 1
+                    print(f"{ledger.name}: UNRENDERED {got['q']}: beanquery's renderer raised {want['text']}")
                 problem = difference(want, got, messages=True, text=True)
                 if problem:
                     fails += 1
@@ -192,7 +195,8 @@ def main() -> int:
                         with open(a.keep / "failing.bql", "a") as f:
                             f.write(got["q"] + "\n")
     total = len(queries) * len(a.ledgers)
-    print(f"seed {seed}: {total} queries, {fails} differ, {skipped} skipped (beanquery raised at run time)")
+    print(f"seed {seed}: {total} queries, {fails} differ, {skipped} skipped (beanquery raised at run time), "
+          f"{raised} without text (beanquery's renderer raised)")
     return 1 if fails else 0
 
 

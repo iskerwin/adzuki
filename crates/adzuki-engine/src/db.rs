@@ -633,6 +633,26 @@ mod tests {
         assert_eq!(format!("{:?}", a.errors), format!("{:?}", b.errors));
     }
 
+    /// Each currency's precision stays what a fresh load counts as edits add and take away amounts.
+    #[test]
+    fn display_precision_follows_edits() {
+        let mut db = db();
+        assert_eq!(
+            db.load(Stage::Full).ledger.display.most_common("CNY"),
+            Some(0)
+        );
+        let entry = "2024-01-04 * \"c\"\n  Expenses:Food 3.25 CNY\n  Assets:Cash -3.25 CNY\n\n";
+        db.apply("/l/j.bean", &[(0..0, entry.into())]);
+        let fresh = |db: &Db<Mem>| crate::load("/l/main.bean", &db.source, Stage::Full).display;
+        let edited = db.load(Stage::Full).ledger.display;
+        assert_eq!(edited.most_common("CNY"), Some(2));
+        assert_eq!(edited, fresh(&db));
+        db.apply("/l/j.bean", &[(0..entry.len(), String::new())]);
+        let edited = db.load(Stage::Full).ledger.display;
+        assert_eq!(edited.most_common("CNY"), Some(0));
+        assert_eq!(edited, fresh(&db));
+    }
+
     #[test]
     fn ids_survive_edits_around_them() {
         let mut db = db();

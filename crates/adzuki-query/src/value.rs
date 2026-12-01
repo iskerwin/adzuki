@@ -425,7 +425,7 @@ pub(crate) fn quote(s: &str) -> String {
                 out.push('\\');
                 out.push(c);
             }
-            c if printable(c) => out.push(c),
+            c if crate::printable::printable(c) => out.push(c),
             c if (c as u32) <= 0xff => out.push_str(&format!("\\x{:02x}", c as u32)),
             c if (c as u32) <= 0xffff => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push_str(&format!("\\U{:08x}", c as u32)),
@@ -433,13 +433,6 @@ pub(crate) fn quote(s: &str) -> String {
     }
     out.push(q);
     out
-}
-
-/// Python's `str.isprintable()` for one character: not a control or format character, and no space but ' '.
-fn printable(c: char) -> bool {
-    !(c.is_control()
-        || (c.is_whitespace() && c != ' ')
-        || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}'))
 }
 
 /// As beanquery prints values with `str()`: an inventory is its positions in parentheses.

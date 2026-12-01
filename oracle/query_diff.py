@@ -35,6 +35,11 @@ def sorted_sets(text: str) -> str:
     return FROZENSET.sub(lambda m: 'frozenset({' + ', '.join(sorted(m.group(1).split(', '))) + '})', text)
 
 
+def unrendered(want: dict) -> bool:
+    """Whether beanquery answered but its text renderer raised (so there is no text to compare)."""
+    return isinstance(want.get('text'), dict)
+
+
 def text_difference(want: dict, got: dict) -> str | None:
     """How adzuki's text differs from beanquery's, byte for byte but for the order in sets (deviation 16), or None.
     Not compared: a PRINT (no text yet), a result with an `id` column, and text beanquery's renderer failed to write."""
@@ -82,18 +87,22 @@ def main() -> int:
     a = ap.parse_args()
     entries, _, options = loader.load_file(a.ledger)
     out = subprocess.run([a.adzuki, 'query', a.ledger, '--dump', a.queries], capture_output=True, text=True, check=True)
-    ours = [json.loads(line) for line in out.stdout.splitlines()]
-    bad = crashes = 0
+    ours = [json.loads(line) for line in out.stdout.split("\n") if line]
+    bad = crashes = raised = 0
     for got in ours:
         want = answer(entries, options, got['q'])
         if crashed(want):
             crashes += 1
             continue
+        if a.text and unrendered(want):
+            raised += 1
+            print(f"UNRENDERED {got['q']}: beanquery's renderer raised {want['text']}")
         d = difference(want, got, a.messages, a.text)
         if d:
             bad += 1
             print(d)
-    print(f"{len(ours)} queries, {bad} differ, {crashes} skipped (beanquery raised at run time)")
+    print(f"{len(ours)} queries, {bad} differ, {crashes} skipped (beanquery raised at run time)"
+          + (f", {raised} without text (beanquery's renderer raised)" if a.text else ""))
     return 1 if bad else 0
 
 

@@ -13,7 +13,7 @@
 
 use crate::bql::{self, BinaryOp, ExprKind, Literal, Span, Statement, UnaryOp};
 use crate::catalog::{self, FUNCTIONS, OPERATORS, Op};
-use crate::value::{Type, Value};
+use crate::value::{Type, Value, py_repr, quote};
 use adzuki_core::{Date, Decimal};
 
 /// Why a query can't run, as beanquery reports it: a syntax error or a compilation error, and where.
@@ -458,17 +458,130 @@ fn op_of(b: BinaryOp) -> Op {
 
 /// How beanquery's messages show an expression: its parser's node, `Column(name='x')`, or the integer.
 fn ast_repr(e: &bql::Expr) -> String {
+    // an integer on its own is a column index, which beanquery names by itself
     match &bare(e).kind {
         ExprKind::Literal(Literal::Int(n)) => n.clone(),
-        ExprKind::Name(n) => format!("Column(name='{}')", n.to_lowercase()),
+        _ => node_repr(e),
+    }
+}
+
+/// Python's `repr()` of beanquery's syntax tree node for `e`.
+fn node_repr(e: &bql::Expr) -> String {
+    let constant = |v: String| format!("Constant(value={v})");
+    let class = |op: BinaryOp| match op {
+        BinaryOp::Or => "Or",
+        BinaryOp::And => "And",
+        BinaryOp::Eq => "Equal",
+        BinaryOp::Ne => "NotEqual",
+        BinaryOp::Lt => "Less",
+        BinaryOp::Le => "LessEq",
+        BinaryOp::Gt => "Greater",
+        BinaryOp::Ge => "GreaterEq",
+        BinaryOp::Match => "Match",
+        BinaryOp::NotMatch => "NotMatch",
+        BinaryOp::Matches => "Matches",
+        BinaryOp::In => "In",
+        BinaryOp::NotIn => "NotIn",
+        BinaryOp::Add => "Add",
+        BinaryOp::Sub => "Sub",
+        BinaryOp::Mul => "Mul",
+        BinaryOp::Div => "Div",
+        BinaryOp::Mod => "Mod",
+    };
+    match &bare(e).kind {
+        ExprKind::Literal(l) => {
+            constant(literal(l).map_or_else(|| "None".to_owned(), |v| py_repr(&v)))
+        }
+        ExprKind::Tuple(items) => constant(format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|x| match &bare(x).kind {
+                    ExprKind::Literal(l) =>
+                        literal(l).map_or_else(|| "None".to_owned(), |v| py_repr(&v)),
+                    _ => node_repr(x),
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+        ExprKind::Quoted(s) => constant(quote(s)),
+        ExprKind::Name(n) => format!("Column(name={})", quote(&n.to_lowercase())),
         ExprKind::Call { name, args, star } => format!(
-            "Function(fname='{}', operands=[{}])",
-            name.to_lowercase(),
+            "Function(fname={}, operands=[{}])",
+            quote(&name.to_lowercase()),
             if *star {
                 "Asterisk()".to_owned()
             } else {
-                args.iter().map(ast_repr).collect::<Vec<_>>().join(", ")
+                args.iter().map(node_repr).collect::<Vec<_>>().join(", ")
             }
+        ),
+        ExprKind::Unary(op, x) => format!(
+            "{}(operand={})",
+            if *op == UnaryOp::Not { "Not" } else { "Neg" },
+            node_repr(x)
+        ),
+        // a chain of ANDs (or ORs) is one node with all its operands
+        ExprKind::Binary(op @ (BinaryOp::And | BinaryOp::Or), ..) => {
+            fn chain<'a>(e: &'a bql::Expr, op: BinaryOp, out: &mut Vec<&'a bql::Expr>) {
+                match &e.kind {
+                    ExprKind::Binary(o, l, r) if *o == op => {
+                        chain(l, op, out);
+                        chain(r, op, out);
+                    }
+                    _ => out.push(e),
+                }
+            }
+            let mut args = Vec::new();
+            chain(bare(e), *op, &mut args);
+            format!(
+                "{}(args=[{}])",
+                class(*op),
+                args.iter()
+                    .map(|a| node_repr(a))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        }
+        ExprKind::Binary(op, l, r) => format!(
+            "{}(left={}, right={})",
+            class(*op),
+            node_repr(l),
+            node_repr(r)
+        ),
+        ExprKind::Attribute(x, name) => {
+            format!("Attribute(operand={}, name={})", node_repr(x), quote(name))
+        }
+        ExprKind::Subscript(x, key) => format!(
+            "Subscript(operand={}, key={})",
+            node_repr(x),
+            match &bare(key).kind {
+                ExprKind::Literal(l) =>
+                    literal(l).map_or_else(|| "None".to_owned(), |v| py_repr(&v)),
+                _ => node_repr(key),
+            }
+        ),
+        ExprKind::Between { value, low, high } => format!(
+            "Between(operand={}, lower={}, upper={})",
+            node_repr(value),
+            node_repr(low),
+            node_repr(high)
+        ),
+        ExprKind::IsNull(x, not) => format!(
+            "{}(operand={})",
+            if *not { "IsNotNull" } else { "IsNull" },
+            node_repr(x)
+        ),
+        ExprKind::Quantified {
+            op,
+            all,
+            left,
+            right,
+        } => format!(
+            "{}(left={}, op=<class 'beanquery.parser.ast.{}'>, right={})",
+            if *all { "All" } else { "Any" },
+            node_repr(left),
+            class(*op),
+            node_repr(right)
         ),
         _ => format!("{:?}", e.kind),
     }
@@ -866,12 +979,8 @@ impl Compiler<'_> {
             table: "postings",
             columns: &columns,
         };
+        // beanquery compiles the targets before WHERE, so an error in AT comes first
         let mut aggregates = Vec::new();
-        let filter = filter
-            .map(|e| self.expr(e, &scope, &mut aggregates))
-            .transpose()?;
-        aggregate_check(&filter, "WHERE")?;
-        let filter = both(from, filter);
         let position = Self::column(&columns, "position");
         let (arg, name) = match at {
             Some(f) => (
@@ -889,6 +998,11 @@ impl Compiler<'_> {
                 ),
             ));
         };
+        let filter = filter
+            .map(|e| self.expr(e, &scope, &mut aggregates))
+            .transpose()?;
+        aggregate_check(&filter, "WHERE")?;
+        let filter = both(from, filter);
         aggregates.push(Aggregate {
             func: sum,
             arg: Some(arg),
@@ -1422,7 +1536,8 @@ impl Compiler<'_> {
                 Type::Metadata => Type::Dict,
                 t => t,
             };
-            operator(op, &[tys[0], container])
+            // beanquery doesn't look IN up by type: it takes the first IN, and Python's `in` decides when it runs
+            operator(op, &[tys[0], container]).or_else(|| operator(op, &[tys[0], Type::Set]))
         } else {
             operator(op, &tys)
         };
