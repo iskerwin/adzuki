@@ -30,6 +30,55 @@ impl Date {
             .or_else(|| Date::new(y + 1, 1, 1))
     }
 
+    /// Days since 0001-01-01 (Python's `date.toordinal() - 1`).
+    pub fn ordinal(self) -> i64 {
+        let (y, m, day) = (
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        );
+        let (y2, m2) = if m <= 2 { (y - 1, m + 12) } else { (y, m) };
+        365 * y2 + y2 / 4 - y2 / 100 + y2 / 400 + (153 * (m2 - 3) + 2) / 5 + day - 307
+    }
+
+    /// The date `n` days after 0001-01-01; `None` outside 1..=9999.
+    pub fn from_ordinal(n: i64) -> Option<Self> {
+        // civil-from-days, with day 0 at 0000-03-01
+        let z = n + 306;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        Self::new(if m <= 2 { y + 1 } else { y }, m, d)
+    }
+
+    /// `date + timedelta(days=n)`; `None` outside 1..=9999.
+    pub fn add_days(self, n: i64) -> Option<Self> {
+        Self::from_ordinal(self.ordinal() + n)
+    }
+
+    /// Today's date in UTC: local midnight isn't known without a time zone library.
+    pub fn today_utc() -> Self {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let epoch = Self {
+            year: 1970,
+            month: 1,
+            day: 1,
+        };
+        epoch.add_days(secs.div_euclid(86_400)).unwrap_or(epoch)
+    }
+
+    /// Python's `date.weekday()`: Monday 0 … Sunday 6.
+    pub fn weekday(self) -> i64 {
+        self.ordinal().rem_euclid(7)
+    }
+
     /// A valid date, or `None` (Python's `datetime.date` rules).
     pub fn new(year: i64, month: i64, day: i64) -> Option<Self> {
         if !(1..=9999).contains(&year) || !(1..=12).contains(&month) {

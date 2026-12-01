@@ -11,6 +11,8 @@
 //! - CLEAR: the income and expense balances of all the entries go to the current-earnings account, on the last
 //!   entry's date.
 //!
+//! [`clamp`] is Fava's time filter, Beancount's `clamp_opt`.
+//!
 //! Account names come from the ledger's options; accounts are taken in name order, an account's positions in the
 //! order they first appeared.
 
@@ -42,7 +44,7 @@ fn units(p: &Posting) -> Option<Position> {
 }
 
 fn day_before(d: Date) -> Date {
-    crate::exec::add_days(d, -1).unwrap_or(d)
+    d.add_days(-1).unwrap_or(d)
 }
 
 fn amount(n: Decimal, c: &str) -> Amount {
@@ -356,6 +358,23 @@ fn summarize(entries: Vec<Arc<Directive>>, date: Date, acc: &Accounts) -> Vec<Ar
     let mut entries = entries;
     before.extend(entries.split_off(index));
     before
+}
+
+/// The entries of the period from `begin` to `end` (exclusive), as Beancount's `clamp_opt` makes them for Fava's time
+/// filter: income and expenses before `begin` moved to the previous-earnings account, everything before it summarized
+/// against the opening-balances account, entries from `end` on dropped, and what is left unbalanced at cost moved to
+/// the current-conversions account. Unlike OPEN ON, no previous conversions are made.
+pub fn clamp(
+    entries: Vec<Arc<Directive>>,
+    begin: Date,
+    end: Date,
+    options: &Options,
+) -> Vec<Arc<Directive>> {
+    let acc = Accounts::new(options);
+    let mut entries = transfer(entries, Some(begin), &acc.previous_earnings, &acc);
+    entries = summarize(entries, begin, &acc);
+    entries.truncate(entries.partition_point(|e| e.date < end));
+    conversions(entries, Some(end), &acc.current_conversions, &acc)
 }
 
 /// The entries a FROM clause with OPEN, CLOSE or CLEAR reads.

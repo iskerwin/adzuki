@@ -254,6 +254,13 @@ fn json_array<T>(
     out.push(']');
 }
 
+/// `s` as a JSON string (see [`json`]).
+pub fn json_string(s: &str) -> String {
+    let mut out = String::new();
+    json_str(s, &mut out);
+    out
+}
+
 /// A JSON string: quotes, backslashes and control characters escaped, the rest as it is.
 fn json_str(s: &str, out: &mut String) {
     out.push('"');

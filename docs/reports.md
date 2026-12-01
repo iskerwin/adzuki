@@ -1,0 +1,61 @@
+# Reports (M4b)
+
+`adzuki report NAME LEDGER [--period P] [--conversion C] [--today D] [--interval I] [--format text|json]` computes
+a report over a ledger. Each report's numbers equal its reference's for the same ledger and parameters (plan.md, M4b): Fava
+1.31, pinned in `oracle/` and called through its Python API (`FavaLedger` and its filtered ledgers, not the web
+endpoints), or beanquery. `--format json` is what the oracle compares; numbers are exact decimals, written as
+Python's `str(Decimal)`, and compared as text.
+
+## Parameters
+
+- `--period P`: Fava's time filter syntax (`2014`, `2014-03`, `2014-03-04`, `2014-W05`, `2014-Q2`, `FY2014`,
+  `FY2014-Q2`, and `A - B` for a range from the start of A to the end of B), with Fava's `fiscal-year-end` option.
+  The period's entries are Beancount's `clamp_opt`: income and expenses before the period moved to
+  `Equity:Earnings:Previous`, balances before it summarized against `Equity:Opening-Balances`, entries from its end
+  on dropped, and a conversions entry at its end. The relative forms (`year`, `month-1`, `(month)-10`, `fiscal_year`,
+  ...) are taken around `--today D` (`YYYY-MM-DD`; today's date in UTC by default). `adzuki report period LEDGER
+  --period P` prints the range, which `oracle/report_diff.py` checks against Fava's `parse_date`. Non-ASCII digits and
+  spaces are not read (deviations.md, 19).
+- `--conversion C`: how a balance is shown, as Fava's conversions: `at_cost` (default; a lot by its cost),
+  `at_value` (by the price of its cost currency on the period's last day, else at cost), `units`, or a list of
+  currencies `USD,EUR` (each position converted in turn by the price on the period's last day, directly or through
+  its cost currency, else kept). Prices are Fava's price map: every price in both directions, the last one of a day
+  kept, an inverse rate `1 / rate`. Balances are summed and converted in the order Fava's dicts keep (the order
+  positions were first added, one that went to zero and came back last): with Python's 28-digit rounding, the order
+  shows in the last digit.
+- `--interval I`: `year`, `quarter`, `month`, `week` or `day`, for reports over time; intervals as Fava's
+  `dateranges`.
+
+## The reports and their oracles
+
+| Report | `NAME` | What it shows | Oracle |
+|---|---|---|---|
+| Trial balance | `trial-balance` | Every account's balance and its subtree's, the root first | Fava `root_tree.get("")` serialised with the conversion, prices and the period's last day |
+| Balances | `balances` | One row per account, its own balance | Fava `root_tree`, each node's `balance` |
+| Balance sheet | `balance-sheet` | Assets, Liabilities and Equity, with the period closed into Equity (current earnings, conversions, unrealized gains) | Fava `root_tree_closed`, the three roots |
+| Income statement | `income-statement` | Income, net profit, Expenses | Fava `root_tree` Income and Expenses, `net_profit` |
+| Journal | `journal` | Every entry of an account (or all), with the running balance | Fava `account_journal` |
+| Register | `register` | Every posting, with its running balance | beanquery `JOURNAL` |
+| Net worth over time | `net-worth` | Assets and Liabilities at the end of each interval, per currency of the conversion | Fava `charts.net_worth` |
+| Interval totals | (part of income statement and cash flow) | Each interval's change of a set of accounts | Fava `charts.interval_totals` |
+| Budgets | `budgets` | Each account's budget against its actual for each interval | Fava `budgets.calculate` / `calculate_children` and the interval balances |
+| Holdings | `holdings` | Units, cost and market value per account and commodity (or per commodity, or per cost currency) | beanquery: `SELECT account, units(sum(position)), cost(sum(position)), value(sum(position)) GROUP BY account` and its variants |
+| Statistics | `statistics` | Entries by type, postings per account, balance assertions and their dates | beanquery: `SELECT type, count(*) FROM #entries GROUP BY type` and its kin |
+| Capital gains | `capital-gains` | Gains realized when a lot is sold | none in Beancount, beanquery or Fava: a definition and a BQL oracle are needed (below) |
+| Cash flow | `cash-flow` | Changes in cash accounts by where the money came from or went | none: as above |
+| Returns | `returns` | The return of a portfolio over a period | none: as above |
+
+Each row is done when `oracle/report_diff.py` finds no difference over Beancount's example ledger, the corpus, and the
+generated ledgers (every case `oracle/fuzz_full.py` and `oracle/fuzz_plugins.py` write with `--save`), with random
+periods, intervals and conversions, in CI.
+
+## Open decisions
+
+Capital gains, cash flow and returns have no reference to compare with. Each needs a definition that names a
+beanquery query (and a formula over its result) as its oracle, chosen before it is built:
+
+- Capital gains: per reducing posting with a cost and a price, `(price - cost) × units`, by account and commodity;
+  or the balances of the accounts the ledger books gains to (`Income:…:Gains`), which depends on the ledger.
+- Cash flow: the changes of the accounts named as cash (an option), grouped by the other postings' accounts; or the
+  changes of Assets grouped by Income, Expenses, Liabilities and Equity.
+- Returns: simple return, modified Dietz, or internal rate of return (money-weighted), over which accounts.

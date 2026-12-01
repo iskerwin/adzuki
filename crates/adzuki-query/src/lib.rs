@@ -14,7 +14,7 @@ mod prices;
 mod printable;
 mod pysort;
 pub mod render;
-mod summarize;
+pub mod summarize;
 mod value;
 
 pub use value::{Interval, Type, Value};

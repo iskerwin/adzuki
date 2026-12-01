@@ -600,31 +600,6 @@ fn key(v: &Value) -> String {
     }
 }
 
-/// Days since 0001-01-01 (Python's `date.toordinal() - 1`).
-fn ordinal(d: Date) -> i64 {
-    let (y, m, day) = (i64::from(d.year), i64::from(d.month), i64::from(d.day));
-    let (y2, m2) = if m <= 2 { (y - 1, m + 12) } else { (y, m) };
-    365 * y2 + y2 / 4 - y2 / 100 + y2 / 400 + (153 * (m2 - 3) + 2) / 5 + day - 307
-}
-
-fn from_ordinal(n: i64) -> Option<Date> {
-    // civil-from-days, with day 0 at 0000-03-01
-    let z = n + 306;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    Date::new(if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-pub(crate) fn add_days(d: Date, n: i64) -> Option<Date> {
-    from_ordinal(ordinal(d) + n)
-}
-
 fn days_in_month(y: i64, m: i64) -> i64 {
     match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -639,7 +614,7 @@ fn add_interval(d: Date, i: Interval, sign: i64) -> Option<Date> {
     let months = i64::from(d.year) * 12 + i64::from(d.month) - 1 + sign * (i.years * 12 + i.months);
     let (y, m) = (months.div_euclid(12), months.rem_euclid(12) + 1);
     let day = i64::from(d.day).min(days_in_month(y, m));
-    add_days(Date::new(y, m, day)?, sign * i.days)
+    Date::add_days(Date::new(y, m, day)?, sign * i.days)
 }
 
 /// `interval('3 months')`: a number and a unit, singular or plural.
@@ -1118,9 +1093,7 @@ impl Eval<'_> {
             ("month", [V::Date(d)]) => V::Int(i64::from(d.month)),
             ("day", [V::Date(d)]) => V::Int(i64::from(d.day)),
             ("weekday", [V::Date(d)]) => V::Str(
-                ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-                    [ordinal(*d).rem_euclid(7) as usize]
-                    .into(),
+                ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday() as usize].into(),
             ),
             ("quarter", [V::Date(d)]) => {
                 V::Str(format!("{:04}-Q{}", d.year, (d.month - 1) / 3 + 1))
@@ -1128,8 +1101,10 @@ impl Eval<'_> {
             ("yearmonth", [V::Date(d)]) => {
                 opt(Date::new(i64::from(d.year), i64::from(d.month), 1), V::Date)
             }
-            ("date_add", [V::Date(d), V::Int(n)]) => opt(add_days(*d, *n), V::Date),
-            ("date_diff", [V::Date(a), V::Date(b)]) => V::Int(ordinal(*a) - ordinal(*b)),
+            ("date_add", [V::Date(d), V::Int(n)]) => opt(Date::add_days(*d, *n), V::Date),
+            ("date_diff", [V::Date(a), V::Date(b)]) => {
+                V::Int(Date::ordinal(*a) - Date::ordinal(*b))
+            }
             ("date", [V::Int(y), V::Int(m), V::Int(d)]) => opt(Date::new(*y, *m, *d), V::Date),
             ("date", [V::Date(d)]) => V::Date(*d),
             ("date", [V::Str(s)]) => opt(parse_date(s), V::Date),
@@ -1332,10 +1307,10 @@ impl Eval<'_> {
                 "month" => V::Int(i64::from(d.month)),
                 "day" => V::Int(i64::from(d.day)),
                 "quarter" => V::Int(i64::from((d.month - 1) / 3 + 1)),
-                "weekday" | "dow" => V::Int(ordinal(*d).rem_euclid(7)),
+                "weekday" | "dow" => V::Int(d.weekday()),
                 "doy" => V::Int(
-                    ordinal(*d)
-                        - ordinal(Date {
+                    Date::ordinal(*d)
+                        - Date::ordinal(Date {
                             month: 1,
                             day: 1,
                             ..*d
@@ -1351,7 +1326,7 @@ impl Eval<'_> {
                         "year" => Date::new(y, 1, 1),
                         "quarter" => Date::new(y, (m - 1) / 3 * 3 + 1, 1),
                         "month" => Date::new(y, m, 1),
-                        "week" => add_days(*d, -ordinal(*d).rem_euclid(7)),
+                        "week" => Date::add_days(*d, -d.weekday()),
                         "day" => Some(*d),
                         _ => None,
                     },
@@ -1540,8 +1515,8 @@ fn date_bin(stride: Interval, d: Date, origin: Date) -> Option<Date> {
         if stride.days <= 0 {
             return None;
         }
-        let diff = ordinal(d) - ordinal(origin);
-        return add_days(origin, diff.div_euclid(stride.days) * stride.days);
+        let diff = Date::ordinal(d) - Date::ordinal(origin);
+        return Date::add_days(origin, diff.div_euclid(stride.days) * stride.days);
     }
     let months = stride.years * 12 + stride.months;
     if months <= 0 || stride.days != 0 {
@@ -1789,27 +1764,13 @@ fn strptime(text: &str, format: &str) -> Option<Date> {
     let day = num("d").unwrap_or(1);
     match num("j") {
         // the day of the year decides the month and day
-        Some(j) => add_days(Date::new(year, 1, 1)?, j - 1),
+        Some(j) => Date::add_days(Date::new(year, 1, 1)?, j - 1),
         None => Date::new(year, month, day),
     }
 }
 
 fn today() -> Value {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    // local midnight isn't known without a time zone library: UTC's date
-    opt(
-        add_days(
-            Date {
-                year: 1970,
-                month: 1,
-                day: 1,
-            },
-            secs.div_euclid(86_400),
-        ),
-        Value::Date,
-    )
+    Value::Date(Date::today_utc())
 }
 
 /// A metadata value read as `ty`, or null when it isn't one.
@@ -1903,10 +1864,10 @@ fn arith(op: Op, a: &Value, b: &Value) -> Value {
         },
         (V::Str(x), V::Str(y)) if op == Op::Add => V::Str(format!("{x}{y}")),
         (V::Date(d), V::Int(n)) | (V::Int(n), V::Date(d)) if op == Op::Add => {
-            opt(add_days(*d, *n), V::Date)
+            opt(Date::add_days(*d, *n), V::Date)
         }
-        (V::Date(d), V::Int(n)) if op == Op::Sub => opt(add_days(*d, -*n), V::Date),
-        (V::Date(x), V::Date(y)) if op == Op::Sub => V::Int(ordinal(*x) - ordinal(*y)),
+        (V::Date(d), V::Int(n)) if op == Op::Sub => opt(Date::add_days(*d, -*n), V::Date),
+        (V::Date(x), V::Date(y)) if op == Op::Sub => V::Int(Date::ordinal(*x) - Date::ordinal(*y)),
         (V::Date(d), V::Interval(i)) | (V::Interval(i), V::Date(d)) => opt(
             add_interval(*d, *i, if op == Op::Sub { -1 } else { 1 }),
             V::Date,
