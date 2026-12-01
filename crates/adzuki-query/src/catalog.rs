@@ -236,6 +236,60 @@ pub const TABLES: &[(&str, &[(&str, Type)])] = &[
     ),
 ];
 
+/// What `SELECT *` selects from each table.
+pub const WILDCARDS: &[(&str, &[&str])] = &[
+    ("accounts", &["account", "open", "close"]),
+    (
+        "balances",
+        &["date", "account", "amount", "tolerance", "discrepancy"],
+    ),
+    ("commodities", &["meta", "date", "name"]),
+    (
+        "documents",
+        &["date", "account", "filename", "tags", "links"],
+    ),
+    (
+        "entries",
+        &[
+            "id",
+            "type",
+            "filename",
+            "lineno",
+            "date",
+            "year",
+            "month",
+            "day",
+            "flag",
+            "payee",
+            "narration",
+            "description",
+            "tags",
+            "links",
+            "meta",
+            "accounts",
+        ],
+    ),
+    ("events", &["date", "type", "description"]),
+    ("notes", &["date", "account", "comment", "tags", "links"]),
+    (
+        "postings",
+        &["date", "flag", "payee", "narration", "position"],
+    ),
+    ("prices", &["date", "currency", "amount"]),
+    (
+        "transactions",
+        &[
+            "date",
+            "flag",
+            "payee",
+            "narration",
+            "tags",
+            "links",
+            "accounts",
+        ],
+    ),
+];
+
 /// The functions and aggregates; one entry per signature.
 pub const FUNCTIONS: &[Function] = &[
     f("abs", &[T::Inventory], T::Inventory),
@@ -510,6 +564,14 @@ pub fn attributes(t: Type) -> Option<&'static [(&'static str, Type)]> {
     STRUCTURES.iter().find(|(s, _)| *s == t).map(|(_, a)| *a)
 }
 
+/// The columns `SELECT *` selects from a table.
+pub fn wildcard(table: &str) -> &'static [&'static str] {
+    WILDCARDS
+        .iter()
+        .find(|(n, _)| *n == table)
+        .map_or(&[], |(_, c)| *c)
+}
+
 /// The table's columns, by name.
 pub fn table(name: &str) -> Option<&'static [(&'static str, Type)]> {
     TABLES.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
@@ -529,6 +591,18 @@ pub fn to_json() -> String {
             let cols = cols
                 .iter()
                 .map(|(c, t)| format!("[\"{c}\", \"{}\"]", t.name()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("\"{n}\": [{cols}]")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let wildcards = WILDCARDS
+        .iter()
+        .map(|(n, cols)| {
+            let cols = cols
+                .iter()
+                .map(|c| format!("\"{c}\""))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("\"{n}\": [{cols}]")
@@ -573,6 +647,6 @@ pub fn to_json() -> String {
         .collect::<Vec<_>>()
         .join(",\n ");
     format!(
-        "{{\"tables\": {{{tables}}},\n \"structures\": {{{structures}}},\n \"functions\": [\n {functions}],\n \"operators\": [\n {operators}]}}\n"
+        "{{\"tables\": {{{tables}}},\n \"wildcards\": {{{wildcards}}},\n \"structures\": {{{structures}}},\n \"functions\": [\n {functions}],\n \"operators\": [\n {operators}]}}\n"
     )
 }

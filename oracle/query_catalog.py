@@ -10,6 +10,8 @@ import json
 import subprocess
 import sys
 
+from beancount.parser import options
+from beanquery import query
 from beanquery import query_compile as c
 from beanquery import query_env, types
 from beanquery.sources import beancount as bc
@@ -50,13 +52,15 @@ def catalog() -> dict:
         for cls in impls:
             intypes = list(getattr(cls, '__intypes__', []))
             operators.append({'op': node.__name__, 'args': [name(t) for t in intypes], 'result': dtype(cls, intypes)})
-    return {'tables': tables, 'structures': structures, 'functions': functions, 'operators': operators}
+    # what `SELECT *` selects from each table, asked of beanquery on an empty ledger
+    wildcards = {t.name: [c.name for c in query.run_query([], options.OPTIONS_DEFAULTS, f'SELECT * FROM #{t.name}')[0]] for t in TABLES}
+    return {'tables': tables, 'wildcards': wildcards, 'structures': structures, 'functions': functions, 'operators': operators}
 
 
 def differences(ours: dict, theirs: dict) -> list[str]:
     """What one catalog has that the other lacks, or has in another order."""
     out = []
-    for key in ('tables', 'structures'):
+    for key in ('tables', 'wildcards', 'structures'):
         for t in sorted(set(ours[key]) | set(theirs[key])):
             a, b = theirs[key].get(t), ours[key].get(t)
             if a != b:
