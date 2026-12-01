@@ -489,6 +489,19 @@ fn valid_grouping(text: &str) -> bool {
     (1..=3).contains(&first.len()) && groups.all(|g| g.len() == 3)
 }
 
+/// The date `text` starts with, as Beancount reads one (`2024-8-1` too), if it starts with one.
+pub fn leading_date(text: &str) -> Option<(i32, u32, u32)> {
+    // a date token is at most 10 bytes; lex a little more to see where it ends
+    let head = &text[..text.len().min(16)];
+    let head = &head[..(0..=head.len())
+        .rev()
+        .find(|&i| head.is_char_boundary(i))
+        .unwrap_or(0)];
+    let first = lex(FileId(0), head).into_iter().next()?;
+    (first.kind == TokenKind::Date && first.span.start == 0)
+        .then(|| parse_date(first.text(head)))?
+}
+
 /// Year, month and day of a date token, if it is a real date in 1..=9999.
 pub fn parse_date(text: &str) -> Option<(i32, u32, u32)> {
     let mut parts = text.split(['-', '/']);
@@ -665,5 +678,16 @@ mod tests {
             let joined: std::string::String = toks.iter().map(|t| t.text(&src)).collect();
             proptest::prop_assert_eq!(joined, src);
         }
+    }
+
+    #[test]
+    fn leading_dates() {
+        assert_eq!(leading_date("2024-8-1 * \"x\""), Some((2024, 8, 1)));
+        assert_eq!(leading_date("2024/12/31 open A"), Some((2024, 12, 31)));
+        assert_eq!(leading_date("2024-08-01"), Some((2024, 8, 1)));
+        assert_eq!(leading_date("2024-02-30 x"), None);
+        assert_eq!(leading_date(" 2024-08-01"), None);
+        assert_eq!(leading_date("pushtag #p"), None);
+        assert_eq!(leading_date("2024-08-01日本"), Some((2024, 8, 1)));
     }
 }

@@ -5,7 +5,9 @@
 //! the differential test compares entries that tie on date, type and line
 //! as a multiset (docs/dump-format.md).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use adzuki_core::data::{
     Amount, Booking, Cost, CustomType, Directive, Error, ErrorKind, Kind, Maybe, Meta, MetaValue,
@@ -32,7 +34,7 @@ fn nowhere() -> Span {
 /// `meta.get(key)`, where Python's dict also holds `filename` and `lineno`.
 fn meta_lookup(meta: &Meta, key: &str) -> Option<MetaValue> {
     match key {
-        "filename" => Some(MetaValue::Str(meta.file.clone())),
+        "filename" => Some(MetaValue::Str(meta.file.to_string())),
         "lineno" => Some(MetaValue::Number(Decimal::new(false, meta.line.into(), 0))),
         _ => meta.get(key).cloned(),
     }
@@ -124,8 +126,8 @@ pub(super) fn add_implicit_prices(
     _: Option<&str>,
 ) -> Outcome {
     let mut out = Vec::with_capacity(entries.len());
-    let mut seen: HashSet<(Date, String, Decimal, String)> = HashSet::new();
-    let mut balances: HashMap<String, Inventory> = HashMap::new();
+    let mut seen: HashSet<(Date, String, Decimal, String)> = HashSet::default();
+    let mut balances: HashMap<String, Inventory> = HashMap::default();
     for entry in entries {
         let mut prices = Vec::new();
         if let Kind::Transaction { postings, .. } = &entry.kind {
@@ -268,8 +270,8 @@ pub(super) fn close_tree(entries: Vec<Directive>, _: &Context, _: Option<&str>) 
 pub(super) fn check_drained(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Outcome {
     let roots = ctx.options.root_names();
     let covered = |a: &str| roots[..3].contains(&account_type(a));
-    let mut currencies: HashMap<String, BTreeSet<String>> = HashMap::new();
-    let mut asserted: HashMap<String, HashSet<(Date, String)>> = HashMap::new();
+    let mut currencies: HashMap<String, BTreeSet<String>> = HashMap::default();
+    let mut asserted: HashMap<String, HashSet<(Date, String)>> = HashMap::default();
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
         match &entry.kind {
@@ -341,8 +343,8 @@ pub(super) fn validate_coherent_cost(
     _: &Context,
     _: Option<&str>,
 ) -> Outcome {
-    let mut with_cost: HashMap<&str, &Directive> = HashMap::new();
-    let mut without_cost: HashMap<&str, &Directive> = HashMap::new();
+    let mut with_cost: HashMap<&str, &Directive> = HashMap::default();
+    let mut without_cost: HashMap<&str, &Directive> = HashMap::default();
     for e in &entries {
         let Kind::Transaction { postings, .. } = &e.kind else {
             continue;
@@ -631,7 +633,7 @@ pub(super) fn validate_no_duplicates(
     _: &Context,
     _: Option<&str>,
 ) -> Outcome {
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::default();
     let mut errors = Vec::new();
     for e in &entries {
         if !seen.insert(entry_key(e)) && !matches!(e.kind, Kind::Price { .. }) {
@@ -650,8 +652,8 @@ pub(super) fn validate_unused_accounts(
     _: &Context,
     _: Option<&str>,
 ) -> Outcome {
-    let mut open_map: HashMap<&str, &Directive> = HashMap::new();
-    let mut referenced: HashSet<&str> = HashSet::new();
+    let mut open_map: HashMap<&str, &Directive> = HashMap::default();
+    let mut referenced: HashSet<&str> = HashSet::default();
     for e in &entries {
         if let Kind::Open { account, .. } = &e.kind {
             open_map.insert(account, e);
@@ -686,7 +688,7 @@ pub(super) fn validate_one_commodity(
         None => None,
     };
     let multi = |cs: &Option<Vec<String>>| cs.as_ref().is_some_and(|c| c.len() > 1);
-    let mut skip: HashSet<&str> = HashSet::new();
+    let mut skip: HashSet<&str> = HashSet::default();
     for e in &entries {
         let Kind::Open {
             account,
@@ -704,10 +706,10 @@ pub(super) fn validate_one_commodity(
             skip.insert(account);
         }
     }
-    let mut units: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut costs: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut units_source: HashMap<&str, &Directive> = HashMap::new();
-    let mut cost_source: HashMap<&str, &Directive> = HashMap::new();
+    let mut units: HashMap<&str, HashSet<&str>> = HashMap::default();
+    let mut costs: HashMap<&str, HashSet<&str>> = HashMap::default();
+    let mut units_source: HashMap<&str, &Directive> = HashMap::default();
+    let mut cost_source: HashMap<&str, &Directive> = HashMap::default();
     for e in &entries {
         match &e.kind {
             Kind::Transaction { postings, .. } => {
@@ -842,7 +844,7 @@ pub(super) fn validate_unique_prices(
     _: &Context,
     _: Option<&str>,
 ) -> Outcome {
-    let mut groups: HashMap<(Date, &str, Option<&String>), Vec<&Directive>> = HashMap::new();
+    let mut groups: HashMap<(Date, &str, Option<&String>), Vec<&Directive>> = HashMap::default();
     for e in &entries {
         if let Kind::Price { currency, amount } = &e.kind {
             groups
@@ -958,7 +960,7 @@ pub(super) fn validate_average_cost(
         })
         .map(|(a, _)| *a)
         .collect();
-    let mut balances: HashMap<(String, String, Option<String>), Inventory> = HashMap::new();
+    let mut balances: HashMap<(String, String, Option<String>), Inventory> = HashMap::default();
     let mut errors = Vec::new();
     let mut failure = None;
     'entries: for e in &entries {

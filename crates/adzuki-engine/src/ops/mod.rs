@@ -15,7 +15,7 @@ mod plugins;
 mod pyliteral;
 mod validation;
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet as HashSet;
 
 use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta};
 use adzuki_syntax::options::{OptValue, Options};
@@ -189,7 +189,7 @@ pub fn run_transformations(
 pub(crate) fn error(kind: ErrorKind, meta: &Meta, message: String) -> Error {
     Error {
         kind,
-        file: meta.file.clone(),
+        file: meta.file.to_string(),
         line: meta.line,
         message,
     }
@@ -202,34 +202,33 @@ pub(crate) fn is_under(account: &str, parent: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
 }
 
-/// `getters.get_entry_accounts`, in the entry's order (Python returns a set).
-pub(crate) fn entry_accounts(d: &Directive) -> Vec<&str> {
-    let mut out: Vec<&str> = Vec::new();
-    match &d.kind {
-        Kind::Transaction { postings, .. } => {
-            for p in postings {
-                if !out.contains(&p.account.as_str()) {
-                    out.push(&p.account);
-                }
-            }
-        }
-        Kind::Pad {
-            account,
-            source_account,
-        } => {
-            out.push(account);
-            if source_account != account {
-                out.push(source_account);
-            }
-        }
-        Kind::Open { account, .. }
-        | Kind::Close { account }
-        | Kind::Balance { account, .. }
-        | Kind::Note { account, .. }
-        | Kind::Document { account, .. } => out.push(account),
-        _ => {}
-    }
-    out
+/// `getters.get_entry_accounts`, in the entry's order without repeats (Python returns a set).
+pub(crate) fn entry_accounts(d: &Directive) -> impl Iterator<Item = &str> {
+    let (postings, one, two): (&[adzuki_core::data::Posting], Option<&str>, Option<&str>) =
+        match &d.kind {
+            Kind::Transaction { postings, .. } => (postings, None, None),
+            Kind::Pad {
+                account,
+                source_account,
+            } => (
+                &[],
+                Some(account),
+                (source_account != account).then_some(source_account.as_str()),
+            ),
+            Kind::Open { account, .. }
+            | Kind::Close { account }
+            | Kind::Balance { account, .. }
+            | Kind::Note { account, .. }
+            | Kind::Document { account, .. } => (&[], Some(account), None),
+            _ => (&[], None, None),
+        };
+    postings
+        .iter()
+        .enumerate()
+        .filter(move |(i, p)| !postings[..*i].iter().any(|q| q.account == p.account))
+        .map(|(_, p)| p.account.as_str())
+        .chain(one)
+        .chain(two)
 }
 
 /// `getters.get_accounts`.
@@ -483,7 +482,7 @@ mod tests {
         let closes: Vec<(&str, &str)> = entries
             .iter()
             .filter_map(|e| match &e.kind {
-                Kind::Close { account } => Some((account.as_str(), e.meta.file.as_str())),
+                Kind::Close { account } => Some((account.as_str(), &*e.meta.file)),
                 _ => None,
             })
             .collect();
@@ -532,7 +531,7 @@ mod tests {
         assert_eq!(
             entries
                 .iter()
-                .filter(|e| e.meta.file == "<currency_accounts>")
+                .filter(|e| &*e.meta.file == "<currency_accounts>")
                 .count(),
             2
         );
@@ -559,7 +558,7 @@ mod tests {
             .find(|e| matches!(e.kind, Kind::Balance { .. }))
             .unwrap();
         assert_eq!(balance.date.to_string(), "2025-01-01");
-        assert_eq!(balance.meta.file, "<check_closing>");
+        assert_eq!(&*balance.meta.file, "<check_closing>");
         assert_eq!(errors, [("BalanceError", "<check_closing>".into(), 0)]);
     }
 

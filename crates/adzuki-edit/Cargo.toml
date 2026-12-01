@@ -1,0 +1,17 @@
+[package]
+name = "adzuki-edit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Changes to a ledger as text edits: formatting, and (later) edit intents"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-syntax.workspace = true
+
+[dev-dependencies]
+proptest = "1.11.0"

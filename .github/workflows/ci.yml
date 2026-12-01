@@ -37,6 +37,11 @@ jobs:
         run: |
           uv run --no-project scripts/gen-parser-tables.py --check "$(scripts/fetch-corpus.sh)"
           git diff --exit-code crates/adzuki-syntax/src/parser/tables.rs
+      - name: The foundation's interfaces change only with a new version
+        working-directory: .
+        run: |
+          git fetch --depth 1 origin main
+          uv run --no-project scripts/check-interfaces.py --base FETCH_HEAD
       - name: Parse-stage dumps match Python Beancount
         run: |
           corpus=$(../scripts/fetch-corpus.sh)
@@ -49,6 +54,11 @@ jobs:
           uv run diff_corpus.py ../target/release/adzuki --stage full "$corpus/examples" "$RUNNER_TEMP/corpus"
           uv run fuzz_full.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-full"
           uv run fuzz_plugins.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-plugins"
+          uv run fmt_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
+          uv run doctor_context.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 30
+          uv run doctor_region.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 20
+          cargo build --release -p adzuki-query --example query_check
+          uv run query_check.py "$corpus/examples/example.beancount"
 
   apple:
     runs-on: macos-latest

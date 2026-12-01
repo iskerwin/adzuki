@@ -1,3 +1,6 @@
+mod add;
+mod check;
+mod doctor;
 mod dump;
 
 use std::io::Write;
@@ -27,8 +30,19 @@ enum Command {
         #[arg(long)]
         roundtrip: bool,
     },
-    /// Load the ledger fully and report its errors, as `bean-check` does.
-    Check { ledger: String },
+    /// Load the ledger fully and report its errors: where each is, what it means, how to fix it.
+    Check {
+        ledger: String,
+        /// `text` (with the source line and fixes), `beancount` (bean-check's lines) or `json`.
+        #[arg(long, default_value = "text", value_parser = ["text", "beancount", "json"])]
+        format: String,
+        /// `en` or `zh`; default from `LANG`.
+        #[arg(long, value_parser = ["en", "zh"])]
+        lang: Option<String>,
+        /// Apply the safe fixes (declare what the ledger lacks: an `open`, a `commodity`), then check again.
+        #[arg(long)]
+        fix: bool,
+    },
     /// Write the ledger as canonical JSON (docs/dump-format.md), to diff
     /// against `oracle/dump.py`.
     Dump {
@@ -40,6 +54,53 @@ enum Command {
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
     },
+    /// Format every file a ledger loads in place (whitespace only), or check that they are formatted.
+    Format {
+        ledger: String,
+        /// Change nothing; list the files that would change and fail if there are any.
+        #[arg(long)]
+        check: bool,
+        /// Only this file of the ledger, printed to stdout.
+        #[arg(long)]
+        stdout: bool,
+        /// The column of an amount's last digit.
+        #[arg(long, default_value_t = 59)]
+        amount_column: usize,
+    },
+    /// Write a transaction where it belongs (in date order), after checking that it adds no error.
+    Add {
+        ledger: String,
+        /// YYYY-MM-DD; today (local time) if left out.
+        #[arg(long)]
+        date: Option<String>,
+        #[arg(long)]
+        payee: Option<String>,
+        #[arg(long)]
+        narration: String,
+        #[arg(long, default_value_t = '*')]
+        flag: char,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
+        #[arg(long = "link")]
+        links: Vec<String>,
+        /// `ACCOUNT [NUMBER CURRENCY [COST AND PRICE]]`, once per posting.
+        #[arg(long = "posting", required = true)]
+        postings: Vec<String>,
+        /// The file to write to, relative to the main file; `{year}` is the transaction's year. Default: the main file.
+        #[arg(long)]
+        file: Option<String>,
+        /// Print what would be written; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Write even if the transaction adds errors.
+        #[arg(long)]
+        force: bool,
+        #[arg(long, default_value_t = 59)]
+        amount_column: usize,
+    },
+    /// Explain a ledger: an entry's balances, linked entries, missing opens, options, a formatting round trip.
+    #[command(subcommand)]
+    Doctor(doctor::Doctor),
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
 }
@@ -47,7 +108,12 @@ enum Command {
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
-        Command::Check { ledger } => check(&ledger),
+        Command::Check {
+            ledger,
+            format,
+            lang,
+            fix,
+        } => check::run(&ledger, &format, lang.as_deref(), fix),
         Command::Lex { ledger, roundtrip } => lex_ledger(&ledger, roundtrip),
         Command::Dump {
             ledger,
@@ -55,6 +121,40 @@ fn main() -> ExitCode {
             output,
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
+        Command::Doctor(d) => doctor::run(d),
+        Command::Add {
+            ledger,
+            date,
+            payee,
+            narration,
+            flag,
+            tags,
+            links,
+            postings,
+            file,
+            dry_run,
+            force,
+            amount_column,
+        } => add::run(add::Args {
+            ledger,
+            date,
+            payee,
+            narration,
+            flag,
+            tags,
+            links,
+            postings,
+            file,
+            dry_run,
+            force,
+            style: adzuki_edit::Style { amount_column },
+        }),
+        Command::Format {
+            ledger,
+            check,
+            stdout,
+            amount_column,
+        } => format(&ledger, check, stdout, adzuki_edit::Style { amount_column }),
     }
 }
 
@@ -99,7 +199,7 @@ fn lex_ledger(ledger: &str, roundtrip: bool) -> ExitCode {
                 t.text(&f.text)
             );
         }
-        if roundtrip && toks.iter().map(|t| t.text(&f.text)).collect::<String>() != f.text {
+        if roundtrip && toks.iter().map(|t| t.text(&f.text)).collect::<String>() != *f.text {
             lossy += 1;
             eprintln!("{}: tokens do not reproduce the file", f.path);
         }
@@ -132,20 +232,6 @@ fn stage_of(name: &str) -> Stage {
     }
 }
 
-fn check(ledger: &str) -> ExitCode {
-    let root = adzuki_core::path::normalize(&absolute(ledger));
-    let loaded = load(&root, &FsSource, Stage::Full);
-    let mut out = std::io::stdout().lock();
-    for e in &loaded.errors {
-        let _ = writeln!(out, "{}:{}: {}\n", e.file, e.line, e.message);
-    }
-    if loaded.errors.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
-}
-
 fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> ExitCode {
     let root = adzuki_core::path::normalize(&absolute(ledger));
     let parsed = load(&root, &FsSource, stage_of(stage));
@@ -167,6 +253,49 @@ fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> E
             eprintln!("dump: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn format(ledger: &str, check: bool, stdout: bool, style: adzuki_edit::Style) -> ExitCode {
+    let root = adzuki_core::path::normalize(&absolute(ledger));
+    let paths: Vec<String> = if stdout {
+        vec![root]
+    } else {
+        load_parsed(&root, &FsSource)
+            .sorted_paths()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut changed = 0;
+    for path in &paths {
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("{path}: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let formatted = adzuki_edit::format(&text, style);
+        if stdout {
+            print!("{formatted}");
+            continue;
+        }
+        if formatted == text {
+            continue;
+        }
+        changed += 1;
+        if check {
+            println!("{path}");
+        } else if let Err(e) = std::fs::write(path, formatted) {
+            eprintln!("{path}: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if check && changed > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

@@ -6,7 +6,7 @@
 //! order shows: a lot that reaches zero is dropped, so its exponent no longer
 //! counts towards the sum written into `diff_amount`.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use adzuki_core::Decimal;
 use adzuki_core::data::{Amount, Directive, Error, ErrorKind, Kind, Maybe};
@@ -39,7 +39,7 @@ pub(super) fn amount_str(number: Decimal, currency: &str) -> String {
 
 /// `getters.get_account_open_close`, opens only: the earliest per account.
 pub(super) fn opens(entries: &[Directive]) -> HashMap<&str, &Directive> {
-    let mut out: HashMap<&str, &Directive> = HashMap::new();
+    let mut out: HashMap<&str, &Directive> = HashMap::default();
     for e in entries {
         if let Kind::Open { account, .. } = &e.kind {
             match out.get(account.as_str()) {
@@ -88,7 +88,7 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
         })
         .collect();
 
-    let mut balances: HashMap<String, Held> = HashMap::new();
+    let mut balances: HashMap<String, Held> = HashMap::default();
     let mut errors: Vec<Error> = Vec::new();
     let mut out = Vec::with_capacity(entries.len());
     // Where this check wrote a `diff_amount`, and what was there before.
@@ -99,10 +99,14 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
             match &mut entry.kind {
                 Kind::Transaction { postings, .. } => {
                     for p in postings.iter() {
-                        if realized_set.contains(p.account.as_str())
-                            && let Err(raised) =
-                                balances.entry(p.account.clone()).or_default().add(p)
-                        {
+                        if !realized_set.contains(p.account.as_str()) {
+                            continue;
+                        }
+                        let held = match balances.get_mut(p.account.as_str()) {
+                            Some(h) => h,
+                            None => balances.entry(p.account.clone()).or_default(),
+                        };
+                        if let Err(raised) = held.add(p) {
                             break 'step Err(raised);
                         }
                     }

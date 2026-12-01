@@ -298,7 +298,7 @@ impl<'a> Files<'a> {
 fn directive(d: &data::Directive, files: &Files) -> Directive {
     Directive {
         date: d.date.to_string(),
-        file: d.meta.file.clone(),
+        file: d.meta.file.to_string(),
         line: d.meta.line,
         source: files.range(d.span),
         meta: meta(&d.meta),

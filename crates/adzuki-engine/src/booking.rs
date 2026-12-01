@@ -15,7 +15,7 @@
 //! Where Python would crash (a division by zero, an assertion), adzuki
 //! carries on without panicking; those inputs are undefined.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 use adzuki_core::data::{
     Amount, Booking, Cost, CostSpec, Directive, Error, ErrorKind, Kind, Maybe, Meta, MetaValue,
@@ -97,9 +97,22 @@ type Balances = HashMap<String, Lots>;
 /// `booking.book`: book every transaction, then report postings that are
 /// still incomplete.
 pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<Error>) {
-    let default = options.booking_method();
-    let mut methods: HashMap<String, Booking> = HashMap::new();
-    for e in &entries {
+    let mut b = Booker::new(options, methods(&entries), BookState::default(), Vec::new());
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if let Some(e) = b.book_entry(entry) {
+            out.push(e);
+        }
+    }
+    let mut errors = b.errors;
+    errors.extend(incomplete(&out));
+    (out, errors)
+}
+
+/// Each account's booking method, from its `open`.
+pub(crate) fn methods(entries: &[Directive]) -> HashMap<String, Booking> {
+    let mut methods = HashMap::default();
+    for e in entries {
         if let Kind::Open {
             account,
             booking: Some(b),
@@ -109,22 +122,13 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
             methods.insert(account.clone(), *b);
         }
     }
-    let mut b = Booker {
-        options,
-        methods,
-        default,
-        balances: Balances::new(),
-        unheld: HashMap::new(),
-        errors: Vec::new(),
-    };
-    let mut out = Vec::with_capacity(entries.len());
-    for entry in entries {
-        if let Some(e) = b.book_entry(entry) {
-            out.push(e);
-        }
-    }
-    let mut errors = b.errors;
-    for e in &out {
+    methods
+}
+
+/// "Transaction has incomplete elements", for each booked entry that has some (reported after booking's errors).
+pub(crate) fn incomplete(out: &[Directive]) -> Vec<Error> {
+    let mut errors = Vec::new();
+    for e in out {
         if let Kind::Transaction { postings, .. } = &e.kind {
             let incomplete = postings.iter().any(|p| {
                 let units_missing = p.units.as_ref().is_none_or(|u| {
@@ -146,20 +150,26 @@ pub fn book(entries: Vec<Directive>, options: &Options) -> (Vec<Directive>, Vec<
             }
         }
     }
-    (out, errors)
+    errors
+}
+
+/// What booking carries from one entry to the next: where to resume it from.
+#[derive(Clone, Default)]
+pub(crate) struct BookState {
+    balances: Balances,
+    unheld: HashMap<String, Vec<(Cur, Cur)>>,
 }
 
 fn error_at(kind: ErrorKind, meta: &Meta, message: String) -> Error {
     Error {
         kind,
-        file: meta.file.clone(),
+        file: meta.file.to_string(),
         line: meta.line,
         message,
     }
 }
 
-struct Booker<'o> {
-    options: &'o Options,
+pub(crate) struct Booker<'o> {
     methods: HashMap<String, Booking>,
     default: Booking,
     balances: Balances,
@@ -168,15 +178,41 @@ struct Booker<'o> {
     /// them; they only show in `currencies()` and `cost_currencies()`, since
     /// any other use of them crashes.
     unheld: HashMap<String, Vec<(Cur, Cur)>>,
-    errors: Vec<Error>,
+    pub(crate) errors: Vec<Error>,
+    tol: TolOptions<'o>,
+    precise: bool,
 }
 
-impl Booker<'_> {
+impl<'o> Booker<'o> {
+    pub(crate) fn new(
+        options: &'o Options,
+        methods: HashMap<String, Booking>,
+        state: BookState,
+        errors: Vec<Error>,
+    ) -> Self {
+        Self {
+            methods,
+            default: options.booking_method(),
+            balances: state.balances,
+            unheld: state.unheld,
+            errors,
+            tol: TolOptions::of(options),
+            precise: options.truthy("use_precise_interpolation"),
+        }
+    }
+
+    pub(crate) fn state(&self) -> BookState {
+        BookState {
+            balances: self.balances.clone(),
+            unheld: self.unheld.clone(),
+        }
+    }
+
     fn method(&self, account: &str) -> Booking {
         self.methods.get(account).copied().unwrap_or(self.default)
     }
 
-    fn book_entry(&mut self, mut entry: Directive) -> Option<Directive> {
+    pub(crate) fn book_entry(&mut self, mut entry: Directive) -> Option<Directive> {
         let Kind::Transaction { postings, .. } = &mut entry.kind else {
             return Some(entry);
         };
@@ -188,9 +224,9 @@ impl Booker<'_> {
             return None;
         }
         let groups = replace_currencies(&postings, groups);
-        let tolerances_max = infer_tolerances(&postings, self.options, true);
-        let tolerances_interp = if self.options.truthy("use_precise_interpolation") {
-            infer_tolerances(&postings, self.options, false)
+        let tolerances_max = infer_with(&postings, &self.tol, true);
+        let tolerances_interp = if self.precise {
+            infer_with(&postings, &self.tol, false)
         } else {
             tolerances_max.clone()
         };
@@ -265,7 +301,7 @@ impl Booker<'_> {
     fn categorize(&self, postings: &[Posting]) -> (Vec<(String, Vec<Refer>)>, Vec<Error>) {
         let mut errors = Vec::new();
         let mut groups: Vec<(String, Vec<Refer>)> = Vec::new();
-        let mut first_index: HashMap<String, usize> = HashMap::new();
+        let mut first_index: HashMap<String, usize> = HashMap::default();
         let mut auto = Vec::new();
         let mut unknown = Vec::new();
         let add = |groups: &mut Vec<(String, Vec<Refer>)>,
@@ -409,7 +445,7 @@ impl Booker<'_> {
         entry: &Directive,
         group: Vec<Posting>,
     ) -> Result<Vec<Posting>, Vec<Error>> {
-        let mut local: HashMap<String, Lots> = HashMap::new();
+        let mut local: HashMap<String, Lots> = HashMap::default();
         let mut booked = Vec::new();
         for posting in group {
             let units = posting
@@ -681,50 +717,74 @@ fn replace_currencies(
         .collect()
 }
 
-fn key(m: &Maybe<String>) -> String {
+fn key(m: &Maybe<String>) -> &str {
     match m {
-        Maybe::Some(s) => s.clone(),
-        Maybe::Missing => MISSING_KEY.to_owned(),
+        Maybe::Some(s) => s,
+        Maybe::Missing => MISSING_KEY,
     }
 }
 
 fn upsert(
     map: &mut Vec<(String, Decimal)>,
-    k: String,
+    k: &str,
     v: Decimal,
     agg: impl Fn(Decimal, Decimal) -> Decimal,
 ) {
-    match map.iter_mut().find(|(c, _)| *c == k) {
+    match map.iter_mut().find(|(c, _)| c == k) {
         Some(slot) => slot.1 = agg(v, slot.1),
-        None => map.push((k, v)),
+        None => map.push((k.to_owned(), v)),
     }
 }
 
 /// `defaultdict(D)[k] += v`: a new total starts at `Decimal(0)`, and `0 + v`
 /// can change `v`'s exponent.
-fn accumulate(map: &mut Vec<(String, Decimal)>, k: String, v: Decimal) {
-    match map.iter_mut().find(|(c, _)| *c == k) {
+fn accumulate(map: &mut Vec<(String, Decimal)>, k: &str, v: Decimal) {
+    match map.iter_mut().find(|(c, _)| c == k) {
         Some(slot) => slot.1 = slot.1 + v,
-        None => map.push((k, Decimal::ZERO + v)),
+        None => map.push((k.to_owned(), Decimal::ZERO + v)),
     }
 }
 
 /// `interpolate.infer_tolerances`, with `mode="max"` or `"min"`.
 pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> Tolerances {
+    infer_with(postings, &TolOptions::of(options), max)
+}
+
+/// The options tolerances are inferred with, looked up once for many transactions.
+pub(crate) struct TolOptions<'o> {
+    use_cost: bool,
+    multiplier: Decimal,
+    defaults: &'o [(String, Decimal)],
+}
+
+impl<'o> TolOptions<'o> {
+    pub(crate) fn of(options: &'o Options) -> Self {
+        Self {
+            use_cost: options.truthy("infer_tolerance_from_cost"),
+            multiplier: match options.get("tolerance_multiplier") {
+                Some(OptValue::Decimal(m)) => *m,
+                _ => half(),
+            },
+            defaults: match options.get("inferred_tolerance_default") {
+                Some(OptValue::Dict(m)) => m.as_slice(),
+                _ => &[],
+            },
+        }
+    }
+}
+
+/// [`infer_tolerances`] with the options looked up.
+pub(crate) fn infer_with(postings: &[Posting], o: &TolOptions<'_>, max: bool) -> Tolerances {
     let agg = |a: Decimal, b: Decimal| if max { py_max(a, b) } else { py_min(a, b) };
-    let use_cost = options.truthy("infer_tolerance_from_cost");
-    let multiplier = match options.get("tolerance_multiplier") {
-        Some(OptValue::Decimal(m)) => *m,
-        _ => half(),
-    };
-    let mut seen: Vec<String> = Vec::new();
-    for p in postings {
+    let (use_cost, multiplier, defaults) = (o.use_cost, o.multiplier, o.defaults);
+    let mut seen: Vec<&str> = Vec::new();
+    for p in postings.iter().filter(|_| !defaults.is_empty()) {
         if let Some(u) = &p.units {
             seen.push(key(&u.currency));
         }
         match &p.cost {
             Some(PostingCost::Spec(c)) => seen.push(key(&c.currency)),
-            Some(PostingCost::Cost(c)) => seen.push(c.currency.clone()),
+            Some(PostingCost::Cost(c)) => seen.push(&c.currency),
             None => {}
         }
         if let Some(pr) = &p.price
@@ -733,14 +793,11 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
             seen.push(key(&pr.currency));
         }
     }
-    let mut tolerances: Vec<(String, Decimal)> = match options.get("inferred_tolerance_default") {
-        Some(OptValue::Dict(m)) => m
-            .iter()
-            .filter(|(c, _)| c == "*" || seen.contains(c))
-            .cloned()
-            .collect(),
-        _ => Vec::new(),
-    };
+    let mut tolerances: Vec<(String, Decimal)> = defaults
+        .iter()
+        .filter(|(c, _)| c == "*" || seen.contains(&c.as_str()))
+        .cloned()
+        .collect();
     let mut cost_tolerances: Vec<(String, Decimal)> = Vec::new();
     for p in postings {
         if p.meta_get(AUTOMATIC_META).is_some() {
@@ -764,7 +821,7 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
         }
         if let Some(cost) = &p.cost {
             let (ccur, t) = match cost {
-                PostingCost::Cost(c) => (c.currency.clone(), py_min(tolerance * c.number, half())),
+                PostingCost::Cost(c) => (c.currency.as_str(), py_min(tolerance * c.number, half())),
                 PostingCost::Spec(c) => {
                     let mut t = half();
                     for n in [
@@ -791,7 +848,7 @@ pub fn infer_tolerances(postings: &[Posting], options: &Options, max: bool) -> T
         }
     }
     for (c, t) in cost_tolerances {
-        upsert(&mut tolerances, c, t, agg);
+        upsert(&mut tolerances, &c, t, agg);
     }
     let default = match tolerances.iter().position(|(c, _)| c == "*") {
         Some(i) => tolerances.remove(i).1,

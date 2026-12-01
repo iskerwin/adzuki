@@ -5,7 +5,7 @@
 //! context to currency, for uses to ignore. Its regular expressions are
 //! Rust's (docs/deviations.md).
 
-use std::collections::{BTreeSet, HashSet};
+use rustc_hash::FxHashSet as HashSet;
 
 use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta, PostingCost};
 use regex::Regex;
@@ -52,7 +52,7 @@ pub(super) fn validate_commodity_directives(
         let meta = Meta::new("<check_commodity>", 0);
         errors.push(Error {
             kind: ErrorKind::CheckCommodityError,
-            file: meta.file,
+            file: meta.file.to_string(),
             line: meta.line,
             message,
         });
@@ -72,8 +72,8 @@ pub(super) fn validate_commodity_directives(
         }
     }
 
-    let mut commodities: HashSet<&str> = HashSet::new();
-    let mut occurrences: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut commodities: HashSet<&str> = HashSet::default();
+    let mut occurrences: HashSet<(&str, &str)> = HashSet::default();
     for e in &entries {
         match &e.kind {
             Kind::Commodity { currency } => {
@@ -127,9 +127,12 @@ pub(super) fn validate_commodity_directives(
         }
     }
 
-    let mut issued: HashSet<&str> = HashSet::new();
-    let mut ignored: HashSet<&str> = HashSet::new();
+    let mut issued: HashSet<&str> = HashSet::default();
+    let mut ignored: HashSet<&str> = HashSet::default();
     let mut anonymous: Vec<(&str, &str)> = Vec::new();
+    // in sorted order, as Python's `sorted(occurrences)`
+    let mut occurrences: Vec<(&str, &str)> = occurrences.into_iter().collect();
+    occurrences.sort_unstable();
     for &(context, currency) in &occurrences {
         if context == PRICE_CONTEXT || context == METADATA_CONTEXT {
             anonymous.push((context, currency));

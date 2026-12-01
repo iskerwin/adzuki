@@ -249,6 +249,8 @@ impl Act {
 pub struct Builder<'a> {
     pub file: FileId,
     pub filename: &'a str,
+    /// `filename`, shared by the metadata of every entry and posting.
+    shared_name: std::sync::Arc<str>,
     pub options: Options,
     pub errors: Vec<Error>,
     pub entries: Vec<Directive>,
@@ -267,6 +269,7 @@ impl<'a> Builder<'a> {
         Self {
             file,
             filename,
+            shared_name: filename.into(),
             options: Options::default(),
             errors: Vec::new(),
             entries: Vec::new(),
@@ -675,7 +678,7 @@ impl<'a> Builder<'a> {
 
     /// `new_metadata(filename, lineno, kvlist)`: later keys win, silently.
     fn meta_of(&self, line: u32, kvlist: V) -> Meta {
-        let mut meta = Meta::new(self.filename, line);
+        let mut meta = Meta::new(self.shared_name.clone(), line);
         if let V::List(items) = kvlist {
             for item in items {
                 if let V::KeyValue(k, v) = item {
@@ -870,7 +873,7 @@ impl<'a> Builder<'a> {
             cost: cost.map(PostingCost::Spec),
             price,
             flag,
-            meta: Some(Meta::new(self.filename, line)),
+            meta: Some(Meta::new(self.shared_name.clone(), line)),
             span: Span {
                 file: self.file,
                 start: loc.start,
@@ -933,7 +936,7 @@ impl<'a> Builder<'a> {
                         // those keys always collide.
                         let meta = last
                             .meta
-                            .get_or_insert_with(|| Meta::new(self.filename, line));
+                            .get_or_insert_with(|| Meta::new(self.shared_name.clone(), line));
                         let clash = match meta.get(&key) {
                             _ if key == "filename" || key == "lineno" => true,
                             Some(first) => !same_object(first, &value),
@@ -954,7 +957,7 @@ impl<'a> Builder<'a> {
             }
         }
         let tags = self.with_pushed_tags(tags);
-        let mut meta = Meta::new(self.filename, line);
+        let mut meta = Meta::new(self.shared_name.clone(), line);
         for (key, values) in &self.meta {
             if let Some(v) = values.last() {
                 meta.insert(key.clone(), v.clone());

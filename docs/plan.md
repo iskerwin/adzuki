@@ -149,6 +149,17 @@ core     types and errors; no IO, no global state
 | Speed | Met: see M1b's speed row |
 | Beside `bean-check` | Running since 2026-11-29. The ledger repo's `bean-check.yml` has an `adzuki` job: it checks adzuki out with a read-only deploy key (`ADZUKI_DEPLOY_KEY`), builds it, and runs `oracle/diff_corpus.py --stage full` on the ledger. First run: 1 match, 0 differ. Done when it has stayed green until 2026-12-27 |
 
+## M2 status
+
+On branch `m2` (draft PR #1), to merge after the side-by-side run ends on 2026-12-27; details in [foundation.md](foundation.md).
+
+- Done: text edits and span shifts; `adzuki format`; edit intents and `adzuki add`; the `Db` (in-memory files, parse reuse, entry ids); diagnostics with fixes in `adzuki check` (`--lang`, `--format beancount|json`, `--fix`); `adzuki doctor` (`context`, `linked`, `missing-open`, `list-options`, `roundtrip`).
+- Checked against Python: formatting keeps every corpus ledger loading equal; `doctor context` equals `bean-doctor context`; loading itself unchanged (corpus diff at every stage).
+- Done since: the typed query layer's interface (`adzuki-query`, equal to beanquery 0.2.0 on 13 plans) and the five interfaces versioned in `docs/interfaces.toml`, checked in CI.
+- Done since: the reload target. After an edit to the latest transaction the real ledger rechecks in 8.7 ms (median; was 26 ms), from region re-parse, cached reads, shared entries and booking resumed from date checkpoints, all checked against fresh loads by a property test. An early-dated edit re-books from its date (19.7 ms for one in 2020).
+- Done since: `move` and intents that name an entry by id (`Db::change_entry`, `delete_entry`, `move_entry`; the entry keeps its id).
+- Done since: `adzuki doctor region`, equal to `bean-doctor region` on 60 random regions (at market value waits for M4's price table); `adzuki add` dates an entry today when `--date` is left out; the Db gate covers `apply`, `refresh`, wildcard includes and the id intents, and found five id bugs, fixed. M2's Done-when is met; it merges to `main` after 2026-12-27.
+
 ## M9a / M9b (Ledger X) status
 
 Started first, as M2, then put after the standalone tools on 2026-11-29: the work below stays on Ledger X's branches and PRs, which change nothing users see, and the switch waits until the core is complete (M9), when it moves to the incremental engine and edit API. Reordered 2026-11-30: loading and checking (M9a) come right after M2, using this work; editing (M9b) stays last. Decided 2026-11-29:
@@ -178,3 +189,7 @@ Started first, as M2, then put after the standalone tools on 2026-11-29: the wor
 ## Not planned
 
 Running Python plugins (refused with an error; Beancount's own are native, others can be rewritten as WASM plugins), encrypted includes, Beancount v2 syntax quirks Python 3.2.3 rejects.
+
+## Changelog
+
+- 2026-11-30 — M2 `format`: acceptance changed from byte-for-byte agreement with bean-format to adzuki's own style (59-column alignment, whitespace-only changes). New acceptance: formatting must preserve the Python load result and be idempotent. Corpus: 484/486 pass; the other 2 cannot be loaded by Python itself. Rationale: own style matches Ledger X's 59-column convention.
