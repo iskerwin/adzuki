@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod compile;
 pub mod exec;
 mod prices;
+mod pysort;
 mod summarize;
 mod value;
 

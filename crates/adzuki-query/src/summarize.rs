@@ -1,15 +1,18 @@
-//! `FROM … OPEN ON d CLOSE [ON d] CLEAR`: a period's entries as Beancount summarizes them for beanquery.
+//! `FROM … OPEN ON d CLOSE [ON d] CLEAR`: a period's entries as Beancount's `ops/summarize.py` makes them for
+//! beanquery (`open_opt`, `close_opt`, `clear_opt`, in that order).
 //!
-//! - OPEN ON d: income and expense balances before `d` are transferred to the previous-earnings account; what the
-//!   entries before `d` leave unbalanced at cost goes to the previous-conversions account; then every account's balance
-//!   before `d` becomes one entry, "Opening balance for '…' (Summarization)", dated the day before, against the
-//!   opening-balances account.
+//! - OPEN ON d: what the entries before `d` leave unbalanced at cost goes to the previous-conversions account; the
+//!   income and expense balances before `d` go to the previous-earnings account (and balance assertions after `d` on
+//!   those accounts are dropped); then everything before `d` is replaced by the accounts still open, the last price of
+//!   each pair, and one "Opening balance for '…' (Summarization)" entry per account against the opening-balances
+//!   account, all on the day before.
 //! - CLOSE [ON d]: entries on or after `d` are dropped (without a date, none are), and what is left unbalanced at cost
-//!   goes to the current-conversions account the day before.
-//! - CLEAR: income and expense balances are transferred to the current-earnings account the day before the close.
+//!   goes to the current-conversions account the day before (without a date, on the last entry's date).
+//! - CLEAR: the income and expense balances of all the entries go to the current-earnings account, on the last
+//!   entry's date.
 //!
-//! Account names come from the ledger's options. Transfers and summaries list an account's positions in the order
-//! they first appeared; accounts are sorted by name.
+//! Account names come from the ledger's options; accounts are taken in name order, an account's positions in the
+//! order they first appeared.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -136,107 +139,120 @@ impl Accounts {
     }
 }
 
-/// Each account's balance over the transactions before `date` (all of them without one), accounts sorted.
+/// Each account's balance over the transactions before `date` (all of them without one), accounts sorted, the empty
+/// ones kept; and the index of the first entry on or after `date` (`balance_by_account`).
 fn balances(
     entries: &[Arc<Directive>],
     date: Option<Date>,
-    keep: impl Fn(&str) -> bool,
-) -> BTreeMap<String, Inventory> {
+) -> (BTreeMap<String, Inventory>, usize) {
+    let index = date.map_or(entries.len(), |x| entries.partition_point(|d| d.date < x));
     let mut out: BTreeMap<String, Inventory> = BTreeMap::new();
-    for d in entries.iter().filter(|d| date.is_none_or(|x| d.date < x)) {
+    for d in &entries[..index] {
         if let Kind::Transaction { postings, .. } = &d.kind {
-            for p in postings.iter().filter(|p| keep(&p.account)) {
+            for p in postings {
+                let inv = out.entry(p.account.clone()).or_default();
                 if let Some(pos) = units(p) {
-                    out.entry(p.account.clone()).or_default().add(
-                        pos.number,
-                        &pos.currency,
-                        pos.cost.as_ref(),
-                    );
+                    inv.add(pos.number, &pos.currency, pos.cost.as_ref());
                 }
             }
         }
     }
-    out.retain(|_, inv| !inv.is_empty());
-    out
+    (out, index)
 }
 
-/// `entries` with `new` inserted after every entry dated on or before `new`'s date.
-fn insert(mut entries: Vec<Arc<Directive>>, new: Vec<Arc<Directive>>) -> Vec<Arc<Directive>> {
-    let Some(date) = new.first().map(|d| d.date) else {
-        return entries;
-    };
-    let at = entries.partition_point(|d| d.date <= date);
-    entries.splice(at..at, new);
-    entries
+/// A position's cost, or its units without one (`convert.get_cost`).
+fn cost_of(p: &Position) -> (Decimal, String) {
+    match &p.cost {
+        Some(c) => (p.number * c.number, c.currency.clone()),
+        None => (p.number, p.currency.clone()),
+    }
 }
 
-/// Income and expense balances before `date` moved to `to`, dated the day before.
-fn transfer(
-    entries: Vec<Arc<Directive>>,
+/// One entry per account with a balance, against `other` at cost (`create_entries_from_balances`): the balance
+/// itself, or its negation (`direction` false).
+fn entries_from_balances(
+    balances: &BTreeMap<String, Inventory>,
     date: Date,
-    to: &str,
-    acc: &Accounts,
+    other: &str,
+    direction: bool,
+    flag: char,
+    narration: &str,
 ) -> Vec<Arc<Directive>> {
-    let on = day_before(date);
-    let new: Vec<Arc<Directive>> = balances(&entries, Some(date), |a| acc.income_statement(a))
-        .into_iter()
+    let sign = |n: Decimal| if direction { n } else { -n };
+    balances
+        .iter()
+        .filter(|(_, inv)| !inv.is_empty())
         .map(|(account, inv)| {
             let mut ps = Vec::new();
             for p in inv.iter() {
                 ps.push(posting(
-                    &account,
-                    -p.number,
+                    account,
+                    sign(p.number),
                     &p.currency,
                     p.cost.clone(),
                     None,
                 ));
-                ps.push(posting(to, p.number, &p.currency, p.cost.clone(), None));
+                let (n, c) = cost_of(p);
+                ps.push(posting(other, -sign(n), &c, None, None));
             }
-            transaction(
-                on,
-                'T',
-                format!("Transfer balance for '{account}' (Transfer balance)"),
-                ps,
-            )
+            transaction(date, flag, narration.replace("{account}", account), ps)
         })
+        .collect()
+}
+
+/// Income and expense balances before `date` (of all the entries without one) moved to `to` (`transfer_balances`).
+fn transfer(
+    entries: Vec<Arc<Directive>>,
+    date: Option<Date>,
+    to: &str,
+    acc: &Accounts,
+) -> Vec<Arc<Directive>> {
+    let Some(last) = entries.last().map(|d| d.date) else {
+        return entries;
+    };
+    let (mut balances, index) = balances(&entries, date);
+    balances.retain(|a, _| acc.income_statement(a));
+    let on = date.map_or(last, day_before);
+    let new = entries_from_balances(
+        &balances,
+        on,
+        to,
+        false,
+        'T',
+        "Transfer balance for '{account}' (Transfer balance)",
+    );
+    let mut entries = entries;
+    let after: Vec<Arc<Directive>> = entries
+        .split_off(index)
+        .into_iter()
+        .filter(
+            |d| !matches!(&d.kind, Kind::Balance { account, .. } if balances.contains_key(account)),
+        )
         .collect();
-    insert(entries, new)
+    entries.extend(new);
+    entries.extend(after);
+    entries
 }
 
 /// Python's `str(Inventory)`: its positions sorted as Beancount sorts them, in parentheses.
 fn inventory_text(inv: &Inventory) -> String {
-    let mut ps: Vec<&Position> = inv.iter().collect();
-    ps.sort_by(|a, b| {
-        position_key(a)
-            .cmp(&position_key(b))
-            .then_with(|| a.number.cmp_value(b.number))
-    });
-    let parts: Vec<String> = ps.iter().map(|p| crate::value::position_text(p)).collect();
+    let parts: Vec<String> = crate::value::sorted_positions(inv)
+        .into_iter()
+        .map(crate::value::position_text)
+        .collect();
     format!("({})", parts.join(", "))
 }
 
-/// Beancount's order of positions: common currencies first, then by name; then by cost.
-fn position_key(p: &Position) -> (usize, String, String, String) {
-    const ORDER: [&str; 8] = ["USD", "EUR", "JPY", "CAD", "GBP", "AUD", "NZD", "CHF"];
-    let rank = ORDER
-        .iter()
-        .position(|c| *c == p.currency)
-        .unwrap_or(ORDER.len());
-    let (cn, cc) = p.cost.as_ref().map_or((String::new(), String::new()), |c| {
-        (c.number.to_string(), c.currency.clone())
-    });
-    (rank, p.currency.clone(), cc, cn)
-}
-
-/// What the transactions before `date` leave unbalanced at cost, moved to `to` the day before.
+/// What the transactions before `date` (all without one) leave unbalanced at cost, moved to `to` (`conversions`).
 fn conversions(
     entries: Vec<Arc<Directive>>,
-    date: Date,
+    date: Option<Date>,
     to: &str,
     acc: &Accounts,
 ) -> Vec<Arc<Directive>> {
+    let index = date.map_or(entries.len(), |x| entries.partition_point(|d| d.date < x));
     let mut all: Inventory = Inventory::default();
-    for d in entries.iter().filter(|d| d.date < date) {
+    for d in &entries[..index] {
         if let Kind::Transaction { postings, .. } = &d.kind {
             for p in postings {
                 if let Some(pos) = units(p) {
@@ -245,69 +261,101 @@ fn conversions(
             }
         }
     }
-    // the balance at cost, its positions in the balance's order
     let mut at_cost: Inventory = Inventory::default();
     for p in all.iter() {
-        match &p.cost {
-            Some(c) => at_cost.add(p.number * c.number, &c.currency, None),
-            None => at_cost.add(p.number, &p.currency, None),
-        };
+        let (n, c) = cost_of(p);
+        at_cost.add(n, &c, None);
     }
     if at_cost.is_empty() {
         return entries;
     }
-    let zero = Decimal::new(false, 0, 0);
-    let price = amount(zero, &acc.conversion_currency);
+    let on = match date {
+        Some(d) => day_before(d),
+        None => match entries.last() {
+            Some(d) => d.date,
+            None => return entries,
+        },
+    };
+    let price = amount(Decimal::new(false, 0, 0), &acc.conversion_currency);
     let ps = at_cost
         .iter()
         .map(|p| posting(to, -p.number, &p.currency, None, Some(price.clone())))
         .collect();
     let new = transaction(
-        day_before(date),
+        on,
         'C',
         format!("Conversion for {}", inventory_text(&all)),
         ps,
     );
-    insert(entries, vec![new])
+    let mut entries = entries;
+    entries.insert(index, new);
+    entries
 }
 
-/// The transactions before `date` replaced by one opening entry per account, the day before.
+/// Beancount's `entry_sortkey`: date, then opens and balances first and documents and closes last, then line.
+fn sortkey(d: &Directive) -> (Date, i8, i64) {
+    let rank = match d.kind {
+        Kind::Open { .. } => -2,
+        Kind::Balance { .. } => -1,
+        Kind::Document { .. } => 1,
+        Kind::Close { .. } => 2,
+        _ => 0,
+    };
+    (d.date, rank, crate::value::lineno(&d.meta))
+}
+
+/// Everything before `date` replaced by the accounts still open then, the last price of each pair, and one opening
+/// entry per account, the day before (`summarize`).
 fn summarize(entries: Vec<Arc<Directive>>, date: Date, acc: &Accounts) -> Vec<Arc<Directive>> {
-    let on = day_before(date);
-    let summary: Vec<Arc<Directive>> = balances(&entries, Some(date), |_| true)
-        .into_iter()
-        .map(|(account, inv)| {
-            let mut ps = Vec::new();
-            for p in inv.iter() {
-                ps.push(posting(
-                    &account,
-                    p.number,
-                    &p.currency,
-                    p.cost.clone(),
-                    None,
-                ));
-                let (n, c) = match &p.cost {
-                    Some(cost) => (p.number * cost.number, cost.currency.clone()),
-                    None => (p.number, p.currency.clone()),
-                };
-                ps.push(posting(&acc.previous_balances, -n, &c, None, None));
+    let (balances, index) = balances(&entries, Some(date));
+    let summaries = entries_from_balances(
+        &balances,
+        day_before(date),
+        &acc.previous_balances,
+        true,
+        'S',
+        "Opening balance for '{account}' (Summarization)",
+    );
+    // the open entries of accounts not closed before the date, the earliest of each, in ledger order
+    let mut opens: BTreeMap<&str, (usize, &Arc<Directive>)> = BTreeMap::new();
+    // the last price entry of each (currency, quote), the pairs in the order first seen
+    let mut prices: Vec<((&str, &str), &Arc<Directive>)> = Vec::new();
+    for (i, d) in entries[..index].iter().enumerate() {
+        match &d.kind {
+            Kind::Open { account, .. } => {
+                if opens
+                    .get(account.as_str())
+                    .is_none_or(|(_, e)| d.date < e.date)
+                {
+                    opens.insert(account, (i, d));
+                }
             }
-            transaction(
-                on,
-                'S',
-                format!("Opening balance for '{account}' (Summarization)"),
-                ps,
-            )
-        })
-        .collect();
-    let (before, after): (Vec<_>, Vec<_>) = entries.into_iter().partition(|d| d.date < date);
-    let mut out: Vec<Arc<Directive>> = before
-        .into_iter()
-        .filter(|d| !matches!(d.kind, Kind::Transaction { .. }))
-        .collect();
-    out.extend(summary);
-    out.extend(after);
-    out
+            Kind::Close { account } => {
+                opens.remove(account.as_str());
+            }
+            Kind::Price { currency, amount } => {
+                if let Maybe::Some(q) = &amount.currency {
+                    let pair = (currency.as_str(), q.as_str());
+                    match prices.iter_mut().find(|x| x.0 == pair) {
+                        Some(x) => x.1 = d,
+                        None => prices.push((pair, d)),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut opens: Vec<(usize, &Arc<Directive>)> = opens.into_values().collect();
+    opens.sort_by_key(|x| x.0);
+    let mut prices: Vec<&Arc<Directive>> = prices.into_iter().map(|x| x.1).collect();
+    prices.sort_by_key(|d| sortkey(d));
+    let mut before: Vec<Arc<Directive>> = opens.into_iter().map(|(_, d)| d.clone()).collect();
+    before.extend(prices.into_iter().cloned());
+    before.extend(summaries);
+    before.sort_by_key(|d| sortkey(d));
+    let mut entries = entries;
+    before.extend(entries.split_off(index));
+    before
 }
 
 /// The entries a FROM clause with OPEN, CLOSE or CLEAR reads.
@@ -319,25 +367,18 @@ pub fn apply(
     let acc = Accounts::new(options);
     let mut entries = entries;
     if let Some(open) = clauses.open {
-        entries = transfer(entries, open, &acc.previous_earnings.clone(), &acc);
-        entries = conversions(entries, open, &acc.previous_conversions.clone(), &acc);
+        entries = conversions(entries, Some(open), &acc.previous_conversions, &acc);
+        entries = transfer(entries, Some(open), &acc.previous_earnings, &acc);
         entries = summarize(entries, open, &acc);
     }
-    // without a date, the close is the day after the last entry
-    let close = match clauses.close {
-        Some(Some(d)) => Some(d),
-        _ => entries
-            .last()
-            .and_then(|d| crate::exec::add_days(d.date, 1)),
-    };
-    if let Some(close) = close {
-        if clauses.close.is_some() {
-            entries.retain(|d| d.date < close);
-            entries = conversions(entries, close, &acc.current_conversions.clone(), &acc);
+    if let Some(close) = clauses.close {
+        if let Some(d) = close {
+            entries.truncate(entries.partition_point(|e| e.date < d));
         }
-        if clauses.clear {
-            entries = transfer(entries, close, &acc.current_earnings.clone(), &acc);
-        }
+        entries = conversions(entries, close, &acc.current_conversions, &acc);
+    }
+    if clauses.clear {
+        entries = transfer(entries, None, &acc.current_earnings, &acc);
     }
     entries
 }

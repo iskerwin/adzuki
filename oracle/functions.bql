@@ -1,0 +1,620 @@
+SELECT abs(1.5) FROM #accounts LIMIT 2
+SELECT abs(1.5) FROM #balances LIMIT 2
+SELECT abs(1.5) FROM #commodities LIMIT 2
+SELECT abs(1.5) FROM #documents LIMIT 2
+SELECT abs(1.5) FROM #entries LIMIT 2
+SELECT abs(1.5) FROM #events LIMIT 2
+SELECT abs(1.5) FROM #notes LIMIT 2
+SELECT abs(1.5) FROM #postings LIMIT 2
+SELECT abs(1.5) FROM #prices LIMIT 2
+SELECT abs(1.5) FROM #transactions LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #accounts LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #balances LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #commodities LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #documents LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #entries LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #events LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #notes LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #postings LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #prices LIMIT 2
+SELECT account_sortkey('Assets:Bank') FROM #transactions LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #accounts LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #balances LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #commodities LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #documents LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #entries LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #events LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #notes LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #postings LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #prices LIMIT 2
+SELECT any_meta('Assets:Bank') FROM #transactions LIMIT 2
+SELECT close_date('Assets:Bank') FROM #accounts LIMIT 2
+SELECT close_date('Assets:Bank') FROM #balances LIMIT 2
+SELECT close_date('Assets:Bank') FROM #commodities LIMIT 2
+SELECT close_date('Assets:Bank') FROM #documents LIMIT 2
+SELECT close_date('Assets:Bank') FROM #entries LIMIT 2
+SELECT close_date('Assets:Bank') FROM #events LIMIT 2
+SELECT close_date('Assets:Bank') FROM #notes LIMIT 2
+SELECT close_date('Assets:Bank') FROM #postings LIMIT 2
+SELECT close_date('Assets:Bank') FROM #prices LIMIT 2
+SELECT close_date('Assets:Bank') FROM #transactions LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT commodity_meta('Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #accounts LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #balances LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #commodities LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #documents LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #entries LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #events LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #notes LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #postings LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #prices LIMIT 2
+SELECT commodity_meta('Assets:Bank') FROM #transactions LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT currency_meta('Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #accounts LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #balances LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #commodities LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #documents LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #entries LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #events LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #notes LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #postings LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #prices LIMIT 2
+SELECT currency_meta('Assets:Bank') FROM #transactions LIMIT 2
+SELECT date('Assets:Bank') FROM #accounts LIMIT 2
+SELECT date('Assets:Bank') FROM #balances LIMIT 2
+SELECT date('Assets:Bank') FROM #commodities LIMIT 2
+SELECT date('Assets:Bank') FROM #documents LIMIT 2
+SELECT date('Assets:Bank') FROM #entries LIMIT 2
+SELECT date('Assets:Bank') FROM #events LIMIT 2
+SELECT date('Assets:Bank') FROM #notes LIMIT 2
+SELECT date('Assets:Bank') FROM #postings LIMIT 2
+SELECT date('Assets:Bank') FROM #prices LIMIT 2
+SELECT date('Assets:Bank') FROM #transactions LIMIT 2
+SELECT date(2020-03-01) FROM #accounts LIMIT 2
+SELECT date(2020-03-01) FROM #balances LIMIT 2
+SELECT date(2020-03-01) FROM #commodities LIMIT 2
+SELECT date(2020-03-01) FROM #documents LIMIT 2
+SELECT date(2020-03-01) FROM #entries LIMIT 2
+SELECT date(2020-03-01) FROM #events LIMIT 2
+SELECT date(2020-03-01) FROM #notes LIMIT 2
+SELECT date(2020-03-01) FROM #postings LIMIT 2
+SELECT date(2020-03-01) FROM #prices LIMIT 2
+SELECT date(2020-03-01) FROM #transactions LIMIT 2
+SELECT date(2, 2, 2) FROM #accounts LIMIT 2
+SELECT date(2, 2, 2) FROM #balances LIMIT 2
+SELECT date(2, 2, 2) FROM #commodities LIMIT 2
+SELECT date(2, 2, 2) FROM #documents LIMIT 2
+SELECT date(2, 2, 2) FROM #entries LIMIT 2
+SELECT date(2, 2, 2) FROM #events LIMIT 2
+SELECT date(2, 2, 2) FROM #notes LIMIT 2
+SELECT date(2, 2, 2) FROM #postings LIMIT 2
+SELECT date(2, 2, 2) FROM #prices LIMIT 2
+SELECT date(2, 2, 2) FROM #transactions LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #accounts LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #balances LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #commodities LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #documents LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #entries LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #events LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #notes LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #postings LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #prices LIMIT 2
+SELECT date_add(2020-03-01, 2) FROM #transactions LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #accounts LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #balances LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #commodities LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #documents LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #entries LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #events LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #notes LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #postings LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #prices LIMIT 2
+SELECT date_bin('Assets:Bank', 2020-03-01, 2020-03-01) FROM #transactions LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #accounts LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #balances LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #commodities LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #documents LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #entries LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #events LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #notes LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #postings LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #prices LIMIT 2
+SELECT date_diff(2020-03-01, 2020-03-01) FROM #transactions LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #accounts LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #balances LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #commodities LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #documents LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #entries LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #events LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #notes LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #postings LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #prices LIMIT 2
+SELECT date_part('Assets:Bank', 2020-03-01) FROM #transactions LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #accounts LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #balances LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #commodities LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #documents LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #entries LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #events LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #notes LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #postings LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #prices LIMIT 2
+SELECT date_trunc('Assets:Bank', 2020-03-01) FROM #transactions LIMIT 2
+SELECT day(2020-03-01) FROM #accounts LIMIT 2
+SELECT day(2020-03-01) FROM #balances LIMIT 2
+SELECT day(2020-03-01) FROM #commodities LIMIT 2
+SELECT day(2020-03-01) FROM #documents LIMIT 2
+SELECT day(2020-03-01) FROM #entries LIMIT 2
+SELECT day(2020-03-01) FROM #events LIMIT 2
+SELECT day(2020-03-01) FROM #notes LIMIT 2
+SELECT day(2020-03-01) FROM #postings LIMIT 2
+SELECT day(2020-03-01) FROM #prices LIMIT 2
+SELECT day(2020-03-01) FROM #transactions LIMIT 2
+SELECT decimal('Assets:Bank') FROM #accounts LIMIT 2
+SELECT decimal('Assets:Bank') FROM #balances LIMIT 2
+SELECT decimal('Assets:Bank') FROM #commodities LIMIT 2
+SELECT decimal('Assets:Bank') FROM #documents LIMIT 2
+SELECT decimal('Assets:Bank') FROM #entries LIMIT 2
+SELECT decimal('Assets:Bank') FROM #events LIMIT 2
+SELECT decimal('Assets:Bank') FROM #notes LIMIT 2
+SELECT decimal('Assets:Bank') FROM #postings LIMIT 2
+SELECT decimal('Assets:Bank') FROM #prices LIMIT 2
+SELECT decimal('Assets:Bank') FROM #transactions LIMIT 2
+SELECT decimal(TRUE) FROM #accounts LIMIT 2
+SELECT decimal(TRUE) FROM #balances LIMIT 2
+SELECT decimal(TRUE) FROM #commodities LIMIT 2
+SELECT decimal(TRUE) FROM #documents LIMIT 2
+SELECT decimal(TRUE) FROM #entries LIMIT 2
+SELECT decimal(TRUE) FROM #events LIMIT 2
+SELECT decimal(TRUE) FROM #notes LIMIT 2
+SELECT decimal(TRUE) FROM #postings LIMIT 2
+SELECT decimal(TRUE) FROM #prices LIMIT 2
+SELECT decimal(TRUE) FROM #transactions LIMIT 2
+SELECT decimal(2) FROM #accounts LIMIT 2
+SELECT decimal(2) FROM #balances LIMIT 2
+SELECT decimal(2) FROM #commodities LIMIT 2
+SELECT decimal(2) FROM #documents LIMIT 2
+SELECT decimal(2) FROM #entries LIMIT 2
+SELECT decimal(2) FROM #events LIMIT 2
+SELECT decimal(2) FROM #notes LIMIT 2
+SELECT decimal(2) FROM #postings LIMIT 2
+SELECT decimal(2) FROM #prices LIMIT 2
+SELECT decimal(2) FROM #transactions LIMIT 2
+SELECT decimal(1.5) FROM #accounts LIMIT 2
+SELECT decimal(1.5) FROM #balances LIMIT 2
+SELECT decimal(1.5) FROM #commodities LIMIT 2
+SELECT decimal(1.5) FROM #documents LIMIT 2
+SELECT decimal(1.5) FROM #entries LIMIT 2
+SELECT decimal(1.5) FROM #events LIMIT 2
+SELECT decimal(1.5) FROM #notes LIMIT 2
+SELECT decimal(1.5) FROM #postings LIMIT 2
+SELECT decimal(1.5) FROM #prices LIMIT 2
+SELECT decimal(1.5) FROM #transactions LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #accounts LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #balances LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #commodities LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #documents LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #entries LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #events LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #notes LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #postings LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #prices LIMIT 2
+SELECT entry_meta('Assets:Bank') FROM #transactions LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #accounts LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #balances LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #commodities LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #documents LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #entries LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #events LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #notes LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #postings LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #prices LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank', 2020-03-01) FROM #transactions LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT getprice('Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT grep('Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #accounts LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #balances LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #commodities LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #documents LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #entries LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #events LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #notes LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #postings LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #prices LIMIT 2
+SELECT grepn('Assets:Bank', 'Assets:Bank', 2) FROM #transactions LIMIT 2
+SELECT has_account('Assets:Bank') FROM #accounts LIMIT 2
+SELECT has_account('Assets:Bank') FROM #balances LIMIT 2
+SELECT has_account('Assets:Bank') FROM #commodities LIMIT 2
+SELECT has_account('Assets:Bank') FROM #documents LIMIT 2
+SELECT has_account('Assets:Bank') FROM #entries LIMIT 2
+SELECT has_account('Assets:Bank') FROM #events LIMIT 2
+SELECT has_account('Assets:Bank') FROM #notes LIMIT 2
+SELECT has_account('Assets:Bank') FROM #postings LIMIT 2
+SELECT has_account('Assets:Bank') FROM #prices LIMIT 2
+SELECT has_account('Assets:Bank') FROM #transactions LIMIT 2
+SELECT int('Assets:Bank') FROM #accounts LIMIT 2
+SELECT int('Assets:Bank') FROM #balances LIMIT 2
+SELECT int('Assets:Bank') FROM #commodities LIMIT 2
+SELECT int('Assets:Bank') FROM #documents LIMIT 2
+SELECT int('Assets:Bank') FROM #entries LIMIT 2
+SELECT int('Assets:Bank') FROM #events LIMIT 2
+SELECT int('Assets:Bank') FROM #notes LIMIT 2
+SELECT int('Assets:Bank') FROM #postings LIMIT 2
+SELECT int('Assets:Bank') FROM #prices LIMIT 2
+SELECT int('Assets:Bank') FROM #transactions LIMIT 2
+SELECT int(1.5) FROM #accounts LIMIT 2
+SELECT int(1.5) FROM #balances LIMIT 2
+SELECT int(1.5) FROM #commodities LIMIT 2
+SELECT int(1.5) FROM #documents LIMIT 2
+SELECT int(1.5) FROM #entries LIMIT 2
+SELECT int(1.5) FROM #events LIMIT 2
+SELECT int(1.5) FROM #notes LIMIT 2
+SELECT int(1.5) FROM #postings LIMIT 2
+SELECT int(1.5) FROM #prices LIMIT 2
+SELECT int(1.5) FROM #transactions LIMIT 2
+SELECT int(TRUE) FROM #accounts LIMIT 2
+SELECT int(TRUE) FROM #balances LIMIT 2
+SELECT int(TRUE) FROM #commodities LIMIT 2
+SELECT int(TRUE) FROM #documents LIMIT 2
+SELECT int(TRUE) FROM #entries LIMIT 2
+SELECT int(TRUE) FROM #events LIMIT 2
+SELECT int(TRUE) FROM #notes LIMIT 2
+SELECT int(TRUE) FROM #postings LIMIT 2
+SELECT int(TRUE) FROM #prices LIMIT 2
+SELECT int(TRUE) FROM #transactions LIMIT 2
+SELECT int(2) FROM #accounts LIMIT 2
+SELECT int(2) FROM #balances LIMIT 2
+SELECT int(2) FROM #commodities LIMIT 2
+SELECT int(2) FROM #documents LIMIT 2
+SELECT int(2) FROM #entries LIMIT 2
+SELECT int(2) FROM #events LIMIT 2
+SELECT int(2) FROM #notes LIMIT 2
+SELECT int(2) FROM #postings LIMIT 2
+SELECT int(2) FROM #prices LIMIT 2
+SELECT int(2) FROM #transactions LIMIT 2
+SELECT interval('Assets:Bank') FROM #accounts LIMIT 2
+SELECT interval('Assets:Bank') FROM #balances LIMIT 2
+SELECT interval('Assets:Bank') FROM #commodities LIMIT 2
+SELECT interval('Assets:Bank') FROM #documents LIMIT 2
+SELECT interval('Assets:Bank') FROM #entries LIMIT 2
+SELECT interval('Assets:Bank') FROM #events LIMIT 2
+SELECT interval('Assets:Bank') FROM #notes LIMIT 2
+SELECT interval('Assets:Bank') FROM #postings LIMIT 2
+SELECT interval('Assets:Bank') FROM #prices LIMIT 2
+SELECT interval('Assets:Bank') FROM #transactions LIMIT 2
+SELECT leaf('Assets:Bank') FROM #accounts LIMIT 2
+SELECT leaf('Assets:Bank') FROM #balances LIMIT 2
+SELECT leaf('Assets:Bank') FROM #commodities LIMIT 2
+SELECT leaf('Assets:Bank') FROM #documents LIMIT 2
+SELECT leaf('Assets:Bank') FROM #entries LIMIT 2
+SELECT leaf('Assets:Bank') FROM #events LIMIT 2
+SELECT leaf('Assets:Bank') FROM #notes LIMIT 2
+SELECT leaf('Assets:Bank') FROM #postings LIMIT 2
+SELECT leaf('Assets:Bank') FROM #prices LIMIT 2
+SELECT leaf('Assets:Bank') FROM #transactions LIMIT 2
+SELECT length('Assets:Bank') FROM #accounts LIMIT 2
+SELECT length('Assets:Bank') FROM #balances LIMIT 2
+SELECT length('Assets:Bank') FROM #commodities LIMIT 2
+SELECT length('Assets:Bank') FROM #documents LIMIT 2
+SELECT length('Assets:Bank') FROM #entries LIMIT 2
+SELECT length('Assets:Bank') FROM #events LIMIT 2
+SELECT length('Assets:Bank') FROM #notes LIMIT 2
+SELECT length('Assets:Bank') FROM #postings LIMIT 2
+SELECT length('Assets:Bank') FROM #prices LIMIT 2
+SELECT length('Assets:Bank') FROM #transactions LIMIT 2
+SELECT lower('Assets:Bank') FROM #accounts LIMIT 2
+SELECT lower('Assets:Bank') FROM #balances LIMIT 2
+SELECT lower('Assets:Bank') FROM #commodities LIMIT 2
+SELECT lower('Assets:Bank') FROM #documents LIMIT 2
+SELECT lower('Assets:Bank') FROM #entries LIMIT 2
+SELECT lower('Assets:Bank') FROM #events LIMIT 2
+SELECT lower('Assets:Bank') FROM #notes LIMIT 2
+SELECT lower('Assets:Bank') FROM #postings LIMIT 2
+SELECT lower('Assets:Bank') FROM #prices LIMIT 2
+SELECT lower('Assets:Bank') FROM #transactions LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #accounts LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #balances LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #commodities LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #documents LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #entries LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #events LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #notes LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #postings LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #prices LIMIT 2
+SELECT maxwidth('Assets:Bank', 2) FROM #transactions LIMIT 2
+SELECT meta('Assets:Bank') FROM #accounts LIMIT 2
+SELECT meta('Assets:Bank') FROM #balances LIMIT 2
+SELECT meta('Assets:Bank') FROM #commodities LIMIT 2
+SELECT meta('Assets:Bank') FROM #documents LIMIT 2
+SELECT meta('Assets:Bank') FROM #entries LIMIT 2
+SELECT meta('Assets:Bank') FROM #events LIMIT 2
+SELECT meta('Assets:Bank') FROM #notes LIMIT 2
+SELECT meta('Assets:Bank') FROM #postings LIMIT 2
+SELECT meta('Assets:Bank') FROM #prices LIMIT 2
+SELECT meta('Assets:Bank') FROM #transactions LIMIT 2
+SELECT month(2020-03-01) FROM #accounts LIMIT 2
+SELECT month(2020-03-01) FROM #balances LIMIT 2
+SELECT month(2020-03-01) FROM #commodities LIMIT 2
+SELECT month(2020-03-01) FROM #documents LIMIT 2
+SELECT month(2020-03-01) FROM #entries LIMIT 2
+SELECT month(2020-03-01) FROM #events LIMIT 2
+SELECT month(2020-03-01) FROM #notes LIMIT 2
+SELECT month(2020-03-01) FROM #postings LIMIT 2
+SELECT month(2020-03-01) FROM #prices LIMIT 2
+SELECT month(2020-03-01) FROM #transactions LIMIT 2
+SELECT neg(1.5) FROM #accounts LIMIT 2
+SELECT neg(1.5) FROM #balances LIMIT 2
+SELECT neg(1.5) FROM #commodities LIMIT 2
+SELECT neg(1.5) FROM #documents LIMIT 2
+SELECT neg(1.5) FROM #entries LIMIT 2
+SELECT neg(1.5) FROM #events LIMIT 2
+SELECT neg(1.5) FROM #notes LIMIT 2
+SELECT neg(1.5) FROM #postings LIMIT 2
+SELECT neg(1.5) FROM #prices LIMIT 2
+SELECT neg(1.5) FROM #transactions LIMIT 2
+SELECT open_date('Assets:Bank') FROM #accounts LIMIT 2
+SELECT open_date('Assets:Bank') FROM #balances LIMIT 2
+SELECT open_date('Assets:Bank') FROM #commodities LIMIT 2
+SELECT open_date('Assets:Bank') FROM #documents LIMIT 2
+SELECT open_date('Assets:Bank') FROM #entries LIMIT 2
+SELECT open_date('Assets:Bank') FROM #events LIMIT 2
+SELECT open_date('Assets:Bank') FROM #notes LIMIT 2
+SELECT open_date('Assets:Bank') FROM #postings LIMIT 2
+SELECT open_date('Assets:Bank') FROM #prices LIMIT 2
+SELECT open_date('Assets:Bank') FROM #transactions LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT open_meta('Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #accounts LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #balances LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #commodities LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #documents LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #entries LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #events LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #notes LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #postings LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #prices LIMIT 2
+SELECT open_meta('Assets:Bank') FROM #transactions LIMIT 2
+SELECT parent('Assets:Bank') FROM #accounts LIMIT 2
+SELECT parent('Assets:Bank') FROM #balances LIMIT 2
+SELECT parent('Assets:Bank') FROM #commodities LIMIT 2
+SELECT parent('Assets:Bank') FROM #documents LIMIT 2
+SELECT parent('Assets:Bank') FROM #entries LIMIT 2
+SELECT parent('Assets:Bank') FROM #events LIMIT 2
+SELECT parent('Assets:Bank') FROM #notes LIMIT 2
+SELECT parent('Assets:Bank') FROM #postings LIMIT 2
+SELECT parent('Assets:Bank') FROM #prices LIMIT 2
+SELECT parent('Assets:Bank') FROM #transactions LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT parse_date('Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #accounts LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #balances LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #commodities LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #documents LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #entries LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #events LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #notes LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #postings LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #prices LIMIT 2
+SELECT parse_date('Assets:Bank') FROM #transactions LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #balances LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #documents LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #entries LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #events LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #notes LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #postings LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #prices LIMIT 2
+SELECT possign(1.5, 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT quarter(2020-03-01) FROM #accounts LIMIT 2
+SELECT quarter(2020-03-01) FROM #balances LIMIT 2
+SELECT quarter(2020-03-01) FROM #commodities LIMIT 2
+SELECT quarter(2020-03-01) FROM #documents LIMIT 2
+SELECT quarter(2020-03-01) FROM #entries LIMIT 2
+SELECT quarter(2020-03-01) FROM #events LIMIT 2
+SELECT quarter(2020-03-01) FROM #notes LIMIT 2
+SELECT quarter(2020-03-01) FROM #postings LIMIT 2
+SELECT quarter(2020-03-01) FROM #prices LIMIT 2
+SELECT quarter(2020-03-01) FROM #transactions LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #accounts LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #balances LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #commodities LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #documents LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #entries LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #events LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #notes LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #postings LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #prices LIMIT 2
+SELECT root('Assets:Bank', 2) FROM #transactions LIMIT 2
+SELECT root('Assets:Bank') FROM #accounts LIMIT 2
+SELECT root('Assets:Bank') FROM #balances LIMIT 2
+SELECT root('Assets:Bank') FROM #commodities LIMIT 2
+SELECT root('Assets:Bank') FROM #documents LIMIT 2
+SELECT root('Assets:Bank') FROM #entries LIMIT 2
+SELECT root('Assets:Bank') FROM #events LIMIT 2
+SELECT root('Assets:Bank') FROM #notes LIMIT 2
+SELECT root('Assets:Bank') FROM #postings LIMIT 2
+SELECT root('Assets:Bank') FROM #prices LIMIT 2
+SELECT root('Assets:Bank') FROM #transactions LIMIT 2
+SELECT round(2, 2) FROM #accounts LIMIT 2
+SELECT round(2, 2) FROM #balances LIMIT 2
+SELECT round(2, 2) FROM #commodities LIMIT 2
+SELECT round(2, 2) FROM #documents LIMIT 2
+SELECT round(2, 2) FROM #entries LIMIT 2
+SELECT round(2, 2) FROM #events LIMIT 2
+SELECT round(2, 2) FROM #notes LIMIT 2
+SELECT round(2, 2) FROM #postings LIMIT 2
+SELECT round(2, 2) FROM #prices LIMIT 2
+SELECT round(2, 2) FROM #transactions LIMIT 2
+SELECT round(2) FROM #accounts LIMIT 2
+SELECT round(2) FROM #balances LIMIT 2
+SELECT round(2) FROM #commodities LIMIT 2
+SELECT round(2) FROM #documents LIMIT 2
+SELECT round(2) FROM #entries LIMIT 2
+SELECT round(2) FROM #events LIMIT 2
+SELECT round(2) FROM #notes LIMIT 2
+SELECT round(2) FROM #postings LIMIT 2
+SELECT round(2) FROM #prices LIMIT 2
+SELECT round(2) FROM #transactions LIMIT 2
+SELECT round(1.5, 2) FROM #accounts LIMIT 2
+SELECT round(1.5, 2) FROM #balances LIMIT 2
+SELECT round(1.5, 2) FROM #commodities LIMIT 2
+SELECT round(1.5, 2) FROM #documents LIMIT 2
+SELECT round(1.5, 2) FROM #entries LIMIT 2
+SELECT round(1.5, 2) FROM #events LIMIT 2
+SELECT round(1.5, 2) FROM #notes LIMIT 2
+SELECT round(1.5, 2) FROM #postings LIMIT 2
+SELECT round(1.5, 2) FROM #prices LIMIT 2
+SELECT round(1.5, 2) FROM #transactions LIMIT 2
+SELECT round(1.5) FROM #accounts LIMIT 2
+SELECT round(1.5) FROM #balances LIMIT 2
+SELECT round(1.5) FROM #commodities LIMIT 2
+SELECT round(1.5) FROM #documents LIMIT 2
+SELECT round(1.5) FROM #entries LIMIT 2
+SELECT round(1.5) FROM #events LIMIT 2
+SELECT round(1.5) FROM #notes LIMIT 2
+SELECT round(1.5) FROM #postings LIMIT 2
+SELECT round(1.5) FROM #prices LIMIT 2
+SELECT round(1.5) FROM #transactions LIMIT 2
+SELECT safediv(1.5, 2) FROM #accounts LIMIT 2
+SELECT safediv(1.5, 2) FROM #balances LIMIT 2
+SELECT safediv(1.5, 2) FROM #commodities LIMIT 2
+SELECT safediv(1.5, 2) FROM #documents LIMIT 2
+SELECT safediv(1.5, 2) FROM #entries LIMIT 2
+SELECT safediv(1.5, 2) FROM #events LIMIT 2
+SELECT safediv(1.5, 2) FROM #notes LIMIT 2
+SELECT safediv(1.5, 2) FROM #postings LIMIT 2
+SELECT safediv(1.5, 2) FROM #prices LIMIT 2
+SELECT safediv(1.5, 2) FROM #transactions LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #accounts LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #balances LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #commodities LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #documents LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #entries LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #events LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #notes LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #postings LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #prices LIMIT 2
+SELECT safediv(1.5, 1.5) FROM #transactions LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #accounts LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #balances LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #commodities LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #documents LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #entries LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #events LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #notes LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #postings LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #prices LIMIT 2
+SELECT splitcomp('Assets:Bank', 'Assets:Bank', 2) FROM #transactions LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #accounts LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #balances LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #commodities LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #documents LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #entries LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #events LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #notes LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #postings LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #prices LIMIT 2
+SELECT subst('Assets:Bank', 'Assets:Bank', 'Assets:Bank') FROM #transactions LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #accounts LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #balances LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #commodities LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #documents LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #entries LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #events LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #notes LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #postings LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #prices LIMIT 2
+SELECT substr('Assets:Bank', 2, 2) FROM #transactions LIMIT 2
+SELECT upper('Assets:Bank') FROM #accounts LIMIT 2
+SELECT upper('Assets:Bank') FROM #balances LIMIT 2
+SELECT upper('Assets:Bank') FROM #commodities LIMIT 2
+SELECT upper('Assets:Bank') FROM #documents LIMIT 2
+SELECT upper('Assets:Bank') FROM #entries LIMIT 2
+SELECT upper('Assets:Bank') FROM #events LIMIT 2
+SELECT upper('Assets:Bank') FROM #notes LIMIT 2
+SELECT upper('Assets:Bank') FROM #postings LIMIT 2
+SELECT upper('Assets:Bank') FROM #prices LIMIT 2
+SELECT upper('Assets:Bank') FROM #transactions LIMIT 2
+SELECT weekday(2020-03-01) FROM #accounts LIMIT 2
+SELECT weekday(2020-03-01) FROM #balances LIMIT 2
+SELECT weekday(2020-03-01) FROM #commodities LIMIT 2
+SELECT weekday(2020-03-01) FROM #documents LIMIT 2
+SELECT weekday(2020-03-01) FROM #entries LIMIT 2
+SELECT weekday(2020-03-01) FROM #events LIMIT 2
+SELECT weekday(2020-03-01) FROM #notes LIMIT 2
+SELECT weekday(2020-03-01) FROM #postings LIMIT 2
+SELECT weekday(2020-03-01) FROM #prices LIMIT 2
+SELECT weekday(2020-03-01) FROM #transactions LIMIT 2
+SELECT year(2020-03-01) FROM #accounts LIMIT 2
+SELECT year(2020-03-01) FROM #balances LIMIT 2
+SELECT year(2020-03-01) FROM #commodities LIMIT 2
+SELECT year(2020-03-01) FROM #documents LIMIT 2
+SELECT year(2020-03-01) FROM #entries LIMIT 2
+SELECT year(2020-03-01) FROM #events LIMIT 2
+SELECT year(2020-03-01) FROM #notes LIMIT 2
+SELECT year(2020-03-01) FROM #postings LIMIT 2
+SELECT year(2020-03-01) FROM #prices LIMIT 2
+SELECT year(2020-03-01) FROM #transactions LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #accounts LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #balances LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #commodities LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #documents LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #entries LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #events LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #notes LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #postings LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #prices LIMIT 2
+SELECT yearmonth(2020-03-01) FROM #transactions LIMIT 2

@@ -1,6 +1,7 @@
 //! Types and values of the query layer.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::fmt;
 
 use std::sync::Arc;
@@ -191,9 +192,111 @@ impl Value {
             (V::Date(a), V::Date(b)) => a.cmp(b),
             (V::Amount(an, ac), V::Amount(bn, bc)) => ac.cmp(bc).then(an.cmp_value(*bn)),
             (V::Set(a), V::Set(b)) => a.cmp(b),
+            (V::Position(a), V::Position(b)) => position_order(a, b),
+            (V::Inventory(a), V::Inventory(b)) => inventory_order(a, b),
             _ => (self.ty() as u8).cmp(&(other.ty() as u8)),
         }
     }
+}
+
+impl Value {
+    /// Python's `==`: numbers by value, sets whatever their order, an inventory by its positions.
+    pub(crate) fn py_eq(&self, other: &Self) -> bool {
+        use Value as V;
+        match (self, other) {
+            (V::Null, V::Null) => true,
+            (V::Null, _) | (_, V::Null) => false,
+            (V::Set(a), V::Set(b)) => {
+                let (x, y): (BTreeSet<&String>, BTreeSet<&String>) =
+                    (a.iter().collect(), b.iter().collect());
+                x == y
+            }
+            (V::List(a), V::List(b)) => a == b,
+            (V::Amount(an, ac), V::Amount(bn, bc)) => ac == bc && an.cmp_value(*bn).is_eq(),
+            (V::Position(a), V::Position(b)) => position_eq(a, b),
+            (V::Inventory(a), V::Inventory(b)) => {
+                a.iter().count() == b.iter().count()
+                    && a.iter().all(|p| b.iter().any(|q| position_eq(p, q)))
+            }
+            _ => self.order(other).is_eq(),
+        }
+    }
+
+    /// Python's `<`, with beanquery's NULL first: a set is less than its proper supersets only, an inventory as
+    /// `Inventory.__lt__`.
+    pub(crate) fn py_lt(&self, other: &Self) -> bool {
+        use Value as V;
+        match (self, other) {
+            (V::Null, V::Null) => false,
+            (V::Null, _) => true,
+            (_, V::Null) => false,
+            (V::Set(a), V::Set(b)) => {
+                let (x, y): (BTreeSet<&String>, BTreeSet<&String>) =
+                    (a.iter().collect(), b.iter().collect());
+                x.len() < y.len() && x.is_subset(&y)
+            }
+            (V::List(a), V::List(b)) => a < b,
+            _ => self.order(other).is_lt(),
+        }
+    }
+}
+
+/// Beancount's `Position.sortkey()`: the common currencies first (others by the length of their name, not the name),
+/// then the cost's number and currency, then the units.
+fn sortkey(p: &Position) -> (usize, Decimal, &str, Decimal) {
+    const ORDER: [&str; 8] = ["USD", "EUR", "JPY", "CAD", "GBP", "AUD", "NZD", "CHF"];
+    let rank = ORDER
+        .iter()
+        .position(|c| *c == p.currency)
+        .unwrap_or(ORDER.len() + p.currency.chars().count());
+    let (cn, cc) = p
+        .cost
+        .as_ref()
+        .map_or((Decimal::ZERO, ""), |c| (c.number, c.currency.as_str()));
+    (rank, cn, cc, p.number)
+}
+
+fn position_order(a: &Position, b: &Position) -> Ordering {
+    let (x, y) = (sortkey(a), sortkey(b));
+    x.0.cmp(&y.0)
+        .then(x.1.cmp_value(y.1))
+        .then(x.2.cmp(y.2))
+        .then(x.3.cmp_value(y.3))
+}
+
+/// Python's `==` on positions: units and cost, numbers by value.
+fn position_eq(a: &Position, b: &Position) -> bool {
+    a.currency == b.currency
+        && a.number.cmp_value(b.number).is_eq()
+        && match (&a.cost, &b.cost) {
+            (None, None) => true,
+            (Some(x), Some(y)) => {
+                x.number.cmp_value(y.number).is_eq()
+                    && x.currency == y.currency
+                    && x.date == y.date
+                    && x.label == y.label
+            }
+            _ => false,
+        }
+}
+
+/// An inventory's positions as Python's `sorted()` gives them: by sort key, ties in the inventory's order.
+pub(crate) fn sorted_positions(i: &Inventory) -> Vec<&Position> {
+    let mut ps: Vec<&Position> = i.iter().collect();
+    ps.sort_by(|a, b| position_order(a, b));
+    ps
+}
+
+/// Beancount's `Inventory.__lt__`, `sorted(a) < sorted(b)`: the first pair of positions that aren't equal decides,
+/// by sort key (unequal positions with the same key leave the inventories unordered); else the shorter is first.
+fn inventory_order(a: &Inventory, b: &Inventory) -> Ordering {
+    let (x, y) = (sorted_positions(a), sorted_positions(b));
+    for (p, q) in x.iter().zip(&y) {
+        if !position_eq(p, q) {
+            return position_order(p, q);
+        }
+    }
+    x.len().cmp(&y.len())
 }
 
 /// The line Beancount gives an entry made by the conversions step: `<conversions>` line -1.

@@ -107,8 +107,6 @@ pub enum Source {
 /// `FROM`'s clauses on the entries a table reads: which entries, and the period's summarization.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entries {
-    /// An expression over the `entries` table's columns.
-    pub filter: Option<Typed>,
     pub open: Option<Date>,
     /// `CLOSE` alone is `Some(None)`.
     pub close: Option<Option<Date>>,
@@ -148,7 +146,61 @@ impl Plan {
 }
 
 /// What a SELECT reads: its source, the source's columns, and FROM's clauses on entries.
-type Read = (Source, Vec<(String, Type)>, Entries);
+/// What FROM reads: the source, its columns, the clauses on entries, and FROM's expression, a filter on rows.
+type Read = (Source, Vec<(String, Type)>, Entries, Option<Typed>);
+
+/// Whether an expression reads a column outside its aggregates.
+fn reads_columns(n: &Node) -> bool {
+    match n {
+        Node::Column(_) | Node::Row => true,
+        Node::Const(_) | Node::Aggregate(_) => false,
+        Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
+            a.iter().any(|x| reads_columns(&x.node))
+        }
+        Node::Cast(a) | Node::Attr(a, _) => reads_columns(&a.node),
+        Node::And(a, b) | Node::Or(a, b) | Node::Subscript(a, b) => {
+            reads_columns(&a.node) || reads_columns(&b.node)
+        }
+    }
+}
+
+/// The aggregates an expression uses, by index.
+fn aggregates_in(n: &Node) -> Vec<usize> {
+    match n {
+        Node::Aggregate(i) => vec![*i],
+        Node::Column(_) | Node::Row | Node::Const(_) => Vec::new(),
+        Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
+            a.iter().flat_map(|x| aggregates_in(&x.node)).collect()
+        }
+        Node::Cast(a) | Node::Attr(a, _) => aggregates_in(&a.node),
+        Node::And(a, b) | Node::Or(a, b) | Node::Subscript(a, b) => {
+            let mut v = aggregates_in(&a.node);
+            v.extend(aggregates_in(&b.node));
+            v
+        }
+    }
+}
+
+/// FROM's expression and WHERE's, both: beanquery ANDs them.
+fn both(from: Option<Typed>, filter: Option<Typed>) -> Option<Typed> {
+    match (from, filter) {
+        (Some(a), Some(b)) => Some(Typed {
+            node: Node::And(Box::new(a), Box::new(b)),
+            ty: Type::Bool,
+        }),
+        (a, b) => a.or(b),
+    }
+}
+
+fn aggregate_check(t: &Option<Typed>, clause: &str) -> Result<(), Error> {
+    if t.as_ref().is_some_and(|t| uses_aggregate(&t.node)) {
+        return Err(err(
+            None,
+            format!("aggregates are not allowed in {clause} clause"),
+        ));
+    }
+    Ok(())
+}
 
 /// Parses and compiles a query.
 pub fn compile(text: &str) -> Result<Plan, Error> {
@@ -276,6 +328,20 @@ fn op_of(b: BinaryOp) -> Op {
     }
 }
 
+/// How beanquery's messages show an expression: its parser's node, `Column(name='x')`, or the integer.
+fn ast_repr(e: &bql::Expr) -> String {
+    match &bare(e).kind {
+        ExprKind::Literal(Literal::Int(n)) => n.clone(),
+        ExprKind::Name(n) => format!("Column(name='{}')", n.to_lowercase()),
+        ExprKind::Call { name, args, .. } => format!(
+            "Function(fname='{}', operands=[{}])",
+            name.to_lowercase(),
+            args.iter().map(ast_repr).collect::<Vec<_>>().join(", ")
+        ),
+        _ => format!("{:?}", e.kind),
+    }
+}
+
 /// The expression without outer parentheses and unary `+`, which a column's name leaves out.
 fn bare(e: &bql::Expr) -> &bql::Expr {
     match &e.kind {
@@ -299,14 +365,6 @@ fn date(s: &str) -> Option<Date> {
     let mut it = s.split('-').map(|p| p.parse::<i64>());
     let (y, m, d) = (it.next()?.ok()?, it.next()?.ok()?, it.next()?.ok()?);
     Date::new(y, m, d)
-}
-
-/// Where an expression is: in a row, or over a group (its aggregates allowed).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Place {
-    Where,
-    Target,
-    Having,
 }
 
 struct Scope<'a> {
@@ -336,7 +394,7 @@ impl Compiler<'_> {
     }
 
     fn select(&self, s: &bql::Select) -> Result<Plan, Error> {
-        let (source, columns, entries) = self.source(s.from.as_ref())?;
+        let (source, columns, entries, from) = self.source(s.from.as_ref(), "postings")?;
         let table = match &source {
             Source::Table(t) => *t,
             Source::Subquery(_) => "",
@@ -346,11 +404,6 @@ impl Compiler<'_> {
             columns: &columns,
         };
         let mut aggregates = Vec::new();
-        let filter = s
-            .filter
-            .as_ref()
-            .map(|e| self.expr(e, &scope, Place::Where, &mut aggregates))
-            .transpose()?;
 
         // the targets, then any ORDER BY expression not among them, hidden
         let mut targets: Vec<(Option<String>, Typed, Option<String>)> = Vec::new();
@@ -383,7 +436,21 @@ impl Compiler<'_> {
             }
             bql::Targets::List(list) => {
                 for t in list {
-                    let typed = self.expr(&t.expr, &scope, Place::Target, &mut aggregates)?;
+                    let typed = self.expr(&t.expr, &scope, &mut aggregates)?;
+                    if reads_columns(&typed.node) && uses_aggregate(&typed.node) {
+                        return Err(err(
+                            None,
+                            "mixed aggregates and non-aggregates are not allowed",
+                        ));
+                    }
+                    if aggregates_in(&typed.node).iter().any(|&i| {
+                        aggregates[i]
+                            .arg
+                            .as_ref()
+                            .is_some_and(|a| uses_aggregate(&a.node))
+                    }) {
+                        return Err(err(None, "aggregates of aggregates are not allowed"));
+                    }
                     let name = t
                         .alias
                         .clone()
@@ -393,29 +460,44 @@ impl Compiler<'_> {
                 }
             }
         }
+        // compiled in beanquery's order, which decides the error reported first: targets, WHERE, GROUP BY,
+        // HAVING, ORDER BY
+        let filter = s
+            .filter
+            .as_ref()
+            .map(|e| self.expr(e, &scope, &mut aggregates))
+            .transpose()?;
+        aggregate_check(&filter, "WHERE")?;
+        let filter = both(from, filter);
         let visible = targets.len();
 
-        // a target by its 1-based index, its alias, or the same expression; else a new hidden one
-        let find = |e: &bql::Expr,
-                    what: &str,
-                    targets: &mut Vec<(Option<String>, Typed, Option<String>)>,
-                    aggregates: &mut Vec<Aggregate>|
+        // GROUP BY, HAVING, ORDER BY and PIVOT BY as beanquery resolves them: an integer is a target's position, a bare
+        // name the last target of that name, anything else the same expression or a new hidden target
+        let names = |targets: &[(Option<String>, Typed, Option<String>)], n: &str| {
+            targets
+                .iter()
+                .rposition(|t| t.0.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(n)))
+        };
+        let resolve = |e: &bql::Expr,
+                       targets: &mut Vec<(Option<String>, Typed, Option<String>)>,
+                       aggregates: &mut Vec<Aggregate>,
+                       group: bool|
          -> Result<usize, Error> {
-            if let ExprKind::Literal(Literal::Int(n)) = &e.kind {
-                let n: usize = n.parse().unwrap_or(0);
-                if n == 0 || n > visible {
-                    return Err(err(None, format!("invalid {what} column index {n}")));
-                }
-                return Ok(n - 1);
-            }
             if let ExprKind::Name(n) = &bare(e).kind
-                && let Some(i) = targets[..visible]
-                    .iter()
-                    .position(|t| t.2.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(n)))
+                && let Some(i) = names(&targets[..visible], n)
             {
                 return Ok(i);
             }
-            let typed = self.expr(e, &scope, Place::Target, aggregates)?;
+            let typed = self.expr(e, &scope, aggregates)?;
+            if group && uses_aggregate(&typed.node) {
+                return Err(err(
+                    None,
+                    format!(
+                        "GROUP-BY expressions may not be aggregates: \"{}\"",
+                        ast_repr(e)
+                    ),
+                ));
+            }
             if let Some(i) = targets
                 .iter()
                 .position(|t| same(&t.1.node, &typed.node, aggregates))
@@ -425,60 +507,119 @@ impl Compiler<'_> {
             targets.push((None, typed, None));
             Ok(targets.len() - 1)
         };
+        let index = |e: &bql::Expr, limit: usize, what: &str| -> Option<Result<usize, Error>> {
+            let ExprKind::Literal(Literal::Int(n)) = &e.kind else {
+                return None;
+            };
+            let n: i64 = n.parse().unwrap_or(0);
+            Some(
+                usize::try_from(n - 1)
+                    .ok()
+                    .filter(|i| *i < limit)
+                    .ok_or_else(|| err(None, format!("invalid {what} column index {n}"))),
+            )
+        };
 
         let mut group_by = match &s.group_by {
-            Some(list) => Some(
-                list.iter()
-                    .map(|e| find(e, "GROUP-BY", &mut targets, &mut aggregates))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
             None => None,
-        };
-        let order_by = s
-            .order_by
-            .iter()
-            .map(|o| {
-                Ok((
-                    find(&o.expr, "ORDER-BY", &mut targets, &mut aggregates)?,
-                    o.descending,
-                ))
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
-        let having = s
-            .having
-            .as_ref()
-            .map(|e| self.expr(e, &scope, Place::Having, &mut aggregates))
-            .transpose()?;
-
-        let aggregated = |t: &Typed| uses_aggregate(&t.node);
-        let any_aggregate = targets.iter().any(|t| aggregated(&t.1)) || having.is_some();
-        if any_aggregate || group_by.is_some() {
-            let plain: Vec<usize> = (0..targets.len())
-                .filter(|&i| !aggregated(&targets[i].1))
-                .collect();
-            match &mut group_by {
-                None => group_by = Some(plain),
-                Some(g) => {
-                    let missing: Vec<String> = plain
-                        .iter()
-                        .filter(|i| !g.contains(i))
-                        .map(|&i| targets[i].0.clone().unwrap_or_else(|| "None".into()))
-                        .collect();
-                    if !missing.is_empty() {
+            Some(list) => {
+                let mut at = Vec::new();
+                for e in list {
+                    let i = match index(e, visible, "GROUP-BY") {
+                        Some(i) => i?,
+                        None => resolve(e, &mut targets, &mut aggregates, true)?,
+                    };
+                    let t = &targets[i].1;
+                    if uses_aggregate(&t.node) {
                         return Err(err(
                             None,
                             format!(
-                                "all non-aggregates must be covered by GROUP-BY clause in aggregate query: the \
-                                 following targets are missing: {}",
-                                missing
-                                    .iter()
-                                    .map(|m| format!("\"{m}\""))
-                                    .collect::<Vec<_>>()
-                                    .join(", ")
+                                "GROUP-BY expressions may not reference aggregates: \"{}\"",
+                                ast_repr(e)
                             ),
                         ));
                     }
+                    // Python can't hash these
+                    if matches!(
+                        t.ty,
+                        Type::Set | Type::Dict | Type::Metadata | Type::Inventory
+                    ) {
+                        return Err(err(
+                            None,
+                            format!(
+                                "GROUP-BY a non-hashable type is not supported: \"{}\"",
+                                ast_repr(e)
+                            ),
+                        ));
+                    }
+                    at.push(i);
                 }
+                Some(at)
+            }
+        };
+        let having = match (&s.group_by, &s.having) {
+            (Some(_), Some(e)) => {
+                let t = self.expr(e, &scope, &mut aggregates)?;
+                if !uses_aggregate(&t.node) {
+                    return Err(err(
+                        None,
+                        "the HAVING clause must be an aggregate expression",
+                    ));
+                }
+                Some(t)
+            }
+            _ => None,
+        };
+        // an index counts the targets with distinct names
+        let named = {
+            let mut seen: Vec<String> = Vec::new();
+            for t in &targets[..visible] {
+                if let Some(n) = &t.0
+                    && !seen.contains(n)
+                {
+                    seen.push(n.clone());
+                }
+            }
+            seen.len()
+        };
+        let mut order_by = Vec::new();
+        for o in &s.order_by {
+            let i = match index(&o.expr, named, "ORDER-BY") {
+                Some(i) => i?,
+                None => resolve(&o.expr, &mut targets, &mut aggregates, false)?,
+            };
+            order_by.push((i, o.descending));
+        }
+
+        // an aggregate query: without GROUP BY, the targets written that aren't aggregates are the groups; every
+        // target that isn't an aggregate, ORDER BY's hidden ones too, must be a group
+        let aggregated = |t: &Typed| uses_aggregate(&t.node);
+        if group_by.is_none() && targets[..visible].iter().any(|t| aggregated(&t.1)) {
+            group_by = Some(
+                (0..visible)
+                    .filter(|&i| !aggregated(&targets[i].1))
+                    .collect(),
+            );
+        }
+        if let Some(g) = &group_by {
+            let missing: Vec<String> = (0..targets.len())
+                .filter(|&i| !aggregated(&targets[i].1) && !g.contains(&i))
+                .map(|i| {
+                    format!(
+                        "\"{}\"",
+                        targets[i].0.clone().unwrap_or_else(|| "None".into())
+                    )
+                })
+                .collect();
+            if !missing.is_empty() {
+                return Err(err(
+                    None,
+                    format!(
+                        "all non-aggregates must be covered by GROUP-BY clause in aggregate query: the following \
+                         targets are missing: {}",
+                        missing.join(",")
+                    ),
+                ));
             }
         }
 
@@ -487,34 +628,39 @@ impl Compiler<'_> {
             Some(list) => {
                 let mut at = Vec::new();
                 for e in list {
-                    let i = match &e.kind {
-                        ExprKind::Literal(Literal::Int(n)) => n
-                            .parse::<usize>()
-                            .ok()
-                            .filter(|n| (1..=visible).contains(n))
-                            .map(|n| n - 1),
-                        _ => {
-                            let name = self.name(e, &scope);
-                            targets[..visible]
-                                .iter()
-                                .position(|t| t.0.as_deref() == Some(name.as_str()))
-                        }
+                    let i = match index(e, targets.len(), "PIVOT BY") {
+                        Some(i) => i?,
+                        None => match &bare(e).kind {
+                            ExprKind::Name(n) => names(&targets, n).ok_or_else(|| {
+                                err(
+                                    None,
+                                    format!(
+                                        "PIVOT BY column {} is not in the targets list",
+                                        ast_repr(e)
+                                    ),
+                                )
+                            })?,
+                            _ => {
+                                return Err(err(None, "PIVOT BY columns must be names or indexes"));
+                            }
+                        },
                     };
-                    match i {
-                        Some(i) => at.push(i),
-                        None => {
-                            return Err(err(
-                                None,
-                                format!(
-                                    "PIVOT BY column {} is not in the targets list",
-                                    self.text_of(e)
-                                ),
-                            ));
-                        }
-                    }
+                    at.push(i);
                 }
                 if at.len() != 2 {
                     return Err(err(None, "PIVOT BY requires exactly 2 columns"));
+                }
+                if at[0] == at[1] {
+                    return Err(err(
+                        None,
+                        "the two PIVOT BY columns cannot be the same column",
+                    ));
+                }
+                if !group_by.as_ref().is_some_and(|g| g.contains(&at[1])) {
+                    return Err(err(
+                        None,
+                        "the second PIVOT BY column must be a GROUP BY column",
+                    ));
                 }
                 Some((at[0], at[1]))
             }
@@ -576,15 +722,17 @@ impl Compiler<'_> {
         from: Option<&bql::From>,
         filter: Option<&bql::Expr>,
     ) -> Result<Plan, Error> {
-        let (source, columns, entries) = self.source(from)?;
+        let (source, columns, entries, from) = self.source(from, "postings")?;
         let scope = Scope {
             table: "postings",
             columns: &columns,
         };
         let mut aggregates = Vec::new();
         let filter = filter
-            .map(|e| self.expr(e, &scope, Place::Where, &mut aggregates))
+            .map(|e| self.expr(e, &scope, &mut aggregates))
             .transpose()?;
+        aggregate_check(&filter, "WHERE")?;
+        let filter = both(from, filter);
         let position = Self::column(&columns, "position");
         let (arg, name) = match at {
             Some(f) => (
@@ -651,7 +799,7 @@ impl Compiler<'_> {
         at: Option<&str>,
         from: Option<&bql::From>,
     ) -> Result<Plan, Error> {
-        let (source, columns, entries) = self.source(from)?;
+        let (source, columns, entries, from) = self.source(from, "postings")?;
         let col = |n: &str| Self::column(&columns, n);
         let maxwidth = |c: &str, n: i64| -> Typed {
             let i = function("maxwidth", &[Type::Str, Type::Int], Some(false)).expect("maxwidth");
@@ -714,7 +862,7 @@ impl Compiler<'_> {
             source,
             columns,
             entries,
-            filter,
+            filter: both(from, filter),
             targets,
             visible: 7,
             aggregates: Vec::new(),
@@ -729,17 +877,12 @@ impl Compiler<'_> {
 
     /// `PRINT [FROM …]`: the entries themselves.
     fn print(&self, from: Option<&bql::From>) -> Result<Plan, Error> {
-        let (_, _, entries) = self.source(from)?;
-        let columns: Vec<(String, Type)> = catalog::table("entries")
-            .expect("entries")
-            .iter()
-            .map(|(c, t)| ((*c).to_owned(), *t))
-            .collect();
+        let (_, columns, entries, from) = self.source(from, "entries")?;
         Ok(Plan {
             source: Source::Table("entries"),
             columns,
             entries,
-            filter: None,
+            filter: from,
             targets: vec![(
                 "ROW(*)".to_owned(),
                 Typed {
@@ -758,8 +901,9 @@ impl Compiler<'_> {
         })
     }
 
-    /// The table (or subquery) a SELECT reads, and FROM's clauses on entries.
-    fn source(&self, from: Option<&bql::From>) -> Result<Read, Error> {
+    /// The table (or subquery) a statement reads, and FROM's clauses on entries; `base` is the table FROM's
+    /// expression is about (postings, or entries for PRINT).
+    fn source(&self, from: Option<&bql::From>, base: &'static str) -> Result<Read, Error> {
         let table = |name: &'static str| -> Vec<(String, Type)> {
             catalog::table(name)
                 .expect("a catalog table")
@@ -774,13 +918,9 @@ impl Compiler<'_> {
                 .map(|(t, _)| *t)
         };
         match from {
-            None => Ok((
-                Source::Table("postings"),
-                table("postings"),
-                Entries::default(),
-            )),
+            None => Ok((Source::Table(base), table(base), Entries::default(), None)),
             Some(bql::From::Table(name, span)) => match named(name) {
-                Some(t) => Ok((Source::Table(t), table(t), Entries::default())),
+                Some(t) => Ok((Source::Table(t), table(t), Entries::default(), None)),
                 None => Err(err(Some(*span), format!("table \"{name}\" does not exist"))),
             },
             Some(bql::From::Subquery(s)) => {
@@ -790,6 +930,7 @@ impl Compiler<'_> {
                     Source::Subquery(Box::new(plan)),
                     columns,
                     Entries::default(),
+                    None,
                 ))
             }
             Some(bql::From::Entries {
@@ -798,33 +939,28 @@ impl Compiler<'_> {
                 close,
                 clear,
             }) => {
-                // `FROM name` with no clauses: a postings column first, then a table
-                let postings = table("postings");
+                // `FROM name` with no clauses: a column of the table first, then a table
+                let columns = table(base);
                 let mut filter = filter.as_ref();
                 if let Some(f) = filter
                     && let ExprKind::Name(n) = &f.kind
-                    && !postings.iter().any(|(c, _)| c.eq_ignore_ascii_case(n))
+                    && !columns.iter().any(|(c, _)| c.eq_ignore_ascii_case(n))
                     && let Some(t) = named(n)
                 {
                     if open.is_none() && close.is_none() && !clear {
-                        return Ok((Source::Table(t), table(t), Entries::default()));
+                        return Ok((Source::Table(t), table(t), Entries::default(), None));
                     }
                     filter = None;
                 }
-                let entries_columns = table("entries");
                 let scope = Scope {
-                    table: "postings",
-                    columns: &postings,
+                    table: base,
+                    columns: &columns,
                 };
-                let entries_scope = Scope {
-                    table: "entries",
-                    columns: &entries_columns,
-                };
-                let _ = scope;
                 let mut none = Vec::new();
                 let filter = filter
-                    .map(|e| self.expr(e, &entries_scope, Place::Where, &mut none))
+                    .map(|e| self.expr(e, &scope, &mut none))
                     .transpose()?;
+                aggregate_check(&filter, "FROM")?;
                 let day = |e: &bql::Expr| -> Result<Date, Error> {
                     match &e.kind {
                         ExprKind::Literal(Literal::Date(d)) => {
@@ -833,19 +969,20 @@ impl Compiler<'_> {
                         _ => Err(err(Some(e.span), "expected a date")),
                     }
                 };
-                Ok((
-                    Source::Table("postings"),
-                    postings.clone(),
-                    Entries {
-                        filter,
-                        open: open.as_ref().map(day).transpose()?,
-                        close: close
-                            .as_ref()
-                            .map(|c| c.as_ref().map(day).transpose())
-                            .transpose()?,
-                        clear: *clear,
-                    },
-                ))
+                let entries = Entries {
+                    open: open.as_ref().map(day).transpose()?,
+                    close: close
+                        .as_ref()
+                        .map(|c| c.as_ref().map(day).transpose())
+                        .transpose()?,
+                    clear: *clear,
+                };
+                if let (Some(o), Some(Some(c))) = (entries.open, entries.close)
+                    && o > c
+                {
+                    return Err(err(None, "CLOSE date must follow OPEN date"));
+                }
+                Ok((Source::Table(base), columns, entries, filter))
             }
         }
     }
@@ -854,14 +991,11 @@ impl Compiler<'_> {
         &self,
         e: &bql::Expr,
         scope: &Scope,
-        place: Place,
         aggs: &mut Vec<Aggregate>,
     ) -> Result<Typed, Error> {
         let span = Some(e.span);
         match &e.kind {
-            ExprKind::Paren(x) | ExprKind::Unary(UnaryOp::Plus, x) => {
-                self.expr(x, scope, place, aggs)
-            }
+            ExprKind::Paren(x) | ExprKind::Unary(UnaryOp::Plus, x) => self.expr(x, scope, aggs),
             ExprKind::Name(n) => {
                 let lower = n.to_lowercase();
                 match scope.columns.iter().position(|(c, _)| *c == lower) {
@@ -891,22 +1025,10 @@ impl Compiler<'_> {
             }
             ExprKind::Call { name, args, star } => {
                 let lname = name.to_lowercase();
-                let is_aggregate = FUNCTIONS.iter().any(|f| f.name == lname && f.aggregate);
-                if is_aggregate && place == Place::Where {
-                    return Err(err(None, "aggregates are not allowed in WHERE clause"));
-                }
-                let inner = if is_aggregate { Place::Where } else { place };
+                // where aggregates may be is checked once a clause is compiled (see `select`)
                 let mut typed = Vec::new();
                 for a in args {
-                    let t = self.expr(a, scope, inner, aggs).map_err(|e| {
-                        if is_aggregate && e.message == "aggregates are not allowed in WHERE clause"
-                        {
-                            err(None, "aggregates of aggregates are not allowed")
-                        } else {
-                            e
-                        }
-                    })?;
-                    typed.push(t);
+                    typed.push(self.expr(a, scope, aggs)?);
                 }
                 let tys: Vec<Type> = if *star {
                     vec![Type::Star]
@@ -942,13 +1064,35 @@ impl Compiler<'_> {
                         ty,
                     });
                 }
+                // the functions that read a column of the row get it as further arguments, which the table must have:
+                // a missing one is reported at the call (has_account's without a position)
+                let needs: &[&str] = match lname.as_str() {
+                    "meta" => &["meta"],
+                    "entry_meta" => &["entry"],
+                    "any_meta" => &["meta", "entry"],
+                    "has_account" => &["accounts"],
+                    _ => &[],
+                };
+                for c in needs {
+                    let Some(at) = scope.columns.iter().position(|x| x.0 == *c) else {
+                        let at = if lname == "has_account" { None } else { span };
+                        return Err(err(
+                            at,
+                            format!("column \"{c}\" not found in table \"{}\"", scope.table),
+                        ));
+                    };
+                    typed.push(Typed {
+                        node: Node::Column(at),
+                        ty: scope.columns[at].1,
+                    });
+                }
                 Ok(Typed {
                     node: Node::Func(i, typed),
                     ty,
                 })
             }
             ExprKind::Unary(op, x) => {
-                let a = self.expr(x, scope, place, aggs)?;
+                let a = self.expr(x, scope, aggs)?;
                 let op = if *op == UnaryOp::Not {
                     Op::Not
                 } else {
@@ -957,10 +1101,7 @@ impl Compiler<'_> {
                 self.apply(op, vec![a], e)
             }
             ExprKind::Binary(BinaryOp::And | BinaryOp::Or, a, b) => {
-                let (a, b) = (
-                    self.expr(a, scope, place, aggs)?,
-                    self.expr(b, scope, place, aggs)?,
-                );
+                let (a, b) = (self.expr(a, scope, aggs)?, self.expr(b, scope, aggs)?);
                 let node = if matches!(e.kind, ExprKind::Binary(BinaryOp::And, ..)) {
                     Node::And(Box::new(a), Box::new(b))
                 } else {
@@ -972,19 +1113,19 @@ impl Compiler<'_> {
                 })
             }
             ExprKind::Binary(op, a, b) => {
-                let a = self.expr(a, scope, place, aggs)?;
+                let a = self.expr(a, scope, aggs)?;
                 let b = match (&b.kind, op) {
                     (ExprKind::Tuple(items), BinaryOp::In | BinaryOp::NotIn) => {
                         let items = items
                             .iter()
-                            .map(|x| self.expr(x, scope, place, aggs))
+                            .map(|x| self.expr(x, scope, aggs))
                             .collect::<Result<Vec<_>, _>>()?;
                         Typed {
                             node: Node::List(items),
                             ty: Type::List,
                         }
                     }
-                    _ => self.expr(b, scope, place, aggs)?,
+                    _ => self.expr(b, scope, aggs)?,
                 };
                 self.apply(op_of(*op), vec![a, b], e)
             }
@@ -995,9 +1136,9 @@ impl Compiler<'_> {
                 not,
             } => {
                 let args = vec![
-                    self.expr(value, scope, place, aggs)?,
-                    self.expr(low, scope, place, aggs)?,
-                    self.expr(high, scope, place, aggs)?,
+                    self.expr(value, scope, aggs)?,
+                    self.expr(low, scope, aggs)?,
+                    self.expr(high, scope, aggs)?,
                 ];
                 let t = self.apply(Op::Between, args, e)?;
                 if *not {
@@ -1010,12 +1151,12 @@ impl Compiler<'_> {
                 Ok(t)
             }
             ExprKind::IsNull(x, not) => {
-                let a = self.expr(x, scope, place, aggs)?;
+                let a = self.expr(x, scope, aggs)?;
                 self.apply(if *not { Op::IsNotNull } else { Op::IsNull }, vec![a], e)
             }
             ExprKind::Tuple(_) => Err(err(span, "a list is only allowed after IN")),
             ExprKind::Attribute(base, name) => {
-                let b = self.expr(base, scope, place, aggs)?;
+                let b = self.expr(base, scope, aggs)?;
                 let Some(attrs) = catalog::attributes(b.ty) else {
                     return Err(err(span, "column type is not structured"));
                 };
@@ -1032,11 +1173,11 @@ impl Compiler<'_> {
                 }
             }
             ExprKind::Subscript(base, key) => {
-                let b = self.expr(base, scope, place, aggs)?;
+                let b = self.expr(base, scope, aggs)?;
                 if !matches!(b.ty, Type::Dict | Type::Metadata) {
                     return Err(err(span, "column type is not subscriptable"));
                 }
-                let k = self.expr(key, scope, place, aggs)?;
+                let k = self.expr(key, scope, aggs)?;
                 Ok(Typed {
                     node: Node::Subscript(Box::new(b), Box::new(k)),
                     ty: Type::Object,

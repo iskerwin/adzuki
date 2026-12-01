@@ -175,3 +175,35 @@ PRINT FROM type = 'open'
 BALANCES FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
 SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
 JOURNAL 'Assets:US:ETrade' FROM year >= 2014 OPEN ON 2014-06-01 CLOSE ON 2015-06-01
+SELECT accounts, date FROM #entries ORDER BY 1
+SELECT accounts, date FROM #entries ORDER BY 1 DESC
+SELECT DISTINCT accounts FROM #entries ORDER BY 1 DESC
+SELECT accounts, other_accounts, account FROM #postings ORDER BY 2, 1 DESC, 3
+SELECT tags, links, narration FROM #transactions ORDER BY 1, 2
+SELECT account, balance FROM #postings ORDER BY 2
+SELECT account, balance FROM #postings ORDER BY 2 DESC, 1
+SELECT account, position, balance FROM #postings ORDER BY 2, 3 DESC
+SELECT account, min(accounts), max(accounts), min(balance), max(balance) GROUP BY account ORDER BY account
+SELECT year, account, count(*) GROUP BY year, account PIVOT BY account, year
+SELECT TRUE, parent(narration + 'x' + leaf(narration)), possign(price, currency), bool(month) FROM #postings ORDER BY 4 DESC, 2
+SELECT 100, cost_date, payee FROM #postings WHERE 'x' ?~ upper(description) + quarter(cost_date) LIMIT 9
+SELECT 12, location, sum(position), min(day + number), count(cost_label) ORDER BY 1, 2
+SELECT TRUE AND NULL, NULL AND TRUE, FALSE AND NULL, NULL AND FALSE, NULL OR FALSE, FALSE OR NULL, NULL OR TRUE, TRUE OR NULL, NOT NULL, NULL OR NULL LIMIT 1
+SELECT 1 AND 2, 0 OR 'x', 'a' AND 0, 2 OR 3 LIMIT 1
+SELECT convert(position, 'USD', cost_date), value(position, cost_date), getprice('STK', 'USD', cost_date), convert(balance, 'USD', cost_date) LIMIT 2
+SELECT DISTINCT type, substr(type, month, date_diff(2014-01-01, date)) FROM #entries
+SELECT 'x' ?~ 'X', 'x' ?~ 'abx', 'abx' ?~ 'x', 'a' ~ 'A', 'A' ~ 'a' LIMIT 1
+SELECT leaf(''), root(''), root('', 1), root('A:B'), splitcomp('', ':', 0) LIMIT 1
+SELECT location LIMIT 1
+SELECT location FROM #entries LIMIT 1
+SELECT grep('bank', account), grep('Bank', account), grepn('(B)(a)', account, 2), subst('a', 'X', account), subst('(A)ss', '\1-\g<1>-$', account), subst('s', '\n', 'ss') LIMIT 3
+SELECT findfirst('Inc', accounts), findfirst('inc', accounts), findfirst('Sal', accounts), findfirst('Bank', other_accounts) LIMIT 4
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+SELECT findfirst(joinstr(other_accounts), other_accounts), date, count(account), sum(price), min(other_accounts) FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 3
+BALANCES AT units FROM lineno != int(0.25) OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+PRINT FROM OPEN ON 2014-06-01
+PRINT FROM OPEN ON 2014-06-01 CLOSE ON 2015-01-01 CLEAR
+PRINT FROM CLOSE CLEAR
+SELECT type, date, account FROM #entries
+SELECT date, type, account, narration FROM OPEN ON 2015-01-01 CLOSE
+SELECT date, flag, narration, account, position FROM CLEAR

@@ -2,6 +2,7 @@
 //! `DISTINCT`, `LIMIT` and `PIVOT BY`, with beanquery's semantics: an operator or function given a null gives null,
 //! a filter keeps a row only when it is true.
 
+use std::cell::OnceCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -30,7 +31,8 @@ enum Row<'a> {
     Posting {
         entry: &'a Arc<Directive>,
         posting: &'a Posting,
-        balance: Option<Inventory>,
+        /// The running balance, set when the row's `balance` is first read (see `Eval::running`).
+        balance: OnceCell<Inventory>,
     },
     /// An entry of the `entries` table: its generic columns.
     Entry(&'a Arc<Directive>),
@@ -55,6 +57,7 @@ pub fn run(ledger: &Parsed, plan: &Plan) -> Table {
     let mut ev = Eval {
         regexes: HashMap::new(),
         env: Env::new(ledger),
+        running: Inventory::default(),
     };
     ev.run(ledger, plan)
 }
@@ -103,8 +106,19 @@ impl Env {
 }
 
 struct Eval {
-    regexes: HashMap<String, Option<Regex>>,
+    regexes: HashMap<(String, bool), Option<Regex>>,
     env: Env,
+    /// The postings whose `balance` has been read, summed: beanquery adds a posting the first time its balance is
+    /// read, in the order rows are filtered and evaluated, so a WHERE that reads it counts the rows it rejects.
+    running: Inventory,
+}
+
+/// An entry's metadata, from the `entry` column.
+fn entry_meta(entry: &Value) -> Option<Value> {
+    match entry {
+        Value::Entry(d) => Some(meta_dict(&d.meta)),
+        _ => None,
+    }
 }
 
 /// A metadata dict's value for `key`, or null.
@@ -258,11 +272,13 @@ fn entry_column(d: &Arc<Directive>, name: &str) -> Value {
         "flag" => opt(txn, |t| Value::Str(t.0.to_string())),
         "payee" => opt(txn.and_then(|t| t.1.clone()), Value::Str),
         "narration" => opt(txn, |t| Value::Str(t.2.clone())),
+        // payee and narration, the empty ones left out
         "description" => opt(txn, |t| {
-            Value::Str(match t.1 {
-                Some(p) if !p.is_empty() => format!("{p} | {}", t.2),
-                _ => t.2.clone(),
-            })
+            let parts: Vec<&str> = [t.1.as_deref().unwrap_or(""), t.2.as_str()]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect();
+            Value::Str(parts.join(" | "))
         }),
         "tags" => match &d.kind {
             Kind::Transaction { tags, .. }
@@ -332,7 +348,7 @@ impl Row<'_> {
                         Some(m) => match name {
                             "filename" => Value::Str(m.file.to_string()),
                             "lineno" => Value::Int(lineno(m)),
-                            _ => Value::Str(format!("{}:{:8}:", m.file, m.line)),
+                            _ => Value::Str(format!("{}:{}:", m.file, m.line)),
                         },
                     },
                     "posting_flag" => opt(p.flag, |f| Value::Str(f.to_string())),
@@ -342,10 +358,15 @@ impl Row<'_> {
                             Kind::Transaction { postings, .. } => postings.as_slice(),
                             _ => &[],
                         };
-                        set(all
+                        // a sorted list, not a set: it compares as a list
+                        let mut others: Vec<String> = all
                             .iter()
                             .filter(|q| !std::ptr::eq(*q, *p))
-                            .map(|q| q.account.clone()))
+                            .map(|q| q.account.clone())
+                            .collect();
+                        others.sort();
+                        others.dedup();
+                        Value::List(others)
                     }
                     "number" => opt(pos.as_ref(), |p| Value::Decimal(p.number)),
                     "currency" => opt(pos.as_ref(), |p| Value::Str(p.currency.clone())),
@@ -360,7 +381,7 @@ impl Row<'_> {
                     "position" => opt(pos, Value::Position),
                     "price" => opt(p.price.as_ref(), amount),
                     "weight" => opt(weight(p), |(n, c)| Value::Amount(n, c)),
-                    "balance" => opt(balance.clone(), Value::Inventory),
+                    "balance" => opt(balance.get().cloned(), Value::Inventory),
                     "meta" => opt(p.meta.as_ref(), meta_dict),
                     "entry" => Value::Entry((*entry).clone()),
                     _ => Value::Null,
@@ -388,7 +409,7 @@ fn table_rows<'a>(ledger: &'a Parsed, table: &str, entries: &[&'a Arc<Directive>
                         out.push(Row::Posting {
                             entry: d,
                             posting: p,
-                            balance: None,
+                            balance: OnceCell::new(),
                         });
                     }
                 }
@@ -441,20 +462,6 @@ fn table_rows<'a>(ledger: &'a Parsed, table: &str, entries: &[&'a Arc<Directive>
     }
 }
 
-fn reads_column(n: &Node, col: usize) -> bool {
-    match n {
-        Node::Column(c) => *c == col,
-        Node::Const(_) | Node::Aggregate(_) | Node::Row => false,
-        Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
-            a.iter().any(|x| reads_column(&x.node, col))
-        }
-        Node::Cast(a) | Node::Attr(a, _) => reads_column(&a.node, col),
-        Node::And(a, b) | Node::Or(a, b) | Node::Subscript(a, b) => {
-            reads_column(&a.node, col) || reads_column(&b.node, col)
-        }
-    }
-}
-
 fn dec(v: &Value) -> Option<Decimal> {
     match v {
         Value::Int(i) => Some(int_dec(*i)),
@@ -479,12 +486,29 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// A key equal for equal values: grouping and DISTINCT.
+/// What makes two values the same row for DISTINCT and GROUP BY, as beanquery's hashing has it: numbers by value,
+/// sets and dicts whatever their order; anything else (amounts, positions, inventories, dates) is pickled, so by its
+/// exact text, an inventory's positions in their order.
 fn key(v: &Value) -> String {
     match v {
         Value::Decimal(d) => format!("n{}", d.normalize()),
         Value::Int(i) => format!("n{i}"),
-        Value::Amount(n, c) => format!("a{} {c}", n.normalize()),
-        other => format!("{:?}", other),
+        Value::Set(s) => {
+            let mut s = s.clone();
+            s.sort();
+            format!("s{s:?}")
+        }
+        Value::Dict(d) => {
+            let mut items: Vec<String> =
+                d.iter().map(|(k, v)| format!("{k:?}={}", key(v))).collect();
+            items.sort();
+            format!("d{items:?}")
+        }
+        Value::Inventory(i) => {
+            let ps: Vec<String> = i.iter().map(crate::value::position_text).collect();
+            format!("i{ps:?}")
+        }
+        other => format!("{other:?}"),
     }
 }
 
@@ -561,22 +585,42 @@ fn order(a: &Value, b: &Value) -> Ordering {
 }
 
 impl Eval {
-    fn regex(&mut self, pattern: &str) -> Option<&Regex> {
+    /// A compiled pattern, ignoring case (`~`, `!~` and the functions) or not (`?~`).
+    fn regex_case(&mut self, pattern: &str, ignore_case: bool) -> Option<&Regex> {
         self.regexes
-            .entry(pattern.to_owned())
+            .entry((pattern.to_owned(), ignore_case))
             .or_insert_with(|| {
                 RegexBuilder::new(pattern)
-                    .case_insensitive(true)
+                    .case_insensitive(ignore_case)
                     .build()
                     .ok()
             })
             .as_ref()
     }
 
+    fn regex(&mut self, pattern: &str) -> Option<&Regex> {
+        self.regex_case(pattern, true)
+    }
+
     fn eval(&mut self, t: &Typed, ctx: &Ctx) -> Value {
         match &t.node {
             Node::Column(i) => match ctx.row {
                 Row::Values(v) => v[*i].clone(),
+                Row::Posting {
+                    posting, balance, ..
+                } if ctx.columns[*i].0 == "balance" => {
+                    let running = &mut self.running;
+                    Value::Inventory(
+                        balance
+                            .get_or_init(|| {
+                                if let Some(pos) = position(posting) {
+                                    running.add(pos.number, &pos.currency, pos.cost.as_ref());
+                                }
+                                running.clone()
+                            })
+                            .clone(),
+                    )
+                }
                 r => r.get(&ctx.columns[*i].0),
             },
             Node::Const(v) => v.clone(),
@@ -585,19 +629,31 @@ impl Eval {
                 Row::Entry(d) | Row::Kind(d) => Value::Entry((*d).clone()),
                 _ => Value::Null,
             },
+            // AND stops at a null or a false; OR at a true, and is null when it found none but a null
             Node::And(a, b) => {
-                let l = self.eval(a, ctx);
-                if !truthy(&l) {
-                    return Value::Bool(false);
+                for x in [a, b] {
+                    match self.eval(x, ctx) {
+                        Value::Null => return Value::Null,
+                        v if !truthy(&v) => return Value::Bool(false),
+                        _ => {}
+                    }
                 }
-                Value::Bool(truthy(&self.eval(b, ctx)))
+                Value::Bool(true)
             }
             Node::Or(a, b) => {
-                let l = self.eval(a, ctx);
-                if truthy(&l) {
-                    return Value::Bool(true);
+                let mut null = false;
+                for x in [a, b] {
+                    match self.eval(x, ctx) {
+                        Value::Null => null = true,
+                        v if truthy(&v) => return Value::Bool(true),
+                        _ => {}
+                    }
                 }
-                Value::Bool(truthy(&self.eval(b, ctx)))
+                if null {
+                    Value::Null
+                } else {
+                    Value::Bool(false)
+                }
             }
             Node::Cast(a) => cast(self.eval(a, ctx), t.ty),
             Node::List(items) => Value::Dict(
@@ -619,7 +675,17 @@ impl Eval {
             }
             Node::Func(i, args) => {
                 let a: Vec<Value> = args.iter().map(|x| self.eval(x, ctx)).collect();
-                match self.contextual(FUNCTIONS[*i].name, &a, ctx.row) {
+                // beanquery's functions give null for a null argument (all of them evaluated first); getitem is the
+                // exception, and the columns some functions are given are not arguments
+                let f = &FUNCTIONS[*i];
+                if f.name != "getitem"
+                    && a[..f.args.len().min(a.len())]
+                        .iter()
+                        .any(|v| matches!(v, Value::Null))
+                {
+                    return Value::Null;
+                }
+                match self.contextual(f.name, &a) {
                     Some(v) => v,
                     None => self.function(*i, a),
                 }
@@ -632,37 +698,25 @@ impl Eval {
     }
 
     /// The functions that read the row's entry or the whole ledger; `None` for the others.
-    fn contextual(&self, name: &str, a: &[Value], row: &Row) -> Option<Value> {
+    fn contextual(&mut self, name: &str, a: &[Value]) -> Option<Value> {
         use Value as V;
-        let (entry_meta, posting_meta) = match row {
-            Row::Posting { entry, posting, .. } => (
-                Some(meta_dict(&entry.meta)),
-                Some(
-                    posting
-                        .meta
-                        .as_ref()
-                        .map_or_else(|| V::Dict(Vec::new()), meta_dict),
-                ),
-            ),
-            Row::Entry(d) | Row::Kind(d) => (Some(meta_dict(&d.meta)), None),
-            _ => (None, None),
-        };
         let date = |v: Option<&Value>| match v {
             Some(V::Date(d)) => Some(*d),
             _ => None,
         };
         let entry_dict = |d: Option<&Arc<Directive>>| d.map(|d| meta_dict(&d.meta));
         Some(match (name, a) {
-            ("meta", [k]) => posting_meta.map_or(V::Null, |m| lookup(m, k)),
-            ("entry_meta", [k]) => entry_meta.map_or(V::Null, |m| lookup(m, k)),
-            ("any_meta", [k]) => {
-                let p = posting_meta.map_or(V::Null, |m| lookup(m, k));
-                if matches!(p, V::Null) {
-                    entry_meta.map_or(V::Null, |m| lookup(m, k))
-                } else {
-                    p
-                }
-            }
+            // the row's `meta`, `entry` and `accounts` columns come after the written arguments (see compile)
+            ("meta", [k, meta]) => lookup(meta.clone(), k),
+            ("entry_meta", [k, entry]) => entry_meta(entry).map_or(V::Null, |m| lookup(m, k)),
+            ("any_meta", [k, meta, entry]) => match lookup(meta.clone(), k) {
+                V::Null => entry_meta(entry).map_or(V::Null, |m| lookup(m, k)),
+                v => v,
+            },
+            ("has_account", [V::Str(pattern), V::Set(accounts)]) => self
+                .regex(pattern)
+                .map_or(V::Null, |r| V::Bool(accounts.iter().any(|a| r.is_match(a)))),
+            ("has_account", _) => V::Null,
             ("open_meta", [V::Str(acc), rest @ ..]) => {
                 let m = entry_dict(self.env.opens.get(acc)).unwrap_or(V::Null);
                 match rest {
@@ -685,6 +739,12 @@ impl Eval {
             }
             ("open_date", [V::Str(acc)]) => opt(self.env.opens.get(acc), |d| V::Date(d.date)),
             ("close_date", [V::Str(acc)]) => opt(self.env.closes.get(acc), |d| V::Date(d.date)),
+            // a null argument, a date among them, makes these null
+            ("getprice" | "convert" | "value", args)
+                if args.iter().any(|v| matches!(v, V::Null)) =>
+            {
+                V::Null
+            }
             ("getprice", [V::Str(b), V::Str(q), rest @ ..]) => {
                 opt(self.env.prices.rate(b, q, date(rest.first())), V::Decimal)
             }
@@ -782,11 +842,12 @@ impl Eval {
                     return V::Null;
                 };
                 let s = s.clone();
-                match self.regex(p) {
-                    Some(r) => {
-                        let m = r.is_match(&s);
-                        V::Bool(if op == Op::NotMatch { !m } else { m })
-                    }
+                // `~` and `!~` ignore case, `?~` doesn't
+                let found = self
+                    .regex_case(p, op != Op::Matches)
+                    .map(|r| r.is_match(&s));
+                match found {
+                    Some(m) => V::Bool(if op == Op::NotMatch { !m } else { m }),
                     None => V::Null,
                 }
             }
@@ -817,10 +878,13 @@ impl Eval {
         let f = &FUNCTIONS[i];
         // these read nulls themselves
         match f.name {
+            // as beanquery's str(): TRUE and FALSE in capitals
             "str" => {
-                return opt((!matches!(a[0], V::Null)).then(|| a[0].clone()), |v| {
-                    V::Str(text(&v))
-                });
+                return match &a[0] {
+                    V::Null => V::Null,
+                    V::Bool(b) => V::Str(if *b { "TRUE" } else { "FALSE" }.to_owned()),
+                    v => V::Str(text(v)),
+                };
             }
             "repr" => return V::Str(repr(&a[0])),
             "bool" => return V::Bool(truthy(&a[0])),
@@ -912,19 +976,26 @@ impl Eval {
                 V::Str(s) => opt(parse_date(s), V::Date),
                 _ => V::Null,
             },
-            ("parse_date", [V::Str(s), ..]) => opt(parse_date(s), V::Date),
+            ("parse_date", [V::Str(s)]) => opt(parse_date(s), V::Date),
+            ("parse_date", [V::Str(s), V::Str(format)]) => opt(strptime(s, format), V::Date),
             ("interval", [V::Str(s)]) => opt(parse_interval(s), V::Interval),
-            ("parent", [V::Str(s)]) => s
-                .rsplit_once(':')
-                .map_or(V::Null, |(p, _)| V::Str(p.to_owned())),
+            // null for an empty name; empty for a root
+            ("parent", [V::Str(s)]) if s.is_empty() => V::Null,
+            ("parent", [V::Str(s)]) => V::Str(s.rsplit_once(':').map_or("", |(p, _)| p).to_owned()),
+            ("leaf", [V::Str(s)]) if s.is_empty() => V::Null,
             ("leaf", [V::Str(s)]) => V::Str(s.rsplit(':').next().unwrap_or(s).to_owned()),
             ("root", [V::Str(s)]) => V::Str(s.split(':').next().unwrap_or(s).to_owned()),
-            ("root", [V::Str(s), V::Int(n)]) => V::Str(
-                s.split(':')
-                    .take(usize::try_from(*n).unwrap_or(0))
-                    .collect::<Vec<_>>()
-                    .join(":"),
-            ),
+            // Python's `parts[:n]`: a negative n counts from the end
+            ("root", [V::Str(s), V::Int(n)]) => {
+                let parts: Vec<&str> = s.split(':').collect();
+                let len = parts.len() as i64;
+                let n = if *n < 0 {
+                    (n + len).max(0)
+                } else {
+                    (*n).min(len)
+                };
+                V::Str(parts[..usize::try_from(n).unwrap_or(0)].join(":"))
+            }
             ("length", [V::Str(s)]) => V::Int(s.chars().count() as i64),
             ("length", [V::Set(s) | V::List(s)]) => V::Int(s.len() as i64),
             ("lower", [V::Str(s)]) => V::Str(s.to_lowercase()),
@@ -955,30 +1026,36 @@ impl Eval {
                     kept + " [...]"
                 })
             }
+            // Python's `s[start:end]`: a negative bound counts from the end
             ("substr", [V::Str(s), V::Int(a), V::Int(b)]) => {
                 let chars: Vec<char> = s.chars().collect();
-                let a = usize::try_from(*a).unwrap_or(0).min(chars.len());
-                let b = usize::try_from(*b).unwrap_or(0).min(chars.len());
+                let n = chars.len() as i64;
+                let bound = |x: i64| {
+                    usize::try_from(if x < 0 { (x + n).max(0) } else { x.min(n) }).unwrap_or(0)
+                };
+                let (a, b) = (bound(*a), bound(*b));
                 V::Str(if a < b {
                     chars[a..b].iter().collect()
                 } else {
                     String::new()
                 })
             }
-            ("joinstr", [V::Set(s)]) => V::Str(s.join(",")),
-            ("findfirst", [V::Str(p), V::Set(s)]) => {
-                let p = p.clone();
-                match self.regex(&p) {
-                    Some(r) => s
-                        .iter()
+            ("joinstr", [V::Set(s) | V::List(s)]) => V::Str(s.join(",")),
+            // Python's `re` without flags: case matters. findfirst matches at the start, over the values sorted
+            ("findfirst", [V::Str(p), V::Set(s) | V::List(s)]) => {
+                let mut sorted = s.clone();
+                sorted.sort();
+                match self.regex_case(&format!("^(?:{p})"), false) {
+                    Some(r) => sorted
+                        .into_iter()
                         .find(|x| r.is_match(x))
-                        .map_or(V::Null, |x| V::Str(x.clone())),
+                        .map_or(V::Null, V::Str),
                     None => V::Null,
                 }
             }
             ("grep", [V::Str(p), V::Str(s)]) => {
-                let (p, s) = (p.clone(), s.clone());
-                match self.regex(&p) {
+                let s = s.clone();
+                match self.regex_case(p, false) {
                     Some(r) => r
                         .find(&s)
                         .map_or(V::Null, |m| V::Str(m.as_str().to_owned())),
@@ -986,8 +1063,8 @@ impl Eval {
                 }
             }
             ("grepn", [V::Str(p), V::Str(s), V::Int(n)]) => {
-                let (p, s) = (p.clone(), s.clone());
-                match self.regex(&p) {
+                let s = s.clone();
+                match self.regex_case(p, false) {
                     Some(r) => r
                         .captures(&s)
                         .and_then(|c| c.get(usize::try_from(*n).ok()?))
@@ -996,10 +1073,10 @@ impl Eval {
                 }
             }
             ("subst", [V::Str(p), V::Str(r), V::Str(s)]) => {
-                let (p, r, s) = (p.clone(), r.clone(), s.clone());
-                match self.regex(&p) {
-                    Some(re) => V::Str(re.replace_all(&s, r.as_str()).into_owned()),
-                    None => V::Null,
+                let s = s.clone();
+                match (python_repl(r), self.regex_case(p, false)) {
+                    (Some(r), Some(re)) => V::Str(re.replace_all(&s, r.as_str()).into_owned()),
+                    _ => V::Null,
                 }
             }
             ("splitcomp", [V::Str(s), V::Str(sep), V::Int(n)]) => usize::try_from(*n)
@@ -1051,9 +1128,9 @@ impl Eval {
                 V::Inventory(out)
             }
             ("possign", [v, V::Str(account)]) => {
-                // credit-normal accounts (liabilities, equity, income) have their sign flipped
+                // the sign flipped unless the account is an asset or an expense (an unknown root is flipped too)
                 let root = account.split(':').next().unwrap_or("");
-                let flip = self.env.roots[1..4].iter().any(|r| r == root);
+                let flip = root != self.env.roots[0] && root != self.env.roots[4];
                 if !flip {
                     return v.clone();
                 }
@@ -1122,37 +1199,17 @@ impl Eval {
         let sub;
         // the entries read: the ledger's, summarized when FROM asks for a period
         let owned: Vec<Arc<Directive>>;
-        let mut rows: Vec<Row> = match &plan.source {
+        let rows: Vec<Row> = match &plan.source {
             Source::Subquery(p) => {
                 sub = self.run(ledger, p);
                 sub.rows.iter().map(|r| Row::Values(r.clone())).collect()
             }
             Source::Table(t) => {
-                let entry_columns: Vec<(String, Type)> = crate::catalog::table("entries")
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(|(c, t)| ((*c).to_owned(), *t))
-                    .collect();
-                // summarized first, from every entry; then FROM's expression keeps some
+                // the period summarized as FROM's clauses ask (FROM's expression is part of the row filter)
                 let c = &plan.entries;
                 let mut entries: Vec<Arc<Directive>> = ledger.directives.clone();
                 if c.open.is_some() || c.close.is_some() || c.clear {
                     entries = crate::summarize::apply(entries, c, &ledger.options);
-                }
-                if let Some(f) = &c.filter {
-                    let mut kept = Vec::with_capacity(entries.len());
-                    for d in entries {
-                        let row = Row::Entry(&d);
-                        let ctx = Ctx {
-                            row: &row,
-                            columns: &entry_columns,
-                            aggregates: &[],
-                        };
-                        if truthy(&self.eval(f, &ctx)) {
-                            kept.push(d);
-                        }
-                    }
-                    entries = kept;
                 }
                 owned = entries;
                 let refs: Vec<&Arc<Directive>> = owned.iter().collect();
@@ -1160,46 +1217,26 @@ impl Eval {
             }
         };
 
-        if let Some(f) = &plan.filter {
-            let mut kept = Vec::with_capacity(rows.len());
-            for r in rows {
+        // each row filtered, then evaluated, before the next (the running balance depends on that order)
+        self.running = Inventory::default();
+        let keep = |ev: &mut Self, r: &Row| {
+            plan.filter.as_ref().is_none_or(|f| {
                 let ctx = Ctx {
-                    row: &r,
+                    row: r,
                     columns: &plan.columns,
                     aggregates: &[],
                 };
-                if truthy(&self.eval(f, &ctx)) {
-                    kept.push(r);
-                }
-            }
-            rows = kept;
-        }
-        // the running balance: of the rows the filter kept, in their order
-        let balance = matches!(plan.source, Source::Table("postings"))
-            && plan
-                .columns
-                .iter()
-                .position(|(c, _)| c == "balance")
-                .is_some_and(|i| plan.targets.iter().any(|(_, t)| reads_column(&t.node, i)));
-        if balance {
-            let mut running = Inventory::default();
-            for r in &mut rows {
-                if let Row::Posting {
-                    posting, balance, ..
-                } = r
-                {
-                    if let Some(pos) = position(posting) {
-                        running.add(pos.number, &pos.currency, pos.cost.as_ref());
-                    }
-                    *balance = Some(running.clone());
-                }
-            }
-        }
+                truthy(&ev.eval(f, &ctx))
+            })
+        };
 
         let mut out: Vec<Vec<Value>> = Vec::new();
         match &plan.group_by {
             None => {
                 for r in &rows {
+                    if !keep(self, r) {
+                        continue;
+                    }
                     let ctx = Ctx {
                         row: r,
                         columns: &plan.columns,
@@ -1218,6 +1255,9 @@ impl Eval {
                 let mut index: HashMap<Vec<String>, usize> = HashMap::new();
                 let mut groups: Vec<(usize, Vec<Vec<Value>>)> = Vec::new();
                 for (n, r) in rows.iter().enumerate() {
+                    if !keep(self, r) {
+                        continue;
+                    }
                     let ctx = Ctx {
                         row: r,
                         columns: &plan.columns,
@@ -1232,6 +1272,12 @@ impl Eval {
                         groups.len() - 1
                     });
                     for (j, a) in plan.aggregates.iter().enumerate() {
+                        // first() reads its argument only until it has a value
+                        if FUNCTIONS[a.func].name == "first"
+                            && groups[g].1[j].iter().any(|v| !matches!(v, Value::Null))
+                        {
+                            continue;
+                        }
                         let v = a
                             .arg
                             .as_ref()
@@ -1239,24 +1285,19 @@ impl Eval {
                         groups[g].1[j].push(v);
                     }
                 }
-                if groups.is_empty() && by.is_empty() {
-                    groups.push((usize::MAX, vec![Vec::new(); plan.aggregates.len()]));
-                }
-                let empty = Row::Values(vec![Value::Null; plan.columns.len()]);
+                // no rows, no groups: an aggregate query over nothing gives no row, as beanquery
                 for (first, inputs) in groups {
                     let values: Vec<Value> = plan
                         .aggregates
                         .iter()
                         .zip(inputs)
-                        .map(|(a, vals)| aggregate(FUNCTIONS[a.func].name, a.arg.is_some(), vals))
+                        .map(|(a, vals)| {
+                            let f = &FUNCTIONS[a.func];
+                            aggregate(f.name, a.arg.is_some(), f.result, vals)
+                        })
                         .collect();
-                    let row = if first == usize::MAX {
-                        &empty
-                    } else {
-                        &rows[first]
-                    };
                     let ctx = Ctx {
-                        row,
+                        row: &rows[first],
                         columns: &plan.columns,
                         aggregates: &values,
                     };
@@ -1275,21 +1316,25 @@ impl Eval {
             }
         }
 
+        // as beanquery: one Python sort per stretch of keys with the same direction, the last stretch first
+        let mut end = plan.order_by.len();
+        while end > 0 {
+            let desc = plan.order_by[end - 1].1;
+            let mut start = end - 1;
+            while start > 0 && plan.order_by[start - 1].1 == desc {
+                start -= 1;
+            }
+            let cols: Vec<usize> = plan.order_by[start..end].iter().map(|x| x.0).collect();
+            let mut at: Vec<usize> = (0..out.len()).collect();
+            crate::pysort::sort(&mut at, |&a, &b| tuple_lt(&out[a], &out[b], &cols), desc);
+            let mut taken: Vec<Option<Vec<Value>>> = out.into_iter().map(Some).collect();
+            out = at.into_iter().filter_map(|i| taken[i].take()).collect();
+            end = start;
+        }
+        // DISTINCT after ORDER BY, as beanquery: the first of equal rows in that order is kept
         if plan.distinct {
             let mut seen = std::collections::HashSet::new();
             out.retain(|r| seen.insert(r[..plan.visible].iter().map(key).collect::<Vec<_>>()));
-        }
-        if !plan.order_by.is_empty() {
-            out.sort_by(|a, b| {
-                for &(i, desc) in &plan.order_by {
-                    let o = sort_order(&a[i], &b[i]);
-                    let o = if desc { o.reverse() } else { o };
-                    if o.is_ne() {
-                        return o;
-                    }
-                }
-                Ordering::Equal
-            });
         }
         if let Some(n) = plan.limit {
             out.truncate(usize::try_from(n).unwrap_or(usize::MAX));
@@ -1299,15 +1344,19 @@ impl Eval {
         }
         let columns = plan.result();
         match plan.pivot_by {
-            Some((a, b)) => pivot(columns, out, a, b),
-            None => Table { columns, rows: out },
+            // a hidden target (by index) can't be pivoted on: beanquery fails there at run time
+            Some((a, b)) if a < plan.visible && b < plan.visible => pivot(columns, out, a, b),
+            _ => Table { columns, rows: out },
         }
     }
 }
 
 /// beanquery's sort: nulls first, then the values.
-fn sort_order(a: &Value, b: &Value) -> Ordering {
-    a.order(b)
+/// Python's `<` on the tuples of these columns: the first pair that isn't equal decides.
+fn tuple_lt(a: &[Value], b: &[Value], cols: &[usize]) -> bool {
+    cols.iter()
+        .find(|&&c| !a[c].py_eq(&b[c]))
+        .is_some_and(|&c| a[c].py_lt(&b[c]))
 }
 
 fn date_bin(stride: Interval, d: Date, origin: Date) -> Option<Date> {
@@ -1345,11 +1394,13 @@ fn pivot(columns: Vec<(String, Type)>, rows: Vec<Vec<Value>>, a: usize, b: usize
     let others: Vec<usize> = (0..columns.len()).filter(|i| *i != a && *i != b).collect();
     let mut keys: Vec<Value> = Vec::new();
     for r in &rows {
-        if !keys.iter().any(|k| key(k) == key(&r[b])) {
+        if !keys.iter().any(|k| k.py_eq(&r[b])) {
             keys.push(r[b].clone());
         }
     }
-    keys.sort_by(sort_order);
+    let mut at: Vec<usize> = (0..keys.len()).collect();
+    crate::pysort::sort(&mut at, |&x, &y| keys[x].py_lt(&keys[y]), false);
+    let keys: Vec<Value> = at.into_iter().map(|i| keys[i].clone()).collect();
     let mut out_cols = vec![(format!("{}/{}", columns[a].0, columns[b].0), columns[a].1)];
     for k in &keys {
         for &o in &others {
@@ -1361,21 +1412,26 @@ fn pivot(columns: Vec<(String, Type)>, rows: Vec<Vec<Value>>, a: usize, b: usize
             out_cols.push((name, columns[o].1));
         }
     }
+    // as beanquery: the rows sorted by the first column, each stretch of equal values one row
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    crate::pysort::sort(&mut order, |&x, &y| rows[x][a].py_lt(&rows[y][a]), false);
     let mut out: Vec<Vec<Value>> = Vec::new();
-    let mut at: HashMap<String, usize> = HashMap::new();
-    for r in rows {
-        let i = *at.entry(key(&r[a])).or_insert_with(|| {
+    for i in order {
+        let r = &rows[i];
+        if !out
+            .last()
+            .is_some_and(|last: &Vec<Value>| last[0].py_eq(&r[a]))
+        {
             let mut row = vec![r[a].clone()];
             row.resize(out_cols.len(), Value::Null);
             out.push(row);
-            out.len() - 1
-        });
-        let col = keys.iter().position(|k| key(k) == key(&r[b])).unwrap_or(0);
+        }
+        let col = keys.iter().position(|k| k.py_eq(&r[b])).unwrap_or(0);
+        let last = out.len() - 1;
         for (n, &o) in others.iter().enumerate() {
-            out[i][1 + col * others.len() + n] = r[o].clone();
+            out[last][1 + col * others.len() + n] = r[o].clone();
         }
     }
-    out.sort_by(|x, y| sort_order(&x[0], &y[0]));
     Table {
         columns: out_cols,
         rows: out,
@@ -1393,6 +1449,173 @@ fn parse_date(s: &str) -> Option<Date> {
     let mut it = s.trim().splitn(3, '-').map(|p| p.parse::<i64>());
     let (y, m, d) = (it.next()?.ok()?, it.next()?.ok()?, it.next()?.ok()?);
     Date::new(y, m, d)
+}
+
+/// A replacement for Python's `re.sub` written for the regex crate: `\\1` and `\\g<name>` are groups, `\\n` and
+/// the like are characters, `$` is itself. Null (None) for what Python rejects.
+fn python_repl(r: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = r.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '$' => out.push_str("$$"),
+            '\\' => match chars.next() {
+                None => return None,
+                Some(d) if d.is_ascii_digit() => {
+                    let mut n = d.to_string();
+                    if let Some(e) = chars.peek().filter(|e| e.is_ascii_digit()) {
+                        n.push(*e);
+                        chars.next();
+                    }
+                    out.push_str(&format!("${{{n}}}"));
+                }
+                Some('g') => {
+                    if chars.next() != Some('<') {
+                        return None;
+                    }
+                    let name: String = chars.by_ref().take_while(|x| *x != '>').collect();
+                    if name.is_empty() {
+                        return None;
+                    }
+                    out.push_str(&format!("${{{name}}}"));
+                }
+                Some('n') => out.push('\n'),
+                Some('t') => out.push('\t'),
+                Some('r') => out.push('\r'),
+                Some('f') => out.push('\x0c'),
+                Some('v') => out.push('\x0b'),
+                Some('a') => out.push('\x07'),
+                Some('b') => out.push('\x08'),
+                Some('\\') => out.push('\\'),
+                Some(d) if d.is_ascii_alphabetic() => return None,
+                Some(d) => {
+                    out.push('\\');
+                    out.push(d);
+                }
+            },
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+/// Python's `datetime.strptime(text, format).date()`: the format made a regex, matched case-insensitively from the
+/// start, all of the text consumed; year 1900, January and the 1st unless given. Null where Python raises.
+fn strptime(text: &str, format: &str) -> Option<Date> {
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    const DAYS: [&str; 7] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    // Python's alternatives for the names: longest first
+    let names = |full: &[&str], short: bool| {
+        let mut v: Vec<String> = full
+            .iter()
+            .map(|n| {
+                if short {
+                    n[..3].to_owned()
+                } else {
+                    (*n).to_owned()
+                }
+            })
+            .collect();
+        v.sort_by_key(|n| std::cmp::Reverse(n.len()));
+        v.join("|")
+    };
+    let mut re = String::from("^(?i:");
+    let mut chars = format.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '%' {
+            let d = chars.next()?;
+            let part = match d {
+                'd' => "(?P<d>3[01]|[12]\\d|0[1-9]|[1-9]| [1-9])".to_owned(),
+                'm' => "(?P<m>1[0-2]|0[1-9]|[1-9])".to_owned(),
+                'Y' => "(?P<Y>\\d\\d\\d\\d)".to_owned(),
+                'y' => "(?P<y>\\d\\d)".to_owned(),
+                'j' => {
+                    "(?P<j>36[0-6]|3[0-5]\\d|[12]\\d\\d|0[1-9]\\d|00[1-9]|[1-9]\\d|0[1-9]|[1-9])"
+                        .to_owned()
+                }
+                'H' => "(?:2[0-3]|[0-1]\\d|\\d)".to_owned(),
+                'I' => "(?:1[0-2]|0[1-9]|[1-9])".to_owned(),
+                'M' => "(?:[0-5]\\d|\\d)".to_owned(),
+                'S' => "(?:6[0-1]|[0-5]\\d|\\d)".to_owned(),
+                'f' => "(?:[0-9]{1,6})".to_owned(),
+                'p' => "(?:am|pm)".to_owned(),
+                'U' | 'W' => "(?:5[0-3]|[0-4]\\d|\\d)".to_owned(),
+                'w' => "(?:[0-6])".to_owned(),
+                'u' => "(?:[1-7])".to_owned(),
+                'b' => format!("(?P<b>{})", names(&MONTHS, true)),
+                'B' => format!("(?P<B>{})", names(&MONTHS, false)),
+                'a' => format!("(?:{})", names(&DAYS, true)),
+                'A' => format!("(?:{})", names(&DAYS, false)),
+                '%' => "%".to_owned(),
+                _ => return None,
+            };
+            re.push_str(&part);
+        } else if c.is_whitespace() {
+            while chars.peek().is_some_and(|x| x.is_whitespace()) {
+                chars.next();
+            }
+            re.push_str("\\s+");
+        } else {
+            re.push_str(&regex::escape(&c.to_string()));
+        }
+    }
+    re.push(')');
+    let caps = Regex::new(&re).ok()?.captures(text)?;
+    if caps.get(0)?.end() != text.len() {
+        return None;
+    }
+    let num = |k: &str| {
+        caps.name(k)
+            .and_then(|m| m.as_str().trim().parse::<i64>().ok())
+    };
+    let month_of = |k: &str| {
+        caps.name(k).and_then(|m| {
+            let m = m.as_str().to_lowercase();
+            MONTHS
+                .iter()
+                .position(|n| n.starts_with(&m) && (k == "b" || **n == m))
+        })
+    };
+    let year = match (num("Y"), num("y")) {
+        (Some(y), _) => y,
+        (None, Some(y)) if y <= 68 => 2000 + y,
+        (None, Some(y)) => 1900 + y,
+        _ => 1900,
+    };
+    let month = num("m")
+        .or_else(|| {
+            month_of("B")
+                .or_else(|| month_of("b"))
+                .map(|i| i as i64 + 1)
+        })
+        .unwrap_or(1);
+    let day = num("d").unwrap_or(1);
+    match num("j") {
+        // the day of the year decides the month and day
+        Some(j) => add_days(Date::new(year, 1, 1)?, j - 1),
+        None => Date::new(year, month, day),
+    }
 }
 
 fn today() -> Value {
@@ -1489,20 +1712,12 @@ fn arith(op: Op, a: &Value, b: &Value) -> Value {
             Op::Add => x.checked_add(*y).map_or(V::Null, V::Int),
             Op::Sub => x.checked_sub(*y).map_or(V::Null, V::Int),
             Op::Mul => x.checked_mul(*y).map_or(V::Null, V::Int),
-            Op::Mod => {
-                if *y == 0 {
-                    V::Null
-                } else {
-                    V::Int(
-                        x.rem_euclid(*y)
-                            * if *y < 0 && x.rem_euclid(*y) != 0 {
-                                -1
-                            } else {
-                                1
-                            },
-                    )
-                }
-            }
+            // Python's: the sign of the divisor
+            Op::Mod => match x.checked_rem(*y) {
+                None => V::Null,
+                Some(r) if r != 0 && (r < 0) != (*y < 0) => V::Int(r + y),
+                Some(r) => V::Int(r),
+            },
             _ => match (int_dec(*x)).checked_div(int_dec(*y)) {
                 Ok(d) => V::Decimal(d),
                 Err(_) => V::Null,
@@ -1557,14 +1772,18 @@ fn round(d: Decimal, n: i32) -> Value {
         .map_or(Value::Null, Value::Decimal)
 }
 
-/// Python's `Decimal % Decimal`: the sign of the dividend.
+/// Python's `Decimal % Decimal`, exactly: the remainder of the truncated division, with the dividend's sign (a zero
+/// too) and the smaller exponent.
 fn rem(x: Decimal, y: Decimal) -> Option<Decimal> {
     if y.is_zero() {
         return None;
     }
-    let q = x.checked_div(y).ok()?;
-    let q = Decimal::from_literal(q.to_fixed().split('.').next()?)?;
-    Some(x - y * q)
+    let e = x.exponent().min(y.exponent());
+    let scale = |d: Decimal| -> Option<u128> {
+        d.coefficient()
+            .checked_mul(10u128.checked_pow(u32::try_from(d.exponent() - e).ok()?)?)
+    };
+    Some(Decimal::new(x.is_sign_negative(), scale(x)? % scale(y)?, e))
 }
 
 fn add_to(inv: &mut Inventory, v: &Value) {
@@ -1584,7 +1803,7 @@ fn add_to(inv: &mut Inventory, v: &Value) {
     }
 }
 
-fn aggregate(name: &str, has_arg: bool, vals: Vec<Value>) -> Value {
+fn aggregate(name: &str, has_arg: bool, result: Type, vals: Vec<Value>) -> Value {
     let present = || vals.iter().filter(|v| !matches!(v, Value::Null));
     match name {
         "count" => Value::Int(if has_arg {
@@ -1592,22 +1811,29 @@ fn aggregate(name: &str, has_arg: bool, vals: Vec<Value>) -> Value {
         } else {
             vals.len()
         } as i64),
-        "first" => vals.first().cloned().unwrap_or(Value::Null),
+        // the first value that isn't null; the last value, null or not
+        "first" => present().next().cloned().unwrap_or(Value::Null),
         "last" => vals.last().cloned().unwrap_or(Value::Null),
+        // kept when a later value is `<` (min) or `>` (max) it, as Python compares
         "min" => present()
-            .min_by(|a, b| a.order(b))
+            .fold(None, |m: Option<&Value>, v| match m {
+                Some(m) if !v.py_lt(m) => Some(m),
+                _ => Some(v),
+            })
             .cloned()
             .unwrap_or(Value::Null),
         "max" => present()
-            .max_by(|a, b| a.order(b))
+            .fold(None, |m: Option<&Value>, v| match m {
+                Some(m) if !m.py_lt(v) => Some(m),
+                _ => Some(v),
+            })
             .cloned()
             .unwrap_or(Value::Null),
-        _ => {
-            let mut it = present().peekable();
-            match it.peek() {
-                None => Value::Null,
-                Some(Value::Int(_)) => Value::Int(
-                    it.filter_map(|v| {
+        // a sum starts from zero, so a group of nulls sums to zero (an empty inventory)
+        _ => match result {
+            Type::Int => Value::Int(
+                present()
+                    .filter_map(|v| {
                         if let Value::Int(i) = v {
                             Some(*i)
                         } else {
@@ -1615,19 +1841,18 @@ fn aggregate(name: &str, has_arg: bool, vals: Vec<Value>) -> Value {
                         }
                     })
                     .sum(),
-                ),
-                Some(Value::Decimal(_)) => {
-                    Value::Decimal(it.filter_map(dec).fold(Decimal::ZERO, |a, b| a + b))
-                }
-                Some(_) => {
-                    let mut inv = Inventory::default();
-                    for v in it {
-                        add_to(&mut inv, v);
-                    }
-                    Value::Inventory(inv)
-                }
+            ),
+            Type::Decimal => {
+                Value::Decimal(present().filter_map(dec).fold(Decimal::ZERO, |a, b| a + b))
             }
-        }
+            _ => {
+                let mut inv = Inventory::default();
+                for v in present() {
+                    add_to(&mut inv, v);
+                }
+                Value::Inventory(inv)
+            }
+        },
     }
 }
 
