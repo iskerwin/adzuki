@@ -46,6 +46,10 @@ pub enum Type {
     Any,
     /// The `*` of `count(*)`.
     Star,
+    /// A position's cost (`position.cost`).
+    Cost,
+    /// An Open's booking method (`open.booking`).
+    Booking,
 }
 
 impl Type {
@@ -74,6 +78,8 @@ impl Type {
             Self::Object => "object",
             Self::Any => "any",
             Self::Star => "*",
+            Self::Cost => "cost",
+            Self::Booking => "booking",
         }
     }
 }

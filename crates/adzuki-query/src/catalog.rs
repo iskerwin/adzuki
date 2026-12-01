@@ -1,5 +1,5 @@
 //! The catalog: every table and its typed columns, every function and aggregate signature, every operator — those of
-//! beanquery 0.2.0, which `oracle/query_catalog.py` dumps from beanquery's own registries. `adzuki query --catalog`
+//! beanquery 0.2.0, and the types with attributes, which `oracle/query_catalog.py` dumps from beanquery's own registries. `adzuki query --catalog`
 //! writes this one in the same JSON, and CI checks that the two are equal.
 //!
 //! The lists are facts about beanquery's interface (names and types), kept in beanquery's order; the code that
@@ -356,104 +356,159 @@ pub const FUNCTIONS: &[Function] = &[
     f("yearmonth", &[T::Date], T::Date),
 ];
 
-/// The operators; one entry per signature.
+/// The operators; one entry per signature, in the order beanquery tries them.
 pub const OPERATORS: &[Operator] = &[
-    op(Op::Add, &[T::Date, T::Int], T::Date),
-    op(Op::Add, &[T::Date, T::RelativeDelta], T::Date),
-    op(Op::Add, &[T::Decimal, T::Decimal], T::Decimal),
-    op(Op::Add, &[T::Decimal, T::Int], T::Decimal),
-    op(Op::Add, &[T::Int, T::Date], T::Date),
-    op(Op::Add, &[T::Int, T::Decimal], T::Decimal),
-    op(Op::Add, &[T::Int, T::Int], T::Int),
-    op(Op::Add, &[T::RelativeDelta, T::Date], T::Date),
+    op(Op::Not, &[T::Any], T::Bool),
+    op(Op::Neg, &[T::Decimal], T::Decimal),
+    op(Op::Neg, &[T::Int], T::Int),
+    op(Op::IsNull, &[T::Any], T::Bool),
+    op(Op::IsNotNull, &[T::Any], T::Bool),
+    op(Op::Mul, &[T::Int, T::Int], T::Int),
+    op(Op::Mul, &[T::Int, T::Decimal], T::Decimal),
+    op(Op::Mul, &[T::Decimal, T::Int], T::Decimal),
+    op(Op::Mul, &[T::Decimal, T::Decimal], T::Decimal),
+    op(Op::Div, &[T::Int, T::Decimal], T::Decimal),
+    op(Op::Div, &[T::Decimal, T::Int], T::Decimal),
+    op(Op::Div, &[T::Decimal, T::Decimal], T::Decimal),
+    op(Op::Div, &[T::Int, T::Int], T::Decimal),
+    op(Op::Mod, &[T::Decimal, T::Decimal], T::Decimal),
+    op(Op::Mod, &[T::Int, T::Decimal], T::Decimal),
+    op(Op::Mod, &[T::Decimal, T::Int], T::Decimal),
+    op(Op::Mod, &[T::Int, T::Int], T::Int),
     op(
         Op::Add,
         &[T::RelativeDelta, T::RelativeDelta],
         T::RelativeDelta,
     ),
+    op(Op::Add, &[T::RelativeDelta, T::Date], T::Date),
+    op(Op::Add, &[T::Date, T::RelativeDelta], T::Date),
     op(Op::Add, &[T::Str, T::Str], T::Str),
-    op(Op::Between, &[T::Date, T::Date, T::Date], T::Bool),
-    op(Op::Between, &[T::Decimal, T::Decimal, T::Decimal], T::Bool),
-    op(Op::Between, &[T::Decimal, T::Decimal, T::Int], T::Bool),
-    op(Op::Between, &[T::Decimal, T::Int, T::Decimal], T::Bool),
-    op(Op::Between, &[T::Decimal, T::Int, T::Int], T::Bool),
-    op(Op::Between, &[T::Int, T::Decimal, T::Decimal], T::Bool),
-    op(Op::Between, &[T::Int, T::Decimal, T::Int], T::Bool),
-    op(Op::Between, &[T::Int, T::Int, T::Decimal], T::Bool),
-    op(Op::Between, &[T::Int, T::Int, T::Int], T::Bool),
-    op(Op::Between, &[T::Str, T::Str, T::Str], T::Bool),
-    op(Op::Div, &[T::Decimal, T::Decimal], T::Decimal),
-    op(Op::Div, &[T::Decimal, T::Int], T::Decimal),
-    op(Op::Div, &[T::Int, T::Decimal], T::Decimal),
-    op(Op::Div, &[T::Int, T::Int], T::Decimal),
-    op(Op::Eq, &[T::Date, T::Date], T::Bool),
-    op(Op::Eq, &[T::Decimal, T::Decimal], T::Bool),
-    op(Op::Eq, &[T::Decimal, T::Int], T::Bool),
-    op(Op::Eq, &[T::Int, T::Decimal], T::Bool),
-    op(Op::Eq, &[T::Int, T::Int], T::Bool),
-    op(Op::Eq, &[T::Str, T::Str], T::Bool),
-    op(Op::Gt, &[T::Date, T::Date], T::Bool),
-    op(Op::Gt, &[T::Decimal, T::Decimal], T::Bool),
-    op(Op::Gt, &[T::Decimal, T::Int], T::Bool),
-    op(Op::Gt, &[T::Int, T::Decimal], T::Bool),
-    op(Op::Gt, &[T::Int, T::Int], T::Bool),
-    op(Op::Gt, &[T::Str, T::Str], T::Bool),
-    op(Op::Ge, &[T::Date, T::Date], T::Bool),
-    op(Op::Ge, &[T::Decimal, T::Decimal], T::Bool),
-    op(Op::Ge, &[T::Decimal, T::Int], T::Bool),
-    op(Op::Ge, &[T::Int, T::Decimal], T::Bool),
-    op(Op::Ge, &[T::Int, T::Int], T::Bool),
-    op(Op::Ge, &[T::Str, T::Str], T::Bool),
+    op(Op::Add, &[T::Int, T::Int], T::Int),
+    op(Op::Add, &[T::Int, T::Decimal], T::Decimal),
+    op(Op::Add, &[T::Decimal, T::Int], T::Decimal),
+    op(Op::Add, &[T::Decimal, T::Decimal], T::Decimal),
+    op(Op::Add, &[T::Date, T::Int], T::Date),
+    op(Op::Add, &[T::Int, T::Date], T::Date),
+    op(Op::Sub, &[T::RelativeDelta, T::RelativeDelta], T::Date),
+    op(Op::Sub, &[T::RelativeDelta, T::Date], T::Date),
+    op(Op::Sub, &[T::Date, T::RelativeDelta], T::Date),
+    op(Op::Sub, &[T::Int, T::Int], T::Int),
+    op(Op::Sub, &[T::Int, T::Decimal], T::Decimal),
+    op(Op::Sub, &[T::Decimal, T::Int], T::Decimal),
+    op(Op::Sub, &[T::Decimal, T::Decimal], T::Decimal),
+    op(Op::Sub, &[T::Date, T::Int], T::Date),
+    op(Op::Sub, &[T::Date, T::Date], T::Int),
+    op(Op::Match, &[T::Str, T::Str], T::Bool),
+    op(Op::NotMatch, &[T::Str, T::Str], T::Bool),
+    op(Op::Matches, &[T::Str, T::Str], T::Bool),
     op(Op::In, &[T::Any, T::Dict], T::Bool),
     op(Op::In, &[T::Any, T::List], T::Bool),
     op(Op::In, &[T::Any, T::Set], T::Bool),
-    op(Op::IsNotNull, &[T::Any], T::Bool),
-    op(Op::IsNull, &[T::Any], T::Bool),
-    op(Op::Lt, &[T::Date, T::Date], T::Bool),
-    op(Op::Lt, &[T::Decimal, T::Decimal], T::Bool),
-    op(Op::Lt, &[T::Decimal, T::Int], T::Bool),
-    op(Op::Lt, &[T::Int, T::Decimal], T::Bool),
-    op(Op::Lt, &[T::Int, T::Int], T::Bool),
-    op(Op::Lt, &[T::Str, T::Str], T::Bool),
-    op(Op::Le, &[T::Date, T::Date], T::Bool),
-    op(Op::Le, &[T::Decimal, T::Decimal], T::Bool),
-    op(Op::Le, &[T::Decimal, T::Int], T::Bool),
-    op(Op::Le, &[T::Int, T::Decimal], T::Bool),
-    op(Op::Le, &[T::Int, T::Int], T::Bool),
-    op(Op::Le, &[T::Str, T::Str], T::Bool),
-    op(Op::Match, &[T::Str, T::Str], T::Bool),
-    op(Op::Matches, &[T::Str, T::Str], T::Bool),
-    op(Op::Mod, &[T::Decimal, T::Decimal], T::Decimal),
-    op(Op::Mod, &[T::Decimal, T::Int], T::Decimal),
-    op(Op::Mod, &[T::Int, T::Decimal], T::Decimal),
-    op(Op::Mod, &[T::Int, T::Int], T::Int),
-    op(Op::Mul, &[T::Decimal, T::Decimal], T::Decimal),
-    op(Op::Mul, &[T::Decimal, T::Int], T::Decimal),
-    op(Op::Mul, &[T::Int, T::Decimal], T::Decimal),
-    op(Op::Mul, &[T::Int, T::Int], T::Int),
-    op(Op::Neg, &[T::Decimal], T::Decimal),
-    op(Op::Neg, &[T::Int], T::Int),
-    op(Op::Not, &[T::Any], T::Bool),
-    op(Op::Ne, &[T::Date, T::Date], T::Bool),
-    op(Op::Ne, &[T::Decimal, T::Decimal], T::Bool),
-    op(Op::Ne, &[T::Decimal, T::Int], T::Bool),
-    op(Op::Ne, &[T::Int, T::Decimal], T::Bool),
-    op(Op::Ne, &[T::Int, T::Int], T::Bool),
-    op(Op::Ne, &[T::Str, T::Str], T::Bool),
     op(Op::NotIn, &[T::Any, T::Dict], T::Bool),
     op(Op::NotIn, &[T::Any, T::List], T::Bool),
     op(Op::NotIn, &[T::Any, T::Set], T::Bool),
-    op(Op::NotMatch, &[T::Str, T::Str], T::Bool),
-    op(Op::Sub, &[T::Date, T::Date], T::Int),
-    op(Op::Sub, &[T::Date, T::Int], T::Date),
-    op(Op::Sub, &[T::Date, T::RelativeDelta], T::Date),
-    op(Op::Sub, &[T::Decimal, T::Decimal], T::Decimal),
-    op(Op::Sub, &[T::Decimal, T::Int], T::Decimal),
-    op(Op::Sub, &[T::Int, T::Decimal], T::Decimal),
-    op(Op::Sub, &[T::Int, T::Int], T::Int),
-    op(Op::Sub, &[T::RelativeDelta, T::Date], T::Date),
-    op(Op::Sub, &[T::RelativeDelta, T::RelativeDelta], T::Date),
+    op(Op::Eq, &[T::Int, T::Int], T::Bool),
+    op(Op::Eq, &[T::Decimal, T::Int], T::Bool),
+    op(Op::Eq, &[T::Int, T::Decimal], T::Bool),
+    op(Op::Eq, &[T::Decimal, T::Decimal], T::Bool),
+    op(Op::Eq, &[T::Date, T::Date], T::Bool),
+    op(Op::Eq, &[T::Str, T::Str], T::Bool),
+    op(Op::Ne, &[T::Int, T::Int], T::Bool),
+    op(Op::Ne, &[T::Decimal, T::Int], T::Bool),
+    op(Op::Ne, &[T::Int, T::Decimal], T::Bool),
+    op(Op::Ne, &[T::Decimal, T::Decimal], T::Bool),
+    op(Op::Ne, &[T::Date, T::Date], T::Bool),
+    op(Op::Ne, &[T::Str, T::Str], T::Bool),
+    op(Op::Gt, &[T::Int, T::Int], T::Bool),
+    op(Op::Gt, &[T::Decimal, T::Int], T::Bool),
+    op(Op::Gt, &[T::Int, T::Decimal], T::Bool),
+    op(Op::Gt, &[T::Decimal, T::Decimal], T::Bool),
+    op(Op::Gt, &[T::Date, T::Date], T::Bool),
+    op(Op::Gt, &[T::Str, T::Str], T::Bool),
+    op(Op::Ge, &[T::Int, T::Int], T::Bool),
+    op(Op::Ge, &[T::Decimal, T::Int], T::Bool),
+    op(Op::Ge, &[T::Int, T::Decimal], T::Bool),
+    op(Op::Ge, &[T::Decimal, T::Decimal], T::Bool),
+    op(Op::Ge, &[T::Date, T::Date], T::Bool),
+    op(Op::Ge, &[T::Str, T::Str], T::Bool),
+    op(Op::Lt, &[T::Int, T::Int], T::Bool),
+    op(Op::Lt, &[T::Decimal, T::Int], T::Bool),
+    op(Op::Lt, &[T::Int, T::Decimal], T::Bool),
+    op(Op::Lt, &[T::Decimal, T::Decimal], T::Bool),
+    op(Op::Lt, &[T::Date, T::Date], T::Bool),
+    op(Op::Lt, &[T::Str, T::Str], T::Bool),
+    op(Op::Le, &[T::Int, T::Int], T::Bool),
+    op(Op::Le, &[T::Decimal, T::Int], T::Bool),
+    op(Op::Le, &[T::Int, T::Decimal], T::Bool),
+    op(Op::Le, &[T::Decimal, T::Decimal], T::Bool),
+    op(Op::Le, &[T::Date, T::Date], T::Bool),
+    op(Op::Le, &[T::Str, T::Str], T::Bool),
+    op(Op::Between, &[T::Int, T::Int, T::Int], T::Bool),
+    op(Op::Between, &[T::Int, T::Int, T::Decimal], T::Bool),
+    op(Op::Between, &[T::Int, T::Decimal, T::Int], T::Bool),
+    op(Op::Between, &[T::Int, T::Decimal, T::Decimal], T::Bool),
+    op(Op::Between, &[T::Decimal, T::Int, T::Int], T::Bool),
+    op(Op::Between, &[T::Decimal, T::Int, T::Decimal], T::Bool),
+    op(Op::Between, &[T::Decimal, T::Decimal, T::Int], T::Bool),
+    op(Op::Between, &[T::Decimal, T::Decimal, T::Decimal], T::Bool),
+    op(Op::Between, &[T::Date, T::Date, T::Date], T::Bool),
+    op(Op::Between, &[T::Str, T::Str, T::Str], T::Bool),
 ];
+
+/// The types with attributes (`entry.narration`, `date.year`), each with its attributes in order.
+pub const STRUCTURES: &[(Type, &[(&str, Type)])] = &[
+    (T::Amount, &[("number", T::Decimal), ("currency", T::Str)]),
+    (
+        T::Close,
+        &[
+            ("meta", T::Metadata),
+            ("date", T::Date),
+            ("account", T::Str),
+        ],
+    ),
+    (
+        T::Cost,
+        &[
+            ("number", T::Decimal),
+            ("currency", T::Str),
+            ("date", T::Date),
+            ("label", T::Str),
+        ],
+    ),
+    (
+        T::Date,
+        &[("year", T::Int), ("month", T::Int), ("day", T::Int)],
+    ),
+    (
+        T::Open,
+        &[
+            ("meta", T::Metadata),
+            ("date", T::Date),
+            ("account", T::Str),
+            ("currencies", T::List),
+            ("booking", T::Booking),
+        ],
+    ),
+    (T::Position, &[("units", T::Amount), ("cost", T::Cost)]),
+    (
+        T::Transaction,
+        &[
+            ("meta", T::Metadata),
+            ("date", T::Date),
+            ("flag", T::Str),
+            ("payee", T::Str),
+            ("narration", T::Str),
+            ("tags", T::Set),
+            ("links", T::Set),
+            ("accounts", T::StrSet),
+        ],
+    ),
+];
+
+/// The attributes of a type, if it has any.
+pub fn attributes(t: Type) -> Option<&'static [(&'static str, Type)]> {
+    STRUCTURES.iter().find(|(s, _)| *s == t).map(|(_, a)| *a)
+}
 
 /// The table's columns, by name.
 pub fn table(name: &str) -> Option<&'static [(&'static str, Type)]> {
@@ -477,6 +532,18 @@ pub fn to_json() -> String {
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("\"{n}\": [{cols}]")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let structures = STRUCTURES
+        .iter()
+        .map(|(t, attrs)| {
+            let attrs = attrs
+                .iter()
+                .map(|(a, t)| format!("[\"{a}\", \"{}\"]", t.name()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("\"{}\": [{attrs}]", t.name())
         })
         .collect::<Vec<_>>()
         .join(", ");
@@ -506,6 +573,6 @@ pub fn to_json() -> String {
         .collect::<Vec<_>>()
         .join(",\n ");
     format!(
-        "{{\"tables\": {{{tables}}},\n \"functions\": [\n {functions}],\n \"operators\": [\n {operators}]}}\n"
+        "{{\"tables\": {{{tables}}},\n \"structures\": {{{structures}}},\n \"functions\": [\n {functions}],\n \"operators\": [\n {operators}]}}\n"
     )
 }
