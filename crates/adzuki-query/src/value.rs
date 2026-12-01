@@ -3,7 +3,9 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-use adzuki_core::data::Cost;
+use std::sync::Arc;
+
+use adzuki_core::data::{Cost, Directive, Kind};
 use adzuki_core::inventory::{Inventory, Position};
 use adzuki_core::{Date, Decimal};
 
@@ -56,7 +58,7 @@ impl Type {
     /// beanquery's name for the type.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Null => "NoneType",
+            Self::Null => "NULL",
             Self::Bool => "bool",
             Self::Int => "int",
             Self::Decimal => "decimal",
@@ -97,6 +99,41 @@ pub enum Value {
     Inventory(Inventory),
     /// Sorted, without repeats.
     Set(Vec<String>),
+    /// Metadata as beanquery reads it: `filename`, `lineno`, then the entry's own keys in order.
+    Dict(Vec<(String, Value)>),
+    /// An Open's currencies.
+    List(Vec<String>),
+    /// A calendar interval.
+    Interval(Interval),
+    /// An entry: an Open, a Close or a Transaction, read through its attributes.
+    Entry(Arc<Directive>),
+    Cost(Cost),
+    /// An Open's booking method, as Beancount names it (`STRICT`, `FIFO`, …).
+    Booking(String),
+}
+
+/// `relativedelta`'s fields that BQL intervals use: years and months first, then days.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Interval {
+    pub years: i64,
+    pub months: i64,
+    pub days: i64,
+}
+
+impl Interval {
+    /// As dateutil writes it: `relativedelta(months=+1, days=+1)`, zero fields left out.
+    pub fn text(&self) -> String {
+        let mut parts = Vec::new();
+        // dateutil folds months into years: 13 months is a year and a month
+        let total = self.years * 12 + self.months;
+        let (y, m) = (total / 12, total % 12);
+        for (name, v) in [("years", y), ("months", m), ("days", self.days)] {
+            if v != 0 {
+                parts.push(format!("{name}={v:+}"));
+            }
+        }
+        format!("relativedelta({})", parts.join(", "))
+    }
 }
 
 impl Value {
@@ -112,6 +149,16 @@ impl Value {
             Self::Position(_) => Type::Position,
             Self::Inventory(_) => Type::Inventory,
             Self::Set(_) => Type::Set,
+            Self::Dict(_) => Type::Dict,
+            Self::List(_) => Type::List,
+            Self::Interval(_) => Type::RelativeDelta,
+            Self::Entry(d) => match d.kind {
+                Kind::Open { .. } => Type::Open,
+                Kind::Close { .. } => Type::Close,
+                _ => Type::Transaction,
+            },
+            Self::Cost(_) => Type::Cost,
+            Self::Booking(_) => Type::Booking,
         }
     }
 
@@ -189,7 +236,19 @@ impl fmt::Display for Value {
                 "({})",
                 i.iter().map(position_text).collect::<Vec<_>>().join(", ")
             ),
-            Self::Set(s) => write!(f, "{}", s.join(", ")),
+            Self::Set(s) | Self::List(s) => write!(f, "{}", s.join(", ")),
+            Self::Dict(d) => write!(
+                f,
+                "{{{}}}",
+                d.iter()
+                    .map(|(k, v)| format!("{k}: {v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Self::Interval(i) => f.write_str(&i.text()),
+            Self::Entry(d) => write!(f, "{} {}:{}", d.type_name(), d.meta.file, d.meta.line),
+            Self::Cost(c) => f.write_str(&cost_text(c)),
+            Self::Booking(b) => write!(f, "Booking.{b}"),
         }
     }
 }

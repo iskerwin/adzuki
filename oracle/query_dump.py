@@ -14,7 +14,39 @@ import sys
 from beancount import loader
 from beanquery import query, types
 
-from query_check import canon
+from beancount.core import data
+from beancount.core.inventory import Inventory
+from beancount.core.position import Cost
+
+from beancount.core.amount import Amount
+from beancount.core.position import Position
+
+
+def plain(v) -> str:
+    if v is None:
+        return "None"
+    if isinstance(v, Inventory):
+        return "; ".join(sorted(str(p) for p in v))
+    if isinstance(v, (Amount, Position)):
+        return str(v)
+    if isinstance(v, (set, frozenset, list)):
+        return ",".join(sorted(v))
+    if isinstance(v, bool):
+        return "True" if v else "False"
+    return str(v)
+
+
+def canon(v) -> str:
+    """A value as text both sides write the same way: an entry by its type and place, a dict by its sorted items, a
+    cost as a position writes it."""
+    if isinstance(v, (data.Transaction, data.Open, data.Close)):
+        return f"{type(v).__name__} {v.meta['filename']}:{v.meta['lineno']}"
+    if isinstance(v, dict) and not isinstance(v, Inventory):
+        return '{' + ', '.join(sorted(f"{k}: {canon(x)}" for k, x in v.items())) + '}'
+    if isinstance(v, Cost):
+        return ', '.join([f"{v.number} {v.currency}"] + ([str(v.date)] if v.date else [])
+                         + ([f'"{v.label}"'] if v.label else []))
+    return plain(v)
 
 
 def answer(entries, options, q: str) -> dict:

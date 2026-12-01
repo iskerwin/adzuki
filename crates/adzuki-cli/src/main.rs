@@ -2,6 +2,7 @@ mod add;
 mod check;
 mod doctor;
 mod dump;
+mod query;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -105,9 +106,17 @@ enum Command {
     Tokens { file: String },
     /// Query a ledger with BQL.
     Query {
+        /// The ledger to query.
+        ledger: Option<String>,
+        /// A BQL query.
+        query: Option<String>,
         /// Print the catalog (tables, functions, operators) as JSON, in the shape of `oracle/query_catalog.py`.
         #[arg(long)]
         catalog: bool,
+        /// Run each line of this file as a query and print typed results as JSON lines, in the shape of
+        /// `oracle/query_dump.py`.
+        #[arg(long)]
+        dump: Option<String>,
     },
 }
 
@@ -161,12 +170,12 @@ fn main() -> ExitCode {
             stdout,
             amount_column,
         } => format(&ledger, check, stdout, adzuki_edit::Style { amount_column }),
-        Command::Query { catalog } => {
-            if catalog {
-                print!("{}", adzuki_query::catalog::to_json());
-            }
-            ExitCode::SUCCESS
-        }
+        Command::Query {
+            ledger,
+            query: q,
+            catalog,
+            dump,
+        } => query::run(ledger.as_deref(), q.as_deref(), catalog, dump.as_deref()),
     }
 }
 

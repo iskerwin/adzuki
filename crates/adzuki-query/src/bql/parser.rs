@@ -491,6 +491,10 @@ impl Parser {
                     span: Span { start, end },
                 };
             } else if self.eat_sym("[") {
+                // a key is a string written out, nothing else
+                if !matches!(self.peek().tok, Tok::Str(_)) {
+                    return Err(self.error("expected a string"));
+                }
                 let key = self.expr()?;
                 let end = self.expect_sym("]")?.end;
                 let start = e.span.start;
