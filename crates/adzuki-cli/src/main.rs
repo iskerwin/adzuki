@@ -103,6 +103,12 @@ enum Command {
     Doctor(doctor::Doctor),
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
+    /// Query a ledger with BQL.
+    Query {
+        /// Print the catalog (tables, functions, operators) as JSON, in the shape of `oracle/query_catalog.py`.
+        #[arg(long)]
+        catalog: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -155,6 +161,12 @@ fn main() -> ExitCode {
             stdout,
             amount_column,
         } => format(&ledger, check, stdout, adzuki_edit::Style { amount_column }),
+        Command::Query { catalog } => {
+            if catalog {
+                print!("{}", adzuki_query::catalog::to_json());
+            }
+            ExitCode::SUCCESS
+        }
     }
 }
 

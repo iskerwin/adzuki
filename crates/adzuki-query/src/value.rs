@@ -21,6 +21,61 @@ pub enum Type {
     Inventory,
     /// A set of strings: tags, links, accounts.
     Set,
+    // The rest of beanquery's types, by its names (see `catalog`); added after the first ones, so `Value::order`
+    // keeps ordering values of different types the same way.
+    /// `frozenset`: the tags and links of the entries that are not transactions.
+    FrozenSet,
+    /// `set[str]`: the accounts of an entry.
+    StrSet,
+    /// An entry's or posting's metadata.
+    Dict,
+    /// `metadata`: the metadata of the entries that are not transactions.
+    Metadata,
+    List,
+    /// `relativedelta`: a calendar interval (`interval('1 month')`).
+    RelativeDelta,
+    /// An Open directive (the `accounts` table).
+    Open,
+    /// A Close directive.
+    Close,
+    /// A transaction (a posting's `entry`).
+    Transaction,
+    /// A metadata value: any type, known only when it is read.
+    Object,
+    /// Any type: what a function that takes anything takes, or an aggregate of anything gives.
+    Any,
+    /// The `*` of `count(*)`.
+    Star,
+}
+
+impl Type {
+    /// beanquery's name for the type.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Null => "NoneType",
+            Self::Bool => "bool",
+            Self::Int => "int",
+            Self::Decimal => "decimal",
+            Self::Str => "str",
+            Self::Date => "date",
+            Self::Amount => "amount",
+            Self::Position => "position",
+            Self::Inventory => "inventory",
+            Self::Set => "set",
+            Self::FrozenSet => "frozenset",
+            Self::StrSet => "set[str]",
+            Self::Dict => "dict",
+            Self::Metadata => "metadata",
+            Self::List => "list",
+            Self::RelativeDelta => "relativedelta",
+            Self::Open => "open",
+            Self::Close => "close",
+            Self::Transaction => "transaction",
+            Self::Object => "object",
+            Self::Any => "any",
+            Self::Star => "*",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

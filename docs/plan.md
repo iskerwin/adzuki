@@ -188,6 +188,9 @@ Started 2026-12-01, on branch `m4` (from `m2`). Three steps, each with its own D
 | **M4b** | `adzuki report`: balances, trial balance, balance sheet, income statement, cash flow, journal and register, holdings, capital gains, returns, net worth over time, budgets against actuals, statistics; any period, any currency | Each report's numbers equal Fava's (pinned in `oracle/`, read through its Python API) or beanquery's for the same ledger, on Beancount's example ledger and generated ledgers |
 | **M4c** | `adzuki lint`: configurable rules beyond validation (naming, missing assertions, stale prices, unused accounts) | Each rule has a fixture where it fires and one where it does not; rules are off or on by configuration |
 
+Progress (M4a):
+- Catalog equal: `adzuki query --catalog` equals beanquery's own registries — 10 tables, 116 function and 91 operator signatures, every type by beanquery's name — checked in CI by `oracle/query_catalog.py --check`. Evaluation of the signatures past the first set is next (the compiler).
+
 beanquery is GPL-2.0: it is the reference by behavior and documentation only; its code and test inputs are never copied in (test inputs, if used, are fetched at test time like Beancount's).
 
 ## Testing

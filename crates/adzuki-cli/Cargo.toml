@@ -18,6 +18,7 @@ adzuki-syntax.workspace = true
 adzuki-engine.workspace = true
 adzuki-edit.workspace = true
 adzuki-diag.workspace = true
+adzuki-query.workspace = true
 clap = { version = "4.6.10", features = ["derive"] }
 serde_json = "1.0.154"
 jiff = "1.0.3"

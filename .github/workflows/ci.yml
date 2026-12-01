@@ -59,6 +59,7 @@ jobs:
           uv run doctor_region.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 20
           cargo build --release -p adzuki-query --example query_check
           uv run query_check.py "$corpus/examples/example.beancount"
+          uv run query_catalog.py --check ../target/release/adzuki
 
   apple:
     runs-on: macos-latest
