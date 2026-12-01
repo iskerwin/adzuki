@@ -24,6 +24,6 @@ files = ["crates/adzuki-diag/src/lib.rs"]
 hash = "fb0abb7f6d7aa990"
 
 [interface.query]
-version = "0.6.0"
-files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "crates/adzuki-query/src/sources.rs"]
-hash = "2c296223afd1f652"
+version = "0.7.0"
+files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "crates/adzuki-query/src/sources.rs", "crates/adzuki-query/src/render.rs"]
+hash = "10381fe43ba00be2"

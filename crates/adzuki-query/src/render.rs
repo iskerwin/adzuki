@@ -1,4 +1,5 @@
-//! A query's result as text: the table beanquery prints (`render_text` with the shell's defaults).
+//! A query's result as text: the table beanquery prints (`render_text` with the shell's defaults), or its CSV
+//! (`render_csv`).
 //!
 //! Each column is formatted by its declared type. Numbers line up on the decimal point; an amount's number is shown
 //! with its currency's precision in the ledger (see [`DisplayPrecision`]) and its currencies line up too; an
@@ -15,18 +16,19 @@ use crate::exec::{Table, truthy};
 use crate::value::py_str;
 use crate::{Type, Value};
 
-/// Between list items (an inventory's positions, a set's strings) and between columns.
+/// Between columns, and between list items (an inventory's positions, a set's strings) in text.
 const SEP: &str = "  ";
 
-/// The table as text; nothing at all when there are no rows.
-pub fn text(table: &Table, display: &DisplayPrecision) -> String {
-    if table.rows.is_empty() {
-        return String::new();
-    }
+/// The columns' renderers, having seen every value, with their widths.
+fn columns(
+    table: &Table,
+    display: &DisplayPrecision,
+    sep: &'static str,
+) -> (Vec<Column>, Vec<usize>) {
     let mut columns: Vec<Column> = table
         .columns
         .iter()
-        .map(|(_, ty)| Column::new(*ty))
+        .map(|(_, ty)| Column::new(*ty, sep))
         .collect();
     for row in &table.rows {
         for (c, v) in columns.iter_mut().zip(row) {
@@ -35,10 +37,19 @@ pub fn text(table: &Table, display: &DisplayPrecision) -> String {
             }
         }
     }
-    let widths: Vec<usize> = columns
+    let widths = columns
         .iter_mut()
         .map(|c| c.prepare().max(1) as usize)
         .collect();
+    (columns, widths)
+}
+
+/// The table as text; nothing at all when there are no rows.
+pub fn text(table: &Table, display: &DisplayPrecision) -> String {
+    if table.rows.is_empty() {
+        return String::new();
+    }
+    let (columns, widths) = columns(table, display, SEP);
 
     let mut out = String::new();
     let header: Vec<String> = table
@@ -76,6 +87,52 @@ pub fn text(table: &Table, display: &DisplayPrecision) -> String {
     out
 }
 
+/// The table as CSV, as Python's `csv.writer` writes beanquery's cells: the column names, then each row (also when
+/// there are none). Cells are formatted as in text, list items joined by commas, but not padded to the column.
+pub fn csv(table: &Table, display: &DisplayPrecision) -> String {
+    let (columns, _) = columns(table, display, ",");
+    let mut out = String::new();
+    csv_row(table.columns.iter().map(|(name, _)| name.clone()), &mut out);
+    for row in &table.rows {
+        csv_row(
+            columns.iter().zip(row).map(|(c, v)| {
+                if *v == Value::Null {
+                    String::new()
+                } else {
+                    c.format(v)
+                }
+            }),
+            &mut out,
+        );
+    }
+    out
+}
+
+/// One CSV line, as `csv.writer` writes it with the default dialect: a cell with a comma, a quote or a line break
+/// quoted, its quotes doubled; a row of a single empty cell as `""`; `\r\n` at the end.
+fn csv_row(cells: impl Iterator<Item = String>, out: &mut String) {
+    let cells: Vec<String> = cells.collect();
+    if let [only] = cells.as_slice()
+        && only.is_empty()
+    {
+        out.push_str("\"\"\r\n");
+        return;
+    }
+    for (i, c) in cells.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        if c.contains([',', '"', '\r', '\n']) {
+            out.push('"');
+            out.push_str(&c.replace('"', "\"\""));
+            out.push('"');
+        } else {
+            out.push_str(c);
+        }
+    }
+    out.push_str("\r\n");
+}
+
 fn len(s: &str) -> usize {
     s.chars().count()
 }
@@ -111,7 +168,8 @@ enum Column {
         integral: i64,
         fractional: i64,
     },
-    Set(i64),
+    /// Its width, and the separator between its items.
+    Set(i64, &'static str),
     Amount(Amounts),
     Position(Positions),
     Inventory(Inventories),
@@ -125,7 +183,7 @@ enum Column {
 }
 
 impl Column {
-    fn new(ty: Type) -> Self {
+    fn new(ty: Type, sep: &'static str) -> Self {
         match ty {
             Type::Int => Self::Int(0),
             Type::Bool => Self::Bool(0),
@@ -135,10 +193,13 @@ impl Column {
                 integral: 0,
                 fractional: 0,
             },
-            Type::Set | Type::StrSet => Self::Set(0),
+            Type::Set | Type::StrSet => Self::Set(0, sep),
             Type::Amount => Self::Amount(Amounts::default()),
             Type::Position => Self::Position(Positions::default()),
-            Type::Inventory => Self::Inventory(Inventories::default()),
+            Type::Inventory => Self::Inventory(Inventories {
+                sep,
+                ..Inventories::default()
+            }),
             Type::Cost => Self::Cost {
                 amounts: Amounts::default(),
                 dated: false,
@@ -175,10 +236,10 @@ impl Column {
                     *fractional = (*fractional).max(-exp);
                 }
             }
-            Self::Set(w) => {
+            Self::Set(w, sep) => {
                 let items = set_items(v);
-                let total: i64 = items.iter().map(|s| (len(s) + SEP.len()) as i64).sum();
-                *w = (*w).max(total - SEP.len() as i64);
+                let total: i64 = items.iter().map(|s| (len(s) + sep.len()) as i64).sum();
+                *w = (*w).max(total - sep.len() as i64);
             }
             Self::Amount(a) => {
                 if let Value::Amount(n, c) = v {
@@ -228,7 +289,7 @@ impl Column {
                 integral,
                 fractional,
             } => *integral + *fractional + i64::from(*fractional > 0),
-            Self::Set(w) => *w,
+            Self::Set(w, _) => *w,
             Self::Amount(a) => a.prepare() as i64,
             Self::Position(p) => p.prepare() as i64,
             Self::Inventory(i) => i.prepare(),
@@ -263,7 +324,7 @@ impl Column {
                     ljust(&d.to_string(), width.saturating_sub(left))
                 )
             }
-            Self::Set(_) => set_items(v).join(SEP),
+            Self::Set(_, sep) => set_items(v).join(sep),
             Self::Amount(a) => match v {
                 Value::Amount(n, c) => a.format(*n, c),
                 _ => plain(v),
@@ -519,6 +580,8 @@ struct Inventories {
     positions: Vec<(String, Positions, usize)>,
     slots: usize,
     width: i64,
+    /// Between positions.
+    sep: &'static str,
 }
 
 impl Inventories {
@@ -551,9 +614,9 @@ impl Inventories {
         for (_, p, count) in &mut self.positions {
             let w = p.prepare();
             self.slots += *count;
-            width += (*count * (w + SEP.len())) as i64;
+            width += (*count * (w + self.sep.len())) as i64;
         }
-        self.width = width - SEP.len() as i64;
+        self.width = width - self.sep.len() as i64;
         self.width
     }
 
@@ -568,7 +631,7 @@ impl Inventories {
                 .iter()
                 .filter_map(|p| self.renderer(&p.currency).map(|(_, r, _)| r.format(p)))
                 .collect();
-            return ljust(&items.join(SEP), self.width.max(0) as usize);
+            return ljust(&items.join(self.sep), self.width.max(0) as usize);
         }
         let mut by_currency: Vec<&(String, Positions, usize)> = self.positions.iter().collect();
         by_currency.sort_by(|a, b| a.0.cmp(&b.0));
@@ -581,7 +644,7 @@ impl Inventories {
                 count.saturating_sub(mine.len()),
             ));
         }
-        items.join(SEP)
+        items.join(self.sep)
     }
 }
 
@@ -610,6 +673,31 @@ fn render_order(inv: &Inventory) -> Vec<&Position> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_quotes_as_python() {
+        let mut out = String::new();
+        csv_row(
+            ["a,b", "say \"hi\"", "x\ny", " a", ""]
+                .map(String::from)
+                .into_iter(),
+            &mut out,
+        );
+        assert_eq!(out, "\"a,b\",\"say \"\"hi\"\"\",\"x\ny\", a,\r\n");
+        let mut out = String::new();
+        csv_row(std::iter::once(String::new()), &mut out);
+        assert_eq!(out, "\"\"\r\n");
+    }
+
+    #[test]
+    fn csv_without_rows_has_the_header() {
+        let t = Table {
+            columns: vec![("account".into(), Type::Str), ("n".into(), Type::Int)],
+            rows: vec![],
+        };
+        assert_eq!(csv(&t, &DisplayPrecision::default()), "account,n\r\n");
+        assert_eq!(text(&t, &DisplayPrecision::default()), "");
+    }
 
     #[test]
     fn center_as_python() {

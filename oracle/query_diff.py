@@ -71,21 +71,25 @@ def unrendered(want: dict) -> bool:
 
 
 def text_difference(want: dict, got: dict) -> str | None:
-    """How adzuki's text differs from beanquery's, byte for byte but for the order in sets (deviation 16), or None.
-    Not compared: a result with an `id` column, and text beanquery's renderer failed to write."""
-    w, g = want.get('text'), got.get('text')
-    if not isinstance(w, str) or any(name == 'id' for name, _ in want['columns']):
+    """How adzuki's text or CSV differs from beanquery's, byte for byte but for the order in sets (deviation 16), or
+    None. Not compared: a result with an `id` column, and what beanquery's renderer failed to write."""
+    if any(name == 'id' for name, _ in want['columns']):
         return None
-    w = sorted_sets(w)
-    if got['q'].lstrip()[:5].upper() == 'PRINT':
-        w, g = sorted_ties(w), sorted_ties(g or '')
-    if w == g:
-        return None
-    wl, gl = w.splitlines(keepends=True), (g or '').splitlines(keepends=True)
-    first = next(i for i, (x, y) in enumerate(zip(wl + [None], gl + [None])) if x != y)
-    return (f"TEXT {got['q']} (line {first})\n"
-            f"  beanquery {wl[first] if first < len(wl) else None!r}\n"
-            f"  adzuki    {gl[first] if first < len(gl) else None!r}")
+    for key in ('text', 'csv'):
+        w, g = want.get(key), got.get(key)
+        if not isinstance(w, str):
+            continue
+        w = sorted_sets(w)
+        if got['q'].lstrip()[:5].upper() == 'PRINT':
+            w, g = sorted_ties(w), sorted_ties(g or '')
+        if w == g:
+            continue
+        wl, gl = w.splitlines(keepends=True), (g or '').splitlines(keepends=True)
+        first = next(i for i, (x, y) in enumerate(zip(wl + [None], gl + [None])) if x != y)
+        return (f"{key.upper()} {got['q']} (line {first})\n"
+                f"  beanquery {wl[first] if first < len(wl) else None!r}\n"
+                f"  adzuki    {gl[first] if first < len(gl) else None!r}")
+    return None
 
 
 def difference(want: dict, got: dict, messages: bool = False, text: bool = False) -> str | None:

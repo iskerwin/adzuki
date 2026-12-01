@@ -8,11 +8,27 @@ use adzuki_query::compile::{Error, compile};
 use adzuki_query::exec::{Table, run as execute};
 use adzuki_query::render;
 
+/// `--format`: beanquery's shell formats.
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Format {
+    /// The table beanquery prints.
+    Text,
+    /// beanquery's CSV.
+    Csv,
+}
+
+/// A result's text and CSV; a PRINT's entries as ledger text and no CSV.
+struct Shown {
+    text: String,
+    csv: Option<String>,
+}
+
 pub fn run(
     ledger: Option<&str>,
     query: Option<&str>,
     catalog: bool,
     dump: Option<&str>,
+    format: Format,
 ) -> ExitCode {
     if catalog {
         print!("{}", adzuki_query::catalog::to_json());
@@ -23,21 +39,26 @@ pub fn run(
         return ExitCode::FAILURE;
     };
     let parsed = load(&crate::absolute(ledger), &FsSource, Stage::Full);
-    // the result, and its text: a table, or a PRINT's entries as ledger text
     let commas = parsed.options.truthy("render_commas");
     let answer = |q: &str| {
         compile(q).map(|plan| {
             let t = execute(&parsed, &plan);
-            let text = if plan.prints_entries() {
+            let shown = if plan.prints_entries() {
                 let entries = t.rows.iter().flatten().filter_map(|v| match v {
                     Value::Entry(d) => Some(&**d),
                     _ => None,
                 });
-                adzuki_edit::print::entries(entries, commas)
+                Shown {
+                    text: adzuki_edit::print::entries(entries, commas),
+                    csv: None,
+                }
             } else {
-                render::text(&t, &parsed.display)
+                Shown {
+                    text: render::text(&t, &parsed.display),
+                    csv: Some(render::csv(&t, &parsed.display)),
+                }
             };
-            (t, Some(text))
+            (t, shown)
         })
     };
     if let Some(file) = dump {
@@ -55,8 +76,11 @@ pub fn run(
         return ExitCode::FAILURE;
     };
     match answer(q) {
-        Ok((_, text)) => {
-            print!("{}", text.unwrap_or_default());
+        Ok((_, shown)) => {
+            match (format, shown.csv) {
+                (Format::Csv, Some(csv)) => print!("{csv}"),
+                _ => print!("{}", shown.text),
+            }
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -67,13 +91,14 @@ pub fn run(
 }
 
 /// One line of `oracle/query_dump.py`'s output.
-fn dump_line(q: &str, a: &Result<(Table, Option<String>), Error>) -> String {
+fn dump_line(q: &str, a: &Result<(Table, Shown), Error>) -> String {
     let v = match a {
-        Ok((t, text)) => serde_json::json!({
+        Ok((t, shown)) => serde_json::json!({
             "q": q,
             "columns": t.columns.iter().map(|(n, ty)| serde_json::json!([n, ty.name()])).collect::<Vec<_>>(),
             "rows": t.rows.iter().map(|r| r.iter().map(canon).collect::<Vec<_>>()).collect::<Vec<_>>(),
-            "text": text,
+            "text": shown.text,
+            "csv": shown.csv,
         }),
         Err(e) => serde_json::json!({
             "q": q,

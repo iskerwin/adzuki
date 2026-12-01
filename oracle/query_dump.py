@@ -70,12 +70,25 @@ def answer(entries, options, q: str) -> dict:
         return {'q': q, 'error': {'kind': type(e).__name__, 'start': getattr(p, 'pos', None),
                                   'end': getattr(p, 'endpos', None), 'message': str(e)}}
     prints = q.lstrip()[:5].upper() == 'PRINT'
-    try:
-        shown = text(cols, rows, options, prints)
-    except Exception as e:  # beanquery's renderer fails on some values: the kind is the class
-        shown = {'kind': type(e).__name__, 'message': str(e)}
+    shown = rendered(lambda: text(cols, rows, options, prints))
+    as_csv = None if prints else rendered(lambda: csv(cols, rows, options))
     return {'q': q, 'columns': [[c.name, types.name(c.datatype)] for c in cols],
-            'rows': [[canon(v) for v in r] for r in rows], 'text': shown}
+            'rows': [[canon(v) for v in r] for r in rows], 'text': shown, 'csv': as_csv}
+
+
+def rendered(render) -> str | dict:
+    """What a renderer writes, or, when it raises (beanquery's fail on some values), the kind and message."""
+    try:
+        return render()
+    except Exception as e:  # the kind is the class
+        return {'kind': type(e).__name__, 'message': str(e)}
+
+
+def csv(cols, rows, options) -> str:
+    """The result as beanquery's shell writes it with `format csv` (`render_csv`): the header even for no rows."""
+    out = io.StringIO()
+    query_render.render_csv(cols, rows, options['dcontext'], out)
+    return out.getvalue()
 
 
 def main() -> int:

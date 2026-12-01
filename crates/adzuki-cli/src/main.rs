@@ -117,6 +117,9 @@ enum Command {
         /// `oracle/query_dump.py`.
         #[arg(long)]
         dump: Option<String>,
+        /// How to print a result; a PRINT always prints entries.
+        #[arg(long, value_enum, default_value = "text")]
+        format: query::Format,
     },
 }
 
@@ -175,7 +178,14 @@ fn main() -> ExitCode {
             query: q,
             catalog,
             dump,
-        } => query::run(ledger.as_deref(), q.as_deref(), catalog, dump.as_deref()),
+            format,
+        } => query::run(
+            ledger.as_deref(),
+            q.as_deref(),
+            catalog,
+            dump.as_deref(),
+            format,
+        ),
     }
 }
 
