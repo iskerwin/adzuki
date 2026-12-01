@@ -1,0 +1,10 @@
+BALANCES
+BALANCES AT cost
+SELECT account, sum(position) GROUP BY account ORDER BY account
+SELECT account, sum(position) AS p GROUP BY account ORDER BY account
+JOURNAL 'Assets:Bank'
+JOURNAL 'Assets:Broker' AT cost
+SELECT date, position, cost(position), price, balance
+SELECT number, cost_number, units(position), weight
+SELECT sum(cost(position)), sum(units(position))
+SELECT account, number WHERE abs(number) > 1000
