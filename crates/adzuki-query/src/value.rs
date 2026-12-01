@@ -196,6 +196,18 @@ impl Value {
     }
 }
 
+/// The line Beancount gives an entry made by the conversions step: `<conversions>` line -1.
+pub(crate) const MINUS_ONE: u32 = u32::MAX;
+
+/// An entry's line as Python has it (`MINUS_ONE` is -1).
+pub(crate) fn lineno(m: &adzuki_core::data::Meta) -> i64 {
+    if m.line == MINUS_ONE {
+        -1
+    } else {
+        i64::from(m.line)
+    }
+}
+
 /// An integer as a decimal.
 pub(crate) fn int_dec(i: i64) -> Decimal {
     Decimal::new(i < 0, u128::from(i.unsigned_abs()), 0)
@@ -246,7 +258,7 @@ impl fmt::Display for Value {
                     .join(", ")
             ),
             Self::Interval(i) => f.write_str(&i.text()),
-            Self::Entry(d) => write!(f, "{} {}:{}", d.type_name(), d.meta.file, d.meta.line),
+            Self::Entry(d) => write!(f, "{} {}:{}", d.type_name(), d.meta.file, lineno(&d.meta)),
             Self::Cost(c) => f.write_str(&cost_text(c)),
             Self::Booking(b) => write!(f, "Booking.{b}"),
         }

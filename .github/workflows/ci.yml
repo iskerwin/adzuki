@@ -58,6 +58,7 @@ jobs:
           uv run doctor_context.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 30
           uv run doctor_region.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 20
           uv run query_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" queries.bql
+          uv run query_diff.py ../target/release/adzuki ledgers/periods.beancount periods.bql
           uv run query_catalog.py --check ../target/release/adzuki
 
   apple:

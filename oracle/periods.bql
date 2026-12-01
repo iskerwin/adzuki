@@ -1,0 +1,19 @@
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLEAR
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+BALANCES FROM OPEN ON 2020-03-01
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+JOURNAL 'Assets' FROM OPEN ON 2020-03-01
+PRINT FROM OPEN ON 2020-03-01
+BALANCES FROM CLOSE ON 2020-05-01
+SELECT account, sum(position), count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+JOURNAL 'Assets' FROM CLOSE ON 2020-05-01
+PRINT FROM CLOSE ON 2020-05-01
+BALANCES FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+JOURNAL 'Assets' FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+PRINT FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR

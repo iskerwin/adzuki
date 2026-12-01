@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod compile;
 pub mod exec;
 mod prices;
+mod summarize;
 mod value;
 
 pub use value::{Interval, Type, Value};

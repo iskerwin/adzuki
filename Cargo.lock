@@ -78,6 +78,7 @@ version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
+ "adzuki-syntax",
  "regex",
  "serde_json",
 ]

@@ -155,3 +155,23 @@ SELECT getitem(meta, 'name') FROM #commodities LIMIT 1
 SELECT meta['name'] FROM #commodities LIMIT 1
 SELECT open.currencies, open.booking, length(open.currencies) FROM #accounts LIMIT 1
 SELECT 'USD' IN open.currencies FROM #accounts LIMIT 1
+BALANCES
+BALANCES AT cost
+BALANCES AT units
+BALANCES AT value
+BALANCES FROM year = 2014
+BALANCES WHERE account ~ 'Assets'
+BALANCES FROM year = 2014 WHERE account ~ 'Assets'
+balances at COST
+BALANCES FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01
+JOURNAL
+JOURNAL 'Assets:US:BofA'
+JOURNAL 'Assets:US:BofA' AT cost
+JOURNAL 'Assets:US:BofA' FROM year = 2014
+JOURNAL AT units
+PRINT
+PRINT FROM year = 2014
+PRINT FROM type = 'open'
+BALANCES FROM OPEN ON 2014-01-01 CLOSE ON 2015-01-01 CLEAR
+SELECT account, sum(position) FROM OPEN ON 2015-01-01 GROUP BY account ORDER BY account
+JOURNAL 'Assets:US:ETrade' FROM year >= 2014 OPEN ON 2014-06-01 CLOSE ON 2015-06-01

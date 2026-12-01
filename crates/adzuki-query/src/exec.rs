@@ -15,7 +15,7 @@ use regex::{Regex, RegexBuilder};
 use crate::catalog::{FUNCTIONS, OPERATORS, Op};
 use crate::compile::{Node, Plan, Source, Typed};
 use crate::prices::PriceMap;
-use crate::value::{Interval, Type, Value, int_dec};
+use crate::value::{Interval, Type, Value, int_dec, lineno};
 
 /// A query's result.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +65,8 @@ struct Env {
     opens: HashMap<String, Arc<Directive>>,
     closes: HashMap<String, Arc<Directive>>,
     commodities: HashMap<String, Arc<Directive>>,
+    /// The five root accounts' names, in Beancount's order: assets, liabilities, equity, income, expenses.
+    roots: [String; 5],
 }
 
 impl Env {
@@ -74,6 +76,7 @@ impl Env {
             opens: HashMap::new(),
             closes: HashMap::new(),
             commodities: HashMap::new(),
+            roots: ledger.options.root_names().map(str::to_owned),
         };
         for d in &ledger.directives {
             match &d.kind {
@@ -192,7 +195,7 @@ fn meta_value(v: &MetaValue) -> Value {
 fn meta_dict(m: &adzuki_core::data::Meta) -> Value {
     let mut d = vec![
         ("filename".to_owned(), Value::Str(m.file.to_string())),
-        ("lineno".to_owned(), Value::Int(i64::from(m.line))),
+        ("lineno".to_owned(), Value::Int(lineno(m))),
     ];
     d.extend(m.entries.iter().map(|(k, v)| (k.clone(), meta_value(v))));
     Value::Dict(d)
@@ -247,7 +250,7 @@ fn entry_column(d: &Arc<Directive>, name: &str) -> Value {
         "id" => Value::Str(entry_id(d)),
         "type" => Value::Str(d.type_name().to_lowercase()),
         "filename" => Value::Str(d.meta.file.to_string()),
-        "lineno" => Value::Int(i64::from(d.meta.line)),
+        "lineno" => Value::Int(lineno(&d.meta)),
         "date" => Value::Date(d.date),
         "year" => Value::Int(i64::from(d.date.year)),
         "month" => Value::Int(i64::from(d.date.month)),
@@ -323,14 +326,15 @@ impl Row<'_> {
                     | "narration" | "description" | "tags" | "links" | "accounts" => {
                         entry_column(entry, name)
                     }
-                    "filename" | "lineno" | "location" => {
-                        let m = p.meta.as_ref().unwrap_or(&entry.meta);
-                        match name {
+                    // a posting's own metadata: null for one made without (a summary's)
+                    "filename" | "lineno" | "location" => match &p.meta {
+                        None => Value::Null,
+                        Some(m) => match name {
                             "filename" => Value::Str(m.file.to_string()),
-                            "lineno" => Value::Int(i64::from(m.line)),
+                            "lineno" => Value::Int(lineno(m)),
                             _ => Value::Str(format!("{}:{:8}:", m.file, m.line)),
-                        }
-                    }
+                        },
+                    },
                     "posting_flag" => opt(p.flag, |f| Value::Str(f.to_string())),
                     "account" => Value::Str(p.account.clone()),
                     "other_accounts" => {
@@ -357,10 +361,7 @@ impl Row<'_> {
                     "price" => opt(p.price.as_ref(), amount),
                     "weight" => opt(weight(p), |(n, c)| Value::Amount(n, c)),
                     "balance" => opt(balance.clone(), Value::Inventory),
-                    "meta" => p
-                        .meta
-                        .as_ref()
-                        .map_or_else(|| Value::Dict(Vec::new()), meta_dict),
+                    "meta" => opt(p.meta.as_ref(), meta_dict),
                     "entry" => Value::Entry((*entry).clone()),
                     _ => Value::Null,
                 }
@@ -443,7 +444,7 @@ fn table_rows<'a>(ledger: &'a Parsed, table: &str, entries: &[&'a Arc<Directive>
 fn reads_column(n: &Node, col: usize) -> bool {
     match n {
         Node::Column(c) => *c == col,
-        Node::Const(_) | Node::Aggregate(_) => false,
+        Node::Const(_) | Node::Aggregate(_) | Node::Row => false,
         Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
             a.iter().any(|x| reads_column(&x.node, col))
         }
@@ -508,7 +509,7 @@ fn from_ordinal(n: i64) -> Option<Date> {
     Date::new(if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-fn add_days(d: Date, n: i64) -> Option<Date> {
+pub(crate) fn add_days(d: Date, n: i64) -> Option<Date> {
     from_ordinal(ordinal(d) + n)
 }
 
@@ -580,6 +581,10 @@ impl Eval {
             },
             Node::Const(v) => v.clone(),
             Node::Aggregate(i) => ctx.aggregates[*i].clone(),
+            Node::Row => match ctx.row {
+                Row::Entry(d) | Row::Kind(d) => Value::Entry((*d).clone()),
+                _ => Value::Null,
+            },
             Node::And(a, b) => {
                 let l = self.eval(a, ctx);
                 if !truthy(&l) {
@@ -671,6 +676,12 @@ impl Eval {
                     [k] => lookup(m, k),
                     _ => m,
                 }
+            }
+            ("account_sortkey", [V::Str(acc)]) => {
+                let root = acc.split(':').next().unwrap_or("");
+                opt(self.env.roots.iter().position(|r| r == root), |i| {
+                    V::Str(format!("{i}-{acc}"))
+                })
             }
             ("open_date", [V::Str(acc)]) => opt(self.env.opens.get(acc), |d| V::Date(d.date)),
             ("close_date", [V::Str(acc)]) => opt(self.env.closes.get(acc), |d| V::Date(d.date)),
@@ -914,18 +925,35 @@ impl Eval {
                     .collect::<Vec<_>>()
                     .join(":"),
             ),
-            ("account_sortkey", [V::Str(s)]) => V::Str(s.clone()),
             ("length", [V::Str(s)]) => V::Int(s.chars().count() as i64),
             ("length", [V::Set(s) | V::List(s)]) => V::Int(s.len() as i64),
             ("lower", [V::Str(s)]) => V::Str(s.to_lowercase()),
             ("upper", [V::Str(s)]) => V::Str(s.to_uppercase()),
             ("maxwidth", [V::Str(s), V::Int(n)]) => {
+                // Python's textwrap.shorten: whitespace collapsed, then whole words and " [...]" within the width
                 let n = usize::try_from(*n).unwrap_or(0);
-                if s.chars().count() <= n {
-                    V::Str(s.clone())
-                } else {
-                    V::Str(s.chars().take(n.saturating_sub(3)).collect::<String>() + "...")
+                let words: Vec<&str> = s.split_whitespace().collect();
+                let all = words.join(" ");
+                if all.chars().count() <= n {
+                    return V::Str(all);
                 }
+                let mut kept = String::new();
+                for w in words {
+                    let next = if kept.is_empty() {
+                        w.to_owned()
+                    } else {
+                        format!("{kept} {w}")
+                    };
+                    if next.chars().count() + 6 > n {
+                        break;
+                    }
+                    kept = next;
+                }
+                V::Str(if kept.is_empty() {
+                    "[...]".into()
+                } else {
+                    kept + " [...]"
+                })
             }
             ("substr", [V::Str(s), V::Int(a), V::Int(b)]) => {
                 let chars: Vec<char> = s.chars().collect();
@@ -1023,11 +1051,9 @@ impl Eval {
                 V::Inventory(out)
             }
             ("possign", [v, V::Str(account)]) => {
-                // credit-normal accounts (Liabilities, Equity, Income) have their sign flipped
-                let flip = matches!(
-                    account.split(':').next(),
-                    Some("Liabilities" | "Equity" | "Income")
-                );
+                // credit-normal accounts (liabilities, equity, income) have their sign flipped
+                let root = account.split(':').next().unwrap_or("");
+                let flip = self.env.roots[1..4].iter().any(|r| r == root);
                 if !flip {
                     return v.clone();
                 }
@@ -1094,6 +1120,8 @@ impl Eval {
     fn run(&mut self, ledger: &Parsed, plan: &Plan) -> Table {
         // the source's rows
         let sub;
+        // the entries read: the ledger's, summarized when FROM asks for a period
+        let owned: Vec<Arc<Directive>>;
         let mut rows: Vec<Row> = match &plan.source {
             Source::Subquery(p) => {
                 sub = self.run(ledger, p);
@@ -1105,22 +1133,30 @@ impl Eval {
                     .iter()
                     .map(|(c, t)| ((*c).to_owned(), *t))
                     .collect();
-                let mut entries: Vec<&Arc<Directive>> = Vec::new();
-                for d in &ledger.directives {
-                    if let Some(f) = &plan.entries.filter {
-                        let row = Row::Entry(d);
+                // summarized first, from every entry; then FROM's expression keeps some
+                let c = &plan.entries;
+                let mut entries: Vec<Arc<Directive>> = ledger.directives.clone();
+                if c.open.is_some() || c.close.is_some() || c.clear {
+                    entries = crate::summarize::apply(entries, c, &ledger.options);
+                }
+                if let Some(f) = &c.filter {
+                    let mut kept = Vec::with_capacity(entries.len());
+                    for d in entries {
+                        let row = Row::Entry(&d);
                         let ctx = Ctx {
                             row: &row,
                             columns: &entry_columns,
                             aggregates: &[],
                         };
-                        if !truthy(&self.eval(f, &ctx)) {
-                            continue;
+                        if truthy(&self.eval(f, &ctx)) {
+                            kept.push(d);
                         }
                     }
-                    entries.push(d);
+                    entries = kept;
                 }
-                table_rows(ledger, t, &entries)
+                owned = entries;
+                let refs: Vec<&Arc<Directive>> = owned.iter().collect();
+                table_rows(ledger, t, &refs)
             }
         };
 

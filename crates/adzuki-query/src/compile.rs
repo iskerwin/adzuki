@@ -85,6 +85,8 @@ pub enum Node {
     Subscript(Box<Typed>, Box<Typed>),
     /// The value of an aggregate of the group, by its index in [`Plan::aggregates`].
     Aggregate(usize),
+    /// The row's entry itself (`PRINT`'s `ROW(*)`).
+    Row,
 }
 
 /// An aggregate: its function (an index in [`FUNCTIONS`]) and argument; `count(*)` has none.
@@ -160,9 +162,13 @@ pub fn compile(text: &str) -> Result<Plan, Error> {
     })?;
     match statement {
         Statement::Select(s) => Compiler { text }.select(&s),
-        Statement::Balances { .. } | Statement::Journal { .. } | Statement::Print { .. } => {
-            Err(err(None, "not supported yet"))
+        Statement::Balances { at, from, filter } => {
+            Compiler { text }.balances(at.as_deref(), from.as_ref(), filter.as_ref())
         }
+        Statement::Journal { account, at, from } => {
+            Compiler { text }.journal(account.as_deref(), at.as_deref(), from.as_ref())
+        }
+        Statement::Print { from } => Compiler { text }.print(from.as_ref()),
         Statement::CreateTable { .. } => Err(err(None, "not supported yet")),
     }
 }
@@ -531,6 +537,224 @@ impl Compiler<'_> {
             distinct: s.distinct,
             limit: s.limit,
             pivot_by,
+        })
+    }
+
+    /// A function of one argument applied as `AT f` applies it, or beanquery's error.
+    fn at(&self, f: &str, arg: Typed) -> Result<Typed, Error> {
+        let name = f.to_lowercase();
+        let Some(i) = function(&name, &[arg.ty], Some(false)) else {
+            return Err(err(
+                None,
+                format!(
+                    "no function matches \"{name}({})\" name and argument types",
+                    class_name(arg.ty)
+                ),
+            ));
+        };
+        Ok(Typed {
+            ty: FUNCTIONS[i].result,
+            node: Node::Func(i, vec![arg]),
+        })
+    }
+
+    fn column(columns: &[(String, Type)], name: &str) -> Typed {
+        let i = columns
+            .iter()
+            .position(|(c, _)| c == name)
+            .expect("a postings column");
+        Typed {
+            node: Node::Column(i),
+            ty: columns[i].1,
+        }
+    }
+
+    /// `BALANCES [AT f] [FROM …] [WHERE …]`: `SELECT account, SUM(f(position)) … GROUP BY account ORDER BY account`.
+    fn balances(
+        &self,
+        at: Option<&str>,
+        from: Option<&bql::From>,
+        filter: Option<&bql::Expr>,
+    ) -> Result<Plan, Error> {
+        let (source, columns, entries) = self.source(from)?;
+        let scope = Scope {
+            table: "postings",
+            columns: &columns,
+        };
+        let mut aggregates = Vec::new();
+        let filter = filter
+            .map(|e| self.expr(e, &scope, Place::Where, &mut aggregates))
+            .transpose()?;
+        let position = Self::column(&columns, "position");
+        let (arg, name) = match at {
+            Some(f) => (
+                self.at(f, position)?,
+                format!("SUM({}(position))", f.to_lowercase()),
+            ),
+            None => (position, "SUM((position))".to_owned()),
+        };
+        let Some(sum) = function("sum", &[arg.ty], Some(true)) else {
+            return Err(err(
+                None,
+                format!(
+                    "no function matches \"sum({})\" name and argument types",
+                    class_name(arg.ty)
+                ),
+            ));
+        };
+        aggregates.push(Aggregate {
+            func: sum,
+            arg: Some(arg),
+        });
+        let targets = vec![
+            ("account".to_owned(), Self::column(&columns, "account")),
+            (
+                name,
+                Typed {
+                    node: Node::Aggregate(aggregates.len() - 1),
+                    ty: FUNCTIONS[sum].result,
+                },
+            ),
+        ];
+        // ordered by account_sortkey(account): assets, liabilities, equity, income, expenses
+        let sortkey =
+            function("account_sortkey", &[Type::Str], Some(false)).expect("account_sortkey");
+        let mut targets = targets;
+        targets.push((
+            String::new(),
+            Typed {
+                node: Node::Func(sortkey, vec![Self::column(&columns, "account")]),
+                ty: Type::Str,
+            },
+        ));
+        Ok(Plan {
+            source,
+            columns,
+            entries,
+            filter,
+            targets,
+            visible: 2,
+            aggregates,
+            group_by: Some(vec![0]),
+            having: None,
+            order_by: vec![(2, false)],
+            distinct: false,
+            limit: None,
+            pivot_by: None,
+        })
+    }
+
+    /// `JOURNAL ['account regex'] [AT f] [FROM …]`: each posting with the running balance.
+    fn journal(
+        &self,
+        account: Option<&str>,
+        at: Option<&str>,
+        from: Option<&bql::From>,
+    ) -> Result<Plan, Error> {
+        let (source, columns, entries) = self.source(from)?;
+        let col = |n: &str| Self::column(&columns, n);
+        let maxwidth = |c: &str, n: i64| -> Typed {
+            let i = function("maxwidth", &[Type::Str, Type::Int], Some(false)).expect("maxwidth");
+            Typed {
+                node: Node::Func(
+                    i,
+                    vec![
+                        col(c),
+                        Typed {
+                            node: Node::Const(Value::Int(n)),
+                            ty: Type::Int,
+                        },
+                    ],
+                ),
+                ty: Type::Str,
+            }
+        };
+        let (position, balance) = match at {
+            Some(f) => {
+                let f = f.to_lowercase();
+                (
+                    (format!("{f}(position)"), self.at(&f, col("position"))?),
+                    (format!("{f}(balance)"), self.at(&f, col("balance"))?),
+                )
+            }
+            None => (
+                ("position".to_owned(), col("position")),
+                ("balance".to_owned(), col("balance")),
+            ),
+        };
+        let targets = vec![
+            ("date".to_owned(), col("date")),
+            ("flag".to_owned(), col("flag")),
+            ("MAXWIDTH(payee, 48)".to_owned(), maxwidth("payee", 48)),
+            (
+                "MAXWIDTH(narration, 80)".to_owned(),
+                maxwidth("narration", 80),
+            ),
+            ("account".to_owned(), col("account")),
+            position,
+            balance,
+        ];
+        let filter = account.map(|a| {
+            let (i, _) = operator(Op::Match, &[Type::Str, Type::Str]).expect("match");
+            Typed {
+                node: Node::Op(
+                    i,
+                    vec![
+                        col("account"),
+                        Typed {
+                            node: Node::Const(Value::Str(a.to_owned())),
+                            ty: Type::Str,
+                        },
+                    ],
+                ),
+                ty: Type::Bool,
+            }
+        });
+        Ok(Plan {
+            source,
+            columns,
+            entries,
+            filter,
+            targets,
+            visible: 7,
+            aggregates: Vec::new(),
+            group_by: None,
+            having: None,
+            order_by: Vec::new(),
+            distinct: false,
+            limit: None,
+            pivot_by: None,
+        })
+    }
+
+    /// `PRINT [FROM …]`: the entries themselves.
+    fn print(&self, from: Option<&bql::From>) -> Result<Plan, Error> {
+        let (_, _, entries) = self.source(from)?;
+        let columns: Vec<(String, Type)> = catalog::table("entries")
+            .expect("entries")
+            .iter()
+            .map(|(c, t)| ((*c).to_owned(), *t))
+            .collect();
+        Ok(Plan {
+            source: Source::Table("entries"),
+            columns,
+            entries,
+            filter: None,
+            targets: vec![(
+                "ROW(*)".to_owned(),
+                Typed {
+                    node: Node::Row,
+                    ty: Type::Object,
+                },
+            )],
+            visible: 1,
+            aggregates: Vec::new(),
+            group_by: None,
+            having: None,
+            order_by: Vec::new(),
+            distinct: false,
+            limit: None,
+            pivot_by: None,
         })
     }
 
@@ -906,7 +1130,7 @@ fn same(a: &Node, b: &Node, aggs: &[Aggregate]) -> bool {
 pub(crate) fn uses_aggregate(n: &Node) -> bool {
     match n {
         Node::Aggregate(_) => true,
-        Node::Column(_) | Node::Const(_) => false,
+        Node::Column(_) | Node::Const(_) | Node::Row => false,
         Node::Func(_, a) | Node::Op(_, a) | Node::List(a) => {
             a.iter().any(|x| uses_aggregate(&x.node))
         }

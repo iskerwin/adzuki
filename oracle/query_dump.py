@@ -39,7 +39,7 @@ def plain(v) -> str:
 def canon(v) -> str:
     """A value as text both sides write the same way: an entry by its type and place, a dict by its sorted items, a
     cost as a position writes it."""
-    if isinstance(v, (data.Transaction, data.Open, data.Close)):
+    if isinstance(v, data.ALL_DIRECTIVES):
         return f"{type(v).__name__} {v.meta['filename']}:{v.meta['lineno']}"
     if isinstance(v, dict) and not isinstance(v, Inventory):
         return '{' + ', '.join(sorted(f"{k}: {canon(x)}" for k, x in v.items())) + '}'

@@ -190,7 +190,8 @@ Started 2026-12-01, on branch `m4` (from `m2`). Three steps, each with its own D
 
 Progress (M4a):
 - Catalog equal: `adzuki query --catalog` equals beanquery's own registries — 10 tables, 116 function and 91 operator signatures, every type by beanquery's name — checked in CI by `oracle/query_catalog.py --check`. Evaluation of the signatures past the first set is next (the compiler).
-- Compiler and executor: `adzuki query LEDGER QUERY` and `--dump`; SELECT over all ten tables, subqueries, attributes, metadata, aggregates with implicit grouping, DISTINCT, ORDER BY, LIMIT, PIVOT BY, prices (`value`, `convert`, `getprice`). `oracle/queries.bql` (157 queries) equal to beanquery on Beancount's example ledger in CI (`oracle/query_diff.py`). Next: BALANCES, JOURNAL, PRINT; OPEN ON / CLOSE ON / CLEAR; `fuzz_query.py`; text, CSV, JSON and Excel output.
+- Compiler and executor: `adzuki query LEDGER QUERY` and `--dump`; SELECT over all ten tables, subqueries, attributes, metadata, aggregates with implicit grouping, DISTINCT, ORDER BY, LIMIT, PIVOT BY, prices (`value`, `convert`, `getprice`). `oracle/queries.bql` (157 queries) equal to beanquery on Beancount's example ledger in CI (`oracle/query_diff.py`). Next: see below.
+- BALANCES, JOURNAL, PRINT, and FROM's OPEN ON / CLOSE ON / CLEAR (the period summarized as Beancount does: transfers, conversions, opening balances). `oracle/queries.bql` (177 queries, example ledger) and `oracle/periods.bql` (19, on the fictional `oracle/ledgers/periods.beancount`) equal in CI. Next: `fuzz_query.py`; text, CSV, JSON and Excel output; deviations (beanquery's entry `id` hash, its crash on `set[str]` arguments).
 
 beanquery is GPL-2.0: it is the reference by behavior and documentation only; its code and test inputs are never copied in (test inputs, if used, are fetched at test time like Beancount's).
 
