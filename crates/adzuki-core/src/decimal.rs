@@ -22,7 +22,7 @@ const MAX_DIGITS: usize = 38;
 /// A decimal number as Python's `decimal.Decimal` holds it: sign,
 /// coefficient and exponent, so `4.50` and `4.5` are different values that
 /// compare equal. `==`, `<` and hashing are numeric, as in Python; use
-/// [`Decimal::same_repr`] to compare representations.
+/// [`Decimal::same_repr`] to compare representations, or [`exactly`] to make `==` do so.
 #[derive(Clone, Copy)]
 pub struct Decimal {
     neg: bool,
@@ -293,9 +293,31 @@ impl Decimal {
     }
 }
 
+thread_local! {
+    static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with `==` on decimals comparing representations ([`Decimal::same_repr`]) on this thread, so a
+/// derived `==` on anything holding decimals tells whether the two are written alike: `4.50 != 4.5` inside.
+/// Ordering and hashing stay numeric.
+pub fn exactly<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            EXACT.with(|e| e.set(self.0));
+        }
+    }
+    let _restore = Restore(EXACT.with(|e| e.replace(true)));
+    f()
+}
+
 impl PartialEq for Decimal {
     fn eq(&self, other: &Self) -> bool {
-        self.cmp_value(*other) == Ordering::Equal
+        if EXACT.with(std::cell::Cell::get) {
+            self.same_repr(*other)
+        } else {
+            self.cmp_value(*other) == Ordering::Equal
+        }
     }
 }
 
@@ -588,6 +610,17 @@ mod tests {
 
     fn d(s: &str) -> Decimal {
         Decimal::from_literal(s).unwrap()
+    }
+
+    #[test]
+    fn exactly_compares_as_written_and_only_inside() {
+        assert_eq!(d("4.50"), d("4.5"));
+        assert!(exactly(|| d("4.50") != d("4.5") && d("4.50") == d("4.50")));
+        assert!(exactly(|| vec![Some(d("1.0"))] != vec![Some(d("1"))]));
+        assert_eq!(d("4.50"), d("4.5"));
+        // restored after a panic inside too
+        let _ = std::panic::catch_unwind(|| exactly(|| panic!("inside")));
+        assert_eq!(d("1.0"), d("1"));
     }
 
     #[test]

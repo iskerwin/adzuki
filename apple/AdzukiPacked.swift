@@ -14,15 +14,34 @@ public func loadLedger(root: String, source: FileSource) -> Ledger {
     }
 }
 
+extension LedgerDb {
+    /// The ledger as it reads now: `load()`, read faster.
+    public func loadLedger() -> Ledger {
+        loadPacked().withUnsafeBytes { raw in
+            var r = PackedReader(raw)
+            return r.ledger()
+        }
+    }
+
+    /// The ledger as it reads now, equal to `load()`, sent as the change from `last` (what the last call gave; nil
+    /// for none): the directives equal to one of `last`'s are taken from it, only the others are decoded.
+    public func loadLedger(since last: (generation: UInt64, ledger: Ledger)?) -> (generation: UInt64, ledger: Ledger) {
+        loadDelta(base: last?.generation ?? 0).withUnsafeBytes { raw in
+            var r = PackedReader(raw, magic: "ADZ2")
+            return r.delta(last)
+        }
+    }
+}
+
 /// Bytes from the engine in this process; a bad one is a bug, so it traps.
 struct PackedReader {
     private let raw: UnsafeRawBufferPointer
     private var at = 0
     private var strings: [String] = []
 
-    init(_ raw: UnsafeRawBufferPointer) {
+    init(_ raw: UnsafeRawBufferPointer, magic: String = "ADZ1") {
         self.raw = raw
-        precondition(raw.count >= 8 && Array(raw[0..<4]) == Array("ADZ1".utf8), "not a packed ledger")
+        precondition(raw.count >= 8 && Array(raw[0..<4]) == Array(magic.utf8), "not a packed ledger")
         at = 4
         let n = Int(u32())
         strings.reserveCapacity(n)
@@ -43,6 +62,12 @@ struct PackedReader {
         let v = raw.loadUnaligned(fromByteOffset: at, as: UInt32.self)
         at += 4
         return UInt32(littleEndian: v)
+    }
+
+    private mutating func u64() -> UInt64 {
+        let v = raw.loadUnaligned(fromByteOffset: at, as: UInt64.self)
+        at += 8
+        return UInt64(littleEndian: v)
     }
 
     private mutating func i64() -> Int64 {
@@ -75,6 +100,27 @@ struct PackedReader {
         let errors = list { $0.error() }
         let options = list { $0.optionEntry() }
         return Ledger(files: files, directives: directives, errors: errors, options: options)
+    }
+
+    /// `load_delta`'s form: the directives as runs, each taken from `last` or decoded
+    mutating func delta(_ last: (generation: UInt64, ledger: Ledger)?) -> (generation: UInt64, ledger: Ledger) {
+        let base = u64(), generation = u64()
+        precondition(base == 0 || last?.generation == base, "a change from a load not given")
+        let from = base == 0 ? [] : last!.ledger.directives
+        let files = strs()
+        var directives: [Directive] = []
+        directives.reserveCapacity(from.count)
+        for _ in 0..<Int(u32()) {
+            if byte() == 0 {
+                let start = Int(u32()), count = Int(u32())
+                directives += from[start..<start + count]
+            } else {
+                directives += list { $0.directive() }
+            }
+        }
+        let errors = list { $0.error() }
+        let options = list { $0.optionEntry() }
+        return (generation, Ledger(files: files, directives: directives, errors: errors, options: options))
     }
 
     private mutating func error() -> LedgerError {

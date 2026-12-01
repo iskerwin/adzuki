@@ -8,13 +8,10 @@ use adzuki_core::{Date, FileId, Span, path};
 use adzuki_syntax::options::{OptValue, is_valid_leaf, is_valid_root};
 use unicode_normalization::UnicodeNormalization;
 
-use super::{Context, Outcome, all_accounts, error};
+use super::{Context, Entries, Outcome, all_accounts, error};
+use std::sync::Arc;
 
-pub(super) fn process_documents(
-    mut entries: Vec<Directive>,
-    ctx: &Context,
-    _: Option<&str>,
-) -> Outcome {
+pub(super) fn process_documents(mut entries: Entries, ctx: &Context, _: Option<&str>) -> Outcome {
     let dirs: Vec<&str> = match ctx.options.get("documents") {
         Some(OptValue::List(list)) => list
             .iter()
@@ -41,14 +38,14 @@ pub(super) fn process_documents(
                 &mut errors,
             );
         }
-        entries.extend(found);
-        entries.sort_by_key(Directive::sort_key);
+        entries.extend(found.into_iter().map(Arc::new));
+        entries.sort_by_key(|d| d.sort_key());
     }
     Ok((entries, errors))
 }
 
 pub(super) fn verify_document_files_exist(
-    entries: Vec<Directive>,
+    entries: Entries,
     ctx: &Context,
     _: Option<&str>,
 ) -> Outcome {

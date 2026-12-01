@@ -28,8 +28,8 @@ pub struct SourceFile {
 pub struct Parsed {
     /// In the order Python's loader parses them: breadth-first from the root.
     pub files: Vec<SourceFile>,
-    /// All files' entries, in `entry_sortkey` order.
-    pub directives: Vec<Directive>,
+    /// All files' entries, in `entry_sortkey` order; shared with the Db that loaded them, a plugin copying one it changes.
+    pub directives: Vec<Arc<Directive>>,
     /// Parse errors, and `LoadError`s at `<load>:0`, in the order Python reports them.
     pub errors: Vec<Error>,
     /// The root file's options, with `operating_currency` gathered from all files.
@@ -97,14 +97,19 @@ pub(crate) fn finish(root: &str, src: &dyn FileSource, mut out: Parsed, stage: S
     if stage == Stage::Parse {
         return out;
     }
-    let (entries, errors) = crate::booking::book(std::mem::take(&mut out.directives), &out.options);
+    let parsed = std::mem::take(&mut out.directives)
+        .into_iter()
+        .map(Arc::unwrap_or_clone)
+        .collect();
+    let (entries, errors) = crate::booking::book(parsed, &out.options);
     out.errors.extend(errors);
-    out.directives = entries;
+    out.directives = entries.into_iter().map(Arc::new).collect();
     if stage == Stage::Full {
         let ctx = crate::ops::Context {
             options: &out.options,
             filename: root,
             fs: src,
+            balanced: None,
         };
         let (entries, errors) = crate::ops::finish(
             std::mem::take(&mut out.directives),
@@ -322,19 +327,12 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
 
 /// The discovered files' entries in one list, sorted as `loader._load` sorts them.
 pub(crate) fn assemble(found: Discovered) -> Parsed {
-    let mut directives = Vec::new();
+    let mut directives: Vec<Arc<Directive>> = Vec::new();
     for p in found.parses {
-        let ds = match Arc::try_unwrap(p) {
-            Ok(p) => p.directives,
-            Err(p) => p.directives.clone(),
-        };
-        directives.extend(
-            ds.into_iter()
-                .map(|d| Arc::try_unwrap(d).unwrap_or_else(|d| (*d).clone())),
-        );
+        directives.extend(p.directives.iter().cloned());
     }
     // `entries.sort(key=entry_sortkey)`: stable, and the key has no file name.
-    directives.sort_by_key(Directive::sort_key);
+    directives.sort_by_key(|d| d.sort_key());
     Parsed {
         files: found.files,
         directives,

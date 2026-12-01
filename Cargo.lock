@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "adzuki-cli"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-core"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "num-bigint",
  "serde_json",
@@ -26,7 +26,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-diag"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-edit"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-syntax",
@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-engine"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -60,18 +60,20 @@ dependencies = [
 
 [[package]]
 name = "adzuki-ffi"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
  "adzuki-syntax",
+ "proptest",
+ "rustc-hash",
  "thiserror",
  "uniffi",
 ]
 
 [[package]]
 name = "adzuki-query"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
@@ -81,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-syntax"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "proptest",
@@ -1069,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.2.0"
+version = "0.6.0-m2"
 dependencies = [
  "uniffi",
 ]

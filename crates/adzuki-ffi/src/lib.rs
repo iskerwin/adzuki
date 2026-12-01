@@ -25,7 +25,7 @@ pub trait FileSource: Send + Sync {
     fn walk(&self, top: String) -> Result<Vec<WalkDir>, SourceError>;
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WalkDir {
     pub root: String,
     pub dirs: Vec<String>,
@@ -46,7 +46,7 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for SourceError {
     }
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct LedgerFiles {
     /// Sorted, absolute.
     pub paths: Vec<String>,
@@ -56,7 +56,7 @@ pub struct LedgerFiles {
 }
 
 /// An error as Beancount reports it.
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct LedgerError {
     /// Python's class name: `LoadError`, `LexerError`, `ParserSyntaxError`, ...
     pub kind: String,
@@ -99,6 +99,119 @@ pub fn load(root: String, source: Arc<dyn FileSource>) -> Ledger {
 #[uniffi::export]
 pub fn load_packed(root: String, source: Arc<dyn FileSource>) -> Vec<u8> {
     pack::pack(&load(root, source))
+}
+
+/// A ledger kept loaded between changes: after `set_file` or `refresh`, a load re-reads only the files that
+/// changed and re-books from the first entry that differs (`adzuki_engine::Db`). Each load equals a fresh [`load`]
+/// of the same files.
+#[derive(uniffi::Object)]
+pub struct LedgerDb {
+    db: std::sync::Mutex<Kept>,
+}
+
+struct Kept {
+    db: adzuki_engine::Db<Bridge>,
+    /// what the next [`LedgerDb::load_delta`] is taken against
+    last: Option<ledger::Last>,
+}
+
+impl Kept {
+    /// the ledger as it reads now, converting again only what changed since the last load, as the change from the
+    /// load numbered `base` when that is the last one, with the load it was taken against (0 for none) and its
+    /// number; it becomes the last load
+    fn delta(&mut self, base: u64) -> (ledger::Delta, u64, u64) {
+        let loaded = self.db.load(adzuki_engine::Stage::Full);
+        let last = self.last.take();
+        let held = last
+            .as_ref()
+            .is_some_and(|l| l.generation == base && base != 0);
+        let generation = last.as_ref().map_or(0, |l| l.generation) + 1;
+        let (delta, next) = ledger::convert_delta(loaded, last, held, generation);
+        self.last = Some(next);
+        (delta, if held { base } else { 0 }, generation)
+    }
+}
+
+#[uniffi::export]
+impl LedgerDb {
+    #[uniffi::constructor]
+    pub fn new(root: String, source: Arc<dyn FileSource>) -> Arc<Self> {
+        Arc::new(Self {
+            db: std::sync::Mutex::new(Kept {
+                db: adzuki_engine::Db::new(&root, Bridge(source)),
+                last: None,
+            }),
+        })
+    }
+
+    /// `path` reads as `text` from now on, whatever the source holds.
+    pub fn set_file(&self, path: String, text: String) {
+        self.lock().db.set_file(&path, text);
+    }
+
+    /// `path` may read differently from the source now: it is read again at the next load.
+    pub fn refresh(&self, path: String) {
+        self.lock().db.refresh(&path);
+    }
+
+    /// Every file is read again from the source at the next load.
+    pub fn refresh_all(&self) {
+        self.lock().db.refresh_all();
+    }
+
+    /// The ledger as it reads now, as [`load`] gives it.
+    pub fn load(&self) -> Ledger {
+        ledger::convert(self.lock().db.load(adzuki_engine::Stage::Full).ledger)
+    }
+
+    /// [`LedgerDb::load`], packed as [`load_packed`].
+    pub fn load_packed(&self) -> Vec<u8> {
+        pack::pack(&self.load())
+    }
+
+    /// The ledger as it reads now, packed as the change from the load numbered `base`: each directive equal to
+    /// one of that load's is sent as its index there. Loads through here are numbered from 1; when `base` is not
+    /// the last of them (0 for none), every directive is sent. `loadLedger(since:)` in `AdzukiPacked.swift` reads
+    /// it; layout in `pack.rs`.
+    pub fn load_delta(&self, base: u64) -> Vec<u8> {
+        let mut kept = self.lock();
+        let (delta, base, generation) = kept.delta(base);
+        let directives = &kept.last.as_ref().expect("just loaded").directives;
+        pack::pack_delta(&delta, directives, base, generation)
+    }
+}
+
+impl LedgerDb {
+    /// For tests: [`LedgerDb::load_delta`] applied to `last` (the ledger of the load numbered `base`) without
+    /// packing, with the load it was taken against, its number, and how many directives were sent as an index.
+    #[doc(hidden)]
+    pub fn load_delta_onto(&self, base: u64, last: &Ledger) -> (Ledger, u64, u64, usize) {
+        let mut kept = self.lock();
+        let (delta, base, generation) = kept.delta(base);
+        let now = &kept.last.as_ref().expect("just loaded").directives;
+        let directives = delta
+            .same
+            .iter()
+            .zip(now)
+            .map(|(same, d)| {
+                same.map_or_else(|| d.clone(), |j| last.directives[j as usize].clone())
+            })
+            .collect();
+        let count = delta.same.iter().flatten().count();
+        let ledger = Ledger {
+            files: delta.files,
+            directives,
+            errors: delta.errors,
+            options: delta.options,
+        };
+        (ledger, base, generation, count)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.db
+            .lock()
+            .expect("an earlier call on this LedgerDb panicked")
+    }
 }
 
 impl From<adzuki_core::data::Error> for LedgerError {

@@ -14,6 +14,7 @@ mod pad;
 mod plugins;
 mod pyliteral;
 mod validation;
+pub use validation::Balanced;
 
 use rustc_hash::FxHashSet as HashSet;
 
@@ -21,6 +22,7 @@ use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta};
 use adzuki_syntax::options::{OptValue, Options};
 
 use crate::FileSource;
+use std::sync::Arc;
 
 /// What a plugin sees besides the entries.
 pub struct Context<'a> {
@@ -28,13 +30,19 @@ pub struct Context<'a> {
     /// The root file, absolute (`options_map["filename"]`).
     pub filename: &'a str,
     pub fs: &'a dyn FileSource,
+    /// A Db's transaction checks from its last load, when there is one.
+    pub balanced: Option<&'a std::cell::RefCell<validation::Balanced>>,
 }
 
 /// A plugin function's result. `Err` is an exception: Python reports it and
 /// keeps the entries the function was given, which come back with it.
-type Outcome = Result<(Vec<Directive>, Vec<Error>), (Vec<Directive>, String)>;
+type Outcome = Result<(Entries, Vec<Error>), (Entries, String)>;
 
-type Callback = fn(Vec<Directive>, &Context, Option<&str>) -> Outcome;
+/// The entries plugins are given and give back: shared, so one a plugin leaves as it is is not copied
+/// (`Arc::make_mut` copies one it changes).
+pub type Entries = Vec<Arc<Directive>>;
+
+type Callback = fn(Entries, &Context, Option<&str>) -> Outcome;
 
 /// Whether a plugin function takes the configuration string. Python calls
 /// it with one argument more when the `plugin` directive has one, and a
@@ -106,13 +114,9 @@ fn module(name: &str) -> Option<&'static [Plugin]> {
 }
 
 /// `run_transformations` followed by `validation.validate`.
-pub fn finish(
-    entries: Vec<Directive>,
-    errors: Vec<Error>,
-    ctx: &Context,
-) -> (Vec<Directive>, Vec<Error>) {
+pub fn finish(entries: Entries, errors: Vec<Error>, ctx: &Context) -> (Entries, Vec<Error>) {
     let (entries, mut errors) = run_transformations(entries, errors, ctx);
-    errors.extend(validation::validate(&entries, ctx.options));
+    errors.extend(validation::validate(&entries, ctx.options, ctx.balanced));
     (entries, errors)
 }
 
@@ -126,10 +130,10 @@ fn load_error(message: String) -> Error {
 }
 
 pub fn run_transformations(
-    mut entries: Vec<Directive>,
+    mut entries: Entries,
     mut errors: Vec<Error>,
     ctx: &Context,
-) -> (Vec<Directive>, Vec<Error>) {
+) -> (Entries, Vec<Error>) {
     let user: Vec<(String, Option<String>)> = match ctx.options.get("plugin") {
         Some(OptValue::List(list)) => list
             .iter()
@@ -181,7 +185,7 @@ pub fn run_transformations(
                 }
             }
         }
-        entries.sort_by_key(Directive::sort_key);
+        entries.sort_by_key(|d| d.sort_key());
     }
     (entries, errors)
 }
@@ -232,8 +236,8 @@ pub(crate) fn entry_accounts(d: &Directive) -> impl Iterator<Item = &str> {
 }
 
 /// `getters.get_accounts`.
-pub(crate) fn all_accounts(entries: &[Directive]) -> HashSet<&str> {
-    entries.iter().flat_map(entry_accounts).collect()
+pub(crate) fn all_accounts(entries: &[Arc<Directive>]) -> HashSet<&str> {
+    entries.iter().flat_map(|d| entry_accounts(d)).collect()
 }
 
 #[cfg(test)]
@@ -274,15 +278,16 @@ mod tests {
         }
     }
 
-    fn load(src: &str, fs: &Fake) -> (Vec<Directive>, Vec<(&'static str, String, u32)>) {
+    fn load(src: &str, fs: &Fake) -> (Entries, Vec<(&'static str, String, u32)>) {
         let p = adzuki_syntax::parse(FileId(0), "/l/main.bean", src);
         let (entries, errors) = crate::booking::book(p.directives, &p.options);
         let ctx = Context {
             options: &p.options,
             filename: "/l/main.bean",
             fs,
+            balanced: None,
         };
-        let (entries, errors) = finish(entries, errors, &ctx);
+        let (entries, errors) = finish(entries.into_iter().map(Arc::new).collect(), errors, &ctx);
         (
             entries,
             errors
@@ -299,7 +304,7 @@ mod tests {
         }
     }
 
-    fn diff_amounts(entries: &[Directive]) -> Vec<String> {
+    fn diff_amounts(entries: &[Arc<Directive>]) -> Vec<String> {
         entries
             .iter()
             .filter_map(|e| match &e.kind {
@@ -633,5 +638,47 @@ mod tests {
             ]
         );
         assert!(diff_amounts(&entries).is_empty());
+    }
+
+    /// A transaction checked again only when it is another object or the options changed: a kept result is used
+    /// for the same entry under the same options, and the options it was found under are not reused for others.
+    #[test]
+    fn kept_transaction_checks_follow_the_options() {
+        let text = |tol: &str| {
+            format!(
+                "{tol}2024-01-01 open Assets:A\n2024-01-01 open Income:X\n\
+                 2024-01-02 * \"t\"\n  Assets:A  1.004 USD\n  Income:X  -1 USD\n"
+            )
+        };
+        let messages =
+            |src: &str, kept: Option<&std::cell::RefCell<Balanced>>, entries: Option<&Entries>| {
+                let p = adzuki_syntax::parse(FileId(0), "/l/main.bean", src);
+                let (booked, _) = crate::booking::book(p.directives, &p.options);
+                let fresh: Entries = booked.into_iter().map(Arc::new).collect();
+                let entries = entries.cloned().unwrap_or(fresh);
+                let errors = validation::validate(&entries, &p.options, kept);
+                (
+                    entries,
+                    errors.into_iter().map(|e| e.message).collect::<Vec<_>>(),
+                )
+            };
+        let kept = std::cell::RefCell::new(Balanced::default());
+        let strict = text("");
+        let loose = text("option \"inferred_tolerance_default\" \"USD:0.01\"\n");
+        let (entries, first) = messages(&strict, Some(&kept), None);
+        assert_eq!(first.len(), 1, "{first:?}");
+        // the same entries, the same options: the kept result
+        assert_eq!(messages(&strict, Some(&kept), Some(&entries)).1, first);
+        // the same entries under options that let it balance: checked again
+        assert_eq!(
+            messages(&loose, Some(&kept), Some(&entries)).1,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            messages(&loose, None, Some(&entries)).1,
+            Vec::<String>::new()
+        );
+        // and back
+        assert_eq!(messages(&strict, Some(&kept), Some(&entries)).1, first);
     }
 }

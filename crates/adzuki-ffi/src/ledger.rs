@@ -5,15 +5,17 @@
 //! are `YYYY-MM-DD`. Paths are those the app's `FileSource` was asked for.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use adzuki_core::data::{self, Kind};
+use adzuki_core::decimal;
 use adzuki_core::{FileId, LineIndex, Span};
-use adzuki_engine::{Parsed, SourceFile};
+use adzuki_engine::{EntryId, Loaded, Parsed, SourceFile};
 use adzuki_syntax::options::OptValue;
 
 use crate::LedgerError;
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Ledger {
     /// Every file read, in the order they were parsed (the root first).
     pub files: Vec<String>,
@@ -24,13 +26,13 @@ pub struct Ledger {
     pub options: Vec<OptionEntry>,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct OptionEntry {
     pub name: String,
     pub value: OptionValue,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum OptionValue {
     Null,
     Bool {
@@ -54,13 +56,13 @@ pub enum OptionValue {
     },
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct OptionPair {
     pub key: String,
     pub value: OptionValue,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Directive {
     pub date: String,
     /// The `filename` and `lineno` Beancount reports: where the directive
@@ -75,7 +77,7 @@ pub struct Directive {
 }
 
 /// Where a directive's text is in its file.
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SourceRange {
     pub file: String,
     /// Byte offsets (UTF-8) of the text: from the date through the end of its
@@ -87,13 +89,13 @@ pub struct SourceRange {
     pub last_line: u32,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct MetaEntry {
     pub key: String,
     pub value: MetaValue,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum MetaValue {
     /// Strings, currencies and tags.
     Str {
@@ -122,7 +124,7 @@ pub enum MetaValue {
     },
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CurrencyNumber {
     pub currency: String,
     pub number: String,
@@ -130,13 +132,13 @@ pub struct CurrencyNumber {
 
 /// Either part is none where Beancount has `MISSING` (only on directives that
 /// failed to book).
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Amount {
     pub number: Option<String>,
     pub currency: Option<String>,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct Posting {
     pub account: String,
     pub units: Option<Amount>,
@@ -149,7 +151,7 @@ pub struct Posting {
     pub line: u32,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum PostingCost {
     /// A booked lot.
     Cost {
@@ -171,14 +173,14 @@ pub enum PostingCost {
     },
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CustomValue {
     pub value: MetaValue,
     /// Python's type: `str`, `Decimal`, `date`, `bool`, `Amount` or `account`.
     pub type_name: String,
 }
 
-#[derive(Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum DirectiveKind {
     Open {
         account: String,
@@ -240,6 +242,117 @@ pub enum DirectiveKind {
     },
 }
 
+/// What the next load is converted and sent against: the last load's directives as converted and as the engine
+/// gave them, the engine's id of each, and where its files' lines are.
+pub(crate) struct Last {
+    pub(crate) generation: u64,
+    pub(crate) directives: Vec<Directive>,
+    engine: Vec<Arc<data::Directive>>,
+    ids: Vec<Option<EntryId>>,
+    files: Files,
+}
+
+/// A load as the change from the last one: for each directive, the index of the last load's directive it equals,
+/// if any; the directives themselves are in the [`Last`] made with it. The rest whole.
+pub(crate) struct Delta {
+    pub(crate) files: Vec<String>,
+    pub(crate) same: Vec<Option<u32>>,
+    pub(crate) errors: Vec<LedgerError>,
+    pub(crate) options: Vec<OptionEntry>,
+}
+
+/// `loaded` converted, reusing the conversion of `last`'s directives that have not changed, and as a [`Delta`]
+/// against it when `send_against` (the app holds it), with what the next load is taken against.
+///
+/// Each directive is matched with the last load's directive with its id (a plugin's, with no id: the one in the
+/// same place among those). It has not changed when the two are equal with decimals compared as written
+/// ([`decimal::exactly`]: `001` and `1.0` are equal values written differently) and every place the conversion
+/// reads (the directive's span and its postings') is in the same file at the same lines: [`directive`] then gives
+/// the same result for both.
+pub(crate) fn convert_delta(
+    loaded: Loaded,
+    last: Option<Last>,
+    send_against: bool,
+    generation: u64,
+) -> (Delta, Last) {
+    let Loaded {
+        ledger: parsed,
+        ids,
+    } = loaded;
+    let files = Files::new(&parsed.files);
+    let mut same = vec![None; parsed.directives.len()];
+    let directives = match last {
+        None => parsed
+            .directives
+            .iter()
+            .map(|d| directive(d, &files))
+            .collect(),
+        Some(l) => {
+            let by_id: rustc_hash::FxHashMap<EntryId, usize> = l
+                .ids
+                .iter()
+                .enumerate()
+                .filter_map(|(i, id)| id.map(|id| (id, i)))
+                .collect();
+            let mut made = l
+                .ids
+                .iter()
+                .enumerate()
+                .filter(|(_, id)| id.is_none())
+                .map(|(i, _)| i);
+            let mut old: Vec<Option<Directive>> = l.directives.into_iter().map(Some).collect();
+            let unchanged = |j: usize, d: &Arc<data::Directive>| {
+                (Arc::ptr_eq(&l.engine[j], d) || decimal::exactly(|| l.engine[j] == *d))
+                    && spans(d).all(|s| l.files.place(s) == files.place(s))
+            };
+            parsed
+                .directives
+                .iter()
+                .zip(&ids)
+                .enumerate()
+                .map(|(i, (d, id))| {
+                    let j = match id {
+                        Some(id) => by_id.get(id).copied(),
+                        None => made.next(),
+                    };
+                    match j.filter(|&j| old[j].is_some() && unchanged(j, d)) {
+                        Some(j) => {
+                            if send_against {
+                                same[i] = Some(u32::try_from(j).expect("fewer than 4G directives"));
+                            }
+                            old[j].take().expect("each directive matched once")
+                        }
+                        None => directive(d, &files),
+                    }
+                })
+                .collect()
+        }
+    };
+    let delta = Delta {
+        files: parsed.files.iter().map(|f| f.path.clone()).collect(),
+        same,
+        errors: parsed.errors.into_iter().map(LedgerError::from).collect(),
+        options: options(&parsed.options),
+    };
+    let last = Last {
+        generation,
+        directives,
+        engine: parsed.directives,
+        ids,
+        files,
+    };
+    (delta, last)
+}
+
+/// every span [`directive`] reads a place from
+fn spans(d: &data::Directive) -> impl Iterator<Item = Span> + '_ {
+    let postings: &[data::Posting] = match &d.kind {
+        Kind::Transaction { postings, .. } => postings,
+        _ => &[],
+    };
+    std::iter::once(d.span).chain(postings.iter().map(|p| p.span))
+}
+
 pub(crate) fn convert(parsed: Parsed) -> Ledger {
     let files = Files::new(&parsed.files);
     Ledger {
@@ -250,48 +363,59 @@ pub(crate) fn convert(parsed: Parsed) -> Ledger {
             .map(|d| directive(d, &files))
             .collect(),
         errors: parsed.errors.into_iter().map(LedgerError::from).collect(),
-        options: parsed
-            .options
-            .iter()
-            .map(|(name, v)| OptionEntry {
-                name: name.to_owned(),
-                value: option(v),
-            })
-            .collect(),
+        options: options(&parsed.options),
     }
 }
 
-struct Files<'a> {
-    by_id: HashMap<FileId, (&'a str, LineIndex)>,
+fn options(all: &adzuki_syntax::options::Options) -> Vec<OptionEntry> {
+    all.iter()
+        .map(|(name, v)| OptionEntry {
+            name: name.to_owned(),
+            value: option(v),
+        })
+        .collect()
 }
 
-impl<'a> Files<'a> {
-    fn new(files: &'a [SourceFile]) -> Self {
+struct Files {
+    by_id: HashMap<FileId, (String, LineIndex)>,
+}
+
+impl Files {
+    fn new(files: &[SourceFile]) -> Self {
         Self {
             by_id: files
                 .iter()
-                .map(|f| (f.id, (f.path.as_str(), LineIndex::new(&f.text))))
+                .map(|f| (f.id, (f.path.clone(), LineIndex::new(&f.text))))
                 .collect(),
         }
     }
 
-    /// A span that covers text; a plugin's directives have an empty one.
-    fn range(&self, span: Span) -> Option<SourceRange> {
+    /// The file and the first and last lines of a span that covers text; a plugin's directives have an empty one.
+    fn place(&self, span: Span) -> Option<(&str, u32, u32)> {
         if span.end <= span.start {
             return None;
         }
         let (path, index) = self.by_id.get(&span.file)?;
+        Some((
+            path,
+            index.line(span.start as usize),
+            index.line(span.end as usize - 1),
+        ))
+    }
+
+    fn range(&self, span: Span) -> Option<SourceRange> {
+        let (path, first_line, last_line) = self.place(span)?;
         Some(SourceRange {
-            file: (*path).to_owned(),
+            file: path.to_owned(),
             start: span.start,
             end: span.end,
-            first_line: index.line(span.start as usize),
-            last_line: index.line(span.end as usize - 1),
+            first_line,
+            last_line,
         })
     }
 
     fn line(&self, span: Span) -> u32 {
-        self.range(span).map_or(0, |r| r.first_line)
+        self.place(span).map_or(0, |p| p.1)
     }
 }
 

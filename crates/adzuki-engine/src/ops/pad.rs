@@ -13,8 +13,9 @@ use adzuki_core::data::{
 };
 
 use super::balance::{amount_str, tolerance};
-use super::{Context, Outcome, error, is_under};
+use super::{Context, Entries, Outcome, error, is_under};
 use crate::held::Held;
+use std::sync::Arc;
 
 /// What `realization.postings_by_account` files under an account.
 #[derive(Clone, Copy)]
@@ -32,7 +33,7 @@ impl Item {
 }
 
 /// `postings_by_account`, keeping the order accounts first appear in.
-pub(super) fn by_account(entries: &[Directive]) -> Vec<(&str, Vec<Item>)> {
+pub(super) fn by_account(entries: &[Arc<Directive>]) -> Vec<(&str, Vec<Item>)> {
     fn file<'a>(
         index: &mut HashMap<&'a str, usize>,
         out: &mut Vec<(&'a str, Vec<Item>)>,
@@ -83,7 +84,7 @@ pub(super) fn by_account(entries: &[Directive]) -> Vec<(&str, Vec<Item>)> {
     out
 }
 
-pub(super) fn pad(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn pad(entries: Entries, ctx: &Context, _: Option<&str>) -> Outcome {
     let mut errors: Vec<Error> = Vec::new();
     let mut padded_accounts: Vec<&str> = entries
         .iter()
@@ -178,7 +179,7 @@ pub(super) fn pad(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Ou
         out.push(entry);
         if let Some(meta) = meta {
             match new_entries.remove(&i) {
-                Some(list) => out.extend(list),
+                Some(list) => out.extend(list.into_iter().map(Arc::new)),
                 None => errors.push(error(ErrorKind::PadError, &meta, "Unused Pad entry".into())),
             }
         }

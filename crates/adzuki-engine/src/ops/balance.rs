@@ -12,8 +12,9 @@ use adzuki_core::Decimal;
 use adzuki_core::data::{Amount, Directive, Error, ErrorKind, Kind, Maybe};
 use adzuki_syntax::options::{OptValue, Options};
 
-use super::{Context, Outcome, all_accounts, error, is_under};
+use super::{Context, Entries, Outcome, all_accounts, error, is_under};
 use crate::held::Held;
+use std::sync::Arc;
 
 /// `get_balance_tolerance`.
 pub(super) fn tolerance(number: Decimal, explicit: Option<Decimal>, options: &Options) -> Decimal {
@@ -38,7 +39,7 @@ pub(super) fn amount_str(number: Decimal, currency: &str) -> String {
 }
 
 /// `getters.get_account_open_close`, opens only: the earliest per account.
-pub(super) fn opens(entries: &[Directive]) -> HashMap<&str, &Directive> {
+pub(super) fn opens(entries: &[Arc<Directive>]) -> HashMap<&str, &Directive> {
     let mut out: HashMap<&str, &Directive> = HashMap::default();
     for e in entries {
         if let Kind::Open { account, .. } = &e.kind {
@@ -65,7 +66,7 @@ fn subtree<'a>(
         .filter(move |a| is_under(a, account))
 }
 
-pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn check(entries: Entries, ctx: &Context, _: Option<&str>) -> Outcome {
     let asserted: HashSet<String> = entries
         .iter()
         .filter_map(|e| match &e.kind {
@@ -95,8 +96,10 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
     let mut written: Vec<(usize, Option<Amount>)> = Vec::new();
     let mut rest = entries.into_iter();
     while let Some(mut entry) = rest.next() {
+        // the difference this check writes on a balance that failed, set once the check is done with the entry
+        let mut failed: Option<Amount> = None;
         let step = 'step: {
-            match &mut entry.kind {
+            match &entry.kind {
                 Kind::Transaction { postings, .. } => {
                     for p in postings.iter() {
                         if !realized_set.contains(p.account.as_str()) {
@@ -115,7 +118,7 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
                     account,
                     amount,
                     tolerance: tol,
-                    diff_amount,
+                    ..
                 } => {
                     let currency = amount.currency.as_option().cloned().unwrap_or_default();
                     match open_currencies.get(account.as_str()) {
@@ -162,19 +165,24 @@ pub(super) fn check(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> 
                             },
                         );
                         errors.push(error(ErrorKind::BalanceError, &entry.meta, message));
-                        let old = diff_amount.replace(Amount::new(diff, currency));
-                        written.push((out.len(), old));
+                        failed = Some(Amount::new(diff, currency));
                     }
                 }
                 _ => {}
             }
             Ok(())
         };
+        // a copy of the entry only when it changes: the Db keeps the one it was given
+        if let Some(diff) = failed
+            && let Kind::Balance { diff_amount, .. } = &mut Arc::make_mut(&mut entry).kind
+        {
+            written.push((out.len(), diff_amount.replace(diff)));
+        }
         out.push(entry);
         if let Err(raised) = step {
             // Python raised: the plugin fails and its input passes through.
             for (i, old) in written {
-                if let Kind::Balance { diff_amount, .. } = &mut out[i].kind {
+                if let Kind::Balance { diff_amount, .. } = &mut Arc::make_mut(&mut out[i]).kind {
                     *diff_amount = old;
                 }
             }
