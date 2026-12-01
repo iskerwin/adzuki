@@ -6,6 +6,7 @@
 //!
 //! Semantics follow beanquery 0.2.0 where it defines them (checked by `oracle/query_check.py`).
 
+pub mod bql;
 mod eval;
 mod sources;
 mod value;
