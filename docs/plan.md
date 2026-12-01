@@ -201,3 +201,7 @@ beanquery is GPL-2.0: it is the reference by behavior and documentation only; it
 ## Not planned
 
 Running Python plugins (refused with an error; Beancount's own are native, others can be rewritten as WASM plugins), encrypted includes, Beancount v2 syntax quirks Python 3.2.3 rejects.
+
+## Changelog
+
+- 2026-11-30 — M2 `format`: acceptance changed from byte-for-byte agreement with bean-format to adzuki's own style (59-column alignment, whitespace-only changes). New acceptance: formatting must preserve the Python load result and be idempotent. Corpus: 484/486 pass; the other 2 cannot be loaded by Python itself. Rationale: own style matches Ledger X's 59-column convention.
