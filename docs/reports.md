@@ -14,7 +14,10 @@ Python's `str(Decimal)`, and compared as text.
   `Equity:Earnings:Previous`, balances before it summarized against `Equity:Opening-Balances`, entries from its end
   on dropped, and a conversions entry at its end. The relative forms (`year`, `month-1`, `(month)-10`, `fiscal_year`,
   ...) are taken around `--today D` (`YYYY-MM-DD`; today's date in UTC by default). `adzuki report period LEDGER
-  --period P` prints the range, which `oracle/report_diff.py` checks against Fava's `parse_date`. Non-ASCII digits and
+  --period P` prints the range, which `oracle/report_diff.py` checks against Fava's `parse_date`, with a "today"
+  picked in each ledger's span. Fava's `fiscal-year-end` option (`custom "fava-option" "fiscal-year-end" "03-31"`, the
+  key also as `fiscal_year_end`, the last valid one) sets the fiscal year; `oracle/ledgers/fiscal*.beancount` cover a
+  year ending March 31, one ending June 15 (no fiscal quarters) and one ending in the next calendar year. Non-ASCII digits and
   spaces are not read (deviations.md, 19).
 - `--conversion C`: how a balance is shown, as Fava's conversions: `at_cost` (default; a lot by its cost),
   `at_value` (by the price of its cost currency on the period's last day, else at cost), `units`, or a list of

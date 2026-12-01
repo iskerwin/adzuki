@@ -3,7 +3,7 @@
 Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N]
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
-filter syntax, the relative forms around a fixed today) and conversions; each case compares the period's range with
+filter syntax, the relative forms around a day picked in the ledger's span) and conversions; each case compares the period's range with
 Fava's `parse_date` and the trial balance with Fava's root tree, every number as text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -22,8 +22,6 @@ from decimal import Decimal
 from pathlib import Path
 
 from diff_corpus import ledgers
-
-TODAY = datetime.date(2026, 12, 2)
 
 
 def periods(rng: random.Random, first: int, last: int) -> list[str]:
@@ -74,25 +72,28 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
     from fava.core.conversion import conversion_from_str
     from fava.util import date_parser
 
-    date_parser.local_today = lambda: TODAY  # the relative periods, around the same day on both sides
     fl = FavaLedger(str(ledger))
-    years = [e.date.year for e in fl.all_entries] or [2000]
+    dates = [e.date for e in fl.all_entries] or [datetime.date(2000, 1, 1)]
+    years = [d.year for d in dates]
     currencies = sorted({p.units.currency for e in fl.all_entries if isinstance(e, data.Transaction)
                          for p in e.postings if p.units is not None and isinstance(p.units.currency, str)})
     rng = random.Random(f"{seed}:{ledger.name}")
+    today = datetime.date.fromordinal(rng.randint(min(dates).toordinal(), max(dates).toordinal()))
+    # parse_date reads the name it imported; the relative periods are taken around `today` on both sides
+    date_parser.local_today = lambda: today
     out = []
     for _ in range(cases):
         for period in periods(rng, min(years), max(years)):
             try:
                 r = date_parser.parse_date(period, fl.fava_options.fiscal_year_end) if period.strip() else None
             except Exception:  # noqa: BLE001 - Fava rejects it: so must adzuki
-                out.append({"period": period, "range": "error"})
+                out.append({"period": period, "today": str(today), "range": "error"})
                 continue
-            out.append({"period": period, "range": r and [str(r.begin), str(r.end)]})
+            out.append({"period": period, "today": str(today), "range": r and [str(r.begin), str(r.end)]})
             filtered = FilteredLedger(fl, time=period) if period.strip() else FilteredLedger(fl)
             for conv in conversions(rng, currencies):
                 tree = filtered.root_tree.get("").serialise(conversion_from_str(conv), fl.prices, filtered.end_date)
-                out.append({"period": period, "conversion": conv, "trial": node(tree)})
+                out.append({"period": period, "today": str(today), "conversion": conv, "trial": node(tree)})
     return out
 
 
@@ -113,8 +114,9 @@ def python_cases(ledger: Path, cases: int, seed: int, dest: Path) -> list[dict] 
     return json.loads(dest.read_text())
 
 
-def adzuki(binary: Path, ledger: Path, name: str, period: str, conversion: str = "at_cost"):
-    args = [binary, "report", name, ledger, "--conversion", conversion, "--today", str(TODAY)]
+def adzuki(binary: Path, ledger: Path, name: str, case: dict):
+    period = case["period"]
+    args = [binary, "report", name, ledger, "--conversion", case.get("conversion", "at_cost"), "--today", case["today"]]
     if period.strip():
         args += ["--period", period]
     r = subprocess.run(args, capture_output=True, text=True)
@@ -125,17 +127,17 @@ def adzuki(binary: Path, ledger: Path, name: str, period: str, conversion: str =
 
 def check(binary: Path, ledger: Path, case: dict) -> str | None:
     if "range" in case:
-        got = adzuki(binary, ledger, "period", case["period"])
+        got = adzuki(binary, ledger, "period", case)
         got = got if got in ("error", None) else [got["begin"], got["end"]]
         if got != case["range"]:
-            return f"period {case['period']!r}: Fava {case['range']}, adzuki {got}"
+            return f"period {case['period']!r} (today {case['today']}): Fava {case['range']}, adzuki {got}"
         return None
-    got = adzuki(binary, ledger, "trial-balance", case["period"], case["conversion"])
+    got = adzuki(binary, ledger, "trial-balance", case)
     if got == "error":
-        return f"trial balance {case['period']!r} {case['conversion']}: adzuki failed"
+        return f"trial balance {case['period']!r} {case['conversion']} (today {case['today']}): adzuki failed"
     got = ours(got)
     if got != case["trial"]:
-        return f"trial balance {case['period']!r} {case['conversion']}: {first_difference(case['trial'], got)}"
+        return f"trial balance {case['period']!r} {case['conversion']} (today {case['today']}): {first_difference(case['trial'], got)}"
     return None
 
 
