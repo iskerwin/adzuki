@@ -20,4 +20,6 @@ mod value;
 pub use value::{Interval, Type, Value};
 
 #[cfg(test)]
+mod compile_tests;
+#[cfg(test)]
 mod tests;
