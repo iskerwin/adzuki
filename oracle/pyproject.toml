@@ -7,6 +7,8 @@ requires-python = ">=3.12"
 dependencies = [
     "beancount==3.2.3",
     "beanquery==0.2.0",
+    "openpyxl>=3.1.5",
+    "python-dateutil>=4.0.0",
 ]
 
 [tool.uv]

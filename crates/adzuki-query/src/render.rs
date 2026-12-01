@@ -13,7 +13,7 @@ use adzuki_core::display::DisplayPrecision;
 use adzuki_core::inventory::{Inventory, Position};
 
 use crate::exec::{Table, truthy};
-use crate::value::py_str;
+use crate::value::{py_str, set_repr};
 use crate::{Type, Value};
 
 /// Between columns, and between list items (an inventory's positions, a set's strings) in text.
@@ -131,6 +131,153 @@ fn csv_row(cells: impl Iterator<Item = String>, out: &mut String) {
         }
     }
     out.push_str("\r\n");
+}
+
+/// The table as JSON (docs/query-formats.md): its columns with their types, then its rows, each value typed; a
+/// decimal a JSON number written exactly as Python's `str(Decimal)` writes it. Ends with a newline.
+pub fn json(table: &Table) -> String {
+    let mut out = String::from("{\"columns\":[");
+    for (i, (name, ty)) in table.columns.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"name\":");
+        json_str(name, &mut out);
+        out.push_str(",\"type\":");
+        json_str(ty.name(), &mut out);
+        out.push('}');
+    }
+    out.push_str("],\"rows\":[");
+    for (i, row) in table.rows.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        json_array(row.iter(), &mut out, json_value);
+    }
+    out.push_str("]}\n");
+    out
+}
+
+fn json_value(v: &Value, out: &mut String) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Int(n) => out.push_str(&n.to_string()),
+        Value::Decimal(d) => out.push_str(&d.to_string()),
+        Value::Str(s) | Value::Booking(s) => json_str(s, out),
+        Value::Date(d) => json_str(&d.to_string(), out),
+        Value::Amount(n, c) => json_amount(*n, c, out),
+        Value::Cost(c) => json_cost(c, out),
+        Value::Position(p) => json_position(p, out),
+        Value::Inventory(inv) => json_array(inv.iter(), out, json_position),
+        Value::Set(items) => json_array(items.iter(), out, |s, out| json_str(s, out)),
+        Value::List(items) => json_array(items.iter(), out, json_value),
+        Value::Dict(items) => {
+            out.push('{');
+            for (i, (k, v)) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                json_str(k, out);
+                out.push(':');
+                json_value(v, out);
+            }
+            out.push('}');
+        }
+        Value::Interval(iv) => out.push_str(&format!(
+            "{{\"years\":{},\"months\":{},\"days\":{}}}",
+            iv.years, iv.months, iv.days
+        )),
+        Value::Entry(d) => {
+            out.push_str("{\"type\":");
+            json_str(d.type_name(), out);
+            out.push_str(",\"date\":");
+            json_str(&d.date.to_string(), out);
+            out.push_str(",\"file\":");
+            json_str(&d.meta.file, out);
+            // an entry no file holds (a summary, a padding) has no line, as Python's lineno -1 says
+            let line = if d.meta.line == u32::MAX {
+                -1
+            } else {
+                i64::from(d.meta.line)
+            };
+            out.push_str(&format!(",\"line\":{line}}}"));
+        }
+    }
+}
+
+fn json_amount(n: Decimal, currency: &str, out: &mut String) {
+    out.push_str(&format!("{{\"number\":{n},\"currency\":"));
+    json_str(currency, out);
+    out.push('}');
+}
+
+fn json_cost(c: &Cost, out: &mut String) {
+    out.push_str(&format!("{{\"number\":{},\"currency\":", c.number));
+    json_str(&c.currency, out);
+    out.push_str(",\"date\":");
+    match c.date {
+        Some(d) => json_str(&d.to_string(), out),
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"label\":");
+    match &c.label {
+        Some(l) => json_str(l, out),
+        None => out.push_str("null"),
+    }
+    out.push('}');
+}
+
+fn json_position(p: &Position, out: &mut String) {
+    out.push_str("{\"units\":");
+    json_amount(p.number, &p.currency, out);
+    out.push_str(",\"cost\":");
+    match &p.cost {
+        Some(c) => json_cost(c, out),
+        None => out.push_str("null"),
+    }
+    out.push('}');
+}
+
+fn json_array<T>(
+    items: impl Iterator<Item = T>,
+    out: &mut String,
+    mut each: impl FnMut(T, &mut String),
+) {
+    out.push('[');
+    for (i, x) in items.enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        each(x, out);
+    }
+    out.push(']');
+}
+
+/// A JSON string: quotes, backslashes and control characters escaped, the rest as it is.
+fn json_str(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// Python's `str()` of a value as a column typed `ty` holds it: an entry's accounts (`set[str]`) are a `set`, the
+/// other sets `frozenset`s. What a spreadsheet cell shows for a value without a cell type of its own.
+pub fn cell_text(v: &Value, ty: Type) -> String {
+    match (v, ty) {
+        (Value::Set(items), Type::StrSet) => set_repr(items, false),
+        _ => py_str(v),
+    }
 }
 
 fn len(s: &str) -> usize {
@@ -687,6 +834,28 @@ mod tests {
         let mut out = String::new();
         csv_row(std::iter::once(String::new()), &mut out);
         assert_eq!(out, "\"\"\r\n");
+    }
+
+    #[test]
+    fn json_keeps_every_digit_and_escapes_strings() {
+        let t = Table {
+            columns: vec![
+                ("s".into(), Type::Str),
+                ("d".into(), Type::Decimal),
+                ("a".into(), Type::Amount),
+            ],
+            rows: vec![vec![
+                Value::Str("say \"hi\"\\\n\u{1}é".into()),
+                Value::Decimal(Decimal::new(false, 1, 3)),
+                Value::Amount(Decimal::new(true, 0, -2), "USD".into()),
+            ]],
+        };
+        assert_eq!(
+            json(&t),
+            "{\"columns\":[{\"name\":\"s\",\"type\":\"str\"},{\"name\":\"d\",\"type\":\"decimal\"},\
+             {\"name\":\"a\",\"type\":\"amount\"}],\"rows\":[[\"say \\\"hi\\\"\\\\\\n\\u0001é\",1E+3,\
+             {\"number\":-0.00,\"currency\":\"USD\"}]]}\n"
+        );
     }
 
     #[test]

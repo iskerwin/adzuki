@@ -3,6 +3,7 @@ mod check;
 mod doctor;
 mod dump;
 mod query;
+mod xlsx;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -117,9 +118,12 @@ enum Command {
         /// `oracle/query_dump.py`.
         #[arg(long)]
         dump: Option<String>,
-        /// How to print a result; a PRINT always prints entries.
+        /// How to write a result (docs/query-formats.md); a PRINT always prints entries.
         #[arg(long, value_enum, default_value = "text")]
         format: query::Format,
+        /// The file to write; needed for xlsx.
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
     },
 }
 
@@ -179,12 +183,14 @@ fn main() -> ExitCode {
             catalog,
             dump,
             format,
+            output,
         } => query::run(
             ledger.as_deref(),
             q.as_deref(),
             catalog,
             dump.as_deref(),
             format,
+            output.as_deref(),
         ),
     }
 }

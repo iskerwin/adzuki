@@ -15,6 +15,7 @@ import sys
 
 from beancount import loader
 
+import query_json
 from query_dump import answer
 
 
@@ -92,6 +93,26 @@ def text_difference(want: dict, got: dict) -> str | None:
     return None
 
 
+def json_difference(want: dict, got: dict, ids: list[int]) -> str | None:
+    """How adzuki's JSON, read back into Python's objects, differs from beanquery's columns and rows, or None."""
+    if not isinstance(got.get('json'), str):
+        return None
+    try:
+        columns, rows = query_json.rows(got['json'])
+    except Exception as e:  # noqa: BLE001 - JSON that doesn't read back is a difference
+        return f"JSON {got['q']}: can't read it back: {type(e).__name__}: {e}"
+    if columns != want['columns']:
+        return f"JSON {got['q']}\n  beanquery {want['columns']}\n  adzuki    {columns}"
+    rows = [[v for i, v in enumerate(r) if i not in ids] for r in rows]
+    wanted = [[v for i, v in enumerate(r) if i not in ids] for r in want['rows']]
+    if rows == wanted:
+        return None
+    first = next(i for i, (x, y) in enumerate(zip(wanted + [None], rows + [None])) if x != y)
+    return (f"JSON {got['q']} (row {first})\n"
+            f"  beanquery {wanted[first] if first < len(wanted) else None}\n"
+            f"  adzuki    {rows[first] if first < len(rows) else None}")
+
+
 def difference(want: dict, got: dict, messages: bool = False, text: bool = False) -> str | None:
     """How adzuki's answer differs from beanquery's, or None. The `id` column, a hash of Python's fields, is not
     compared (deviations.md)."""
@@ -106,7 +127,7 @@ def difference(want: dict, got: dict, messages: bool = False, text: bool = False
     ids = [i for i, (name, _) in enumerate(want['columns']) if name == 'id']
     rows = [[[v for i, v in enumerate(r) if i not in ids] for r in x['rows']] for x in (want, got)]
     if rows[0] == rows[1]:
-        return text_difference(want, got) if text else None
+        return (text_difference(want, got) or json_difference(want, got, ids)) if text else None
     first = next(i for i, (x, y) in enumerate(zip(rows[0] + [None], rows[1] + [None])) if x != y)
     return (f"ROWS {got['q']} ({len(rows[0])} vs {len(rows[1])}; first difference at {first})\n"
             f"  beanquery {rows[0][first] if first < len(rows[0]) else None}\n"

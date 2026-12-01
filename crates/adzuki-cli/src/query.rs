@@ -8,19 +8,24 @@ use adzuki_query::compile::{Error, compile};
 use adzuki_query::exec::{Table, run as execute};
 use adzuki_query::render;
 
-/// `--format`: beanquery's shell formats.
-#[derive(Clone, Copy, clap::ValueEnum)]
+/// `--format` (docs/query-formats.md).
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Format {
     /// The table beanquery prints.
     Text,
     /// beanquery's CSV.
     Csv,
+    /// Typed values.
+    Json,
+    /// An Excel workbook, written to `--output`.
+    Xlsx,
 }
 
-/// A result's text and CSV; a PRINT's entries as ledger text and no CSV.
+/// A result as text, CSV and JSON; a PRINT's entries as ledger text and nothing else.
 struct Shown {
     text: String,
     csv: Option<String>,
+    json: Option<String>,
 }
 
 pub fn run(
@@ -29,6 +34,7 @@ pub fn run(
     catalog: bool,
     dump: Option<&str>,
     format: Format,
+    output: Option<&std::path::Path>,
 ) -> ExitCode {
     if catalog {
         print!("{}", adzuki_query::catalog::to_json());
@@ -51,11 +57,13 @@ pub fn run(
                 Shown {
                     text: adzuki_edit::print::entries(entries, commas),
                     csv: None,
+                    json: None,
                 }
             } else {
                 Shown {
                     text: render::text(&t, &parsed.display),
                     csv: Some(render::csv(&t, &parsed.display)),
+                    json: Some(render::json(&t)),
                 }
             };
             (t, shown)
@@ -75,14 +83,41 @@ pub fn run(
         eprintln!("adzuki query: a query is needed");
         return ExitCode::FAILURE;
     };
+    if format == Format::Xlsx && output.is_none() {
+        eprintln!("adzuki query: --format xlsx needs --output FILE");
+        return ExitCode::FAILURE;
+    }
     match answer(q) {
-        Ok((_, shown)) => {
-            match (format, shown.csv) {
-                (Format::Csv, Some(csv)) => print!("{csv}"),
-                _ => print!("{}", shown.text),
+        Ok((t, shown)) => match (format, shown) {
+            (Format::Csv, Shown { csv: Some(csv), .. }) => {
+                print!("{csv}");
+                ExitCode::SUCCESS
             }
-            ExitCode::SUCCESS
-        }
+            (
+                Format::Json,
+                Shown {
+                    json: Some(json), ..
+                },
+            ) => {
+                print!("{json}");
+                ExitCode::SUCCESS
+            }
+            (Format::Xlsx, Shown { json: Some(_), .. }) => {
+                let path = output.expect("checked before the query runs");
+                match crate::xlsx::write(&t, &parsed.display, commas, path) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("adzuki query: can't write {}: {e}", path.display());
+                        ExitCode::FAILURE
+                    }
+                }
+            }
+            // a PRINT: its entries as ledger text, in any format
+            (_, shown) => {
+                print!("{}", shown.text);
+                ExitCode::SUCCESS
+            }
+        },
         Err(e) => {
             eprintln!("{}: {}", e.kind.name(), e.message);
             ExitCode::FAILURE
@@ -99,6 +134,7 @@ fn dump_line(q: &str, a: &Result<(Table, Shown), Error>) -> String {
             "rows": t.rows.iter().map(|r| r.iter().map(canon).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "text": shown.text,
             "csv": shown.csv,
+            "json": shown.json,
         }),
         Err(e) => serde_json::json!({
             "q": q,
