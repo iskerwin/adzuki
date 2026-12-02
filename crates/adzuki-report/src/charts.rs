@@ -216,27 +216,10 @@ pub fn budgets(f: &Filtered, interval: Interval) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use adzuki_engine::{FileSource, SourceError, Stage, load};
-
-    struct One(&'static str);
-
-    impl FileSource for One {
-        fn read(&self, _: &str) -> Result<String, SourceError> {
-            Ok(self.0.to_owned())
-        }
-        fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
-            Ok(vec![pattern.to_owned()])
-        }
-        fn exists(&self, _: &str) -> bool {
-            false
-        }
-        fn walk(&self, _: &str) -> Result<Vec<adzuki_engine::WalkDir>, SourceError> {
-            Ok(Vec::new())
-        }
-    }
+    use crate::testing::ledger;
 
     fn net_worth_of(text: &'static str) -> String {
-        let ledger = load("/l.bean", &One(text), Stage::Full);
+        let ledger = ledger(text);
         let f = Filtered::new(&ledger, None);
         net_worth(&f, Interval::Year, &Conversion::Units)
     }

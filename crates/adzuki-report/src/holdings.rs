@@ -48,13 +48,15 @@ pub fn queries(f: &Filtered) -> [(&'static str, String); 3] {
 pub fn holdings(f: &Filtered) -> String {
     let tables: Vec<String> = queries(f)
         .iter()
-        .map(|(name, q)| {
-            let json = match compile(q) {
-                Ok(plan) => render::json(&exec::run(f.ledger, &plan)),
-                Err(e) => format!("{{\"error\":{}}}", render::json_string(&e.message)),
-            };
-            format!("\"{name}\":{json}")
-        })
+        .map(|(name, q)| format!("\"{name}\":{}", table(f, q)))
         .collect();
     format!("{{{}}}", tables.join(","))
+}
+
+/// A query's table as `adzuki query --format json` writes it, or `{"error": message}`.
+pub(crate) fn table(f: &Filtered, q: &str) -> String {
+    match compile(q) {
+        Ok(plan) => render::json(&exec::run(f.ledger, &plan)),
+        Err(e) => format!("{{\"error\":{}}}", render::json_string(&e.message)),
+    }
 }

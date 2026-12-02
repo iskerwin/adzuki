@@ -5,7 +5,7 @@ Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
 filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
 Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth, some accounts' interval totals and the budgets over a random interval, the statistics with
-Fava's, and (for three periods a round) the holdings with beanquery's for the same queries, every number as
+Fava's, and (for three periods a round) the holdings and the register with beanquery's for the same queries, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -59,7 +59,7 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
 
 TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
 REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal", "net-worth", "interval-totals",
-           "budgets", "statistics", "holdings")
+           "budgets", "statistics", "holdings", "register")
 
 
 def text(inv) -> dict:
@@ -114,7 +114,7 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 continue
             out.append({"period": period, "today": str(today), "range": r and [str(r.begin), str(r.end)]})
             filtered = FilteredLedger(fl, time=period) if period.strip() else FilteredLedger(fl)
-            # beanquery is slow: the holdings of three periods a round
+            # beanquery is slow: the holdings and the register of three periods a round
             holdings = None
             # deviation 12: an index within a run of same-date, same-type entries depends on the hash seed
             starts = []
@@ -186,10 +186,23 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 }
                 if holdings is not None:
                     reports["holdings"], holdings = holdings, None
+                    reports["register"] = {"journal": answer(fl.all_entries, fl.options,
+                                                             register_query(account, conv, r))}
                 out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
                             "unordered": unordered, "starts": starts,
                             "interval": interval_name, "accounts": ",".join(accounts), "reports": reports})
     return out
+
+
+def register_query(account: str, conv: str, r) -> str:
+    """The register's JOURNAL statement, as docs/reports.md defines it."""
+    q = "JOURNAL"
+    if account:
+        q += " '^{}(:|$)'".format(account.replace("'", "\\'"))
+    q += {"units": " AT units", "at_cost": " AT cost", "at_value": " AT value"}.get(conv, "")
+    if r is not None:
+        q += f" FROM OPEN ON {r.begin} CLOSE ON {r.end}"
+    return q
 
 
 def holdings_queries(options, r) -> list[tuple[str, str]]:
@@ -255,9 +268,9 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
         return f"{where}: adzuki failed"
     for name, want in case["reports"].items():
         have = got[name]
-        if name == "holdings":
+        if name in ("holdings", "register"):
             for k, w in want.items():
-                g = have[k]
+                g = have[k] if name == "holdings" else have
                 if "error" in w or "error" in g:
                     if ("error" in w) != ("error" in g):
                         return f"{name} {k} {where}: beanquery {w.get('error')}, adzuki {g.get('error')}"

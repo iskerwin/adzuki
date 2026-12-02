@@ -8,7 +8,10 @@ pub mod journal;
 pub mod options;
 pub mod period;
 pub mod prices;
+pub mod register;
 pub mod stats;
+#[cfg(test)]
+mod testing;
 pub mod tree;
 
 use std::sync::Arc;

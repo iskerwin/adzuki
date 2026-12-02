@@ -11,13 +11,13 @@ use adzuki_report::period::{self, Interval};
 use adzuki_report::{
     Filtered, account_journal, balance_sheet, balances, income_statement, trial_balance,
 };
-use adzuki_report::{charts, holdings, stats};
+use adzuki_report::{charts, holdings, register, stats};
 
 /// `adzuki report`'s arguments.
 #[derive(clap::Args)]
 pub struct Report {
     /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth, interval-totals,
-    /// budgets, statistics or holdings;
+    /// budgets, statistics, holdings or register;
     /// several, comma-separated, print a JSON object by name.
     name: String,
     /// The ledger.
@@ -31,7 +31,7 @@ pub struct Report {
     /// The day the relative periods (year, month-1, ...) are taken around; today in UTC by default.
     #[arg(long)]
     today: Option<String>,
-    /// The account, for the journal.
+    /// The account, for the journal and the register (every account when left out).
     #[arg(long)]
     account: Option<String>,
     /// The accounts, comma-separated, for interval totals.
@@ -114,6 +114,7 @@ fn report(
         "budgets" => charts::budgets(f, interval),
         "statistics" => stats::statistics(f, today),
         "holdings" => holdings::holdings(f),
+        "register" => register::register(f, args.account.as_deref(), conversion),
         "interval-totals" => {
             let accounts: Vec<&str> = args.accounts.as_deref()?.split(',').collect();
             charts::interval_totals(f, interval, &accounts, conversion)
