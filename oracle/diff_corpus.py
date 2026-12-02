@@ -42,6 +42,23 @@ def divides_by_zero(dump: dict) -> bool:
                for e in dump["errors"])
 
 
+def unread(errors) -> int:
+    """How many files or include patterns Beancount's loader couldn't read, from its errors (deviation 21: adzuki's
+    query and report then refuse the ledger)."""
+    return sum(type(e).__name__ == "LoadError" and ("does not match any files" in e.message
+                                                   or "does not exist" in e.message)
+               for e in errors)
+
+
+def refused(out: subprocess.CompletedProcess, n: int) -> str | None:
+    """None when adzuki refused a ledger with `n` unread files as deviation 21 says: it failed, printed nothing, and
+    named each; else how it didn't."""
+    named = sum(" not read: " in line for line in out.stderr.splitlines())
+    if out.returncode != 0 and not out.stdout and named == n:
+        return None
+    return f"{n} files unread: adzuki exited {out.returncode}, printed {len(out.stdout)} bytes, named {named}"
+
+
 def python_dump(ledger: Path, stage: str, dest: Path) -> str | None:
     """Dump in a child process; None on success, else why it failed."""
     pid = os.fork()

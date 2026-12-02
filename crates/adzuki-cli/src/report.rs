@@ -3,7 +3,6 @@
 use std::process::ExitCode;
 
 use adzuki_core::Date;
-use adzuki_engine::{FsSource, Stage, load};
 use adzuki_query::render::json_string;
 use adzuki_report::inventory::Conversion;
 use adzuki_report::options::FavaOptions;
@@ -54,7 +53,9 @@ pub fn run(args: &Report) -> ExitCode {
             }
         },
     };
-    let parsed = load(&crate::absolute(&args.ledger), &FsSource, Stage::Full);
+    let Some(parsed) = crate::load_whole(&args.ledger, "adzuki report") else {
+        return ExitCode::FAILURE;
+    };
     let fava = FavaOptions::new(parsed.directives.iter().map(|d| &**d));
     let range = match args.period.as_deref() {
         None => None,

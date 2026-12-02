@@ -33,6 +33,9 @@ pub struct Parsed {
     pub directives: Vec<Arc<Directive>>,
     /// Parse errors, and `LoadError`s at `<load>:0`, in the order Python reports them.
     pub errors: Vec<Error>,
+    /// The files and include patterns that weren't read: missing, unreadable, encrypted, or a glob that matched
+    /// nothing or failed, as absolute paths. A ledger with any is incomplete, so its totals are wrong.
+    pub unread: Vec<String>,
     /// The root file's options, with `operating_currency` gathered from all files.
     pub options: Options,
     /// The fractional digits of every amount in all files, by currency (`options["dcontext"]`).
@@ -236,6 +239,8 @@ pub(crate) struct Discovered {
     pub parses: Vec<Arc<FileParse>>,
     /// Parse errors and load errors, in the order Python reports them.
     pub errors: Vec<Error>,
+    /// See [`Parsed::unread`].
+    pub unread: Vec<String>,
     pub options: Options,
 }
 
@@ -263,6 +268,7 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
         files: Vec::new(),
         parses: Vec::new(),
         errors: Vec::new(),
+        unread: Vec::new(),
         options: Options::default(),
     };
     let mut queue = VecDeque::from([path::normalize(root)]);
@@ -282,12 +288,14 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
             Err(Refused::Source(SourceError::NotFound)) => {
                 out.errors
                     .push(load_error(format!("File \"{file}\" does not exist")));
+                out.unread.push(file);
                 continue;
             }
             Err(Refused::Source(e)) => {
                 out.errors.push(load_error(format!(
                     "File \"{file}\" could not be read: {e}"
                 )));
+                out.unread.push(file);
                 continue;
             }
             // Python decrypts these with gpg; adzuki cannot run gpg (iOS), so it
@@ -296,6 +304,7 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
                 out.errors.push(load_error(format!(
                     "File \"{file}\" is encrypted, which adzuki does not support"
                 )));
+                out.unread.push(file);
                 continue;
             }
         };
@@ -306,14 +315,20 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
         // a missing include is "does not match", not "does not exist".
         let cwd = path::dirname(&file).to_owned();
         for inc in parsed.options.includes() {
-            match files.glob(&path::join(&cwd, inc)) {
+            let pattern = path::join(&cwd, inc);
+            match files.glob(&pattern) {
                 Ok(m) if !m.is_empty() => queue.extend(m.into_iter().map(|p| path::normalize(&p))),
-                Ok(_) => out.errors.push(load_error(format!(
-                    "File glob \"{inc}\" does not match any files"
-                ))),
-                Err(e) => out
-                    .errors
-                    .push(load_error(format!("File glob \"{inc}\" failed: {e}"))),
+                Ok(_) => {
+                    out.errors.push(load_error(format!(
+                        "File glob \"{inc}\" does not match any files"
+                    )));
+                    out.unread.push(path::normalize(&pattern));
+                }
+                Err(e) => {
+                    out.errors
+                        .push(load_error(format!("File glob \"{inc}\" failed: {e}")));
+                    out.unread.push(path::normalize(&pattern));
+                }
             }
         }
         if let Some(OptValue::List(list)) = parsed.options.get("operating_currency") {
@@ -362,6 +377,7 @@ pub(crate) fn assemble(found: Discovered) -> Parsed {
         files: found.files,
         directives,
         errors: found.errors,
+        unread: found.unread,
         options: found.options,
         display,
     }
@@ -442,6 +458,8 @@ mod tests {
                 "Duplicate filename parsed: \"/l/a.bean\"",
             ]
         );
+        // a duplicate was read once; the missing include wasn't read at all
+        assert_eq!(d.unread, ["/l/gone.bean"]);
     }
 
     #[test]
@@ -455,6 +473,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["File \"/l/nope.bean\" does not exist"]
         );
+        assert_eq!(d.unread, ["/l/nope.bean"]);
     }
 
     #[test]
