@@ -23,7 +23,7 @@ import tempfile
 from decimal import Decimal
 from pathlib import Path
 
-from diff_corpus import ledgers
+from diff_corpus import ledgers, refused, unread
 from query_dump import answer
 from query_json import table_rows
 
@@ -228,7 +228,9 @@ def python_cases(ledger: Path, cases: int, seed: int, dest: Path) -> list[dict] 
     pid = os.fork()
     if pid == 0:
         try:
-            dest.write_text(json.dumps(fava_cases(ledger, cases, seed)))
+            from beancount import loader
+            n = unread(loader.load_file(str(ledger))[1])
+            dest.write_text(json.dumps([{"unread": n}] if n else fava_cases(ledger, cases, seed)))
             os._exit(0)
         except BaseException as e:  # noqa: BLE001 - any Python failure is reported, not raised
             dest.write_text(f"{type(e).__name__}: {e}")
@@ -255,6 +257,9 @@ def adzuki(binary: Path, ledger: Path, name: str, case: dict):
 
 
 def check(binary: Path, ledger: Path, case: dict) -> str | None:
+    if "unread" in case:
+        out = subprocess.run([binary, "report", "trial-balance", ledger], capture_output=True, text=True)
+        return refused(out, case["unread"])
     if "range" in case:
         got = adzuki(binary, ledger, "period", case)
         got = got if got in ("error", None) else [got["begin"], got["end"]]

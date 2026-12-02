@@ -2,7 +2,6 @@
 
 use std::process::ExitCode;
 
-use adzuki_engine::{FsSource, Stage, load};
 use adzuki_query::Value;
 use adzuki_query::compile::{Error, compile};
 use adzuki_query::exec::{Table, run as execute};
@@ -44,7 +43,9 @@ pub fn run(
         eprintln!("adzuki query: a ledger is needed");
         return ExitCode::FAILURE;
     };
-    let parsed = load(&crate::absolute(ledger), &FsSource, Stage::Full);
+    let Some(parsed) = crate::load_whole(ledger, "adzuki query") else {
+        return ExitCode::FAILURE;
+    };
     let commas = parsed.options.truthy("render_commas");
     let answer = |q: &str| {
         compile(q).map(|plan| {

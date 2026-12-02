@@ -201,6 +201,20 @@ fn main() -> ExitCode {
     }
 }
 
+/// The ledger, loaded fully, when every file it names was read; else each file or pattern it couldn't read, on
+/// stderr, after `command`. A report from part of a ledger would print totals that look right but are short.
+pub(crate) fn load_whole(ledger: &str, command: &str) -> Option<adzuki_engine::Parsed> {
+    let parsed = load(&absolute(ledger), &FsSource, Stage::Full);
+    if parsed.unread.is_empty() {
+        return Some(parsed);
+    }
+    for path in &parsed.unread {
+        eprintln!("{command}: not read: {path}");
+    }
+    eprintln!("{command}: the ledger wasn't read in full, so nothing is reported");
+    None
+}
+
 fn absolute(p: &str) -> String {
     std::path::absolute(p).map_or_else(|_| p.to_owned(), |a| a.to_string_lossy().into_owned())
 }

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from beancount import loader
 
-from diff_corpus import ledgers
+from diff_corpus import ledgers, refused, unread
 from query_diff import difference
 from query_dump import answer
 
@@ -31,8 +31,9 @@ def python_answer(ledger: Path, dest: Path) -> dict | str:
     pid = os.fork()
     if pid == 0:
         try:
-            entries, _, options = loader.load_file(str(ledger))
-            dest.write_text(json.dumps(answer(entries, options, QUERY), ensure_ascii=False))
+            entries, errors, options = loader.load_file(str(ledger))
+            dest.write_text(json.dumps({**answer(entries, options, QUERY), "unread": unread(errors)},
+                                       ensure_ascii=False))
             os._exit(0)
         except BaseException as e:  # noqa: BLE001 - any Python failure is reported, not raised
             dest.write_text(f"{type(e).__name__}: {e}")
@@ -68,8 +69,11 @@ def main() -> int:
                 undefined.append((ledger, want))
                 continue
             out = subprocess.run([a.adzuki, "query", ledger, "--dump", queries], capture_output=True, text=True)
-            got = json.loads(out.stdout) if out.returncode == 0 else {"q": QUERY, "error": {"kind": out.stderr}}
-            d = difference(want, got, messages=True, text=True)
+            if want["unread"]:
+                d = refused(out, want["unread"])
+            else:
+                got = json.loads(out.stdout) if out.returncode == 0 else {"q": QUERY, "error": {"kind": out.stderr}}
+                d = difference(want, got, messages=True, text=True)
             if d:
                 differ.append((ledger, d))
             else:

@@ -250,6 +250,7 @@ impl<S: FileSource> Db<S> {
             files: found.files,
             directives: Vec::new(),
             errors: found.errors,
+            unread: found.unread,
             options: found.options,
         };
         if stage == Stage::Parse {
