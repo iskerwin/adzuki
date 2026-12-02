@@ -43,7 +43,9 @@ Strings are escaped as JSON requires and otherwise written as they are (UTF-8, n
 ## Excel (`--format xlsx --output FILE`)
 
 An `.xlsx` workbook with one sheet, `Result`: the column names in row 1, then one row per result row. `--output` is
-required; adzuki never writes a workbook to stdout.
+required; adzuki never writes a workbook to stdout. It must name a new file: adzuki writes the workbook to a temporary
+file beside it and only then links it there, failing if anything already is, so an existing file (the ledger's own,
+given by mistake) is never replaced and the path never holds half a workbook.
 
 | Value | Cell |
 |---|---|
