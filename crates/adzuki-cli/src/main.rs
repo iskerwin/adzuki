@@ -2,6 +2,7 @@ mod add;
 mod check;
 mod doctor;
 mod dump;
+mod lint;
 mod query;
 mod report;
 mod xlsx;
@@ -128,6 +129,8 @@ enum Command {
     },
     /// A report over a ledger (docs/reports.md).
     Report(report::Report),
+    /// Check a ledger against the rules beyond Beancount's validation that it turns on (docs/lint.md).
+    Lint(lint::Lint),
 }
 
 fn main() -> ExitCode {
@@ -147,6 +150,7 @@ fn main() -> ExitCode {
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
         Command::Report(r) => report::run(&r),
+        Command::Lint(l) => lint::run(&l),
         Command::Doctor(d) => doctor::run(d),
         Command::Add {
             ledger,

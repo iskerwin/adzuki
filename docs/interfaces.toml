@@ -19,9 +19,14 @@ files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "
 hash = "6f5786ccb3ce6084"
 
 [interface.diagnostics]
-version = "0.1.0"
+version = "0.2.0"
 files = ["crates/adzuki-diag/src/lib.rs"]
-hash = "fb0abb7f6d7aa990"
+hash = "48224fedc06889da"
+
+[interface.lint]
+version = "0.1.0"
+files = ["crates/adzuki-diag/src/lint.rs"]
+hash = "41ac303840e818e8"
 
 [interface.query]
 version = "0.9.0"

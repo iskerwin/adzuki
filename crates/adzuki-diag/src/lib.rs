@@ -5,6 +5,9 @@
 //! file, line, English message), so `dump`, the oracle and `--format beancount` don't change.
 
 pub mod doctor;
+pub mod lint;
+#[cfg(test)]
+mod testing;
 
 use std::collections::HashMap;
 use std::ops::Range;
