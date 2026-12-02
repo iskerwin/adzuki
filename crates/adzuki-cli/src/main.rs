@@ -128,7 +128,7 @@ enum Command {
     },
     /// A report over a ledger (docs/reports.md).
     Report {
-        /// The report: trial-balance, balances, balance-sheet or income-statement; several, comma-separated, print
+        /// The report: trial-balance, balances, balance-sheet, income-statement or journal; several, comma-separated, print
         /// a JSON object by name.
         name: String,
         /// The ledger.
@@ -142,6 +142,9 @@ enum Command {
         /// The day the relative periods (year, month-1, ...) are taken around; today in UTC by default.
         #[arg(long)]
         today: Option<String>,
+        /// The account, for the journal.
+        #[arg(long)]
+        account: Option<String>,
     },
 }
 
@@ -167,12 +170,14 @@ fn main() -> ExitCode {
             period,
             conversion,
             today,
+            account,
         } => report::run(
             &name,
             &ledger,
             period.as_deref(),
             &conversion,
             today.as_deref(),
+            account.as_deref(),
         ),
         Command::Doctor(d) => doctor::run(d),
         Command::Add {

@@ -1,6 +1,8 @@
 //! Reports over a ledger (docs/reports.md): each equal to Fava's or beanquery's for the same ledger and parameters.
 
 pub mod inventory;
+pub mod journal;
+pub mod options;
 pub mod period;
 pub mod prices;
 pub mod tree;
@@ -12,6 +14,7 @@ use adzuki_core::data::Directive;
 use adzuki_engine::Parsed;
 
 use crate::inventory::Conversion;
+use crate::options::FavaOptions;
 use crate::period::DateRange;
 use crate::prices::Prices;
 use crate::tree::{Tree, View};
@@ -22,6 +25,7 @@ pub struct Filtered<'a> {
     pub entries: Vec<Arc<Directive>>,
     pub range: Option<DateRange>,
     pub prices: Prices,
+    pub fava: FavaOptions,
 }
 
 impl<'a> Filtered<'a> {
@@ -41,6 +45,7 @@ impl<'a> Filtered<'a> {
             entries,
             range,
             prices: Prices::new(ledger.directives.iter().map(|d| &**d)),
+            fava: FavaOptions::new(ledger.directives.iter().map(|d| &**d)),
         }
     }
 
@@ -86,6 +91,11 @@ pub fn balance_sheet(f: &Filtered, conversion: &Conversion) -> String {
         tree.json(liabilities, &view),
         tree.json(equity, &view)
     )
+}
+
+/// The journal of `account`, with its subaccounts unless Fava's `account-journal-include-children` is false.
+pub fn account_journal(f: &Filtered, account: &str, conversion: &Conversion) -> String {
+    journal::journal(f, account, f.fava.journal_children, conversion)
 }
 
 /// The income statement: Income, the net profit, Expenses.

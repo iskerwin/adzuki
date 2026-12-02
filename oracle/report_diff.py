@@ -4,7 +4,7 @@ Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
 filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
-Fava's `parse_date`, and the trial balance, balances, balance sheet and income statement with Fava's, every number as
+Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement and a random account's journal with Fava's, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -55,7 +55,7 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
 
 
 TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
-REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement")
+REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal")
 
 
 def text(inv) -> dict:
@@ -109,6 +109,9 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                     return node(n.serialise(c, fl.prices, filtered.end_date, with_cost=conv == "at_value"))
 
                 tree, closed = filtered.root_tree, filtered.root_tree_closed
+                account = rng.choice([*sorted(tree), "", "Assets:Nowhere"] if len(tree) > 1 else [""])
+                journal = fl.account_journal(filtered, account, c,
+                                             with_children=fl.fava_options.account_journal_include_children)
                 reports = {
                     "trial-balance": show(tree.get("")),
                     "balances": {a: text(c.apply(n.balance, fl.prices, filtered.end_date)) for a, n in tree.items()},
@@ -116,8 +119,11 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                     "income-statement": [show(tree.get(opts["name_income"])),
                                          show(tree.net_profit(opts, "Net Profit")),
                                          show(tree.get(opts["name_expenses"]))],
+                    "journal": [{"index": i, "date": str(e.date), "type": type(e).__name__, "change": text(ch),
+                                 "balance": text(b)} for i, e, ch, b in journal],
                 }
-                out.append({"period": period, "today": str(today), "conversion": conv, "reports": reports})
+                out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
+                            "reports": reports})
     return out
 
 
@@ -143,6 +149,8 @@ def adzuki(binary: Path, ledger: Path, name: str, case: dict):
     args = [binary, "report", name, ledger, "--conversion", case.get("conversion", "at_cost"), "--today", case["today"]]
     if period.strip():
         args += ["--period", period]
+    if "account" in case:
+        args += ["--account", case["account"]]
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
         return "error"
@@ -157,7 +165,7 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
             return f"period {case['period']!r} (today {case['today']}): Fava {case['range']}, adzuki {got}"
         return None
     got = adzuki(binary, ledger, ",".join(REPORTS), case)
-    where = f"{case['period']!r} {case['conversion']} (today {case['today']})"
+    where = f"{case['period']!r} {case['conversion']} (today {case['today']}, account {case['account']!r})"
     if got == "error":
         return f"{where}: adzuki failed"
     for name, want in case["reports"].items():
@@ -167,6 +175,13 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
             if have != want:
                 diff = sorted(a for a in want.keys() | have.keys() if want.get(a) != have.get(a))
                 return f"{name} {where}: {diff[0]!r}: Fava {want.get(diff[0])}, adzuki {have.get(diff[0])}"
+            continue
+        if name == "journal":
+            have = [{**r, "change": text(r["change"]), "balance": text(r["balance"])} for r in have]
+            if have != want:
+                bad = next((i for i, (w, g) in enumerate(zip(want, have)) if w != g), min(len(want), len(have)))
+                return (f"{name} {where}: {len(want)} rows in Fava, {len(have)} in adzuki; row {bad}: "
+                        f"Fava {want[bad] if bad < len(want) else None}, adzuki {have[bad] if bad < len(have) else None}")
             continue
         trees = [have] if name == "trial-balance" else have
         wants = [want] if name == "trial-balance" else want

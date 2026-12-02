@@ -3,6 +3,8 @@
 
 2019-01-01 custom "fava-option" "fiscal-year-end" "02-30"
 2019-01-01 custom "fava-option" "fiscal_year_end" "15-31"
+2019-01-01 custom "fava-option" "account_journal_include_children" "False"
+2019-01-02 custom "fava-option" "account-journal-include-children" "True"
 
 2019-01-01 open Assets:Bank:Checking   EUR
 2019-01-01 open Assets:Broker          "STRICT"

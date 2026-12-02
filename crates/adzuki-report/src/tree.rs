@@ -196,7 +196,7 @@ impl View<'_> {
 }
 
 /// Totals as a JSON object by currency, sorted, each number exact.
-fn totals_json(t: &Totals) -> String {
+pub(crate) fn totals_json(t: &Totals) -> String {
     let sorted: BTreeMap<&String, &Decimal> = t.iter().collect();
     let items: Vec<String> = sorted
         .iter()

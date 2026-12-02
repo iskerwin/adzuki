@@ -1,7 +1,7 @@
 # Reports (M4b)
 
-`adzuki report NAME LEDGER [--period P] [--conversion C] [--today D] [--interval I] [--format text|json]` computes
-a report over a ledger. Each report's numbers equal its reference's for the same ledger and parameters (plan.md, M4b): Fava
+`adzuki report NAME LEDGER [--period P] [--conversion C] [--today D] [--account A] [--interval I] [--format
+text|json]` computes a report over a ledger. Each report's numbers equal its reference's for the same ledger and parameters (plan.md, M4b): Fava
 1.31, pinned in `oracle/` and called through its Python API (`FavaLedger` and its filtered ledgers, not the web
 endpoints), or beanquery. `--format json` is what the oracle compares; numbers are exact decimals, written as
 Python's `str(Decimal)`, and compared as text. Several names, comma-separated, print one JSON object by name, from
@@ -22,7 +22,8 @@ by currency, the children sorted by name; with `--conversion at_value` each node
   --period P` prints the range, which `oracle/report_diff.py` checks against Fava's `parse_date`, with a "today"
   picked in each ledger's span. Fava's `fiscal-year-end` option (`custom "fava-option" "fiscal-year-end" "03-31"`, the
   key also as `fiscal_year_end`, the last valid one) sets the fiscal year; `oracle/ledgers/fiscal*.beancount` cover a
-  year ending March 31, one ending June 15 (no fiscal quarters) and one ending in the next calendar year. Non-ASCII digits and
+  year ending March 31, one ending June 15 (no fiscal quarters) and one ending in the next calendar year, and two of
+  them set `account-journal-include-children`. Non-ASCII digits and
   spaces are not read (deviations.md, 19).
 - `--conversion C`: how a balance is shown, as Fava's conversions: `at_cost` (default; a lot by its cost),
   `at_value` (by the price of its cost currency on the period's last day, else at cost), `units`, or a list of
@@ -42,7 +43,7 @@ by currency, the children sorted by name; with `--conversion at_value` each node
 | Balances | `balances` | Each account's own balance, converted (an object by account) | Fava `root_tree`, each node's `balance` |
 | Balance sheet | `balance-sheet` | Assets, Liabilities and Equity, with the period closed into Equity: conversions, unrealized gains and current earnings, each account made even when empty (three nodes) | Fava's balance sheet: `root_tree_closed`, the three roots |
 | Income statement | `income-statement` | Income, net profit (an account `Net Profit` of its own: Income plus Expenses), Expenses (three nodes) | Fava's income statement: `root_tree` Income and Expenses, `net_profit(options, "Net Profit")` |
-| Journal | `journal` | Every entry of an account (or all), with the running balance | Fava `account_journal` |
+| Journal | `journal` | Every entry of the period that touches `--account A` (its postings, with its subaccounts' unless Fava's `account-journal-include-children` is false; or, without postings, an account it names), as `{index, date, type, change, balance}`: `index` counts the period's entries without prices, `change` and `balance` are converted on the entry's date | Fava `account_journal` |
 | Register | `register` | Every posting, with its running balance | beanquery `JOURNAL` |
 | Net worth over time | `net-worth` | Assets and Liabilities at the end of each interval, per currency of the conversion | Fava `charts.net_worth` |
 | Interval totals | (part of income statement and cash flow) | Each interval's change of a set of accounts | Fava `charts.interval_totals` |
