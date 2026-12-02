@@ -5,9 +5,10 @@ use std::process::ExitCode;
 use adzuki_core::Date;
 use adzuki_core::data::{Kind, MetaValue};
 use adzuki_engine::{FsSource, Parsed, Stage, load};
+use adzuki_query::render::json_string;
 use adzuki_report::inventory::Conversion;
 use adzuki_report::period::{self, END_OF_YEAR, FiscalYearEnd};
-use adzuki_report::{Filtered, trial_balance};
+use adzuki_report::{Filtered, balance_sheet, balances, income_statement, trial_balance};
 
 pub fn run(
     name: &str,
@@ -39,19 +40,40 @@ pub fn run(
     };
     let filtered = Filtered::new(&parsed, range);
     let conversion = Conversion::parse(conversion);
-    match name {
-        "trial-balance" => println!("{}", trial_balance(&filtered, &conversion)),
-        // the period's range, to check against Fava's parse
-        "period" => match range {
-            Some(r) => println!("{{\"begin\":\"{}\",\"end\":\"{}\"}}", r.begin, r.end),
-            None => println!("null"),
-        },
-        _ => {
-            eprintln!("adzuki report: no report {name}");
+    let mut out = Vec::new();
+    for n in name.split(',') {
+        let Some(json) = report(n, &filtered, &conversion) else {
+            eprintln!("adzuki report: no report {n}");
             return ExitCode::FAILURE;
-        }
+        };
+        out.push((n, json));
+    }
+    if let [(_, json)] = out.as_slice() {
+        println!("{json}");
+    } else {
+        let items: Vec<String> = out
+            .iter()
+            .map(|(n, json)| format!("{}:{json}", json_string(n)))
+            .collect();
+        println!("{{{}}}", items.join(","));
     }
     ExitCode::SUCCESS
+}
+
+/// The report `name` as JSON.
+fn report(name: &str, f: &Filtered, conversion: &Conversion) -> Option<String> {
+    Some(match name {
+        "trial-balance" => trial_balance(f, conversion),
+        "balances" => balances(f, conversion),
+        "balance-sheet" => balance_sheet(f, conversion),
+        "income-statement" => income_statement(f, conversion),
+        // the period's range, to check against Fava's parse
+        "period" => match f.range {
+            Some(r) => format!("{{\"begin\":\"{}\",\"end\":\"{}\"}}", r.begin, r.end),
+            None => "null".to_owned(),
+        },
+        _ => return None,
+    })
 }
 
 fn date(s: &str) -> Option<Date> {

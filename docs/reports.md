@@ -4,7 +4,12 @@
 a report over a ledger. Each report's numbers equal its reference's for the same ledger and parameters (plan.md, M4b): Fava
 1.31, pinned in `oracle/` and called through its Python API (`FavaLedger` and its filtered ledgers, not the web
 endpoints), or beanquery. `--format json` is what the oracle compares; numbers are exact decimals, written as
-Python's `str(Decimal)`, and compared as text.
+Python's `str(Decimal)`, and compared as text. Several names, comma-separated, print one JSON object by name, from
+one load of the ledger.
+
+A tree report's node is `{"account", "balance", "balance_children", "children", "has_txns"}`, each balance an object
+by currency, the children sorted by name; with `--conversion at_value` each node also has `cost` and
+`cost_children`, its balances at cost, as Fava's pages show them.
 
 ## Parameters
 
@@ -33,10 +38,10 @@ Python's `str(Decimal)`, and compared as text.
 
 | Report | `NAME` | What it shows | Oracle |
 |---|---|---|---|
-| Trial balance | `trial-balance` | Every account's balance and its subtree's, the root first | Fava `root_tree.get("")` serialised with the conversion, prices and the period's last day |
-| Balances | `balances` | One row per account, its own balance | Fava `root_tree`, each node's `balance` |
-| Balance sheet | `balance-sheet` | Assets, Liabilities and Equity, with the period closed into Equity (current earnings, conversions, unrealized gains) | Fava `root_tree_closed`, the three roots |
-| Income statement | `income-statement` | Income, net profit, Expenses | Fava `root_tree` Income and Expenses, `net_profit` |
+| Trial balance | `trial-balance` | Every account's balance and its subtree's, the root first (one node) | Fava's trial balance: `root_tree.get("")` serialised with the conversion, prices and the period's last day |
+| Balances | `balances` | Each account's own balance, converted (an object by account) | Fava `root_tree`, each node's `balance` |
+| Balance sheet | `balance-sheet` | Assets, Liabilities and Equity, with the period closed into Equity: conversions, unrealized gains and current earnings, each account made even when empty (three nodes) | Fava's balance sheet: `root_tree_closed`, the three roots |
+| Income statement | `income-statement` | Income, net profit (an account `Net Profit` of its own: Income plus Expenses), Expenses (three nodes) | Fava's income statement: `root_tree` Income and Expenses, `net_profit(options, "Net Profit")` |
 | Journal | `journal` | Every entry of an account (or all), with the running balance | Fava `account_journal` |
 | Register | `register` | Every posting, with its running balance | beanquery `JOURNAL` |
 | Net worth over time | `net-worth` | Assets and Liabilities at the end of each interval, per currency of the conversion | Fava `charts.net_worth` |

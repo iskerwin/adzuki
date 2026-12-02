@@ -53,6 +53,17 @@ impl<K: Hash + Eq + Clone> Counter<K> {
         }
     }
 
+    /// `counter[key] = number`, as a dict built from pairs: the number as it is, last when the key is new.
+    pub fn set(&mut self, key: &K, number: Decimal) {
+        match self.index.get(key) {
+            Some(&i) => self.slots[i] = Some((key.clone(), number)),
+            None => {
+                self.index.insert(key.clone(), self.slots.len());
+                self.slots.push(Some((key.clone(), number)));
+            }
+        }
+    }
+
     /// Each of `other`'s numbers added, in its order; into an empty counter, copied as they are (`dict.update`).
     pub fn add_counter(&mut self, other: &Self) {
         if self.is_empty() {
@@ -62,6 +73,15 @@ impl<K: Hash + Eq + Clone> Counter<K> {
         for (k, n) in other.iter() {
             self.add(k, *n);
         }
+    }
+
+    /// `-counter`: each number negated, in the same order.
+    pub fn neg(&self) -> Self {
+        let mut out = self.clone();
+        for (_, n) in out.slots.iter_mut().flatten() {
+            *n = -*n;
+        }
+        out
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&K, &Decimal)> {

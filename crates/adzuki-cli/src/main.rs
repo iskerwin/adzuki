@@ -128,7 +128,8 @@ enum Command {
     },
     /// A report over a ledger (docs/reports.md).
     Report {
-        /// The report: trial-balance.
+        /// The report: trial-balance, balances, balance-sheet or income-statement; several, comma-separated, print
+        /// a JSON object by name.
         name: String,
         /// The ledger.
         ledger: String,

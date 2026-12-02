@@ -3,8 +3,9 @@
 Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N]
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
-filter syntax, the relative forms around a day picked in the ledger's span) and conversions; each case compares the period's range with
-Fava's `parse_date` and the trial balance with Fava's root tree, every number as text. Python runs in a forked child
+filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
+Fava's `parse_date`, and the trial balance, balances, balance sheet and income statement with Fava's, every number as
+text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
 
@@ -24,10 +25,11 @@ from pathlib import Path
 from diff_corpus import ledgers
 
 
-def periods(rng: random.Random, first: int, last: int) -> list[str]:
-    """Time filter texts around the ledger's years: every form Fava reads, ranges, variables, and a few it rejects."""
+def periods(rng: random.Random, years: list[int]) -> list[str]:
+    """Time filter texts around the years of the ledger's entries (picked as often as they have entries): every form
+    Fava reads, ranges, variables, and a few it rejects."""
     def year() -> int:
-        return rng.randint(first - 1, last + 1)
+        return rng.choice(years) + rng.choice([-1, 0, 0, 0, 1])
 
     def atom() -> str:
         y = year()
@@ -52,17 +54,25 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
     return out
 
 
+TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
+REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement")
+
+
+def text(inv) -> dict:
+    return {c: str(x) for c, x in inv.items()}
+
+
 def node(n) -> dict:
-    """A Fava tree node, every number as text."""
-    return {"account": n.account, "balance": {c: str(x) for c, x in n.balance.items()},
-            "balance_children": {c: str(x) for c, x in n.balance_children.items()},
-            "children": [node(c) for c in n.children], "has_txns": n.has_txns}
+    """A Fava serialised tree node, every number as text; costs only when shown (`at_value`)."""
+    out = {"account": n.account, "children": [node(c) for c in n.children], "has_txns": n.has_txns}
+    out.update({k: text(getattr(n, k)) for k in TREE_KEYS if getattr(n, k) is not None})
+    return out
 
 
 def ours(n: dict) -> dict:
-    return {"account": n["account"], "balance": {c: str(x) for c, x in n["balance"].items()},
-            "balance_children": {c: str(x) for c, x in n["balance_children"].items()},
-            "children": [ours(c) for c in n["children"]], "has_txns": n["has_txns"]}
+    out = {"account": n["account"], "children": [ours(c) for c in n["children"]], "has_txns": n["has_txns"]}
+    out.update({k: text(n[k]) for k in TREE_KEYS if k in n})
+    return out
 
 
 def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
@@ -78,12 +88,12 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
     currencies = sorted({p.units.currency for e in fl.all_entries if isinstance(e, data.Transaction)
                          for p in e.postings if p.units is not None and isinstance(p.units.currency, str)})
     rng = random.Random(f"{seed}:{ledger.name}")
-    today = datetime.date.fromordinal(rng.randint(min(dates).toordinal(), max(dates).toordinal()))
+    today = rng.choice(dates)
     # parse_date reads the name it imported; the relative periods are taken around `today` on both sides
     date_parser.local_today = lambda: today
     out = []
     for _ in range(cases):
-        for period in periods(rng, min(years), max(years)):
+        for period in periods(rng, years):
             try:
                 r = date_parser.parse_date(period, fl.fava_options.fiscal_year_end) if period.strip() else None
             except Exception:  # noqa: BLE001 - Fava rejects it: so must adzuki
@@ -91,9 +101,23 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 continue
             out.append({"period": period, "today": str(today), "range": r and [str(r.begin), str(r.end)]})
             filtered = FilteredLedger(fl, time=period) if period.strip() else FilteredLedger(fl)
+            opts = fl.options
             for conv in conversions(rng, currencies):
-                tree = filtered.root_tree.get("").serialise(conversion_from_str(conv), fl.prices, filtered.end_date)
-                out.append({"period": period, "today": str(today), "conversion": conv, "trial": node(tree)})
+                c = conversion_from_str(conv)
+
+                def show(n, c=c):
+                    return node(n.serialise(c, fl.prices, filtered.end_date, with_cost=conv == "at_value"))
+
+                tree, closed = filtered.root_tree, filtered.root_tree_closed
+                reports = {
+                    "trial-balance": show(tree.get("")),
+                    "balances": {a: text(c.apply(n.balance, fl.prices, filtered.end_date)) for a, n in tree.items()},
+                    "balance-sheet": [show(closed.get(opts[k])) for k in ("name_assets", "name_liabilities", "name_equity")],
+                    "income-statement": [show(tree.get(opts["name_income"])),
+                                         show(tree.net_profit(opts, "Net Profit")),
+                                         show(tree.get(opts["name_expenses"]))],
+                }
+                out.append({"period": period, "today": str(today), "conversion": conv, "reports": reports})
     return out
 
 
@@ -132,12 +156,24 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
         if got != case["range"]:
             return f"period {case['period']!r} (today {case['today']}): Fava {case['range']}, adzuki {got}"
         return None
-    got = adzuki(binary, ledger, "trial-balance", case)
+    got = adzuki(binary, ledger, ",".join(REPORTS), case)
+    where = f"{case['period']!r} {case['conversion']} (today {case['today']})"
     if got == "error":
-        return f"trial balance {case['period']!r} {case['conversion']} (today {case['today']}): adzuki failed"
-    got = ours(got)
-    if got != case["trial"]:
-        return f"trial balance {case['period']!r} {case['conversion']} (today {case['today']}): {first_difference(case['trial'], got)}"
+        return f"{where}: adzuki failed"
+    for name, want in case["reports"].items():
+        have = got[name]
+        if name == "balances":
+            have = {a: text(b) for a, b in have.items()}
+            if have != want:
+                diff = sorted(a for a in want.keys() | have.keys() if want.get(a) != have.get(a))
+                return f"{name} {where}: {diff[0]!r}: Fava {want.get(diff[0])}, adzuki {have.get(diff[0])}"
+            continue
+        trees = [have] if name == "trial-balance" else have
+        wants = [want] if name == "trial-balance" else want
+        for w, g in zip(wants, trees, strict=True):
+            g = ours(g)
+            if g != w:
+                return f"{name} {where}: {first_difference(w, g)}"
     return None
 
 
@@ -145,9 +181,9 @@ def first_difference(want: dict, got: dict) -> str:
     if want["account"] != got["account"] or len(want["children"]) != len(got["children"]):
         return (f"{want['account']!r}: children {[c['account'] for c in want['children']]} in Fava, "
                 f"{[c['account'] for c in got['children']]} in adzuki")
-    for k in ("balance", "balance_children", "has_txns"):
-        if want[k] != got[k]:
-            return f"{want['account']!r} {k}: Fava {want[k]}, adzuki {got[k]}"
+    for k in (*TREE_KEYS, "has_txns"):
+        if want.get(k) != got.get(k):
+            return f"{want['account']!r} {k}: Fava {want.get(k)}, adzuki {got.get(k)}"
     for w, g in zip(want["children"], got["children"]):
         if w != g:
             return first_difference(w, g)

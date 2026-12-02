@@ -7,6 +7,8 @@ use adzuki_core::data::{Directive, Kind, Maybe, PostingCost};
 use adzuki_core::{Date, Decimal};
 use adzuki_query::render::json_string;
 
+use adzuki_syntax::options::Options;
+
 use crate::inventory::{Balance, Conversion, Totals};
 use crate::prices::Prices;
 
@@ -94,28 +96,99 @@ impl Tree {
         }
     }
 
-    /// The account's node as JSON: its balances converted, its children sorted by name. An account not in the tree
-    /// is an empty node, as Fava's `get` gives.
-    pub fn json(
-        &self,
-        name: &str,
-        conversion: &Conversion,
-        prices: &Prices,
-        date: Option<Date>,
-    ) -> String {
-        let empty = Node::default();
-        let n = self.nodes.get(name).unwrap_or(&empty);
+    /// The node of an account; an account not in the tree is an empty node, as Fava's `get` gives.
+    fn node(&self, name: &str) -> &Node {
+        static EMPTY: std::sync::LazyLock<Node> = std::sync::LazyLock::new(Node::default);
+        self.nodes.get(name).unwrap_or(&EMPTY)
+    }
+
+    /// The account's subtree as JSON (`serialise`): its balances converted, its children sorted by name.
+    pub fn json(&self, name: &str, view: &View) -> String {
+        let n = self.node(name);
         let mut children: Vec<&String> = n.children.iter().collect();
         children.sort();
-        let children: Vec<String> = children
+        let children: Vec<String> = children.iter().map(|c| self.json(c, view)).collect();
+        view.node_json(name, n, &children)
+    }
+
+    /// `cap`: the period closed into Equity, as Fava's balance sheet shows it. Conversions are booked to the current
+    /// conversions account, what is left (unrealized gains) to the unrealized gains account, and Income and Expenses
+    /// to current earnings. Each is inserted even when empty.
+    pub fn cap(&mut self, options: &Options) {
+        let [_, _, equity, income, expenses] = options.root_names();
+        let leaf = |o: &str| format!("{equity}:{}", options.str(o).unwrap_or(""));
+        let mut conversions = Balance::default();
+        for (currency, n) in Conversion::AtCost
+            .apply(&self.node("").balance_children, &Prices::default(), None)
             .iter()
-            .map(|c| self.json(c, conversion, prices, date))
+        {
+            conversions.set(&(currency.clone(), None), -*n);
+        }
+        self.insert(&leaf("account_current_conversions"), &conversions);
+        let unrealized = self.node("").balance_children.neg();
+        self.insert(&leaf("account_unrealized_gains"), &unrealized);
+        let earnings = leaf("account_current_earnings");
+        let b = self.node(income).balance_children.clone();
+        self.insert(&earnings, &b);
+        let b = self.node(expenses).balance_children.clone();
+        self.insert(&earnings, &b);
+    }
+
+    /// `net_profit`: Income and Expenses summed into one account of its own, as JSON.
+    pub fn net_profit(&self, options: &Options, name: &str, view: &View) -> String {
+        let [_, _, _, income, expenses] = options.root_names();
+        let mut sum = self.node(income).balance_children.clone();
+        sum.add_counter(&self.node(expenses).balance_children);
+        let mut t = Self {
+            nodes: HashMap::new(),
+        };
+        t.make("");
+        t.insert(name, &sum);
+        t.json(name, view)
+    }
+
+    /// Each account's own balance, converted, as a JSON object by account.
+    pub fn balances_json(&self, view: &View) -> String {
+        let sorted: BTreeMap<&String, &Node> = self.nodes.iter().collect();
+        let items: Vec<String> = sorted
+            .iter()
+            .map(|(a, n)| format!("{}:{}", json_string(a), view.totals(&n.balance)))
             .collect();
+        format!("{{{}}}", items.join(","))
+    }
+}
+
+/// How a report shows balances: the conversion, the prices and the day they are taken on, and whether each node also
+/// shows its cost (Fava does with the `at_value` conversion).
+pub struct View<'a> {
+    pub conversion: &'a Conversion,
+    pub prices: &'a Prices,
+    pub date: Option<Date>,
+    pub with_cost: bool,
+}
+
+impl View<'_> {
+    fn totals(&self, b: &Balance) -> String {
+        totals_json(&self.conversion.apply(b, self.prices, self.date))
+    }
+
+    fn node_json(&self, name: &str, n: &Node, children: &[String]) -> String {
+        let cost = if self.with_cost {
+            let at_cost =
+                |b: &Balance| totals_json(&Conversion::AtCost.apply(b, self.prices, None));
+            format!(
+                ",\"cost\":{},\"cost_children\":{}",
+                at_cost(&n.balance),
+                at_cost(&n.balance_children)
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "{{\"account\":{},\"balance\":{},\"balance_children\":{},\"children\":[{}],\"has_txns\":{}}}",
+            "{{\"account\":{},\"balance\":{},\"balance_children\":{},\"children\":[{}],\"has_txns\":{}{cost}}}",
             json_string(name),
-            totals_json(&conversion.apply(&n.balance, prices, date)),
-            totals_json(&conversion.apply(&n.balance_children, prices, date)),
+            self.totals(&n.balance),
+            self.totals(&n.balance_children),
             children.join(","),
             n.has_txns
         )

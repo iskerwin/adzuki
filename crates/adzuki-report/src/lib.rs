@@ -14,7 +14,7 @@ use adzuki_engine::Parsed;
 use crate::inventory::Conversion;
 use crate::period::DateRange;
 use crate::prices::Prices;
-use crate::tree::Tree;
+use crate::tree::{Tree, View};
 
 /// A ledger seen through Fava's filters: the period's entries, and the prices of the whole ledger.
 pub struct Filtered<'a> {
@@ -52,9 +52,51 @@ impl<'a> Filtered<'a> {
     pub fn tree(&self) -> Tree {
         Tree::new(self.entries.iter().map(|d| &**d))
     }
+
+    /// How balances are shown with `conversion`: on the period's last day, with costs under `at_value`.
+    pub fn view<'b>(&'b self, conversion: &'b Conversion) -> View<'b> {
+        View {
+            conversion,
+            prices: &self.prices,
+            date: self.price_date(),
+            with_cost: *conversion == Conversion::AtValue,
+        }
+    }
 }
 
-/// The trial balance: the root of the account tree, every account under it, as JSON.
+/// The trial balance: the root of the account tree, every account under it.
 pub fn trial_balance(f: &Filtered, conversion: &Conversion) -> String {
-    f.tree().json("", conversion, &f.prices, f.price_date())
+    f.tree().json("", &f.view(conversion))
+}
+
+/// Each account's own balance, by account.
+pub fn balances(f: &Filtered, conversion: &Conversion) -> String {
+    f.tree().balances_json(&f.view(conversion))
+}
+
+/// The balance sheet: Assets, Liabilities and Equity, with the period closed into Equity.
+pub fn balance_sheet(f: &Filtered, conversion: &Conversion) -> String {
+    let mut tree = f.tree();
+    tree.cap(&f.ledger.options);
+    let view = f.view(conversion);
+    let [assets, liabilities, equity, _, _] = f.ledger.options.root_names();
+    format!(
+        "[{},{},{}]",
+        tree.json(assets, &view),
+        tree.json(liabilities, &view),
+        tree.json(equity, &view)
+    )
+}
+
+/// The income statement: Income, the net profit, Expenses.
+pub fn income_statement(f: &Filtered, conversion: &Conversion) -> String {
+    let tree = f.tree();
+    let view = f.view(conversion);
+    let [_, _, _, income, expenses] = f.ledger.options.root_names();
+    format!(
+        "[{},{},{}]",
+        tree.json(income, &view),
+        tree.net_profit(&f.ledger.options, "Net Profit", &view),
+        tree.json(expenses, &view)
+    )
 }
