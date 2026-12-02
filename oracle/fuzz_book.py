@@ -211,6 +211,7 @@ def main() -> int:
             if python_dump(src, "book", exp) is not None:
                 undefined += 1
                 continue
+            act.unlink(missing_ok=True)  # dump never replaces a file
             r = subprocess.run([str(a.adzuki), "dump", str(src), "--stage", "book", "-o", str(act)],
                                capture_output=True, text=True)
             out = [f"adzuki failed: {r.stderr.strip()[:500]}"] if r.returncode else compare(
