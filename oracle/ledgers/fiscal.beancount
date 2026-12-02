@@ -11,6 +11,8 @@
 2019-01-01 open Expenses:Rent          EUR
 2019-01-01 open Expenses:Food          EUR
 2019-01-01 open Equity:Opening-Balances
+2019-01-01 custom "budget" Expenses:Food "fiscal_quarter" 210.00 EUR
+2019-01-01 custom "budget" Expenses:Rent "fiscal_year" 10800.00 EUR
 
 2019-01-02 * "Opening"
   Assets:Bank:Checking   5000.00 EUR

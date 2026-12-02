@@ -16,7 +16,8 @@ use adzuki_report::{
 /// `adzuki report`'s arguments.
 #[derive(clap::Args)]
 pub struct Report {
-    /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth or interval-totals;
+    /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth, interval-totals or
+    /// budgets;
     /// several, comma-separated, print a JSON object by name.
     name: String,
     /// The ledger.
@@ -109,6 +110,7 @@ fn report(
         "income-statement" => income_statement(f, conversion),
         "journal" => account_journal(f, args.account.as_deref()?, conversion),
         "net-worth" => charts::net_worth(f, interval, conversion),
+        "budgets" => charts::budgets(f, interval),
         "interval-totals" => {
             let accounts: Vec<&str> = args.accounts.as_deref()?.split(',').collect();
             charts::interval_totals(f, interval, &accounts, conversion)

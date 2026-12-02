@@ -28,7 +28,7 @@ pub fn interval(name: &str, fye: FiscalYearEnd) -> Option<Interval> {
 /// `FilteredLedger.interval_ranges`: the period's own range cut at each interval's start; without a period, the
 /// intervals from the first transaction's to the one after the last transaction or price, whole. `None` where Fava
 /// raises: the last of those is on 9999-12-31, and the day after it overflows (deviation 20).
-fn ranges(f: &Filtered, interval: Interval) -> Option<Vec<DateRange>> {
+pub(crate) fn ranges(f: &Filtered, interval: Interval) -> Option<Vec<DateRange>> {
     let (first, last, complete) = match f.range {
         Some(r) => (r.begin, r.end, false),
         None => {
@@ -126,11 +126,12 @@ pub fn net_worth(f: &Filtered, interval: Interval, conversion: &Conversion) -> S
 }
 
 /// `interval_totals`: for each of the last 100 intervals, the change of `accounts` (with their subaccounts) in it,
-/// in total and by account, as a JSON array of `{date, balance, account_balances}`; `null` where Fava raises.
+/// in total and by account, with the budgets of a single account's subtree, as a JSON array of
+/// `{date, balance, account_balances, budgets}`; `null` where Fava raises.
 pub fn interval_totals(
     f: &Filtered,
     interval: Interval,
-    accounts: &[&str],
+    names: &[&str],
     conversion: &Conversion,
 ) -> String {
     let Some(ranges) = ranges(f, interval) else {
@@ -147,7 +148,7 @@ pub fn interval_totals(
             let Kind::Transaction { postings, .. } = &d.kind else {
                 continue;
             };
-            for p in postings.iter().filter(|p| under(accounts, &p.account)) {
+            for p in postings.iter().filter(|p| under(names, &p.account)) {
                 let i = match by_account.iter().position(|(a, _)| *a == p.account) {
                     Some(i) => i,
                     None => {
@@ -166,13 +167,49 @@ pub fn interval_totals(
             .map(|(a, b)| format!("{}:{}", adzuki_query::render::json_string(a), at(b)))
             .collect();
         accounts.sort();
+        // Fava's budgets: the children budgets of a single account, none for several
+        let budgets = match names {
+            [one] => f.budgets.children_json(one, r.begin, r.end),
+            _ => "{}".to_owned(),
+        };
         rows.push(format!(
-            "{{\"date\":{},\"balance\":{},\"account_balances\":{{{}}}}}",
+            "{{\"date\":{},\"balance\":{},\"account_balances\":{{{}}},\"budgets\":{budgets}}}",
             date_json(day),
             at(&total),
             accounts.join(",")
         ));
     }
+    format!("[{}]", rows.join(","))
+}
+
+/// Budgets for each interval: each budgeted account's own budget and its subtree's, as a JSON array of
+/// `{begin, end, accounts: {account: {budget, budget_children}}}`; `null` where Fava raises.
+pub fn budgets(f: &Filtered, interval: Interval) -> String {
+    let Some(ranges) = ranges(f, interval) else {
+        return "null".to_owned();
+    };
+    let accounts = f.budgets.accounts();
+    let rows: Vec<String> = ranges
+        .iter()
+        .map(|r| {
+            let items: Vec<String> = accounts
+                .iter()
+                .map(|a| {
+                    format!(
+                        "{}:{}",
+                        adzuki_query::render::json_string(a),
+                        f.budgets.json(a, r.begin, r.end)
+                    )
+                })
+                .collect();
+            format!(
+                "{{\"begin\":{},\"end\":{},\"accounts\":{{{}}}}}",
+                date_json(r.begin),
+                date_json(r.end),
+                items.join(",")
+            )
+        })
+        .collect();
     format!("[{}]", rows.join(","))
 }
 

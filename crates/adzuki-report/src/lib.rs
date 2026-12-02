@@ -1,5 +1,6 @@
 //! Reports over a ledger (docs/reports.md): each equal to Fava's or beanquery's for the same ledger and parameters.
 
+pub mod budgets;
 pub mod charts;
 pub mod inventory;
 pub mod journal;
@@ -14,6 +15,7 @@ use adzuki_core::Date;
 use adzuki_core::data::Directive;
 use adzuki_engine::Parsed;
 
+use crate::budgets::Budgets;
 use crate::inventory::Conversion;
 use crate::options::FavaOptions;
 use crate::period::DateRange;
@@ -27,6 +29,7 @@ pub struct Filtered<'a> {
     pub range: Option<DateRange>,
     pub prices: Prices,
     pub fava: FavaOptions,
+    pub budgets: Budgets,
 }
 
 impl<'a> Filtered<'a> {
@@ -41,12 +44,14 @@ impl<'a> Filtered<'a> {
             ),
             None => ledger.directives.clone(),
         };
+        let fava = FavaOptions::new(ledger.directives.iter().map(|d| &**d));
         Self {
             ledger,
             entries,
             range,
             prices: Prices::new(ledger.directives.iter().map(|d| &**d)),
-            fava: FavaOptions::new(ledger.directives.iter().map(|d| &**d)),
+            fava,
+            budgets: Budgets::new(ledger.directives.iter().map(|d| &**d), fava.fiscal_year_end),
         }
     }
 

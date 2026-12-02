@@ -4,7 +4,7 @@ Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
 filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
-Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth and some accounts' interval totals over a random interval with
+Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth, some accounts' interval totals and the budgets over a random interval with
 Fava's, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
@@ -56,7 +56,8 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
 
 
 TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
-REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal", "net-worth", "interval-totals")
+REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal", "net-worth", "interval-totals",
+           "budgets")
 
 
 def text(inv) -> dict:
@@ -134,7 +135,8 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 net_worth = chart(lambda: [{"date": str(r.date), "balance": text(r.balance)}
                                            for r in fl.charts.net_worth(filtered, interval, c)])
                 totals = chart(lambda: [{"date": str(r.date), "balance": text(r.balance),
-                                         "account_balances": {a: text(b) for a, b in r.account_balances.items()}}
+                                         "account_balances": {a: text(b) for a, b in r.account_balances.items()},
+                                         "budgets": text(r.budgets)}
                                         for r in fl.charts.interval_totals(
                                             filtered, interval, accounts[0] if len(accounts) == 1 else accounts, c)])
                 reports = {
@@ -148,6 +150,12 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                                  "balance": text(b)} for i, e, ch, b in journal],
                     "net-worth": net_worth,
                     "interval-totals": totals,
+                    "budgets": chart(lambda: [
+                        {"begin": str(r.begin), "end": str(r.end),
+                         "accounts": {a: {"budget": text(fl.budgets.calculate(a, r.begin, r.end)),
+                                          "budget_children": text(fl.budgets.calculate_children(a, r.begin, r.end))}
+                                      for a in fl.budgets._budget_entries}}  # noqa: SLF001
+                        for r in filtered.interval_ranges(interval)]),
                 }
                 out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
                             "interval": interval_name, "accounts": ",".join(accounts), "reports": reports})
@@ -204,11 +212,13 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
                 diff = sorted(a for a in want.keys() | have.keys() if want.get(a) != have.get(a))
                 return f"{name} {where}: {diff[0]!r}: Fava {want.get(diff[0])}, adzuki {have.get(diff[0])}"
             continue
-        if name in ("journal", "net-worth", "interval-totals"):
+        if name in ("journal", "net-worth", "interval-totals", "budgets"):
             if have is not None:
-                have = [{**r, **{k: text(r[k]) for k in ("change", "balance") if k in r},
+                have = [{**r, **{k: text(r[k]) for k in ("change", "balance", "budgets") if k in r},
                          **({"account_balances": {a: text(b) for a, b in r["account_balances"].items()}}
-                            if "account_balances" in r else {})} for r in have]
+                            if "account_balances" in r else {}),
+                         **({"accounts": {a: {k: text(v) for k, v in b.items()} for a, b in r["accounts"].items()}}
+                            if "accounts" in r else {})} for r in have]
             if have is None or want is None:
                 if have != want:
                     return f"{name} {where}: Fava {'raised' if want is None else 'gave rows'}, adzuki {have and 'rows'}"
