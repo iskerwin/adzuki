@@ -5,22 +5,45 @@ use std::process::ExitCode;
 use adzuki_core::Date;
 use adzuki_engine::{FsSource, Stage, load};
 use adzuki_query::render::json_string;
+use adzuki_report::charts;
 use adzuki_report::inventory::Conversion;
 use adzuki_report::options::FavaOptions;
-use adzuki_report::period;
+use adzuki_report::period::{self, Interval};
 use adzuki_report::{
     Filtered, account_journal, balance_sheet, balances, income_statement, trial_balance,
 };
 
-pub fn run(
-    name: &str,
-    ledger: &str,
-    period: Option<&str>,
-    conversion: &str,
-    today: Option<&str>,
-    account: Option<&str>,
-) -> ExitCode {
-    let today = match today {
+/// `adzuki report`'s arguments.
+#[derive(clap::Args)]
+pub struct Report {
+    /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth or interval-totals;
+    /// several, comma-separated, print a JSON object by name.
+    name: String,
+    /// The ledger.
+    ledger: String,
+    /// The period, in Fava's time filter syntax (2014, 2014-Q2, 2014-03 - 2014-06, month-1, ...).
+    #[arg(long)]
+    period: Option<String>,
+    /// at_cost, at_value, units, or currencies (USD,EUR).
+    #[arg(long, default_value = "at_cost")]
+    conversion: String,
+    /// The day the relative periods (year, month-1, ...) are taken around; today in UTC by default.
+    #[arg(long)]
+    today: Option<String>,
+    /// The account, for the journal.
+    #[arg(long)]
+    account: Option<String>,
+    /// The accounts, comma-separated, for interval totals.
+    #[arg(long)]
+    accounts: Option<String>,
+    /// For reports over time: year, quarter, month, week or day (fiscal_year and fiscal_quarter with Fava's
+    /// fiscal-year-end option).
+    #[arg(long, default_value = "month")]
+    interval: String,
+}
+
+pub fn run(args: &Report) -> ExitCode {
+    let today = match args.today.as_deref() {
         None => Date::today_utc(),
         Some(s) => match date(s) {
             Some(d) => d,
@@ -30,14 +53,11 @@ pub fn run(
             }
         },
     };
-    let parsed = load(&crate::absolute(ledger), &FsSource, Stage::Full);
-    let range = match period {
+    let parsed = load(&crate::absolute(&args.ledger), &FsSource, Stage::Full);
+    let fava = FavaOptions::new(parsed.directives.iter().map(|d| &**d));
+    let range = match args.period.as_deref() {
         None => None,
-        Some(p) => match period::parse(
-            p,
-            FavaOptions::new(parsed.directives.iter().map(|d| &**d)).fiscal_year_end,
-            today,
-        ) {
+        Some(p) => match period::parse(p, fava.fiscal_year_end, today) {
             Ok(r) => Some(r),
             Err(e) => {
                 eprintln!("adzuki report: --period {p}: {e:?}");
@@ -46,11 +66,18 @@ pub fn run(
         },
     };
     let filtered = Filtered::new(&parsed, range);
-    let conversion = Conversion::parse(conversion);
+    let conversion = Conversion::parse(&args.conversion);
+    let Some(interval) = charts::interval(&args.interval, fava.fiscal_year_end) else {
+        eprintln!(
+            "adzuki report: --interval {} is not an interval",
+            args.interval
+        );
+        return ExitCode::FAILURE;
+    };
     let mut out = Vec::new();
-    for n in name.split(',') {
-        let Some(json) = report(n, &filtered, &conversion, account) else {
-            eprintln!("adzuki report: no report {n}, or no --account for it");
+    for n in args.name.split(',') {
+        let Some(json) = report(n, &filtered, &conversion, interval, args) else {
+            eprintln!("adzuki report: no report {n}, or no --account or --accounts for it");
             return ExitCode::FAILURE;
         };
         out.push((n, json));
@@ -72,14 +99,20 @@ fn report(
     name: &str,
     f: &Filtered,
     conversion: &Conversion,
-    account: Option<&str>,
+    interval: Interval,
+    args: &Report,
 ) -> Option<String> {
     Some(match name {
         "trial-balance" => trial_balance(f, conversion),
         "balances" => balances(f, conversion),
         "balance-sheet" => balance_sheet(f, conversion),
         "income-statement" => income_statement(f, conversion),
-        "journal" => account_journal(f, account?, conversion),
+        "journal" => account_journal(f, args.account.as_deref()?, conversion),
+        "net-worth" => charts::net_worth(f, interval, conversion),
+        "interval-totals" => {
+            let accounts: Vec<&str> = args.accounts.as_deref()?.split(',').collect();
+            charts::interval_totals(f, interval, &accounts, conversion)
+        }
         // the period's range, to check against Fava's parse
         "period" => match f.range {
             Some(r) => format!("{{\"begin\":\"{}\",\"end\":\"{}\"}}", r.begin, r.end),

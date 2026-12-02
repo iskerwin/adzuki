@@ -127,25 +127,7 @@ enum Command {
         output: Option<std::path::PathBuf>,
     },
     /// A report over a ledger (docs/reports.md).
-    Report {
-        /// The report: trial-balance, balances, balance-sheet, income-statement or journal; several, comma-separated, print
-        /// a JSON object by name.
-        name: String,
-        /// The ledger.
-        ledger: String,
-        /// The period, in Fava's time filter syntax (2014, 2014-Q2, 2014-03 - 2014-06, month-1, ...).
-        #[arg(long)]
-        period: Option<String>,
-        /// at_cost, at_value, units, or currencies (USD,EUR).
-        #[arg(long, default_value = "at_cost")]
-        conversion: String,
-        /// The day the relative periods (year, month-1, ...) are taken around; today in UTC by default.
-        #[arg(long)]
-        today: Option<String>,
-        /// The account, for the journal.
-        #[arg(long)]
-        account: Option<String>,
-    },
+    Report(report::Report),
 }
 
 fn main() -> ExitCode {
@@ -164,21 +146,7 @@ fn main() -> ExitCode {
             output,
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
-        Command::Report {
-            name,
-            ledger,
-            period,
-            conversion,
-            today,
-            account,
-        } => report::run(
-            &name,
-            &ledger,
-            period.as_deref(),
-            &conversion,
-            today.as_deref(),
-            account.as_deref(),
-        ),
+        Command::Report(r) => report::run(&r),
         Command::Doctor(d) => doctor::run(d),
         Command::Add {
             ledger,

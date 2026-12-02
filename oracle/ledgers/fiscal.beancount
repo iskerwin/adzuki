@@ -57,3 +57,8 @@
 2020-07-15 * "Lumen Works" "Salary"
   Assets:Bank:Checking   2450.00 EUR
   Income:Salary
+
+; Flagged U (Fava's FLAG_UNREALIZED): Fava's net worth leaves it out, the other reports keep it.
+2020-03-31 U "Unrealized gain on KITE"
+  Assets:Bank:Checking   27.00 EUR
+  Income:Gains          -27.00 EUR

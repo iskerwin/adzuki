@@ -1,7 +1,7 @@
 # Reports (M4b)
 
-`adzuki report NAME LEDGER [--period P] [--conversion C] [--today D] [--account A] [--interval I] [--format
-text|json]` computes a report over a ledger. Each report's numbers equal its reference's for the same ledger and parameters (plan.md, M4b): Fava
+`adzuki report NAME LEDGER [--period P] [--conversion C] [--today D] [--account A] [--accounts A,B] [--interval I]
+[--format text|json]` computes a report over a ledger. Each report's numbers equal its reference's for the same ledger and parameters (plan.md, M4b): Fava
 1.31, pinned in `oracle/` and called through its Python API (`FavaLedger` and its filtered ledgers, not the web
 endpoints), or beanquery. `--format json` is what the oracle compares; numbers are exact decimals, written as
 Python's `str(Decimal)`, and compared as text. Several names, comma-separated, print one JSON object by name, from
@@ -32,8 +32,11 @@ by currency, the children sorted by name; with `--conversion at_value` each node
   kept, an inverse rate `1 / rate`. Balances are summed and converted in the order Fava's dicts keep (the order
   positions were first added, one that went to zero and came back last): with Python's 28-digit rounding, the order
   shows in the last digit.
-- `--interval I`: `year`, `quarter`, `month`, `week` or `day`, for reports over time; intervals as Fava's
-  `dateranges`.
+- `--interval I`: `year`, `quarter`, `month` (default), `week` or `day` (also `yearly` and so on, any case), and
+  `fiscal_year` and `fiscal_quarter` with a `fiscal-year-end` option, as Fava's `get_interval`. The intervals are
+  Fava's `interval_ranges`: with a period, its range cut at each interval's start; without one, whole intervals from
+  the first transaction to the day after the last transaction or price. Each interval's numbers are converted on its
+  last day.
 
 ## The reports and their oracles
 
@@ -45,8 +48,8 @@ by currency, the children sorted by name; with `--conversion at_value` each node
 | Income statement | `income-statement` | Income, net profit (an account `Net Profit` of its own: Income plus Expenses), Expenses (three nodes) | Fava's income statement: `root_tree` Income and Expenses, `net_profit(options, "Net Profit")` |
 | Journal | `journal` | Every entry of the period that touches `--account A` (its postings, with its subaccounts' unless Fava's `account-journal-include-children` is false; or, without postings, an account it names), as `{index, date, type, change, balance}`: `index` counts the period's entries without prices, `change` and `balance` are converted on the entry's date | Fava `account_journal` |
 | Register | `register` | Every posting, with its running balance | beanquery `JOURNAL` |
-| Net worth over time | `net-worth` | Assets and Liabilities at the end of each interval, per currency of the conversion | Fava `charts.net_worth` |
-| Interval totals | (part of income statement and cash flow) | Each interval's change of a set of accounts | Fava `charts.interval_totals` |
+| Net worth over time | `net-worth` | Assets and Liabilities at the end of each interval (transactions flagged `U` left out), as `[{date, balance}]` | Fava `charts.net_worth` |
+| Interval totals | `interval-totals` | Each of the last 100 intervals' change of `--accounts A,B` and their subaccounts, in total and by account, as `[{date, balance, account_balances}]` | Fava `charts.interval_totals` (without its budgets: see Budgets) |
 | Budgets | `budgets` | Each account's budget against its actual for each interval | Fava `budgets.calculate` / `calculate_children` and the interval balances |
 | Holdings | `holdings` | Units, cost and market value per account and commodity (or per commodity, or per cost currency) | beanquery: `SELECT account, units(sum(position)), cost(sum(position)), value(sum(position)) GROUP BY account` and its variants |
 | Statistics | `statistics` | Entries by type, postings per account, balance assertions and their dates | beanquery: `SELECT type, count(*) FROM #entries GROUP BY type` and its kin |

@@ -4,7 +4,8 @@ Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
 filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
-Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement and a random account's journal with Fava's, every number as
+Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth and some accounts' interval totals over a random interval with
+Fava's, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -55,7 +56,7 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
 
 
 TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
-REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal")
+REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal", "net-worth", "interval-totals")
 
 
 def text(inv) -> dict:
@@ -81,6 +82,7 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
     from fava.core import FavaLedger, FilteredLedger
     from fava.core.conversion import conversion_from_str
     from fava.util import date_parser
+    from fava.util.date import END_OF_YEAR, get_interval
 
     fl = FavaLedger(str(ledger))
     dates = [e.date for e in fl.all_entries] or [datetime.date(2000, 1, 1)]
@@ -112,6 +114,29 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 account = rng.choice([*sorted(tree), "", "Assets:Nowhere"] if len(tree) > 1 else [""])
                 journal = fl.account_journal(filtered, account, c,
                                              with_children=fl.fava_options.account_journal_include_children)
+                fye = fl.fava_options.fiscal_year_end
+                names = ["year", "Quarter", "month", "weekly", "day"]
+                if fye != END_OF_YEAR:
+                    names += ["fiscal_year", "fiscal_quarter"]
+                interval_name = rng.choice(names)
+                interval = get_interval(interval_name, fye)
+                if interval is None:  # a fiscal year without quarters
+                    interval_name, interval = "month", get_interval("month", fye)
+                accounts = rng.choice([(opts["name_income"], opts["name_expenses"]), (account,),
+                                       (opts["name_assets"],), (account, opts["name_liabilities"])])
+
+                def chart(f):
+                    try:
+                        return f()
+                    except Exception:  # noqa: BLE001 - Fava raises (deviation 20): adzuki gives null
+                        return None
+
+                net_worth = chart(lambda: [{"date": str(r.date), "balance": text(r.balance)}
+                                           for r in fl.charts.net_worth(filtered, interval, c)])
+                totals = chart(lambda: [{"date": str(r.date), "balance": text(r.balance),
+                                         "account_balances": {a: text(b) for a, b in r.account_balances.items()}}
+                                        for r in fl.charts.interval_totals(
+                                            filtered, interval, accounts[0] if len(accounts) == 1 else accounts, c)])
                 reports = {
                     "trial-balance": show(tree.get("")),
                     "balances": {a: text(c.apply(n.balance, fl.prices, filtered.end_date)) for a, n in tree.items()},
@@ -121,9 +146,11 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                                          show(tree.get(opts["name_expenses"]))],
                     "journal": [{"index": i, "date": str(e.date), "type": type(e).__name__, "change": text(ch),
                                  "balance": text(b)} for i, e, ch, b in journal],
+                    "net-worth": net_worth,
+                    "interval-totals": totals,
                 }
                 out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
-                            "reports": reports})
+                            "interval": interval_name, "accounts": ",".join(accounts), "reports": reports})
     return out
 
 
@@ -150,7 +177,7 @@ def adzuki(binary: Path, ledger: Path, name: str, case: dict):
     if period.strip():
         args += ["--period", period]
     if "account" in case:
-        args += ["--account", case["account"]]
+        args += ["--account", case["account"], "--accounts", case["accounts"], "--interval", case["interval"]]
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
         return "error"
@@ -165,7 +192,8 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
             return f"period {case['period']!r} (today {case['today']}): Fava {case['range']}, adzuki {got}"
         return None
     got = adzuki(binary, ledger, ",".join(REPORTS), case)
-    where = f"{case['period']!r} {case['conversion']} (today {case['today']}, account {case['account']!r})"
+    where = (f"{case['period']!r} {case['conversion']} (today {case['today']}, account {case['account']!r}, "
+             f"{case['interval']} of {case['accounts']!r})")
     if got == "error":
         return f"{where}: adzuki failed"
     for name, want in case["reports"].items():
@@ -176,8 +204,15 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
                 diff = sorted(a for a in want.keys() | have.keys() if want.get(a) != have.get(a))
                 return f"{name} {where}: {diff[0]!r}: Fava {want.get(diff[0])}, adzuki {have.get(diff[0])}"
             continue
-        if name == "journal":
-            have = [{**r, "change": text(r["change"]), "balance": text(r["balance"])} for r in have]
+        if name in ("journal", "net-worth", "interval-totals"):
+            if have is not None:
+                have = [{**r, **{k: text(r[k]) for k in ("change", "balance") if k in r},
+                         **({"account_balances": {a: text(b) for a, b in r["account_balances"].items()}}
+                            if "account_balances" in r else {})} for r in have]
+            if have is None or want is None:
+                if have != want:
+                    return f"{name} {where}: Fava {'raised' if want is None else 'gave rows'}, adzuki {have and 'rows'}"
+                continue
             if have != want:
                 bad = next((i for i, (w, g) in enumerate(zip(want, have)) if w != g), min(len(want), len(have)))
                 return (f"{name} {where}: {len(want)} rows in Fava, {len(have)} in adzuki; row {bad}: "

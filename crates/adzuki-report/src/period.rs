@@ -133,7 +133,8 @@ fn month_offset(d: Date, months: i64) -> Option<Date> {
 }
 
 impl Interval {
-    fn fiscal_quarter(fye: FiscalYearEnd) -> Result<Self, PeriodError> {
+    /// A fiscal quarter interval: only for a fiscal year that starts on the first of a month.
+    pub fn fiscal_quarter(fye: FiscalYearEnd) -> Result<Self, PeriodError> {
         if fye.start_day != 1 {
             return Err(PeriodError::NoSuchPeriod);
         }

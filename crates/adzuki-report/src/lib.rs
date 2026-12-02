@@ -1,5 +1,6 @@
 //! Reports over a ledger (docs/reports.md): each equal to Fava's or beanquery's for the same ledger and parameters.
 
+pub mod charts;
 pub mod inventory;
 pub mod journal;
 pub mod options;
