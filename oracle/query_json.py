@@ -84,6 +84,10 @@ def value(v, ty: str | None = None):
 
 def rows(text: str) -> tuple[list, list[list[str]]]:
     """The columns and the canon rows of adzuki's JSON text. Every number is read as a Decimal, so none is rounded."""
-    t = json.loads(text, parse_float=Decimal, parse_int=Decimal)
+    return table_rows(json.loads(text, parse_float=Decimal, parse_int=Decimal))
+
+
+def table_rows(t: dict) -> tuple[list, list[list[str]]]:
+    """The columns and the canon rows of an adzuki JSON table already read, its numbers as Decimals."""
     columns = [[c['name'], c['type']] for c in t['columns']]
     return columns, [[canon(value(v, ty)) for v, (_, ty) in zip(r, columns)] for r in t['rows']]

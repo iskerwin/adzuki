@@ -2,11 +2,13 @@
 
 pub mod budgets;
 pub mod charts;
+pub mod holdings;
 pub mod inventory;
 pub mod journal;
 pub mod options;
 pub mod period;
 pub mod prices;
+pub mod stats;
 pub mod tree;
 
 use std::sync::Arc;

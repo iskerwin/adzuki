@@ -4,8 +4,8 @@ Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
 filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
-Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth, some accounts' interval totals and the budgets over a random interval with
-Fava's, every number as
+Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth, some accounts' interval totals and the budgets over a random interval, the statistics with
+Fava's, and (for three periods a round) the holdings with beanquery's for the same queries, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -24,6 +24,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from diff_corpus import ledgers
+from query_dump import answer
+from query_json import table_rows
 
 
 def periods(rng: random.Random, years: list[int]) -> list[str]:
@@ -57,7 +59,7 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
 
 TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
 REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal", "net-worth", "interval-totals",
-           "budgets")
+           "budgets", "statistics", "holdings")
 
 
 def text(inv) -> dict:
@@ -80,7 +82,9 @@ def ours(n: dict) -> dict:
 def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
     """Fava's answers for the ledger's random cases."""
     from beancount.core import data
-    from fava.core import FavaLedger, FilteredLedger
+    from fava.core import FavaLedger, FilteredLedger, accounts as fava_accounts
+    from fava.core.conversion import UNITS
+    from fava.core.group_entries import group_entries_by_type
     from fava.core.conversion import conversion_from_str
     from fava.util import date_parser
     from fava.util.date import END_OF_YEAR, get_interval
@@ -91,11 +95,17 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
     currencies = sorted({p.units.currency for e in fl.all_entries if isinstance(e, data.Transaction)
                          for p in e.postings if p.units is not None and isinstance(p.units.currency, str)})
     rng = random.Random(f"{seed}:{ledger.name}")
+    # deviation 12: these plugins insert entries in set order, and pads then pad in that order
+    unordered = any(p.rsplit(".", 1)[-1] in ("close_tree", "check_drained", "auto_accounts")
+                    for p, _ in fl.options["plugin"])
     today = rng.choice(dates)
     # parse_date reads the name it imported; the relative periods are taken around `today` on both sides
     date_parser.local_today = lambda: today
+    fava_accounts.local_today = lambda: today
+    fl.accounts.load_file()  # the balance directives, dated today
     out = []
     for _ in range(cases):
+        held = 0
         for period in periods(rng, years):
             try:
                 r = date_parser.parse_date(period, fl.fava_options.fiscal_year_end) if period.strip() else None
@@ -104,6 +114,18 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 continue
             out.append({"period": period, "today": str(today), "range": r and [str(r.begin), str(r.end)]})
             filtered = FilteredLedger(fl, time=period) if period.strip() else FilteredLedger(fl)
+            # beanquery is slow: the holdings of three periods a round
+            holdings = None
+            # deviation 12: an index within a run of same-date, same-type entries depends on the hash seed
+            starts = []
+            if unordered:
+                plain = filtered.entries_without_prices
+                for i, e in enumerate(plain):
+                    tie = i and plain[i - 1].date == e.date and type(plain[i - 1]) is type(e)
+                    starts.append(starts[-1] if tie else i)
+            if held < 3:
+                held += 1
+                holdings = {k: answer(fl.all_entries, fl.options, q) for k, q in holdings_queries(fl.options, r)}
             opts = fl.options
             for conv in conversions(rng, currencies):
                 c = conversion_from_str(conv)
@@ -156,10 +178,37 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                                           "budget_children": text(fl.budgets.calculate_children(a, r.begin, r.end))}
                                       for a in fl.budgets._budget_entries}}  # noqa: SLF001
                         for r in filtered.interval_ranges(interval)]),
+                    "statistics": {
+                        "entries_by_type": group_entries_by_type(filtered.entries).count_by_type(),
+                        "balances": {a: text(UNITS.apply(n.balance)) for a, n in tree.items()},
+                        "all_balance_directives": fl.accounts.all_balance_directives(),
+                    },
                 }
+                if holdings is not None:
+                    reports["holdings"], holdings = holdings, None
                 out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
+                            "unordered": unordered, "starts": starts,
                             "interval": interval_name, "accounts": ",".join(accounts), "reports": reports})
     return out
+
+
+def holdings_queries(options, r) -> list[tuple[str, str]]:
+    """The holdings report's queries, as docs/reports.md defines them."""
+    assets, liabilities = options["name_assets"], options["name_liabilities"]
+    if r is None:
+        frm, at = "", ""
+    else:
+        frm, at = f" FROM CLOSE ON {r.end}", f", {r.end - datetime.timedelta(1)}"
+    where = f"{frm} WHERE account ~ '^({assets}|{liabilities})(:|$)'"
+    value = f"value(sum(position){at}) AS market_value"
+    return [
+        ("by_account", f"SELECT account, units(sum(position)) AS units, cost(sum(position)) AS cost, {value}{where} "
+                       "GROUP BY account ORDER BY account"),
+        ("by_currency", f"SELECT currency, units(sum(position)) AS units, cost(sum(position)) AS cost, {value}{where} "
+                        "GROUP BY currency ORDER BY currency"),
+        ("by_cost_currency", f"SELECT cost_currency, cost(sum(position)) AS cost, {value}{where} "
+                             "GROUP BY cost_currency ORDER BY cost_currency"),
+    ]
 
 
 def python_cases(ledger: Path, cases: int, seed: int, dest: Path) -> list[dict] | str:
@@ -206,6 +255,26 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
         return f"{where}: adzuki failed"
     for name, want in case["reports"].items():
         have = got[name]
+        if name == "holdings":
+            for k, w in want.items():
+                g = have[k]
+                if "error" in w or "error" in g:
+                    if ("error" in w) != ("error" in g):
+                        return f"{name} {k} {where}: beanquery {w.get('error')}, adzuki {g.get('error')}"
+                    continue
+                columns, rows = table_rows(g)
+                if columns != w["columns"] or rows != w["rows"]:
+                    bad = next((i for i, (x, y) in enumerate(zip(w["rows"], rows)) if x != y), None)
+                    return (f"{name} {k} {where}: columns {columns == w['columns']}; row {bad}: "
+                            f"beanquery {w['rows'][bad] if bad is not None else len(w['rows'])}, "
+                            f"adzuki {rows[bad] if bad is not None else len(rows)}")[:2000]
+            continue
+        if name == "statistics":
+            have = {**have, "balances": {a: text(b) for a, b in have["balances"].items()}}
+            if have != want:
+                k = next(k for k in want if want[k] != have.get(k))
+                return f"{name} {where}: {k}: Fava {want[k]!r}, adzuki {have.get(k)!r}"[:2000]
+            continue
         if name == "balances":
             have = {a: text(b) for a, b in have.items()}
             if have != want:
@@ -214,7 +283,13 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
             continue
         if name in ("journal", "net-worth", "interval-totals", "budgets"):
             if have is not None:
-                have = [{**r, **{k: text(r[k]) for k in ("change", "balance", "budgets") if k in r},
+                if name == "journal" and case.get("unordered"):
+                    starts = case["starts"]
+                    have = [{**r, "index": starts[int(r["index"])]} for r in have]
+                    want = [{**r, "index": starts[int(r["index"])]} for r in want]
+                    have, want = tie_groups(have), tie_groups(want)
+                have = [{**r, **{k: text(r[k]) for k in ("change", "balance", "budgets")
+                                 if isinstance(r.get(k), dict)},
                          **({"account_balances": {a: text(b) for a, b in r["account_balances"].items()}}
                             if "account_balances" in r else {}),
                          **({"accounts": {a: {k: text(v) for k, v in b.items()} for a, b in r["accounts"].items()}}
@@ -250,6 +325,28 @@ def first_difference(want: dict, got: dict) -> str:
     return "?"
 
 
+def tie_groups(rows: list[dict]) -> list[dict]:
+    """Journal rows with each run of the same date and type made one row (deviation 12): its indexes (each its run's
+    first, in the ledger), its changes as a sorted list, the balance after it."""
+    out: list[dict] = []
+    for r in rows:
+        change = sorted(text(r["change"]).items())
+        last = out[-1] if out else None
+        if last and last["date"] == r["date"] and last["type"] == r["type"]:
+            last["index"].append(int(r["index"]))
+            last["change"] = sorted([*last["change"], *change])
+            last["balance"] = r["balance"]
+        else:
+            out.append({"index": [int(r["index"])], "date": r["date"], "type": r["type"], "change": change,
+                        "balance": r["balance"]})
+    return out
+
+
+def label(ledger: Path) -> str:
+    """The ledger's name, with its folder's when it is a generated case's `case.bean`."""
+    return f"{ledger.parent.name}/{ledger.name}" if ledger.name == "case.bean" else ledger.name
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("adzuki", type=Path)
@@ -274,9 +371,9 @@ def main() -> int:
             else:
                 matched += 1
     for ledger, why in undefined:
-        print(f"UNDEFINED {ledger.name}: {why.splitlines()[0] if why else ''}"[:300])
+        print(f"UNDEFINED {label(ledger)}: {why.splitlines()[0] if why else ''}"[:300])
     for ledger, problems in differ[: a.show]:
-        print(f"DIFFER {ledger.name} ({len(problems)})\n  " + "\n  ".join(p[:400] for p in problems[:3]))
+        print(f"DIFFER {label(ledger)} ({len(problems)})\n  " + "\n  ".join(p[:400] for p in problems[:3]))
     print(f"{matched} match, {len(differ)} differ, {len(undefined)} undefined, of {len(files)} ledgers; {checked} cases")
     return 1 if differ else 0
 

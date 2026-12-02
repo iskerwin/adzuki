@@ -1,6 +1,15 @@
 ; A fictional ledger with Fava budgets (custom "budget"), valid and not, for oracle/report_diff.py.
 
 2021-01-01 open Assets:Bank          CHF
+  fava-uptodate-indication: TRUE
+2021-01-01 open Assets:Wallet        CHF
+  fava-uptodate-indication: "yes"
+2021-01-01 open Assets:Card          CHF
+  fava-uptodate-indication: FALSE
+2021-01-01 open Assets:Savings       CHF
+  fava-uptodate-indication: 1
+2021-01-01 open Liabilities:Loan     CHF
+  fava-uptodate-indication: TRUE
 2021-01-01 open Expenses:Food        CHF
 2021-01-01 open Expenses:Food:Cafe   CHF
 2021-01-01 open Expenses:Rent        CHF
@@ -49,4 +58,23 @@
 
 2022-01-03 * "Lumen Works" "Salary"
   Assets:Bank            6100.00 CHF
+  Income:Salary
+
+2022-01-04 * "To wallet and savings"
+  Assets:Wallet           120.00 CHF
+  Assets:Savings         1000.00 CHF
+  Assets:Card              40.00 CHF
+  Assets:Bank
+
+; Wallet: a passing check (green, no line); Savings: a failing one (red); Bank: a transaction after its check
+; (yellow); Card: not marked; Loan: marked, no entries
+2022-01-05 balance Assets:Wallet      120.00 CHF
+2022-01-05 balance Assets:Savings     999.00 CHF
+2022-01-05 balance Assets:Bank       8978.55 CHF
+2022-01-06 * "Fee"
+  Expenses:Food              1.00 CHF
+  Assets:Bank
+
+2022-01-07 U "Unrealized"
+  Assets:Wallet   1.00 CHF
   Income:Salary

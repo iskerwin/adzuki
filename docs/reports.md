@@ -51,11 +51,23 @@ by currency, the children sorted by name; with `--conversion at_value` each node
 | Net worth over time | `net-worth` | Assets and Liabilities at the end of each interval (transactions flagged `U` left out), as `[{date, balance}]` | Fava `charts.net_worth` |
 | Interval totals | `interval-totals` | Each of the last 100 intervals' change of `--accounts A,B` and their subaccounts, in total and by account, and for a single account its subtree's budgets, as `[{date, balance, account_balances, budgets}]`: the actuals beside the budgets | Fava `charts.interval_totals` |
 | Budgets | `budgets` | For each interval, each budgeted account's budget and its subtree's, as `[{begin, end, accounts: {account: {budget, budget_children}}}]`. Budgets are Fava's `custom "budget" ACCOUNT "INTERVAL" AMOUNT` (exactly those three values; a missing or zero number is 0): each day takes the budget active on it, divided by the days of its interval around that day | Fava `budgets.calculate` / `calculate_children` |
-| Holdings | `holdings` | Units, cost and market value per account and commodity (or per commodity, or per cost currency) | beanquery: `SELECT account, units(sum(position)), cost(sum(position)), value(sum(position)) GROUP BY account` and its variants |
-| Statistics | `statistics` | Entries by type, postings per account, balance assertions and their dates | beanquery: `SELECT type, count(*) FROM #entries GROUP BY type` and its kin |
+| Holdings | `holdings` | What Assets and Liabilities hold at the period's end: `{by_account, by_currency, by_cost_currency}`, each a table as `adzuki query --format json` writes it, from the queries below | beanquery, for the same queries |
+| Statistics | `statistics` | The period's entries by type, each account's own balance in units, and a `balance` line dated `--today` per currency for each account whose Open has a true `fava-uptodate-indication` and whose last check (or transaction not flagged `U`) isn't a passing balance check, as `{entries_by_type, balances, all_balance_directives}` | Fava's statistics page (`get_statistics`) |
 | Capital gains | `capital-gains` | Gains realized when a lot is sold | none in Beancount, beanquery or Fava: a definition and a BQL oracle are needed (below) |
 | Cash flow | `cash-flow` | Changes in cash accounts by where the money came from or went | none: as above |
 | Returns | `returns` | The return of a portfolio over a period | none: as above |
+
+The holdings queries, with `A` and `L` the Assets and Liabilities root names; with a period, `FROM` is `FROM CLOSE ON
+END` and `, DAY` is the period's last day, and without one both are left out:
+
+```sql
+SELECT account, units(sum(position)) AS units, cost(sum(position)) AS cost, value(sum(position), DAY) AS market_value
+  FROM CLOSE ON END WHERE account ~ '^(A|L)(:|$)' GROUP BY account ORDER BY account
+SELECT currency, units(sum(position)) AS units, cost(sum(position)) AS cost, value(sum(position), DAY) AS market_value
+  FROM CLOSE ON END WHERE account ~ '^(A|L)(:|$)' GROUP BY currency ORDER BY currency
+SELECT cost_currency, cost(sum(position)) AS cost, value(sum(position), DAY) AS market_value
+  FROM CLOSE ON END WHERE account ~ '^(A|L)(:|$)' GROUP BY cost_currency ORDER BY cost_currency
+```
 
 Each row is done when `oracle/report_diff.py` finds no difference over Beancount's example ledger, the corpus, and the
 generated ledgers (every case `oracle/fuzz_full.py` and `oracle/fuzz_plugins.py` write with `--save`), with random

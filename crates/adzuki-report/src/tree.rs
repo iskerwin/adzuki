@@ -147,6 +147,11 @@ impl Tree {
         t.json(name, view)
     }
 
+    /// The account's own balance in units, in Fava's order.
+    pub fn units(&self, name: &str) -> Totals {
+        Conversion::Units.apply(&self.node(name).balance, &Prices::default(), None)
+    }
+
     /// Each account's own balance, converted, as a JSON object by account.
     pub fn balances_json(&self, view: &View) -> String {
         let sorted: BTreeMap<&String, &Node> = self.nodes.iter().collect();

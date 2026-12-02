@@ -51,6 +51,9 @@
   Income:Gains           -18.00 EUR
 
 2020-03-31 price KITE 47.00 EUR
+; the first days after calendar 2019 and fiscal 2020: a period's values are taken the day before
+2020-01-01 price KITE 45.20 EUR
+2020-04-01 price KITE 48.30 EUR
 
 2020-04-01 * "Groceries"
   Expenses:Food           71.15 EUR

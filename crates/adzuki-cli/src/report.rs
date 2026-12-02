@@ -5,19 +5,19 @@ use std::process::ExitCode;
 use adzuki_core::Date;
 use adzuki_engine::{FsSource, Stage, load};
 use adzuki_query::render::json_string;
-use adzuki_report::charts;
 use adzuki_report::inventory::Conversion;
 use adzuki_report::options::FavaOptions;
 use adzuki_report::period::{self, Interval};
 use adzuki_report::{
     Filtered, account_journal, balance_sheet, balances, income_statement, trial_balance,
 };
+use adzuki_report::{charts, holdings, stats};
 
 /// `adzuki report`'s arguments.
 #[derive(clap::Args)]
 pub struct Report {
-    /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth, interval-totals or
-    /// budgets;
+    /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth, interval-totals,
+    /// budgets, statistics or holdings;
     /// several, comma-separated, print a JSON object by name.
     name: String,
     /// The ledger.
@@ -77,7 +77,7 @@ pub fn run(args: &Report) -> ExitCode {
     };
     let mut out = Vec::new();
     for n in args.name.split(',') {
-        let Some(json) = report(n, &filtered, &conversion, interval, args) else {
+        let Some(json) = report(n, &filtered, &conversion, interval, today, args) else {
             eprintln!("adzuki report: no report {n}, or no --account or --accounts for it");
             return ExitCode::FAILURE;
         };
@@ -101,6 +101,7 @@ fn report(
     f: &Filtered,
     conversion: &Conversion,
     interval: Interval,
+    today: Date,
     args: &Report,
 ) -> Option<String> {
     Some(match name {
@@ -111,6 +112,8 @@ fn report(
         "journal" => account_journal(f, args.account.as_deref()?, conversion),
         "net-worth" => charts::net_worth(f, interval, conversion),
         "budgets" => charts::budgets(f, interval),
+        "statistics" => stats::statistics(f, today),
+        "holdings" => holdings::holdings(f),
         "interval-totals" => {
             let accounts: Vec<&str> = args.accounts.as_deref()?.split(',').collect();
             charts::interval_totals(f, interval, &accounts, conversion)
