@@ -389,10 +389,13 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
                         return f"{name} {k} {where}: beanquery {w.get('error')}, adzuki {g.get('error')}"
                     continue
                 columns, rows = table_rows(g)
-                if columns != w["columns"] or rows != w["rows"]:
-                    bad = next((i for i, (x, y) in enumerate(zip(w["rows"], rows)) if x != y), None)
+                wanted = w["rows"]
+                if name == "register" and case.get("unordered"):
+                    rows, wanted = date_runs(rows), date_runs(wanted)
+                if columns != w["columns"] or rows != wanted:
+                    bad = next((i for i, (x, y) in enumerate(zip(wanted, rows)) if x != y), None)
                     return (f"{name} {k} {where}: columns {columns == w['columns']}; row {bad}: "
-                            f"beanquery {w['rows'][bad] if bad is not None else len(w['rows'])}, "
+                            f"beanquery {wanted[bad] if bad is not None else len(wanted)}, "
                             f"adzuki {rows[bad] if bad is not None else len(rows)}")[:2000]
             continue
         if name == "cash-flow":
@@ -456,6 +459,20 @@ def first_difference(want: dict, got: dict) -> str:
         if w != g:
             return first_difference(w, g)
     return "?"
+
+
+def date_runs(rows: list[list]) -> list:
+    """A register's rows with each run of one date made one item (deviation 12): its rows without the running
+    balance, sorted, and the balance after the run."""
+    out: list = []
+    for r in rows:
+        if out and out[-1][0] == r[0]:
+            out[-1][1].append(r[:-1])
+            out[-1][1].sort(key=repr)
+            out[-1][2] = r[-1]
+        else:
+            out.append([r[0], [r[:-1]], r[-1]])
+    return out
 
 
 def tie_groups(rows: list[dict]) -> list[dict]:
