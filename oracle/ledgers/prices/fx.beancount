@@ -1,0 +1,30 @@
+; Fictional: rates priced both ways (with a zero), an inverted source, two quotes, a ticker that answers nothing.
+option "operating_currency" "USD"
+
+2023-12-01 commodity EUR
+  price: "USD:yahoo/^USDEUR=X"
+2023-12-01 commodity GBP
+  price: "USD:yahoo/GBPUSD=X EUR:yahoo/GBPEUR=X"
+2023-12-01 commodity JPY
+  price: "USD:yahoo/EMPTY,yahoo/^USDJPY=X"
+
+2023-12-01 open Assets:Bank
+2023-12-01 open Assets:Cash
+
+2024-01-02 * "Exchange"
+  Assets:Bank   1000 EUR {0.1401 USD}
+  Assets:Cash
+
+2024-01-04 * "Exchange"
+  Assets:Bank   500 GBP {0.128 USD}
+  Assets:Cash
+
+2024-01-08 * "Exchange"
+  Assets:Bank   10000 JPY {0.0069 USD}
+  Assets:Cash
+
+2024-01-05 price EUR   0.1400 USD
+2024-01-08 price USD   7.10 EUR
+2024-01-09 price USD   7.1234 EUR
+2024-01-09 price USD   0 EUR
+2024-01-11 price GBP   0.1279 USD

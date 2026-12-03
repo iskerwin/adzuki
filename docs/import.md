@@ -17,7 +17,7 @@ leave; nothing private is recorded here):
 
 | Step | What | Done when |
 |---|---|---|
-| **M6a** | `adzuki price`: `price:` metadata as bean-price reads it (quote currency, source, ticker, `^` to invert, `,` between fallback sources, several quotes); `--update` from each commodity's latest price to a date, daily, weekday or weekly, active commodities only unless `--inactive`; `--write FILE` merges into a prices file; an on-disk cache with expiry; history in one request per ticker (the backfill) | On fictional ledgers, the jobs and the prices equal bean-price 2.1.0's against the same local mock of each source (no test reaches a real one), for every update rate, inactive or not, inverted, with fallbacks, holidays and timezones. `--write` keeps the file's other bytes, and its rounding and alignment are configurable so the real ledger's rule is one setting. A second run inside the expiry makes no request. A parallel run beside bean-price on the real ledger is proposed to Kerwin (switching its workflow is his) |
+| **M6a** | `adzuki price`: `price:` metadata as bean-price reads it (quote currency, source, ticker, `^` to invert, `,` between fallback sources, several quotes); `--update` from each commodity's latest price to a date, daily, weekday or weekly, active commodities only unless `--inactive`; `--write FILE` merges into a prices file; an on-disk cache with expiry; history in one request per ticker (the backfill) | On fictional ledgers, the jobs and the prices equal bean-price 2.1.0's against the same local mock of each source (no test reaches a real one), for every update rate, inactive or not, inverted, with fallbacks, holidays and timezones. `--write` keeps the file's other bytes, and its rounding and alignment are configurable so the real ledger's rule is one setting. A second run inside the expiry asks only for what failed in the first (bean-price keeps no failures in its cache either). A parallel run beside bean-price on the real ledger is proposed to Kerwin (switching its workflow is his) |
 | **M6b** | `adzuki import`: CSV (columns by configuration), OFX, QIF, camt.053, PDF (text by layout, a profile per statement); rules that set payee and accounts; duplicate detection against the ledger; transfer matching between imported accounts; review before writing (nothing is written until accepted) | Each format against an oracle where one exists (beangulp's CSV importer and duplicate finder, an established OFX parser), on fictional statements; where none exists (expected: QIF, camt.053, PDF), fictional fixtures cover every field the format defines, recorded here as the fallbacks are in editor.md. Accepted entries are written with M2's edit API: untouched bytes stay, the ledger reloads equal |
 | **M6c** | `adzuki reconcile`: a statement balance against the ledger at a date, the balance assertion it suggests, the entries left unmatched | The ledger side equals `report balances` at that date on the oracle ledgers and corpus (as the hover balances are checked); suggested assertions pass `adzuki check` |
 
@@ -29,3 +29,23 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   fictional profiles; the real banks' profiles wait for Kerwin.
 - The switch of the real ledger's price workflow to `adzuki price` modifies that repository: Kerwin's step, after
   the parallel run.
+
+## Progress
+
+- **M6a, Yahoo** (`crates/adzuki-price`, `adzuki price --update`): the `price` metadata, the jobs (bean-price's
+  commodity lifetimes, `--inactive`, `--update-compress`, the latest price either way round, daily, weekday and
+  weekly), the Yahoo source, inversion, `--swap-inverted`, `--clobber`, `--dry-run`, the cache, and output at the
+  ledger's largest precision. `oracle/price_diff.py` runs bean-price 2.1.0 and adzuki against one local mock on the
+  fictional ledgers in `oracle/ledgers/prices`: 84 runs (3 ledgers × 4 timezones × 3 rates × inactive or not, plus
+  compress, clobber, swap-inverted and a weekend last day), jobs and 9,611 printed prices equal, at most one request
+  per ticker, and a second run inside the expiry asks only for what failed. Deviations 22–25. Live, once
+  (2026-12-03, a public ticker on a scratch ledger, by hand, never in CI): bean-price and adzuki printed the same 10
+  prices under UTC, Asia/Shanghai and America/New_York.
+- **`--write FILE`**: merges into a prices file, no day and commodity twice, sorted by day then commodity, every
+  other byte kept. `--places N`, `--places-below LIMIT=N` and `--column N` give the number's decimals (rounded half
+  up) and where it ends; unset, they follow the file. The rule applies to the number as bean-price prints it (at the
+  ledger's precision), as today's two steps do. The real ledger's rule is `--places 2 --places-below 10=4 --column
+  59`; `price_diff.py` checks it on each fictional ledger against bean-price's output put through that rule, written
+  in the oracle from its description, and merged into a seeded file.
+- **Next in M6a**: the other sources bean-price ships, each against its mock; prices at one date and the latest
+  price (bean-price without `--update`); the parallel run on the real ledger, proposed to Kerwin.
