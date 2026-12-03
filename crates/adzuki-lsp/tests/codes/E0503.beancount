@@ -1,0 +1,4 @@
+plugin "beancount.plugins.commodity_attr" "{'strategy': None}"
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-01 commodity KITE

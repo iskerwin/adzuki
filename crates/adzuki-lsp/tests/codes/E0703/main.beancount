@@ -1,0 +1,4 @@
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+include "accounts.beancount"
+include "accounts.beancount"

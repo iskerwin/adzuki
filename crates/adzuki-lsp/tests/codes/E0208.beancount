@@ -1,0 +1,7 @@
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-01 open Expenses:Food
+2024-01-02 * "Lunch"
+  Expenses:Food  5 CNY
+  Assets:Cash
+  Equity:Opening

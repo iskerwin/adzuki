@@ -55,6 +55,7 @@ jobs:
           uv run fuzz_full.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-full" --save "$RUNNER_TEMP/full-cases"
           uv run fuzz_plugins.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-plugins" --save "$RUNNER_TEMP/plugin-cases"
           uv run report_diff.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/full-cases" "$RUNNER_TEMP/plugin-cases" ledgers
+          uv run lsp_diff.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/full-cases" "$RUNNER_TEMP/plugin-cases" ledgers ../crates/adzuki-lsp/tests/codes
           uv run fmt_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
           uv run print_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" ledgers
           uv run doctor_context.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 30

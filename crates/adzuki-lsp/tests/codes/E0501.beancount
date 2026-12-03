@@ -1,0 +1,6 @@
+plugin "beancount.plugins.check_commodity"
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-02 * "Lunch"
+  Assets:Cash  5 CNY
+  Equity:Opening

@@ -1,0 +1,8 @@
+plugin "beancount.plugins.onecommodity"
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-02 * "Lunch"
+  Assets:Cash  5 CNY
+  Assets:Cash  1 USD
+  Equity:Opening  -5 CNY
+  Equity:Opening  -1 USD
