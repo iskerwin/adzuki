@@ -1,4 +1,4 @@
-//! A ledger that wasn't read in full gives no query result and no report: the command names what it couldn't read
+//! A ledger that wasn't read in full gives no query result, no report and no lint findings: the command names what it couldn't read
 //! and fails, rather than print totals that look right but are short.
 
 use std::path::Path;
@@ -40,4 +40,10 @@ fn query_refuses_an_incomplete_ledger() {
 #[test]
 fn report_refuses_an_incomplete_ledger() {
     refuses(&["report", "trial-balance", &ledger()]);
+}
+
+#[test]
+fn lint_refuses_an_incomplete_ledger() {
+    // a partial ledger makes accounts look unused and assertions missing
+    refuses(&["lint", &ledger(), "--today", "2020-06-30"]);
 }
