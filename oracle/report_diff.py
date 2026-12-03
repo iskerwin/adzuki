@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 
@@ -497,6 +498,15 @@ def label(ledger: Path) -> str:
     return f"{ledger.parent.name}/{ledger.name}" if ledger.name == "case.bean" else ledger.name
 
 
+def one(job: tuple[Path, Path, int, int, Path]) -> tuple[list[dict] | str, list[str]]:
+    """One ledger: its cases from Python, or why there are none, and its differences."""
+    binary, ledger, cases, seed, dest = job
+    found = python_cases(ledger, cases, seed, dest)
+    if isinstance(found, str):
+        return found, []
+    return found, [p for c in found if (p := check(binary, ledger, c))]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("adzuki", type=Path)
@@ -504,22 +514,26 @@ def main() -> int:
     ap.add_argument("--cases", type=int, default=1, help="rounds of random periods per ledger")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--show", type=int, default=10, help="differences to print")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count(), help="ledgers checked at once")
     a = ap.parse_args()
 
     files = ledgers(a.paths)
     matched, checked, differ, undefined = 0, 0, [], []
     with tempfile.TemporaryDirectory() as tmp:
-        for ledger in files:
-            cases = python_cases(ledger.resolve(), a.cases, a.seed, Path(tmp) / "fava.json")
-            if isinstance(cases, str):
-                undefined.append((ledger, cases))
-                continue
-            problems = [p for c in cases if (p := check(a.adzuki, ledger.resolve(), c))]
-            checked += len(cases)
-            if problems:
-                differ.append((ledger, problems))
-            else:
-                matched += 1
+        jobs = [(a.adzuki, ledger.resolve(), a.cases, a.seed, Path(tmp) / f"fava-{i}.json")
+                for i, ledger in enumerate(files)]
+        # each ledger is seeded by its name: check them side by side, in processes (python_cases forks), and
+        # report in order
+        with ProcessPoolExecutor(a.jobs) as pool:
+            for ledger, (cases, problems) in zip(files, pool.map(one, jobs)):
+                if isinstance(cases, str):
+                    undefined.append((ledger, cases))
+                    continue
+                checked += len(cases)
+                if problems:
+                    differ.append((ledger, problems))
+                else:
+                    matched += 1
     for ledger, why in undefined:
         print(f"UNDEFINED {label(ledger)}: {why.splitlines()[0] if why else ''}"[:300])
     for ledger, problems in differ[: a.show]:
