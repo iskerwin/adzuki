@@ -86,6 +86,7 @@ dependencies = [
  "adzuki-query",
  "adzuki-report",
  "adzuki-syntax",
+ "crossbeam-channel",
  "lsp-server",
  "lsp-types",
  "serde",

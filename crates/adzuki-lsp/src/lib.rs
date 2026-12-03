@@ -32,6 +32,8 @@ pub struct Server<S> {
     /// The files diagnostics were last published for, so a file whose errors are gone is cleared.
     published: BTreeSet<String>,
     shutdown: bool,
+    /// The text changed since the last load.
+    stale: bool,
     /// The editor's open documents: their text and line starts, kept as they change.
     docs: HashMap<String, (String, Vec<usize>)>,
     /// The last load (every change loads), what it knows by name, and its running balances once asked for.
@@ -69,6 +71,7 @@ impl<S: FileSource> Server<S> {
             lang: Lang::En,
             published: BTreeSet::new(),
             shutdown: false,
+            stale: false,
             docs: HashMap::new(),
             ledger: None,
             index: Index::default(),
@@ -90,8 +93,29 @@ impl<S: FileSource> Server<S> {
         }
     }
 
+    /// What a pause in the client's messages is for: the ledger loaded again if it changed, and its diagnostics
+    /// published. The stdio loop calls it when no message is waiting, so a burst of typing loads once.
+    pub fn idle(&mut self) -> Vec<Message> {
+        if self.stale {
+            self.publish()
+        } else {
+            Vec::new()
+        }
+    }
+
     fn request(&mut self, r: Request) -> Vec<Message> {
         let id = r.id.clone();
+        // completion answers from the text as it is and the last load's names; formatting, the outline and a
+        // rename's check read the text; the rest read the ledger, loaded first if it changed
+        let mut out = match r.method.as_str() {
+            "textDocument/completion"
+            | "textDocument/formatting"
+            | "textDocument/documentSymbol"
+            | "textDocument/prepareRename"
+            | "initialize"
+            | "shutdown" => Vec::new(),
+            _ => self.idle(),
+        };
         let result = match r.method.as_str() {
             "initialize" => self.initialize(r.params),
             "shutdown" => Ok(Value::Null),
@@ -110,10 +134,11 @@ impl<S: FileSource> Server<S> {
                 format!("no method {m}"),
             )),
         };
-        vec![Message::Response(match result {
+        out.push(Message::Response(match result {
             Ok(v) => Response::new_ok(id, v),
             Err((code, message)) => Response::new_err(id, code as i32, message),
-        })]
+        }));
+        out
     }
 
     fn notification(&mut self, n: Notification) -> Vec<Message> {
@@ -139,22 +164,25 @@ impl<S: FileSource> Server<S> {
                 };
                 self.db_for(&path).set_file(&path, text);
                 self.keep(&path, text);
-                self.publish()
+                self.stale = true;
+                Vec::new()
             }
             "textDocument/didChange" => {
-                // full sync: the last change is the whole text
-                let text = n.params["contentChanges"]
-                    .as_array()
-                    .and_then(|c| c.last())
-                    .and_then(|c| c["text"].as_str());
-                let (Some(path), Some(text), Some(db)) =
-                    (text_doc(&n.params), text, self.db.as_mut())
-                else {
+                let Some(path) = text_doc(&n.params) else {
                     return Vec::new();
                 };
-                db.set_file(&path, text);
-                self.keep(&path, text);
-                self.publish()
+                let changes = n.params["contentChanges"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                for c in changes {
+                    self.change(&path, &c);
+                }
+                if let (Some(db), Some((text, _))) = (self.db.as_mut(), self.docs.get(&path)) {
+                    db.set_file(&path, text.as_str());
+                }
+                self.stale = true;
+                Vec::new()
             }
             "textDocument/didClose" => {
                 let (Some(path), Some(db)) = (text_doc(&n.params), self.db.as_mut()) else {
@@ -162,7 +190,8 @@ impl<S: FileSource> Server<S> {
                 };
                 db.unset_file(&path);
                 self.docs.remove(&path);
-                self.publish()
+                self.stale = true;
+                Vec::new()
             }
             "workspace/didChangeWatchedFiles" => {
                 let Some(db) = self.db.as_mut() else {
@@ -177,7 +206,8 @@ impl<S: FileSource> Server<S> {
                         db.refresh(&p);
                     }
                 }
-                self.publish()
+                self.stale = true;
+                Vec::new()
             }
             _ => Vec::new(),
         }
@@ -215,7 +245,7 @@ impl<S: FileSource> Server<S> {
         Ok(json!({
             "capabilities": {
                 "positionEncoding": if self.encoding == Encoding::Utf8 { "utf-8" } else { "utf-16" },
-                "textDocumentSync": {"openClose": true, "change": 1},
+                "textDocumentSync": {"openClose": true, "change": 2},
                 "documentFormattingProvider": true,
                 "codeActionProvider": {"codeActionKinds": ["quickfix"]},
                 "completionProvider": {"triggerCharacters": [":", "#", "^", "\""]},
@@ -235,6 +265,7 @@ impl<S: FileSource> Server<S> {
         let ledger = self.db.as_mut()?.load(Stage::Full).ledger;
         self.index = Index::new(&ledger);
         self.running = None;
+        self.stale = false;
         self.ledger = Some(ledger);
         self.ledger.as_ref()
     }
@@ -386,6 +417,26 @@ impl<S: FileSource> Server<S> {
 }
 
 impl<S: FileSource> Server<S> {
+    /// One change of `didChange`, after those before it, to the open document: a range's new text (incremental
+    /// sync), or the whole text. The Db gets the result once all are applied.
+    fn change(&mut self, path: &str, c: &Value) {
+        let Some(new) = c["text"].as_str() else {
+            return;
+        };
+        let range = c
+            .get("range")
+            .and_then(|r| serde_json::from_value::<lsp::Range>(r.clone()).ok());
+        let (Some(range), Some((text, starts))) = (range, self.docs.get_mut(path)) else {
+            self.keep(path, new);
+            return;
+        };
+        let lines = Lines::with_starts(text, starts);
+        let bytes =
+            lines.offset(range.start, self.encoding)..lines.offset(range.end, self.encoding);
+        text.replace_range(bytes.clone(), new);
+        position::splice_starts(starts, bytes, new);
+    }
+
     fn keep(&mut self, path: &str, text: &str) {
         self.docs.insert(
             path.to_owned(),
@@ -736,11 +787,35 @@ fn publish(file: &str, diagnostics: Vec<lsp::Diagnostic>) -> Message {
     ))
 }
 
+/// How long the client is quiet before the server loads what changed.
+const QUIET: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Serves on stdin and stdout until the client says `exit`.
 pub fn run<S: FileSource>(source: S) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (connection, io) = lsp_server::Connection::stdio();
     let mut server = Server::new(source);
-    for msg in &connection.receiver {
+    loop {
+        let msg = match connection.receiver.try_recv() {
+            Ok(m) => m,
+            Err(crossbeam_channel::TryRecvError::Empty) => {
+                // nothing waiting: after a moment's quiet (a keystroke's request comes right after its change),
+                // load and publish what changed, then wait
+                match connection.receiver.recv_timeout(QUIET) {
+                    Ok(m) => m,
+                    Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                        for out in server.idle() {
+                            connection.sender.send(out)?;
+                        }
+                        match connection.receiver.recv() {
+                            Ok(m) => m,
+                            Err(_) => break,
+                        }
+                    }
+                    Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+                }
+            }
+            Err(crossbeam_channel::TryRecvError::Disconnected) => break,
+        };
         for out in server.handle(msg) {
             connection.sender.send(out)?;
         }

@@ -89,14 +89,30 @@ def main() -> int:
                                                        "text": text}})
         load_ms, _ = ask("textDocument/foldingRange", {"textDocument": {"uri": uri}})
         version = 1
+        doc = text
         for kind, line in typed.items():
+            # the line typed at the end of the file, and the pause after it (the load)
             version += 1
-            tell("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
-                                            "contentChanges": [{"text": text + line}]})
-            ask("textDocument/foldingRange", {"textDocument": {"uri": uri}})  # waits out the load
+            end = {"line": n_lines, "character": 0}
+            last = len(doc.split("\n")[-1].encode())
+            tell("textDocument/didChange", {"textDocument": {"uri": uri, "version": version}, "contentChanges": [
+                {"range": {"start": end, "end": {"line": n_lines, "character": last}}, "text": line}]})
+            doc = text + line
+            ask("textDocument/foldingRange", {"textDocument": {"uri": uri}})
+            col = len(line.encode())
             for _ in range(a.rounds):
-                ms, m = ask("textDocument/completion", {"textDocument": {"uri": uri},
-                                                        "position": {"line": n_lines, "character": len(line.encode())}})
+                # a keystroke (its last character deleted and typed again, as incremental changes), then the
+                # completion it asks for, timed from the change
+                version += 1
+                start = time.perf_counter()
+                before = {"line": n_lines, "character": col - 1}
+                after = {"line": n_lines, "character": col}
+                tell("textDocument/didChange", {"textDocument": {"uri": uri, "version": version}, "contentChanges": [
+                    {"range": {"start": before, "end": after}, "text": ""},
+                    {"range": {"start": before, "end": before}, "text": line[-1]}]})
+                _, m = ask("textDocument/completion", {"textDocument": {"uri": uri},
+                                                       "position": {"line": n_lines, "character": len(line.encode())}})
+                ms = (time.perf_counter() - start) * 1000
                 if not m["result"]["items"]:
                     if a.ledger:
                         break  # the ledger has none of these

@@ -23,6 +23,22 @@ pub fn line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
+/// `starts` (a text's [`line_starts`]) after the text's `bytes` are replaced with `new`: the starts before them stay,
+/// those inside go, `new`'s own come in, and those after move by the change in length.
+pub fn splice_starts(starts: &mut Vec<usize>, bytes: std::ops::Range<usize>, new: &str) {
+    let first = starts.partition_point(|&s| s <= bytes.start);
+    let last = starts.partition_point(|&s| s <= bytes.end);
+    let grown = new.len() as isize - bytes.len() as isize;
+    let inserted = new.match_indices('\n').map(|(i, _)| bytes.start + i + 1);
+    let after: Vec<usize> = starts[last..]
+        .iter()
+        .map(|&s| (s as isize + grown) as usize)
+        .collect();
+    starts.truncate(first);
+    starts.extend(inserted);
+    starts.extend(after);
+}
+
 impl<'a> Lines<'a> {
     pub fn new(text: &'a str) -> Self {
         Self {
@@ -92,6 +108,24 @@ impl<'a> Lines<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spliced_starts_equal_counted_ones() {
+        let text = "a\nbb\n午饭\n\nccc";
+        for (from, to, new) in [
+            (0, 0, "x\n"),
+            (2, 5, ""),
+            (1, 11, "\n\n"),
+            (8, 8, "y"),
+            (text.len(), text.len(), "\nz"),
+        ] {
+            let mut starts = line_starts(text);
+            splice_starts(&mut starts, from..to, new);
+            let mut edited = text.to_owned();
+            edited.replace_range(from..to, new);
+            assert_eq!(starts, line_starts(&edited), "{from}..{to} {new:?}");
+        }
+    }
 
     #[test]
     fn chinese_and_an_emoji_in_both_encodings() {

@@ -64,6 +64,8 @@ def server(binary: str, root: Path, text: str) -> tuple[list[dict], list[dict]]:
         {"jsonrpc": "2.0", "method": "initialized", "params": {}},
         {"jsonrpc": "2.0", "method": "textDocument/didOpen",
          "params": {"textDocument": {"uri": uri, "languageId": "beancount", "version": 1, "text": text}}},
+        # reads the ledger, so the server loads it and publishes its diagnostics first
+        {"jsonrpc": "2.0", "id": 4, "method": "textDocument/foldingRange", "params": {"textDocument": {"uri": uri}}},
         {"jsonrpc": "2.0", "id": 2, "method": "textDocument/formatting",
          "params": {"textDocument": {"uri": uri}, "options": {"tabSize": 2, "insertSpaces": True}}},
         # answered after everything before it

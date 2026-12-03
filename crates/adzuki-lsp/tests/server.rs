@@ -88,11 +88,13 @@ impl Client {
         self.take(out).unwrap_or(Value::Null)
     }
 
+    /// A notification, then a pause (the server's `idle`), as an editor's typing stops.
     fn notify(&mut self, method: &str, params: Value) {
-        let out = self.server.handle(Message::Notification(Notification::new(
+        let mut out = self.server.handle(Message::Notification(Notification::new(
             method.to_owned(),
             params,
         )));
+        out.extend(self.server.idle());
         self.take(out);
     }
 
@@ -599,4 +601,87 @@ fn completion_offers_at_most_200_and_says_there_are_more() {
         json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": line, "character": 10}}),
     );
     assert_eq!(r["items"][0]["label"], "Assets:A000");
+}
+
+/// A keystroke doesn't load: completion answers at once from the text and the last load's names, and the
+/// diagnostics come at the pause; a request that reads the ledger loads it first.
+#[test]
+fn typing_loads_at_the_pause() {
+    let mut c = Client::new(&[("/l/main.bean", BOOK)], utf8());
+    c.open("/l/main.bean", BOOK);
+    let uri = from_path("/l/main.bean");
+    let typed = format!("{BOOK}2024-01-05 * \"x\"\n  Ex:F\n  Expenses:Nope  1 CNY\n");
+    let change = Message::Notification(Notification::new(
+        "textDocument/didChange".into(),
+        json!({"textDocument": {"uri": uri.as_str(), "version": 2}, "contentChanges": [{"text": typed}]}),
+    ));
+    assert!(c.server.handle(change).is_empty(), "no load on the change");
+    let line = BOOK.lines().count() + 1;
+    let completion = Message::Request(Request::new(
+        RequestId::from(50),
+        "textDocument/completion".into(),
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": line, "character": 6}}),
+    ));
+    let out = c.server.handle(completion);
+    assert_eq!(out.len(), 1, "the answer alone, no diagnostics: {out:?}");
+    // the pause publishes the unknown account
+    let out = c.server.idle();
+    assert!(
+        matches!(&out[..], [Message::Notification(n)] if n.params.to_string().contains("Expenses:Nope")),
+        "{out:?}"
+    );
+    assert!(c.server.idle().is_empty(), "loaded once");
+    // a hover after another change loads first, so it reads the new text
+    let more = format!("{typed}2024-01-06 * \"y\"\n  Expenses:Food  100 CNY\n  Assets:Cash\n");
+    c.server.handle(Message::Notification(Notification::new(
+        "textDocument/didChange".into(),
+        json!({"textDocument": {"uri": uri.as_str(), "version": 3}, "contentChanges": [{"text": more}]}),
+    )));
+    let h = c.request(
+        "textDocument/hover",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": position_of(&more, "Expenses:Food  100", 0)}),
+    );
+    assert_eq!(
+        h["contents"]["value"],
+        "**Expenses:Food** at the end of 2024-01-06: 120.50 CNY"
+    );
+}
+
+/// Incremental sync: each change's range, after the changes before it, in the agreed encoding.
+#[test]
+fn incremental_changes_apply_in_turn() {
+    let text = "2024-01-01 open Assets:Cash\n2024-01-01 open Expenses:Food\n2024-01-02 * \"午饭 🍜\"\n  Expenses:Food  12 CNY\n  Assets:Cash\n";
+    let mut c = Client::new(&[("/l/main.bean", text)], utf16());
+    c.open("/l/main.bean", text);
+    assert_eq!(c.of("/l/main.bean"), Vec::<Value>::new());
+    let uri = from_path("/l/main.bean");
+    // after the emoji (two UTF-16 units) on line 2: rename the narration's end, then the account on line 3
+    c.notify(
+        "textDocument/didChange",
+        json!({"textDocument": {"uri": uri.as_str(), "version": 2}, "contentChanges": [
+            {"range": {"start": {"line": 2, "character": 17}, "end": {"line": 2, "character": 17}}, "text": "!"},
+            {"range": {"start": {"line": 3, "character": 11}, "end": {"line": 3, "character": 15}}, "text": "Drink"},
+        ]}),
+    );
+    let ds = c.of("/l/main.bean");
+    assert_eq!(ds.len(), 1, "{ds:?}");
+    assert!(
+        ds[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Expenses:Drink")
+    );
+    let hover = c.request(
+        "textDocument/hover",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": 4, "character": 3}}),
+    );
+    assert_eq!(
+        hover["contents"]["value"],
+        "**Assets:Cash** at the end of 2024-01-02: -12 CNY"
+    );
+    let open = c.request(
+        "textDocument/definition",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": 4, "character": 3}}),
+    );
+    assert_eq!(open["range"]["start"], json!({"line": 0, "character": 0}));
 }
