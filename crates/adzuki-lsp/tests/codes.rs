@@ -87,13 +87,19 @@ fn every_code_through_the_server() {
             &mut server,
             Message::Request(Request::new(RequestId::from(1), "initialize".into(), init)),
         );
-        let (published, _) = send(
+        let (mut published, _) = send(
             &mut server,
             Message::Notification(Notification::new(
                 "textDocument/didOpen".into(),
                 json!({"textDocument": {"uri": from_path(open).as_str(), "languageId": "beancount", "version": 1, "text": text}}),
             )),
         );
+
+        // the pause after it: the ledger loads and its diagnostics are published
+        published.extend(server.idle().into_iter().filter_map(|m| match m {
+            Message::Notification(n) => Some(n.params),
+            _ => None,
+        }));
 
         // what `adzuki check` reports, file by file, in order
         let want = adzuki_diag::diagnose(&load(root, &FsSource, Stage::Full));
