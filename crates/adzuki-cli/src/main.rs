@@ -3,6 +3,7 @@ mod check;
 mod doctor;
 mod dump;
 mod lint;
+mod output;
 mod query;
 mod report;
 mod xlsx;
@@ -55,6 +56,7 @@ enum Command {
         /// (then plugins and validation, as `loader.load_file`).
         #[arg(long, default_value = "full", value_parser = ["parse", "book", "full"])]
         stage: String,
+        /// The file to write, which must not exist yet (stdout without one).
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
     },
@@ -123,7 +125,7 @@ enum Command {
         /// How to write a result (docs/query-formats.md); a PRINT always prints entries.
         #[arg(long, value_enum, default_value = "text")]
         format: query::Format,
-        /// The file to write; needed for xlsx.
+        /// The file to write, which must not exist yet; needed for xlsx.
         #[arg(long)]
         output: Option<std::path::PathBuf>,
     },
@@ -303,7 +305,7 @@ fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> E
         }
     };
     let written = match output {
-        Some(p) => std::fs::write(p, text),
+        Some(p) => output::publish(p, text.as_bytes()),
         None => std::io::stdout().lock().write_all(text.as_bytes()),
     };
     match written {
