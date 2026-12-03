@@ -51,7 +51,18 @@ corpus, the generated cases, the oracle ledgers and the fixtures, in CI: 1,376 l
   stay as they are.
 - Folding: org-style `*` sections and each entry over several lines. Outline: the sections, nested by level.
 
-Evidence: `tests/balances.rs` compares every posting's hint with the register's typed rows and each account's hover
-with the balances report on twelve days of each oracle ledger and code fixture; `tests/server.rs` drives each
-request. `oracle/lsp_bench.py` (in CI) times completion on a generated 100,000-entry ledger: slowest 1.0 ms
-here; on the real ledger (read only) 2.6 ms.
+- Typing: the server takes incremental changes and keeps each open document's text and line starts as they
+  change. A change doesn't load the ledger. Completion answers at once from the text and the last load's names. The
+  load and its diagnostics wait for 50 ms of quiet; a request that reads the ledger (hover, hints, definition,
+  rename, code actions, folding) loads it first if it changed.
+
+Evidence:
+- `tests/balances.rs` compares every posting's hint with the register's typed rows, and each account's hover with
+  the balances report on twelve days. It covers the oracle ledgers and code fixtures, and in CI the corpus, its
+  examples and the generated cases: 14,932 hints and 27,761 hovers. A posting booked against several lots gets the
+  balance after all of them; lots are kept and folded as the register folds them, so the scale matches
+  (`lots-scale.beancount`).
+- `tests/server.rs` drives each request.
+- `oracle/lsp_bench.py` (in CI) times each keystroke on a generated 100,000-entry ledger, from the change (two
+  incremental edits) to the completion's answer. The slowest was 4.6 ms here against a limit of 20 ms. On the real
+  ledger (read only) it was 3.6 ms.

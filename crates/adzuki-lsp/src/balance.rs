@@ -6,7 +6,8 @@ use std::collections::HashMap;
 
 use adzuki_core::Date;
 use adzuki_core::Decimal;
-use adzuki_core::data::{Kind, Maybe};
+use adzuki_core::data::{Kind, Maybe, PostingCost};
+use adzuki_core::inventory::Inventory;
 use adzuki_engine::Parsed;
 use adzuki_report::Filtered;
 use adzuki_report::inventory::Totals;
@@ -21,10 +22,12 @@ pub fn on(ledger: &Parsed, account: &str, day: Date) -> Totals {
 }
 
 /// Each posting's running balance in units after it: the balance of its account and the accounts under it, over
-/// every transaction in the journal's order. Keyed by the posting's file and the byte its span starts at, for the
+/// every transaction in the journal's order, kept by lot and then folded to units as the register's
+/// `units(balance)` does (so a lot reduced to `3` shows `3`, not the `3.0` a plain sum might give). A posting
+/// booked against several lots gets the balance after all of them. Keyed by the posting's file and the byte its span starts at, for the
 /// postings written in a transaction: not padding's (which share their `pad`'s place) or a plugin's.
 pub fn running(ledger: &Parsed) -> HashMap<(String, usize), Totals> {
-    let mut by_account: HashMap<String, Totals> = HashMap::new();
+    let mut by_account: HashMap<String, Inventory> = HashMap::new();
     let mut out = HashMap::new();
     for d in &ledger.directives {
         let Kind::Transaction { flag, postings, .. } = &d.kind else {
@@ -39,7 +42,14 @@ pub fn running(ledger: &Parsed) -> HashMap<(String, usize), Totals> {
             // the posting's account and every account above it hold it
             let mut name = p.account.as_str();
             loop {
-                by_account.entry(name.to_owned()).or_default().add(c, *n);
+                let cost = match &p.cost {
+                    Some(PostingCost::Cost(c)) => Some(c),
+                    _ => None,
+                };
+                by_account
+                    .entry(name.to_owned())
+                    .or_default()
+                    .add(*n, c, cost);
                 match name.rfind(':') {
                     Some(i) => name = &name[..i],
                     None => break,
@@ -53,12 +63,25 @@ pub fn running(ledger: &Parsed) -> HashMap<(String, usize), Totals> {
             {
                 out.insert(
                     (m.file.to_string(), p.span.range().start),
-                    by_account[&p.account].clone(),
+                    units(&by_account[&p.account]),
                 );
             }
         }
     }
     out
+}
+
+/// `units(inventory)`: the lots folded by currency, in their order.
+fn units(inv: &Inventory) -> Totals {
+    let mut folded: Inventory = Inventory::default();
+    for p in inv.iter() {
+        folded.add(p.number, &p.currency, None);
+    }
+    let mut t = Totals::default();
+    for p in folded.iter() {
+        t.add(&p.currency, p.number);
+    }
+    t
 }
 
 /// `10.00 CNY, 2 KITE`: the non-zero amounts, by currency.

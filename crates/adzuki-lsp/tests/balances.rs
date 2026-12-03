@@ -14,13 +14,25 @@ use adzuki_report::inventory::{Conversion, Totals};
 use adzuki_report::period::DateRange;
 use adzuki_report::{Filtered, register};
 
+/// The oracle ledgers and the code fixtures, and every ledger under the folders `ADZUKI_LEDGERS` names
+/// (colon-separated; the oracle job gives the corpus and the generated cases).
 fn ledgers() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut dirs = vec![root.join("../../oracle/ledgers"), root.join("tests/codes")];
+    if let Ok(more) = std::env::var("ADZUKI_LEDGERS") {
+        dirs.extend(more.split(':').filter(|d| !d.is_empty()).map(PathBuf::from));
+    }
     let mut out = Vec::new();
-    for dir in [root.join("../../oracle/ledgers"), root.join("tests/codes")] {
-        for e in std::fs::read_dir(dir).unwrap() {
+    let mut todo = dirs;
+    while let Some(dir) = todo.pop() {
+        for e in std::fs::read_dir(&dir).unwrap() {
             let p = e.unwrap().path();
-            if p.extension().is_some_and(|x| x == "beancount") {
+            if p.is_dir() {
+                todo.push(p);
+            } else if p
+                .extension()
+                .is_some_and(|x| x == "beancount" || x == "bean")
+            {
                 out.push(p);
             }
         }
@@ -55,10 +67,11 @@ fn accounts(l: &Parsed) -> Vec<String> {
 
 #[test]
 fn inlay_balances_equal_the_register() {
-    let mut compared = 0;
+    let (mut compared, mut skipped) = (0, 0);
     for path in ledgers() {
         let l = load(path.to_str().unwrap(), &FsSource, Stage::Full);
         if !l.unread.is_empty() {
+            skipped += 1;
             continue;
         }
         let running = balance::running(&l);
@@ -98,7 +111,17 @@ fn inlay_balances_equal_the_register() {
                 .filter(|p| under(&p.account) && p.units.is_some())
                 .collect();
             assert_eq!(rows.len(), theirs.len(), "{}: {a}", path.display());
-            for (p, want) in rows.iter().zip(&theirs) {
+            // a posting booked against several lots is several rows from one line: its hint is the last's
+            let last_of_line = |i: usize| {
+                rows.get(i + 1).is_none_or(|q| {
+                    q.meta.as_ref().map(|m| &m.file) != rows[i].meta.as_ref().map(|m| &m.file)
+                        || q.span.range().start != rows[i].span.range().start
+                })
+            };
+            for (i, (p, want)) in rows.iter().zip(&theirs).enumerate() {
+                if !last_of_line(i) {
+                    continue;
+                }
                 // a posting's hint is its own account's balance: the register's when that is `a`
                 if p.account != a {
                     continue;
@@ -113,6 +136,9 @@ fn inlay_balances_equal_the_register() {
             }
         }
     }
+    println!(
+        "inlay: {compared} postings equal the register's rows; {skipped} ledgers not read in full, skipped"
+    );
     assert!(compared > 200, "{compared}");
 }
 
@@ -136,10 +162,11 @@ fn object(json: &str) -> BTreeMap<String, String> {
 
 #[test]
 fn hover_balances_equal_the_balances_report() {
-    let mut compared = 0;
+    let (mut compared, mut skipped) = (0, 0);
     for path in ledgers() {
         let l = load(path.to_str().unwrap(), &FsSource, Stage::Full);
         if !l.unread.is_empty() || l.directives.is_empty() {
+            skipped += 1;
             continue;
         }
         let mut days: Vec<_> = l.directives.iter().map(|d| d.date).collect();
@@ -172,5 +199,8 @@ fn hover_balances_equal_the_balances_report() {
             }
         }
     }
+    println!(
+        "hover: {compared} balances equal the balances report; {skipped} ledgers unread or empty, skipped"
+    );
     assert!(compared > 200, "{compared}");
 }
