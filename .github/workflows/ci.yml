@@ -37,6 +37,11 @@ jobs:
         run: |
           uv run --no-project scripts/gen-parser-tables.py --check "$(scripts/fetch-corpus.sh)"
           git diff --exit-code crates/adzuki-syntax/src/parser/tables.rs
+      - name: The tree-sitter grammar's generated parser is current
+        working-directory: editors/tree-sitter-beancount
+        run: |
+          npx -y tree-sitter-cli@0.27.2 generate
+          git diff --exit-code src
       - name: The foundation's interfaces change only with a new version
         working-directory: .
         run: |
@@ -48,7 +53,7 @@ jobs:
           cargo build --release -p adzuki-cli
           uv run extract_corpus.py "$corpus" "$RUNNER_TEMP/corpus"
           uv run diff_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
-          uv run fuzz_parse.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz"
+          uv run fuzz_parse.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz" --save "$RUNNER_TEMP/parse-cases"
           uv run diff_corpus.py ../target/release/adzuki --stage book "$corpus/examples" "$RUNNER_TEMP/corpus"
           uv run fuzz_book.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-book"
           uv run diff_corpus.py ../target/release/adzuki --stage full "$corpus/examples" "$RUNNER_TEMP/corpus"
@@ -60,6 +65,9 @@ jobs:
           # hover and inlay balances equal the reports on the corpus and the generated cases too
           ADZUKI_LEDGERS="$corpus/examples:$RUNNER_TEMP/corpus:$RUNNER_TEMP/full-cases:$RUNNER_TEMP/plugin-cases" \
             cargo test -q --release -p adzuki-lsp --test balances -- --nocapture
+          # the tree-sitter grammar reads what adzuki reads
+          ADZUKI_LEDGERS="$corpus/examples:$RUNNER_TEMP/corpus:$RUNNER_TEMP/full-cases:$RUNNER_TEMP/plugin-cases:$RUNNER_TEMP/parse-cases" \
+            cargo test -q --release -p tree-sitter-beancount --test corpus -- --nocapture
           uv run fmt_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
           uv run print_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" ledgers
           uv run doctor_context.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 30

@@ -1,11 +1,12 @@
 """Random differential testing of the parser against Python Beancount.
 
-Usage: uv run fuzz_parse.py ADZUKI_BIN [--cases N] [--seed S] [--keep DIR]
+Usage: uv run fuzz_parse.py ADZUKI_BIN [--cases N] [--seed S] [--keep DIR] [--save DIR]
 
 Generates ledgers from every construct of the grammar, then damages them in
 ways that make error recovery matter: errors a few tokens apart, errors right
 after a newline, invalid tokens on indented lines, truncation at end of file.
-Failing cases are written to --keep (default: a temp dir that is printed).
+Failing cases are written to --keep (default: a temp dir that is printed); --save writes every case Beancount
+defines (for other checks to read, as the grammar's).
 """
 
 from __future__ import annotations
@@ -199,6 +200,7 @@ def main() -> int:
     ap.add_argument("--cases", type=int, default=500)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--keep", type=Path)
+    ap.add_argument("--save", type=Path, help="write every defined case here")
     a = ap.parse_args()
     seed = a.seed if a.seed is not None else random.randrange(1 << 30)
     R.seed(seed)
@@ -212,6 +214,9 @@ def main() -> int:
             if python_dump(src, "parse", exp) is not None:
                 undefined += 1
                 continue
+            if a.save:
+                a.save.mkdir(parents=True, exist_ok=True)
+                (a.save / f"case-{seed}-{n}.bean").write_text(src.read_text())
             act.unlink(missing_ok=True)  # dump never replaces a file
             r = subprocess.run([str(a.adzuki), "dump", str(src), "--stage", "parse", "-o", str(act)], capture_output=True, text=True)
             actual = None if r.returncode else json.loads(act.read_text())
