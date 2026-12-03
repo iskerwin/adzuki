@@ -136,7 +136,7 @@ fn report(
     })
 }
 
-fn date(s: &str) -> Option<Date> {
+pub(crate) fn date(s: &str) -> Option<Date> {
     let mut p = s.splitn(3, '-').map(|x| x.parse::<i64>().ok());
     Date::new(p.next()??, p.next()??, p.next()??)
 }

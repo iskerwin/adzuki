@@ -231,31 +231,7 @@ pub fn region(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use adzuki_engine::{Overlay, Stage, load};
-
-    fn ledger(text: &str) -> Parsed {
-        struct Nothing;
-        impl adzuki_engine::FileSource for Nothing {
-            fn read(&self, _: &str) -> Result<String, adzuki_engine::SourceError> {
-                Err(adzuki_engine::SourceError::NotFound)
-            }
-            fn glob(&self, _: &str) -> Result<Vec<String>, adzuki_engine::SourceError> {
-                Ok(Vec::new())
-            }
-            fn exists(&self, _: &str) -> bool {
-                false
-            }
-            fn walk(
-                &self,
-                _: &str,
-            ) -> Result<Vec<adzuki_engine::WalkDir>, adzuki_engine::SourceError> {
-                Ok(Vec::new())
-            }
-        }
-        let mut o = Overlay::new(Nothing);
-        o.set("/l/main.bean", text);
-        load("/l/main.bean", &o, Stage::Full)
-    }
+    use crate::testing::ledger;
 
     const L: &str = "2024-01-01 open Assets:Cash\n2024-01-01 open Expenses:Food\n2024-01-01 open Assets:Stock\n\n2024-01-02 * \"a\" ^t1\n  Expenses:Food 10 CNY\n  Assets:Cash\n\n2024-01-03 * \"b\" ^t1\n  Expenses:Food 5 CNY\n  Assets:Cash\n\n2024-01-04 * \"c\"\n  Assets:Stock 2 AAPL {100 CNY}\n  Assets:Cash\n";
 
