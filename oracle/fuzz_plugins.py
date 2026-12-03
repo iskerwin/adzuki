@@ -150,6 +150,7 @@ def main() -> int:
                 continue
             if a.save:
                 shutil.copytree(work, a.save / f"plugins-{seed}-{n}", dirs_exist_ok=True)
+            act.unlink(missing_ok=True)  # dump never replaces a file
             r = subprocess.run([str(a.adzuki), "dump", str(src), "--stage", "full", "-o", str(act)],
                                capture_output=True, text=True)
             out = [f"adzuki failed: {r.stderr.strip()[:500]}"] if r.returncode else compare(

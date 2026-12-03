@@ -101,6 +101,7 @@ def main() -> int:
             if why is not None:
                 undefined.append((ledger, why.splitlines()[0] if why else "?"))
                 continue
+            act.unlink(missing_ok=True)  # dump never replaces a file
             r = subprocess.run([str(a.adzuki), "dump", str(ledger), "--stage", a.stage, "-o", str(act)],
                                capture_output=True, text=True)
             if r.returncode != 0:

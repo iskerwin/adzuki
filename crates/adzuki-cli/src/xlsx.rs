@@ -9,13 +9,19 @@ use adzuki_query::exec::Table;
 use adzuki_query::{Type, Value, render};
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet, XlsxError};
 
-/// Writes `table` to `path`: the column names in row 1, then a row per result row, each value as a typed cell.
+/// Writes `table` to `path`, a new file (`output::publish`): the column names in row 1, then a row per result row,
+/// each value as a typed cell.
 pub fn write(
     table: &Table,
     display: &DisplayPrecision,
     commas: bool,
     path: &Path,
-) -> Result<(), XlsxError> {
+) -> std::io::Result<()> {
+    let bytes = workbook(table, display, commas).map_err(std::io::Error::other)?;
+    crate::output::publish(path, &bytes)
+}
+
+fn workbook(table: &Table, display: &DisplayPrecision, commas: bool) -> Result<Vec<u8>, XlsxError> {
     let mut book = Workbook::new();
     let sheet = book.add_worksheet();
     sheet.set_name("Result")?;
@@ -29,7 +35,7 @@ pub fn write(
             cell(sheet, r, c as u16, v, *ty, display, commas, &date)?;
         }
     }
-    book.save(path)
+    book.save_to_buffer()
 }
 
 #[allow(clippy::too_many_arguments)]
