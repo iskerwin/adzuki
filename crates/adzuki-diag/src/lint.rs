@@ -380,7 +380,10 @@ mod tests {
             found(&with("\"balance-assertions\" \"88\"", text)),
             [(3, "L002"), (4, "L002")]
         );
-        assert_eq!(found(&with("\"balance-assertions\" \"off\"", text)), []);
+        assert_eq!(found(&with("\"balance-assertions\" \"off\"", text)), []); // an account without an Open is validation's error, not lint's
+        let unopened = "option \"operating_currency\" \"EUR\"\n2024-01-01 open Equity:E\n\
+            2024-02-01 * \"in\"\n  Assets:Nowhere  5 EUR\n  Equity:E\n";
+        assert_eq!(found(unopened), []);
     }
 
     #[test]

@@ -46,7 +46,7 @@ ends. Reported at the `Open`. Off by default, since Beancount's own account synt
 least one posting, where no `balance` entry names that account, or, with N days configured, the newest one is dated more
 than N days before the account's newest posting. By default (`"on"`) an account need only be asserted once; N asks
 that the assertions keep up with the postings (`"0"`: one dated on or after the newest posting's day). Reported at the
-account's `Open` (at its newest posting when it has none).
+account's `Open` (a posting to an account without one is already a validation error, so lint leaves it).
 
 **L003 `stale-prices`.** Each commodity held on `--today` (the units of the postings in Assets and Liabilities dated on
 or before it add up to something other than zero), other than the ledger's `operating_currency`s, whose newest `price`
