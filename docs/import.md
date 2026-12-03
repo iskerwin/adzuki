@@ -29,3 +29,19 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   fictional profiles; the real banks' profiles wait for Kerwin.
 - The switch of the real ledger's price workflow to `adzuki price` modifies that repository: Kerwin's step, after
   the parallel run.
+
+## Progress
+
+- **M6a, Yahoo** (`crates/adzuki-price`, `adzuki price --update`): the `price` metadata, the jobs (bean-price's
+  commodity lifetimes, `--inactive`, `--update-compress`, the latest price either way round, daily, weekday and
+  weekly), the Yahoo source, inversion, `--swap-inverted`, `--clobber`, `--dry-run`, the cache, and output at the
+  ledger's largest precision. `oracle/price_diff.py` runs bean-price 2.1.0 and adzuki against one local mock on the
+  fictional ledgers in `oracle/ledgers/prices`: 84 runs (3 ledgers × 4 timezones × 3 rates × inactive or not, plus
+  compress, clobber, swap-inverted and a weekend last day), jobs and 9,605 printed prices equal, at most one request
+  per ticker, and a second run inside the expiry asks only for what failed. Deviations 22–25.
+- **`--write FILE`**: merges into a prices file, no day and commodity twice, sorted by day then commodity, every
+  other byte kept. `--places N`, `--places-below LIMIT=N` and `--column N` give the number's decimals (rounded half
+  up) and where it ends; unset, they follow the file. The real ledger's rule is `--places 2 --places-below 10=4
+  --column 59`. Unit tests only: bean-price has no merge to compare with.
+- **Next in M6a**: the other sources bean-price ships, each against its mock; prices at one date and the latest
+  price (bean-price without `--update`); the parallel run on the real ledger, proposed to Kerwin.

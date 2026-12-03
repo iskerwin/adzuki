@@ -1,0 +1,59 @@
+; Fictional: shares held at cost, sold and bought back, a fallback source, an invalid spec, commodities never held
+; or held without cost, prices already in the ledger.
+option "operating_currency" "USD"
+
+2023-12-01 commodity KITE
+  price: "USD:yahoo/KITE"
+2023-12-01 commodity ZEN
+  price: "CNY:yahoo/ZEN.SS"
+2023-12-01 commodity GONE
+  price: "USD:yahoo/NOPE,yahoo/GONE"
+2023-12-01 commodity IDLE
+  price: "USD:yahoo/IDLE"
+2023-12-01 commodity CASHY
+  price: "USD:yahoo/CASHY"
+2023-12-01 commodity BAD
+  price: "USD:yahoo/A  CNY:yahoo/B"
+2023-12-01 commodity PLAIN
+
+2023-12-01 open Assets:Broker
+2023-12-01 open Assets:Cash
+2023-12-01 open Assets:Wallet
+2023-12-01 open Income:Gains
+
+2024-01-02 * "Buy"
+  Assets:Broker   10 KITE {150.00 USD}
+  Assets:Cash
+
+2024-01-03 * "Buy"
+  Assets:Broker   300 ZEN {12.3456 CNY}
+  Assets:Cash
+
+2024-01-05 * "Buy"
+  Assets:Broker   7 GONE {1.5 USD}
+  Assets:Cash
+
+2024-01-06 * "Cash units"
+  Assets:Wallet   4 CASHY @ 1 USD
+  Assets:Cash    -4 USD
+
+2024-01-10 price KITE    151.25 USD
+2024-01-12 price ZEN     12.40 CNY
+2024-01-13 price PLAIN   1 USD
+
+2024-01-20 * "Sell"
+  Assets:Broker  -10 KITE {150.00 USD} @ 152.125 USD
+  Assets:Cash    1521.25 USD
+  Income:Gains
+
+2024-01-24 * "Buy back"
+  Assets:Broker   5 KITE {155.5 USD}
+  Assets:Cash
+
+2024-02-17 * "Sell"
+  Assets:Broker  -7 GONE {1.5 USD} @ 1.75 USD
+  Assets:Cash     12.25 USD
+  Income:Gains
+
+2024-06-01 commodity LATE
+  price: "USD:yahoo/LATE"

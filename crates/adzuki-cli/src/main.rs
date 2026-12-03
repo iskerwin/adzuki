@@ -4,6 +4,7 @@ mod doctor;
 mod dump;
 mod lint;
 mod output;
+mod price;
 mod query;
 mod report;
 mod xlsx;
@@ -107,6 +108,8 @@ enum Command {
     /// Explain a ledger: an entry's balances, linked entries, missing opens, options, a formatting round trip.
     #[command(subcommand)]
     Doctor(doctor::Doctor),
+    /// Fetch the prices the ledger's commodities need, from the sources their `price` metadata names.
+    Price(price::Args),
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
     /// Query a ledger with BQL.
@@ -163,6 +166,7 @@ fn main() -> ExitCode {
             }
         },
         Command::Doctor(d) => doctor::run(d),
+        Command::Price(a) => price::run(a),
         Command::Add {
             ledger,
             date,
