@@ -9,7 +9,10 @@ unsafe extern "C" {
 }
 
 /// The grammar, for `tree_sitter::Parser::set_language(&LANGUAGE.into())`.
-#[expect(unsafe_code, reason = "the C parser's entry point, as tree-sitter's bindings name it")]
+#[expect(
+    unsafe_code,
+    reason = "the C parser's entry point, as tree-sitter's bindings name it"
+)]
 pub const LANGUAGE: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_beancount) };
 
 /// What each node is, generated with the grammar.
