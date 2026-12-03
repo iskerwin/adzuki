@@ -51,7 +51,7 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   `ecbrates`, `tsp`, `alphavantage` and `coinmarketcap`, the last two with the latest price only), prices at one day
   and the latest (bean-price without `--update`), `-e` price expressions, `--undeclared` and `--all`.
   `price_diff.py` now mocks every service; on 4 fictional ledgers and the expressions it runs 324 cases, and the jobs
-  and 19,855 printed prices are equal, as are the second runs on each one's cache. One run is undefined (deviation
+  and 19,855 printed prices are equal, as are the second runs on each one's cache; that second run asks no service again for a ticker that answered (checked per ticker for every service; a mutation that skips the cache for all but Yahoo is caught in all 90 runs on the sources ledger). One run is undefined (deviation
   26). bean-price leaves Python's decimal context at the ECB rate's precision, and later inversions use it; adzuki
   does the same. A mutation that inverts at 28 digits makes 74 of the 90 runs on the sources ledger differ.
   Deviations 26 and 27; 27 lists the five sources not ported, with what their services answered.

@@ -250,6 +250,7 @@ class Mock(BaseHTTPRequestHandler):
             ticker = path.removeprefix("v8/finance/chart/")
             status, doc = yahoo_chart(ticker, q)
         elif service == "yahoo" and path == "v7/finance/quote":
+            ticker = q.get("symbols", "")
             # as Yahoo: the quote API wants the cookie and the crumb that goes with it
             if "A3=fictional" not in (self.headers.get("Cookie") or "") or q.get("crumb") != "crumb":
                 status, doc = 401, {"finance": {"result": None, "error": {"code": "Unauthorized"}}}
@@ -263,16 +264,24 @@ class Mock(BaseHTTPRequestHandler):
         elif service == "yahoo-cookie":
             self.cookie = "A3=fictional; Path=/"
         elif service == "coinbase":
+            ticker = path.split("/")[2].upper()
             status, doc = coinbase(path.split("/")[2], q)
         elif service == "ratesapi":
+            ticker = f"{q.get('base')}-{q.get('symbol')}"
             status, doc = ratesapi(path, q)
         elif service == "ecbrates":
+            # by currency: a pair asks for one or both
+            ticker = path.rsplit("/", 1)[-1].split(".")[1]
             status, doc = ecbrates(path.rsplit("/", 1)[-1], q)
         elif service == "tsp":
+            # one table for every fund
+            ticker = "tsp"
             status, doc = tsp(q)
         elif service == "alphavantage":
+            ticker = q.get("symbol") or q.get("from_currency", "")
             status, doc = alphavantage(q)
         elif service == "coinmarketcap":
+            ticker = f"{q.get('symbol')}-{q.get('convert')}"
             status, doc = coinmarketcap(q)
         with lock:
             requests[(run, service, ticker)] += 1
@@ -413,7 +422,7 @@ def main() -> int:
             if not dry:
                 failed = set(re.findall(r"^Error fetching (\S+):", ours.stderr, re.M))
         with lock:
-            charts = {t: n for (run, s, t), n in requests.items() if run == f"a{i}" and t}
+            charts = {t: n for (run, s, t), n in requests.items() if run == f"a{i}" and s == "yahoo" and t}
         if any(n > 1 for n in charts.values()):
             failures.append(f"{name}: adzuki asked Yahoo more than once for a ticker: {charts}")
         # again on each one's cache: what was kept answers, as in bean-price (where a cached answer, unlike a
@@ -429,11 +438,12 @@ def main() -> int:
         want = bean.stdout
         if again.stdout != want:
             failures.append(f"{name}: the cached runs differ\n--- bean-price\n{want}--- adzuki\n{again.stdout}")
+        # a source that failed isn't cached (as in bean-price), so its ticker is asked again; a ticker's parts too
+        # (an ECB pair asks for each currency, Alpha Vantage for the symbol); Yahoo's cookie and crumb go with a quote
+        exempt = {p for f in failed for p in [f, *re.split(r"[-:]", f)]}
         with lock:
-            # a day no source answered isn't cached (as in bean-price), so it is asked again; Yahoo's crumb too
             asked = sorted({(s, t) for run, s, t in requests if run == f"c{i}" and s != "yahoo-cookie"
-                            and not (s == "yahoo" and not t)})
-        asked = [(s, t) for s, t in asked if not (failed and (t in failed or not t))]
+                            and not (s == "yahoo" and not t) and t not in exempt})
         if asked:
             failures.append(f"{name}: the run inside the cache's expiry asked again: {asked}")
         printed.append(outs[False].count("\n"))
