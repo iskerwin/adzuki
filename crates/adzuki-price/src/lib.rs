@@ -41,19 +41,23 @@ pub fn arrange(
 /// The `price` directive as Beancount's printer writes it, the number at the ledger's largest precision for its
 /// currency.
 pub fn render(p: &Price, display: &DisplayPrecision) -> String {
-    let number = match display.max(&p.quote) {
-        Some(places) => {
-            let q = Decimal::new(false, 1, -places);
-            p.number.quantize(q).unwrap_or(p.number).to_fixed()
-        }
-        None => p.number.to_fixed(),
-    };
     format!(
         "{} price {:<22} {:>22}\n",
         p.date,
         p.base,
-        format!("{number} {}", p.quote)
+        format!("{} {}", shown(p, display).to_fixed(), p.quote)
     )
+}
+
+/// The number as the printer shows it: rounded half even to the ledger's largest precision for its currency.
+fn shown(p: &Price, display: &DisplayPrecision) -> Decimal {
+    match display.max(&p.quote) {
+        Some(places) => p
+            .number
+            .quantize(Decimal::new(false, 1, -places))
+            .unwrap_or(p.number),
+        None => p.number,
+    }
 }
 
 /// One line of a prices file: its day, commodity, and where its number ends (a column, in characters) with how
@@ -157,7 +161,7 @@ impl Style {
 
 /// `text` (a prices file) with `prices` added: a day and commodity the file already has is skipped; each new line
 /// goes after the last line that sorts before it by day and then commodity, so a sorted file stays sorted, and no
-/// other byte changes. A file with no price lines and no `style` gets the printer's lines. Returns the new text and
+/// other byte changes. Each number starts as the printer shows it, and `style` rounds that. A file with no price lines and no `style` gets the printer's lines. Returns the new text and
 /// the lines added.
 pub fn merge(
     text: &str,
@@ -184,7 +188,9 @@ pub fn merge(
         if !have.insert((p.date, p.base.clone())) {
             continue;
         }
-        let places = style.places(p.number).or_else(|| {
+        // the rule applies to the printed number, as when the printer's output is merged
+        let number = shown(p, display);
+        let places = style.places(number).or_else(|| {
             parsed
                 .iter()
                 .flatten()
@@ -194,12 +200,8 @@ pub fn merge(
         let line = match (column, places) {
             (Some(col), places) => {
                 let number = match places {
-                    Some(n) => round_half_up(p.number, n),
-                    None => render(p, display)
-                        .split_whitespace()
-                        .nth(3)
-                        .unwrap_or_default()
-                        .to_owned(),
+                    Some(n) => round_half_up(number, n),
+                    None => number.to_fixed(),
                 };
                 let left = format!("{} price {}", p.date, p.base);
                 let pad = col
@@ -312,5 +314,32 @@ mod tests {
             out.lines()
                 .all(|l| l.find(" USD").or(l.find(" CNY")) == Some(40))
         );
+    }
+
+    #[test]
+    fn the_rule_rounds_the_printed_number() {
+        let style = Style {
+            places: Some(2),
+            places_below: Some((Decimal::from_literal("10").unwrap(), 4)),
+            column: Some(40),
+        };
+        let display = |places: i32| {
+            let mut d = DisplayPrecision::default();
+            d.update(Decimal::new(false, 1, -places), "CNY");
+            d
+        };
+        let merged = |n: &str, places| {
+            let (_, added) = merge(
+                "",
+                &[price("2024-01-03", "ZEN", n, "CNY")],
+                &display(places),
+                &style,
+            );
+            added[0].split_whitespace().nth(3).unwrap().to_owned()
+        };
+        // printed as 9.88, then given four decimals
+        assert_eq!(merged("9.8765", 2), "9.8800");
+        // printed as 10.0000, so not below 10
+        assert_eq!(merged("9.99996", 4), "10.00");
     }
 }

@@ -6,6 +6,8 @@ doesn't exist); nothing reaches Yahoo. bean-price runs as itself, its HTTP sessi
 ledger, timezone, update rate, and with and without `--inactive` (plus compress, clobber, swap-inverted and a
 weekend last day): the jobs (`--dry-run`) and the printed prices must be equal. adzuki must ask for each ticker at
 most once per run, and a second run inside the cache's expiry must ask only for tickers that failed on some day.
+`--write` with the real ledger's rule must equal bean-price's output put through that rule (written here from its
+description) and merged into a file.
 
     uv run price_diff.py BINARY LEDGER_OR_DIR...
 """
@@ -23,6 +25,7 @@ import sys
 import tempfile
 import threading
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,9 +46,9 @@ TICKERS = {
     "CASHY": (*NEW_YORK, 1),
     "LATE": (*NEW_YORK, 9),
     "ZEN.SS": (*SHANGHAI, 12),
-    "USDCNY=X": (*LONDON[:3], "CNY", LONDON[4], 7),
-    "HKDUSD=X": (*LONDON[:3], "USD", LONDON[4], 0),
-    "HKDCNY=X": (*LONDON[:3], "CNY", LONDON[4], 0),
+    "USDEUR=X": (*LONDON[:3], "EUR", LONDON[4], 7),
+    "GBPUSD=X": (*LONDON[:3], "USD", LONDON[4], 0),
+    "GBPEUR=X": (*LONDON[:3], "EUR", LONDON[4], 0),
     "USDJPY=X": (*LONDON[:3], "JPY", LONDON[4], 147),
 }
 FIRST_BAR = dt.date(2023, 11, 1)
@@ -143,6 +146,17 @@ def run_bean(base: str, args: list[str]) -> None:
     price.main()
 
 
+def by_rule(line: str) -> tuple[tuple[str, str], str]:
+    """A printed `price` line as `--places 2 --places-below 10=4 --column 59` writes it: the printed number rounded
+    half up to 4 decimals below 10, else 2, ending in column 59."""
+    date, _, commodity, number, quote = line.split()
+    n = Decimal(number)
+    places = 4 if abs(n) < 10 else 2
+    text = f"{n.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP):.{places}f}"
+    left = f"{date} price {commodity}"
+    return (date, commodity), left + " " * max(1, 59 - len(left) - len(text)) + text + " " + quote + "\n"
+
+
 def ledgers(paths: list[str]) -> list[Path]:
     out = []
     for p in map(Path, paths):
@@ -221,16 +235,47 @@ def main() -> int:
         printed.append(outs[False].count("\n"))
         return failures
 
+    def write(i: int, ledger: Path) -> list[str]:
+        """`--write` with the rule equals bean-price's output put through the rule and merged into a file."""
+        opts = ["--update", "--date", LAST]
+        env = {**os.environ, "TZ": "UTC", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+        bean = subprocess.run(
+            [sys.executable, __file__, "--run-bean", f"{mock}/w{i}", *opts,
+             "--cache", str(tmp / f"w{i}.bean"), "--clear-cache", str(ledger)],
+            capture_output=True, text=True, env=env,
+        )
+        lines = dict(reversed([by_rule(line) for line in bean.stdout.splitlines()]))  # the first of a day kept
+        if not lines:
+            return [f"{ledger.name} --write: bean-price printed nothing"]
+        keys = sorted(lines)
+        header = "; fictional prices\n\n"
+        seeded = [keys[0], keys[len(keys) // 2]]
+        target = tmp / f"w{i}.prices"
+        target.write_text(header + "".join(lines[k] for k in sorted(seeded)))
+        ours = subprocess.run(
+            [a.binary, "price", *opts, "--write", str(target), "--places", "2", "--places-below", "10=4",
+             "--column", "59", "--cache", str(tmp / f"w{i}.adzuki"), "--clear-cache", str(ledger)],
+            capture_output=True, text=True, env={**env, "ADZUKI_YAHOO_URL": f"{mock}/x{i}"},
+        )
+        want = header + "".join(lines[k] for k in keys)
+        if ours.returncode != 0 or target.read_text() != want:
+            return [f"{ledger.name} --write: the file differs\n--- want\n{want}--- adzuki\n{target.read_text()}{ours.stderr}"]
+        written.append(len(keys) - len(seeded))
+        return []
+
     printed: list[int] = []
+    written: list[int] = []
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         results = list(pool.map(one, range(len(cases)), cases))
+        results += pool.map(write, range(len(cases)), ledgers(a.paths))
     failures = [f for r in results for f in r]
     for f in failures:
         print(f)
     prices = sum(1 for (run, _), _ in requests.items() if run.startswith("b"))
     print(
         f"{len(cases)} runs, {len(failures)} differ; {sum(printed)} prices printed, "
-        f"{sum(1 for n in printed if n == 0)} runs printed none; bean-price asked {prices} (run, ticker) pairs"
+        f"{sum(1 for n in printed if n == 0)} runs printed none; --write added {sum(written)} lines on "
+        f"{len(written)} ledgers; bean-price asked {prices} (run, ticker) pairs"
     )
     return 1 if failures else 0
 
