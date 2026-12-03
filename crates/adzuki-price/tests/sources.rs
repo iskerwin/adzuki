@@ -73,7 +73,7 @@ fn job(d: u8, sources: Vec<Source>) -> Job {
     Job {
         base: "KITE".into(),
         quote: "USD".into(),
-        date: day(d),
+        date: Some(day(d)),
         sources,
     }
 }
@@ -81,8 +81,9 @@ fn job(d: u8, sources: Vec<Source>) -> Job {
 fn settings(url: &str) -> Settings {
     Settings {
         swap_inverted: false,
-        yahoo_url: url.to_owned(),
+        mock: Some(url.to_owned()),
         tz: TimeZone::UTC,
+        keys: Default::default(),
     }
 }
 
@@ -114,7 +115,10 @@ fn a_failing_source_falls_back_to_the_next_without_a_cache() {
     );
     assert_eq!(
         charts(&asked),
-        ["/v8/finance/chart/MISSING", "/v8/finance/chart/KITE"]
+        [
+            "/yahoo/v8/finance/chart/MISSING",
+            "/yahoo/v8/finance/chart/KITE"
+        ]
     );
 }
 

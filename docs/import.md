@@ -21,7 +21,7 @@ leave; nothing private is recorded here):
 | **M6b** | `adzuki import`: CSV (columns by configuration), OFX, QIF, camt.053, PDF (text by layout, a profile per statement); rules that set payee and accounts; duplicate detection against the ledger; transfer matching between imported accounts; review before writing (nothing is written until accepted) | Each format against an oracle where one exists (beangulp's CSV importer and duplicate finder, an established OFX parser), on fictional statements; where none exists (expected: QIF, camt.053, PDF), fictional fixtures cover every field the format defines, recorded here as the fallbacks are in editor.md. Accepted entries are written with M2's edit API: untouched bytes stay, the ledger reloads equal |
 | **M6c** | `adzuki reconcile`: a statement balance against the ledger at a date, the balance assertion it suggests, the entries left unmatched | The ledger side equals `report balances` at that date on the oracle ledgers and corpus (as the hover balances are checked); suggested assertions pass `adzuki check` |
 
-Sources in M6a: the one the real ledger uses first, then the others bean-price ships, each against its mock.
+Sources in M6a: the one the real ledger uses first, then the others bean-price ships whose services still answer (deviation 27), each against its mock.
 
 ## Open
 
@@ -47,5 +47,12 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   ledger's precision), as today's two steps do. The real ledger's rule is `--places 2 --places-below 10=4 --column
   59`; `price_diff.py` checks it on each fictional ledger against bean-price's output put through that rule, written
   in the oracle from its description, and merged into a seeded file.
-- **Next in M6a**: the other sources bean-price ships, each against its mock; prices at one date and the latest
-  price (bean-price without `--update`); the parallel run on the real ledger, proposed to Kerwin.
+- **All sources and modes**: the other services bean-price ships that still answer (`coinbase`, `ratesapi`,
+  `ecbrates`, `tsp`, `alphavantage` and `coinmarketcap`, the last two with the latest price only), prices at one day
+  and the latest (bean-price without `--update`), `-e` price expressions, `--undeclared` and `--all`.
+  `price_diff.py` now mocks every service; on 4 fictional ledgers and the expressions it runs 324 cases, and the jobs
+  and 19,855 printed prices are equal, as are the second runs on each one's cache. One run is undefined (deviation
+  26). bean-price leaves Python's decimal context at the ECB rate's precision, and later inversions use it; adzuki
+  does the same. A mutation that inverts at 28 digits makes 74 of the 90 runs on the sources ledger differ.
+  Deviations 26 and 27; 27 lists the five sources not ported, with what their services answered.
+- **Next in M6a**: the parallel run on the real ledger, proposed to Kerwin (switching its workflow is his).

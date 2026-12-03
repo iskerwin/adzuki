@@ -3,6 +3,7 @@
 
 pub mod fetch;
 pub mod jobs;
+pub mod sources;
 pub mod spec;
 
 use std::borrow::Borrow;
@@ -12,18 +13,21 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::display::DisplayPrecision;
 use adzuki_core::{Date, Decimal};
 
-pub use fetch::{Cache, Price, Settings, YAHOO_URL, fetch};
-pub use jobs::{Job, Options, Rate, jobs};
+pub use fetch::{Cache, Price, Settings, fetch};
+pub use jobs::{Job, Options, Rate, jobs, jobs_at};
 
-/// bean-price's order (by commodity, then by date, the sort stable), without a price the ledger already has for
-/// that day and commodity unless `clobber`.
+/// bean-price's order (by commodity, then with `update` by date, the sorts stable), without a price the ledger
+/// already has for that day and commodity unless `clobber`.
 pub fn arrange(
     mut prices: Vec<Price>,
     entries: &[impl Borrow<Directive>],
     clobber: bool,
+    update: bool,
 ) -> Vec<Price> {
     prices.sort_by(|a, b| a.base.cmp(&b.base));
-    prices.sort_by_key(|p| p.date);
+    if update {
+        prices.sort_by_key(|p| p.date);
+    }
     if !clobber {
         let have: HashSet<(Date, &str)> = entries
             .iter()

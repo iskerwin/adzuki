@@ -2,7 +2,7 @@
 //! days from the day after its latest price up to a last date (exclusive), while the commodity is held at cost in
 //! that quote currency (or always, with `inactive`), daily, on weekdays or on Fridays.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use std::borrow::Borrow;
 
@@ -27,14 +27,26 @@ pub struct Options {
     pub rate: Rate,
     /// Unheld stretches shorter than this many days are joined (`--update-compress`).
     pub compress: i64,
+    /// Also commodities without `price` metadata, from Yahoo by their own name (`--undeclared`).
+    pub undeclared: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Job {
     pub base: String,
     pub quote: String,
-    pub date: Date,
+    /// `None`: the latest price.
+    pub date: Option<Date>,
     pub sources: Vec<Source>,
+}
+
+/// The source of a commodity without `price` metadata: Yahoo, by the commodity's name.
+fn default_sources(base: &str) -> Vec<Source> {
+    vec![Source {
+        module: "yahoo".into(),
+        symbol: base.into(),
+        invert: false,
+    }]
 }
 
 /// `(currency, cost currency)`, the cost currency `None` for units held without cost.
@@ -44,7 +56,7 @@ type Interval = (Date, Option<Date>);
 
 /// The jobs, sorted, and warnings for `price` metadata bean-price would ignore.
 pub fn jobs(entries: &[impl Borrow<Directive>], o: &Options) -> (Vec<Job>, Vec<String>) {
-    let (declared, warnings) = declared(entries, o.last);
+    let (declared, warnings) = declared(entries, Some(o.last));
     let sources: HashMap<(String, String), Vec<Source>> = declared
         .iter()
         .map(|(b, q, s)| ((b.clone(), q.clone()), s.clone()))
@@ -59,12 +71,23 @@ pub fn jobs(entries: &[impl Borrow<Directive>], o: &Options) -> (Vec<Job>, Vec<S
                 _ => None,
             })
             .collect();
-        for (base, quote, _) in &declared {
-            let key = (base.clone(), Some(quote.clone()));
+        let currencies: Vec<(String, String)> = if o.undeclared {
+            undeclared(entries, Some(o.last)).into_iter().collect()
+        } else {
+            declared
+                .iter()
+                .map(|(b, q, _)| (b.clone(), q.clone()))
+                .collect()
+        };
+        for (base, quote) in currencies {
+            let key = (base.clone(), Some(quote));
             let start = match lives.get(&key).and_then(|l| l.first()) {
                 Some(&(first, _)) => first,
-                // never held: from its `commodity` directive
-                None => commodities[base.as_str()],
+                // never held: from its `commodity` directive (bean-price fails without one)
+                None => match commodities.get(base.as_str()) {
+                    Some(&d) => d,
+                    None => continue,
+                },
             };
             lives.insert(key, vec![(start, None)]);
         }
@@ -77,8 +100,10 @@ pub fn jobs(entries: &[impl Borrow<Directive>], o: &Options) -> (Vec<Job>, Vec<S
     let mut required = Vec::new();
     for (pair, intervals) in &lives {
         let (base, Some(quote)) = pair else { continue };
-        let Some(sources) = sources.get(&(base.clone(), quote.clone())) else {
-            continue;
+        let sources = match sources.get(&(base.clone(), quote.clone())) {
+            Some(s) => s.clone(),
+            None if o.undeclared => default_sources(base),
+            None => continue,
         };
         let trimmed = match latest
             .get(&(base.clone(), quote.clone()))
@@ -102,7 +127,7 @@ pub fn jobs(entries: &[impl Borrow<Directive>], o: &Options) -> (Vec<Job>, Vec<S
         required.extend(days.into_iter().map(|date| Job {
             base: base.clone(),
             quote: quote.clone(),
-            date,
+            date: Some(date),
             sources: sources.clone(),
         }));
     }
@@ -114,14 +139,17 @@ pub fn jobs(entries: &[impl Borrow<Directive>], o: &Options) -> (Vec<Job>, Vec<S
 pub type Declared = (String, String, Vec<Source>);
 
 /// `(base, quote, sources)` for each `commodity` before `last` with `price` metadata, in the ledger's order.
-pub fn declared(entries: &[impl Borrow<Directive>], last: Date) -> (Vec<Declared>, Vec<String>) {
+pub fn declared(
+    entries: &[impl Borrow<Directive>],
+    last: Option<Date>,
+) -> (Vec<Declared>, Vec<String>) {
     let mut out = Vec::new();
     let mut warnings = Vec::new();
     for d in entries.iter().map(Borrow::borrow) {
         let Kind::Commodity { currency } = &d.kind else {
             continue;
         };
-        if d.date >= last {
+        if last.is_some_and(|last| d.date >= last) {
             break;
         }
         let Some(MetaValue::Str(spec)) = d.meta.get("price") else {
@@ -323,6 +351,164 @@ fn latest_prices(entries: &[impl Borrow<Directive>]) -> HashMap<(String, String)
         }
         if let Some((&d, _)) = days.iter().rev().find(|(_, zero)| !**zero) {
             out.insert((q.clone(), b.clone()), d);
+        }
+    }
+    out
+}
+
+/// The jobs for one day (`None`: the latest price), as bean-price without `--update`: the declared pairs (with
+/// `undeclared`, every pair held at cost, converted or priced before it), only those held on that day unless
+/// `inactive`.
+pub fn jobs_at(
+    entries: &[impl Borrow<Directive>],
+    date: Option<Date>,
+    inactive: bool,
+    undeclared: bool,
+) -> (Vec<Job>, Vec<String>) {
+    let (declared, warnings) = declared(entries, date);
+    let sources: HashMap<(String, String), Vec<Source>> = declared
+        .iter()
+        .map(|(b, q, s)| ((b.clone(), q.clone()), s.clone()))
+        .collect();
+    let mut currencies: BTreeSet<(String, String)> = if undeclared {
+        self::undeclared(entries, date)
+    } else {
+        sources.keys().cloned().collect()
+    };
+    if !inactive {
+        let held = balance_currencies(entries, date);
+        currencies.retain(|c| held.contains(c));
+    }
+    let mut jobs: Vec<Job> = currencies
+        .into_iter()
+        .map(|(base, quote)| Job {
+            sources: sources
+                .get(&(base.clone(), quote.clone()))
+                .cloned()
+                .unwrap_or_else(|| default_sources(&base)),
+            base,
+            quote,
+            date,
+        })
+        .collect();
+    jobs.sort();
+    (jobs, warnings)
+}
+
+/// The transactions before `date`, in order.
+fn transactions_before(
+    entries: &[impl Borrow<Directive>],
+    date: Option<Date>,
+) -> impl Iterator<Item = (&Directive, &Vec<adzuki_core::data::Posting>)> {
+    entries
+        .iter()
+        .map(Borrow::borrow)
+        .filter_map(|d: &Directive| match &d.kind {
+            Kind::Transaction { postings, .. } => Some((d, postings)),
+            _ => None,
+        })
+        .take_while(move |(d, _)| date.is_none_or(|date| d.date < date))
+}
+
+/// What `--undeclared` asks for: pairs held at cost anywhere in the ledger (bean-price doesn't stop at the date
+/// for these), and pairs converted at a price or priced before `date`.
+fn undeclared(
+    entries: &[impl Borrow<Directive>],
+    date: Option<Date>,
+) -> BTreeSet<(String, String)> {
+    let mut out = BTreeSet::new();
+    for (_, postings) in transactions_before(entries, None) {
+        for p in postings {
+            let Some(c) = p.units.as_ref().and_then(|u| u.currency.as_option()) else {
+                continue;
+            };
+            if let Some(PostingCost::Cost(cost)) = &p.cost {
+                out.insert((c.clone(), cost.currency.clone()));
+            }
+        }
+    }
+    out.extend(converted_or_priced(entries, date));
+    out
+}
+
+/// Pairs a posting without cost converted at a price, and pairs a `price` directive priced, before `date`.
+fn converted_or_priced(
+    entries: &[impl Borrow<Directive>],
+    date: Option<Date>,
+) -> BTreeSet<(String, String)> {
+    let mut out = BTreeSet::new();
+    for (_, postings) in transactions_before(entries, date) {
+        for p in postings {
+            if p.cost.is_some() {
+                continue;
+            }
+            let units = p.units.as_ref().and_then(|u| u.currency.as_option());
+            let price = p.price.as_ref().and_then(|a| a.currency.as_option());
+            if let (Some(u), Some(q)) = (units, price) {
+                out.insert((u.clone(), q.clone()));
+            }
+        }
+    }
+    let prices = entries
+        .iter()
+        .map(Borrow::borrow)
+        .filter_map(|d: &Directive| match &d.kind {
+            Kind::Price { currency, amount } => Some((d.date, currency, amount)),
+            _ => None,
+        })
+        .take_while(|(d, _, _)| date.is_none_or(|date| *d < date));
+    for (_, c, a) in prices {
+        if let Some(q) = a.currency.as_option() {
+            out.insert((c.clone(), q.clone()));
+        }
+    }
+    out
+}
+
+/// Beancount's `find_balance_currencies`: the pairs held at cost on `date` (before it), and for units held without
+/// cost, the pairs they were converted or priced in.
+fn balance_currencies(
+    entries: &[impl Borrow<Directive>],
+    date: Option<Date>,
+) -> BTreeSet<(String, String)> {
+    let mut balances: HashMap<&str, Inventory> = HashMap::new();
+    let last = entries
+        .iter()
+        .map(Borrow::borrow)
+        .take_while(|d: &&Directive| date.is_none_or(|date| d.date < date));
+    for d in last {
+        let Kind::Transaction { postings, .. } = &d.kind else {
+            continue;
+        };
+        for p in postings {
+            let Some(units) = &p.units else { continue };
+            let (Some(n), Some(c)) = (units.number.as_option(), units.currency.as_option()) else {
+                continue;
+            };
+            let cost = match &p.cost {
+                Some(PostingCost::Cost(c)) => Some(c),
+                _ => None,
+            };
+            balances.entry(&p.account).or_default().add(*n, c, cost);
+        }
+    }
+    let mut out = BTreeSet::new();
+    let mut on_books = BTreeSet::new();
+    for inv in balances.values() {
+        for pos in inv.iter() {
+            match &pos.cost {
+                Some(c) => {
+                    out.insert((pos.currency.clone(), c.currency.clone()));
+                }
+                None => {
+                    on_books.insert(pos.currency.clone());
+                }
+            }
+        }
+    }
+    for (base, quote) in converted_or_priced(entries, date) {
+        if on_books.contains(&base) {
+            out.insert((base, quote));
         }
     }
     out
