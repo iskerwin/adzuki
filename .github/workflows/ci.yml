@@ -31,6 +31,14 @@ jobs:
         run: |
           curl -fsSL https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-linux-x86_64.tar.gz | tar xz -C "$RUNNER_TEMP"
           ADZUKI="$PWD/target/release/adzuki" "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --headless -u NONE -l editors/neovim/test/smoke.lua
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: VS Code starts the server and shows its diagnostic
+        working-directory: editors/vscode
+        run: |
+          npm ci --no-audit --no-fund
+          ADZUKI="$GITHUB_WORKSPACE/target/release/adzuki" xvfb-run -a npm test
 
   oracle:
     runs-on: ubuntu-latest

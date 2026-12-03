@@ -1,0 +1,46 @@
+{
+  "name": "adzuki",
+  "displayName": "adzuki",
+  "description": "Beancount ledgers with adzuki: diagnostics, completion, balances, formatting",
+  "version": "0.1.0",
+  "publisher": "iskerwin",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/iskerwin/adzuki" },
+  "engines": { "vscode": "^1.91.0" },
+  "categories": ["Programming Languages", "Formatters", "Linters"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "beancount",
+        "aliases": ["Beancount"],
+        "extensions": [".beancount", ".bean"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "beancount", "scopeName": "source.beancount", "path": "./syntaxes/beancount.tmLanguage.json" }
+    ],
+    "configuration": {
+      "title": "adzuki",
+      "properties": {
+        "adzuki.path": { "type": "string", "default": "adzuki", "description": "The adzuki binary." },
+        "adzuki.ledger": {
+          "type": "string",
+          "default": "",
+          "description": "The root ledger. Empty: the first Beancount file opened."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "vscode-languageclient": "11.0.0"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "3.1.0"
+  }
+}
