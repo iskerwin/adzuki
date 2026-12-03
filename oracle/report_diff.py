@@ -5,7 +5,7 @@ Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
 filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
 Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth, some accounts' interval totals and the budgets over a random interval, the statistics with
-Fava's, and (for three periods a round) the holdings and the register with beanquery's for the same queries, every number as
+Fava's, and (for three periods a round) the holdings, the register, the capital gains, the cash flow and the returns with beanquery's for the same queries, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -17,6 +17,7 @@ import datetime
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,8 +59,6 @@ def conversions(rng: random.Random, currencies: list[str]) -> list[str]:
 
 
 TREE_KEYS = ("balance", "balance_children", "cost", "cost_children")
-REPORTS = ("trial-balance", "balances", "balance-sheet", "income-statement", "journal", "net-worth", "interval-totals",
-           "budgets", "statistics", "holdings", "register")
 
 
 def text(inv) -> dict:
@@ -188,10 +187,98 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                     reports["holdings"], holdings = holdings, None
                     reports["register"] = {"journal": answer(fl.all_entries, fl.options,
                                                              register_query(account, conv, r))}
+                    reports["capital-gains"] = {"gains": answer(fl.all_entries, fl.options, gains_query(r))}
+                    reports["cash-flow"] = cash_flow(fl, accounts, r)
+                    # returns needs one currency and a portfolio: its own, so every round has some
+                    x = rng.choice(currencies) if currencies else "USD"
+                    assets = [a for a in sorted(tree) if a.startswith(opts["name_assets"] + ":")] or [account]
+                    portfolio = rng.choice([[rng.choice(assets)], [opts["name_assets"]], [account]])
+                    reports["returns"] = {"conversion": x, "accounts": ",".join(portfolio),
+                                          "want": returns(fl, portfolio, x, r) if r is not None else REFUSED}
                 out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
                             "unordered": unordered, "starts": starts,
                             "interval": interval_name, "accounts": ",".join(accounts), "reports": reports})
     return out
+
+
+REFUSED = "refused"  # a report adzuki must refuse for the case: it fails, printing nothing
+
+
+def returns(fl, portfolio: list[str], x: str, r) -> dict:
+    """The portfolio's Modified Dietz return in `x`, from beanquery's values and flows and the formula in
+    docs/reports.md."""
+    from beanquery import query
+
+    opts = fl.options
+    p = "^({})(:|$)".format("|".join(portfolio))
+    sheet = "^({}|{}|{})(:|$)".format(opts["name_assets"], opts["name_liabilities"], opts["name_equity"])
+
+    def value(t):
+        eve = t - datetime.timedelta(1)
+        _, rows = query.run_query(fl.all_entries, opts, f"SELECT convert(value(sum(position), {eve}), '{x}', {eve}) "
+                                                        f"FROM CLOSE ON {t} WHERE account ~ '{p}'")
+        total = Decimal(0)
+        for pos in (rows[0][0] if rows and rows[0][0] is not None else []):
+            if pos.units.currency != x or pos.cost is not None:
+                return None
+            total = total + pos.units.number
+        return total
+
+    v0, v1 = value(r.begin), value(r.end)
+    _, rows = query.run_query(fl.all_entries, opts, f"SELECT date, convert(neg(weight), '{x}', date) "
+                                                    f"WHERE has_account('{p}') AND NOT account ~ '{p}' "
+                                                    f"AND account ~ '{sheet}' AND date >= {r.begin} AND date < {r.end}")
+    span = Decimal((r.end - r.begin).days)
+    flows, net, weighted = [], Decimal(0), Decimal(0)
+    for d, amount in rows:
+        if amount is None:
+            continue
+        n = amount.number if amount.currency == x else None
+        flows.append({"date": str(d), "amount": None if n is None else str(n)})
+        w = Decimal((r.end - d).days) / span
+        net = None if net is None or n is None else net + n
+        weighted = None if weighted is None or n is None else weighted + n * w
+    ret = None
+    if None not in (v0, v1, net, weighted) and v0 + weighted != 0:
+        ret = ((v1 - v0) - net) / (v0 + weighted)
+    text_ = lambda n: None if n is None else str(n)  # noqa: E731
+    return {"currency": x, "begin": str(r.begin), "end": str(r.end), "start_value": text_(v0), "end_value": text_(v1),
+            "flows": flows, "net_flow": text_(net), "return": text_(ret)}
+
+
+def cash_flow(fl, cash: list[str], r) -> list[dict]:
+    """The cash flow of the accounts `cash`, from beanquery's postings and the rule in docs/reports.md."""
+    from beanquery import query
+
+    period = f" AND date >= {r.begin} AND date < {r.end}" if r is not None else ""
+    pattern = "^({})(:|$)".format("|".join(cash))
+    _, rows = query.run_query(fl.all_entries, fl.options,
+                              f"SELECT id, account, weight WHERE has_account('{pattern}'){period}")
+    by_entry: dict[str, list] = {}
+    for i, account, w in rows:
+        by_entry.setdefault(i, []).append((account, w))
+    is_cash = re.compile(pattern).match
+    flows: dict[str, dict] = {}
+    for postings in by_entry.values():
+        currencies = {w.currency for a, w in postings if is_cash(a) and w is not None}
+        for a, w in postings:
+            if is_cash(a) or w is None or w.currency not in currencies:
+                continue
+            d = flows.setdefault(a, {})
+            total = -w.number + d.get(w.currency, Decimal(0))  # Counter.add: number + held, or + 0 when new
+            if total:
+                d[w.currency] = total
+            else:
+                d.pop(w.currency, None)
+    return [{"account": a, "flow": {c: str(n) for c, n in d.items()}} for a, d in sorted(flows.items()) if d]
+
+
+def gains_query(r) -> str:
+    """The capital gains query, as docs/reports.md defines it."""
+    period = f" AND date >= {r.begin} AND date < {r.end}" if r is not None else ""
+    return ("SELECT account, currency, cost_currency, sum(neg(number) * (number(price) - cost_number)) AS gain "
+            "WHERE number < 0 AND cost_number IS NOT NULL AND price IS NOT NULL AND currency(price) = cost_currency"
+            f"{period} GROUP BY account, currency, cost_currency ORDER BY account, currency, cost_currency")
 
 
 def register_query(account: str, conv: str, r) -> str:
@@ -256,6 +343,23 @@ def adzuki(binary: Path, ledger: Path, name: str, case: dict):
     return json.loads(r.stdout, parse_float=Decimal, parse_int=Decimal)
 
 
+def returns_difference(binary: Path, ledger: Path, case: dict, returns: dict) -> str | None:
+    """How adzuki's returns, for the case's period and the returns' own currency and portfolio, differ from the
+    formula's; without a period, whether adzuki refuses."""
+    have = adzuki(binary, ledger, "returns", {**case, "conversion": returns["conversion"], "accounts": returns["accounts"]})
+    where = f"returns {case['period']!r} in {returns['conversion']} of {returns['accounts']!r}"
+    want = returns["want"]
+    if want == REFUSED or have == "error":
+        return None if want == REFUSED and have == "error" else f"{where}: want {str(want)[:200]}, adzuki {have}"
+    have = {k: (v if k in ("currency", "begin", "end") else
+                [{"date": x["date"], "amount": None if x["amount"] is None else str(x["amount"])} for x in v]
+                if k == "flows" else None if v is None else str(v)) for k, v in have.items()}
+    if have != want:
+        k = next(k for k in want if want[k] != have.get(k))
+        return f"{where}: {k}: the formula {str(want[k])[:300]}, adzuki {str(have.get(k))[:300]}"
+    return None
+
+
 def check(binary: Path, ledger: Path, case: dict) -> str | None:
     if "unread" in case:
         out = subprocess.run([binary, "report", "trial-balance", ledger], capture_output=True, text=True)
@@ -266,14 +370,18 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
         if got != case["range"]:
             return f"period {case['period']!r} (today {case['today']}): Fava {case['range']}, adzuki {got}"
         return None
-    got = adzuki(binary, ledger, ",".join(REPORTS), case)
+    got = adzuki(binary, ledger, ",".join(n for n in case["reports"] if n != "returns"), case)
     where = (f"{case['period']!r} {case['conversion']} (today {case['today']}, account {case['account']!r}, "
              f"{case['interval']} of {case['accounts']!r})")
     if got == "error":
         return f"{where}: adzuki failed"
     for name, want in case["reports"].items():
+        if name == "returns":
+            if d := returns_difference(binary, ledger, case, want):
+                return d
+            continue
         have = got[name]
-        if name in ("holdings", "register"):
+        if name in ("holdings", "register", "capital-gains"):
             for k, w in want.items():
                 g = have[k] if name == "holdings" else have
                 if "error" in w or "error" in g:
@@ -286,6 +394,13 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
                     return (f"{name} {k} {where}: columns {columns == w['columns']}; row {bad}: "
                             f"beanquery {w['rows'][bad] if bad is not None else len(w['rows'])}, "
                             f"adzuki {rows[bad] if bad is not None else len(rows)}")[:2000]
+            continue
+        if name == "cash-flow":
+            have = [{"account": x["account"], "flow": text(x["flow"])} for x in have]
+            if have != want:
+                bad = next((i for i, (w, g) in enumerate(zip(want, have)) if w != g), min(len(want), len(have)))
+                return (f"{name} {where}: {len(want)} rows by the rule, {len(have)} in adzuki; row {bad}: "
+                        f"rule {want[bad] if bad < len(want) else None}, adzuki {have[bad] if bad < len(have) else None}")
             continue
         if name == "statistics":
             have = {**have, "balances": {a: text(b) for a, b in have["balances"].items()}}

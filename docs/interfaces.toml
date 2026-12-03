@@ -29,6 +29,6 @@ files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "
 hash = "527fe1209731670c"
 
 [interface.report]
-version = "0.7.0"
-files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
-hash = "e8d1b0149af0cf48"
+version = "0.8.0"
+files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/cashflow.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/gains.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/returns.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
+hash = "fe9384b672b9a4f1"

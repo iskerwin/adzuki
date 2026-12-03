@@ -10,13 +10,13 @@ use adzuki_report::period::{self, Interval};
 use adzuki_report::{
     Filtered, account_journal, balance_sheet, balances, income_statement, trial_balance,
 };
-use adzuki_report::{charts, holdings, register, stats};
+use adzuki_report::{cashflow, charts, gains, holdings, register, returns, stats};
 
 /// `adzuki report`'s arguments.
 #[derive(clap::Args)]
 pub struct Report {
     /// The report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth, interval-totals,
-    /// budgets, statistics, holdings or register;
+    /// budgets, statistics, holdings, register, capital-gains, cash-flow or returns;
     /// several, comma-separated, print a JSON object by name.
     name: String,
     /// The ledger.
@@ -78,11 +78,13 @@ pub fn run(args: &Report) -> ExitCode {
     };
     let mut out = Vec::new();
     for n in args.name.split(',') {
-        let Some(json) = report(n, &filtered, &conversion, interval, today, args) else {
-            eprintln!("adzuki report: no report {n}, or no --account or --accounts for it");
-            return ExitCode::FAILURE;
-        };
-        out.push((n, json));
+        match report(n, &filtered, &conversion, interval, today, args) {
+            Ok(json) => out.push((n, json)),
+            Err(e) => {
+                eprintln!("adzuki report {n}: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
     }
     if let [(_, json)] = out.as_slice() {
         println!("{json}");
@@ -96,7 +98,7 @@ pub fn run(args: &Report) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The report `name` as JSON.
+/// The report `name` as JSON, or why there is none.
 fn report(
     name: &str,
     f: &Filtered,
@@ -104,28 +106,33 @@ fn report(
     interval: Interval,
     today: Date,
     args: &Report,
-) -> Option<String> {
-    Some(match name {
+) -> Result<String, String> {
+    let account = || args.account.as_deref().ok_or("--account is needed");
+    let given: Option<Vec<&str>> = args.accounts.as_deref().map(|a| a.split(',').collect());
+    Ok(match name {
         "trial-balance" => trial_balance(f, conversion),
         "balances" => balances(f, conversion),
         "balance-sheet" => balance_sheet(f, conversion),
         "income-statement" => income_statement(f, conversion),
-        "journal" => account_journal(f, args.account.as_deref()?, conversion),
+        "journal" => account_journal(f, account()?, conversion),
         "net-worth" => charts::net_worth(f, interval, conversion),
         "budgets" => charts::budgets(f, interval),
         "statistics" => stats::statistics(f, today),
         "holdings" => holdings::holdings(f),
         "register" => register::register(f, args.account.as_deref(), conversion),
+        "capital-gains" => gains::capital_gains(f),
+        "cash-flow" => cashflow::cash_flow(f, given.as_deref())?,
+        "returns" => returns::returns(f, conversion, given.as_deref())?,
         "interval-totals" => {
-            let accounts: Vec<&str> = args.accounts.as_deref()?.split(',').collect();
-            charts::interval_totals(f, interval, &accounts, conversion)
+            let accounts = given.as_deref().ok_or("--accounts is needed")?;
+            charts::interval_totals(f, interval, accounts, conversion)
         }
         // the period's range, to check against Fava's parse
         "period" => match f.range {
             Some(r) => format!("{{\"begin\":\"{}\",\"end\":\"{}\"}}", r.begin, r.end),
             None => "null".to_owned(),
         },
-        _ => return None,
+        _ => return Err("there is no such report".into()),
     })
 }
 

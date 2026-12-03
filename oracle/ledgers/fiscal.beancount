@@ -55,6 +55,17 @@
 2020-01-01 price KITE 45.20 EUR
 2020-04-01 price KITE 48.30 EUR
 
+; sales on the first days of calendar 2020 and fiscal 2021: a period's gains include its first day, not the next's
+2020-01-01 * "Sell one"
+  Assets:Broker          -1 KITE {42.50 EUR} @ 45.20 EUR
+  Assets:Bank:Checking   45.20 EUR
+  Income:Gains           -2.70 EUR
+
+2020-04-01 * "Sell one"
+  Assets:Broker          -1 KITE {42.50 EUR} @ 48.30 EUR
+  Assets:Bank:Checking   48.30 EUR
+  Income:Gains           -5.80 EUR
+
 2020-04-01 * "Groceries"
   Expenses:Food           71.15 EUR
   Assets:Bank:Checking

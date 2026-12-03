@@ -1,7 +1,9 @@
 //! Reports over a ledger (docs/reports.md): each equal to Fava's or beanquery's for the same ledger and parameters.
 
 pub mod budgets;
+pub mod cashflow;
 pub mod charts;
+pub mod gains;
 pub mod holdings;
 pub mod inventory;
 pub mod journal;
@@ -9,6 +11,7 @@ pub mod options;
 pub mod period;
 pub mod prices;
 pub mod register;
+pub mod returns;
 pub mod stats;
 #[cfg(test)]
 mod testing;

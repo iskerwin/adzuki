@@ -176,8 +176,8 @@ pub(crate) fn position(p: &Posting) -> Option<Position> {
     })
 }
 
-/// `convert.get_weight`: at cost, else at price, else the units.
-fn weight(p: &Posting) -> Option<(Decimal, String)> {
+/// `convert.get_weight` of a booked posting: at cost, else at price, else the units.
+pub fn weight(p: &Posting) -> Option<(Decimal, String)> {
     let pos = position(p)?;
     if let Some(c) = &pos.cost {
         return Some((pos.number * c.number, c.currency.clone()));

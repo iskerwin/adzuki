@@ -53,9 +53,9 @@ by currency, the children sorted by name; with `--conversion at_value` each node
 | Budgets | `budgets` | For each interval, each budgeted account's budget and its subtree's, as `[{begin, end, accounts: {account: {budget, budget_children}}}]`. Budgets are Fava's `custom "budget" ACCOUNT "INTERVAL" AMOUNT` (exactly those three values; a missing or zero number is 0): each day takes the budget active on it, divided by the days of its interval around that day | Fava `budgets.calculate` / `calculate_children` |
 | Holdings | `holdings` | What Assets and Liabilities hold at the period's end: `{by_account, by_currency, by_cost_currency}`, each a table as `adzuki query --format json` writes it, from the queries below | beanquery, for the same queries |
 | Statistics | `statistics` | The period's entries by type, each account's own balance in units, and a `balance` line dated `--today` per currency for each account whose Open has a true `fava-uptodate-indication` and whose last check (or transaction not flagged `U`) isn't a passing balance check, as `{entries_by_type, balances, all_balance_directives}` | Fava's statistics page (`get_statistics`) |
-| Capital gains | `capital-gains` | Gains realized when a lot is sold | none in Beancount, beanquery or Fava: a definition and a BQL oracle are needed (below) |
-| Cash flow | `cash-flow` | Changes in cash accounts by where the money came from or went | none: as above |
-| Returns | `returns` | The return of a portfolio over a period | none: as above |
+| Capital gains | `capital-gains` | Gains realized in the period, per selling posting: `-units × (price − cost)`, by account, commodity and cost currency; the table `adzuki query --format json` writes for the query below | beanquery, for the same query |
+| Cash flow | `cash-flow` | Where the money in the cash accounts came from and went in the period, by account (below), as `[{account, flow}]` | beanquery's postings (the query below) and the formula below in Python |
+| Returns | `returns` | The portfolio's Modified Dietz return over the period in one currency (below), as `{currency, begin, end, start_value, end_value, flows, net_flow, return}` | beanquery's values and flows (the queries below) and the formula below in Python |
 
 The holdings queries, with `A` and `L` the Assets and Liabilities root names; with a period, `FROM` is `FROM CLOSE ON
 END` and `, DAY` is the period's last day, and without one both are left out:
@@ -69,14 +69,49 @@ SELECT cost_currency, cost(sum(position)) AS cost, value(sum(position), DAY) AS 
   FROM CLOSE ON END WHERE account ~ '^(A|L)(:|$)' GROUP BY cost_currency ORDER BY cost_currency
 ```
 
+The capital gains query; with a period, `AND date >= BEGIN AND date < END` follows the `WHERE`'s conditions:
+
+```sql
+SELECT account, currency, cost_currency, sum(neg(number) * (number(price) - cost_number)) AS gain
+  WHERE number < 0 AND cost_number IS NOT NULL AND price IS NOT NULL AND currency(price) = cost_currency
+  GROUP BY account, currency, cost_currency ORDER BY account, currency, cost_currency
+```
+
+Cash flow and returns take their accounts from `--accounts A,B`, else from the ledger, as Fava's options are read:
+`custom "adzuki-report" "cash" "ACCOUNT"` and `custom "adzuki-report" "portfolio" "ACCOUNT"`, one entry per account;
+each account counts with its subaccounts. Without any, the report fails and says how to name them.
+
+**Cash flow.** For each transaction in the period with a posting in a cash account: the currencies of its cash postings'
+weights are its cash currencies, and each of its postings outside the cash accounts whose weight is in one of those
+contributes the negated weight to its account. A transfer between cash accounts contributes nothing; postings in other
+currencies (a pension contribution booked beside a salary) aren't cash and are left out. The rows are sorted by
+account, each flow summed by currency. Oracle: `SELECT id, account, weight WHERE has_account('^(CASH)(:|$)') AND date
+>= BEGIN AND date < END`, `CASH` the accounts joined by `|`, and the rule above in Python.
+
+**Returns.** Modified Dietz over the portfolio accounts P, in the currency `X` that `--conversion` names (one
+currency, else the report fails), over the period (needed: `[BEGIN, END)`):
+
+- `V(T)`, the value on day T: `SELECT convert(value(sum(position), T−1), 'X', T−1) FROM CLOSE ON T WHERE account ~
+  '^(P)(:|$)'` (the entries before T, at the prices of T's eve); `start_value` is `V(BEGIN)`, `end_value` `V(END)`;
+- the flows: `SELECT date, convert(neg(weight), 'X', date) WHERE has_account('^(P)(:|$)') AND NOT account ~ '^(P)(:|$)'
+  AND account ~ '^(A|L|E)(:|$)' AND date >= BEGIN AND date < END`, `A`, `L`, `E` the Assets, Liabilities and Equity
+  root names: money moving between the portfolio and the other balance-sheet accounts; income and expenses
+  (dividends, fees) are return, not flow;
+- `net_flow = F₁ + F₂ + …` in the rows' order, each weighted by `Wᵢ = (END − dateᵢ) / (END − BEGIN)` in days;
+- `return = ((end_value − start_value) − net_flow) / (start_value + F₁×W₁ + F₂×W₂ + …)`, every step in Python's
+  `Decimal` (28 digits, half-even), in that order.
+
+A value or flow that isn't wholly in `X` (a commodity without a price), or a zero denominator, makes `return` `null`.
+
 Each row is done when `oracle/report_diff.py` finds no difference over Beancount's example ledger, the corpus, and the
 generated ledgers (every case `oracle/fuzz_full.py` and `oracle/fuzz_plugins.py` write with `--save`), with random
 periods, intervals and conversions, in CI.
 
-## Open decisions
+## Decisions
 
-Capital gains, cash flow and returns have no reference to compare with. Each needs a definition that names a
-beanquery query (and a formula over its result) as its oracle, chosen before it is built:
+Capital gains, cash flow and returns have no reference to compare with, so each was defined with a beanquery query
+(and a formula over its result) as its oracle before it was built. Kerwin chose (2026-12-03) per-sale gains, named cash
+accounts and Modified Dietz; the alternatives were:
 
 - Capital gains: per reducing posting with a cost and a price, `(price - cost) × units`, by account and commodity;
   or the balances of the accounts the ledger books gains to (`Income:…:Gains`), which depends on the ledger.
