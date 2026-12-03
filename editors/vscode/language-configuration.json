@@ -1,0 +1,10 @@
+{
+  "comments": { "lineComment": ";" },
+  "brackets": [["{", "}"], ["(", ")"]],
+  "autoClosingPairs": [
+    { "open": "{", "close": "}" },
+    { "open": "(", "close": ")" },
+    { "open": "\"", "close": "\"", "notIn": ["string"] }
+  ],
+  "wordPattern": "[A-Za-z0-9\\u0080-\\uFFFF:_.'\\-]+"
+}

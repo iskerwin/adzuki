@@ -90,3 +90,8 @@ Evidence:
 once `:AdzukiBuildParser` compiles it. The smoke test runs in CI (`editors` job) with Neovim 0.12.6, headless: it
 opens a fictional ledger with an unopened account and waits for the server's diagnostic and the grammar's tree. It
 fails when the server doesn't start.
+
+**M3c, VS Code** (branch `m3c-vscode`): `editors/vscode`, a plain-JavaScript client (vscode-languageclient 11.0.0)
+and a small TextMate grammar for highlighting, since VS Code doesn't use tree-sitter. The smoke test runs VS Code
+1.147.0 under `xvfb-run` in CI's `editors` job (`@vscode/test-electron`). It opens a fictional ledger with an
+unopened account and waits for the server's diagnostic. It fails when the server doesn't start.
