@@ -84,3 +84,9 @@ Evidence:
   - `tests/nodes.rs` checks that the grammar reads a ledger as its entries and fails on what Beancount rejects.
 - The language is named `beancount`, like other Beancount grammars; an editor that also has one of those uses
   whichever it is configured with.
+
+**M3c, Neovim** (branch `m3c-neovim`): `editors/neovim`, for Neovim 0.11 and later. It sets the filetype for
+`.beancount` and `.bean`, starts `adzuki lsp` (`lsp/adzuki.lua`), and gives highlighting and folding from the grammar
+once `:AdzukiBuildParser` compiles it. The smoke test runs in CI (`editors` job) with Neovim 0.12.6, headless: it
+opens a fictional ledger with an unopened account and waits for the server's diagnostic and the grammar's tree. It
+fails when the server doesn't start.
