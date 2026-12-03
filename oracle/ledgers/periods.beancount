@@ -1,0 +1,25 @@
+option "operating_currency" "USD"
+2020-01-01 open Assets:Bank USD
+2020-01-01 open Assets:Broker STK
+2020-01-01 open Income:Salary USD
+2020-01-01 open Expenses:Food USD
+2020-01-01 open Equity:Opening-Balances USD
+2020-01-05 * "Employer" "Pay"
+  Assets:Bank  1000 USD
+  Income:Salary -1000 USD
+2020-02-03 * "Cafe" "Lunch" #food
+  Expenses:Food  20 USD
+  Assets:Bank   -20 USD
+2020-03-01 * "Broker" "Buy"
+  Assets:Broker  10 STK {5 USD}
+  Assets:Bank   -50 USD
+2020-03-02 price STK 6 USD
+2020-04-01 * "Fx" "Spend EUR"
+  Expenses:Food  10 EUR @ 1.10 USD
+  Assets:Bank   -11 USD
+2020-05-05 * "Employer" "Pay"
+  Assets:Bank  1000 USD
+  Income:Salary -1000 USD
+2020-06-01 * "Cafe" "Dinner"
+  Expenses:Food  30 USD
+  Assets:Bank   -30 USD

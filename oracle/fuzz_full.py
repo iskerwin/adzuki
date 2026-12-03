@@ -1,6 +1,9 @@
 """Random differential testing of the whole load against Python Beancount.
 
-Usage: uv run fuzz_full.py ADZUKI_BIN [--cases N] [--seed S] [--keep DIR]
+Usage: uv run fuzz_full.py ADZUKI_BIN [--cases N] [--seed S] [--keep DIR] [--save DIR]
+
+--keep keeps the cases that differ; --save writes every case Beancount defines (for other checks to read, as
+report_diff.py does).
 
 Extends fuzz_book's ledgers with what runs after booking: pad (on parents
 too), passing and failing balance assertions (with `~` tolerances, on
@@ -132,6 +135,7 @@ def main() -> int:
     ap.add_argument("--cases", type=int, default=500)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--keep", type=Path)
+    ap.add_argument("--save", type=Path, help="write every defined case here")
     a = ap.parse_args()
     seed = a.seed if a.seed is not None else random.randrange(1 << 30)
     R.seed(seed)
@@ -154,6 +158,9 @@ def main() -> int:
             if python_dump(src, "full", exp) is not None:
                 undefined += 1
                 continue
+            if a.save:
+                shutil.copytree(work, a.save / f"full-{seed}-{n}", dirs_exist_ok=True)
+            act.unlink(missing_ok=True)  # dump never replaces a file
             r = subprocess.run([str(a.adzuki), "dump", str(src), "--stage", "full", "-o", str(act)],
                                capture_output=True, text=True)
             out = [f"adzuki failed: {r.stderr.strip()[:500]}"] if r.returncode else compare(

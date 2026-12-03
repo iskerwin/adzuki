@@ -2,10 +2,10 @@
 # Checked by scripts/check-interfaces.py; record a change with --bump NAME VERSION.
 
 [interface.engine]
-version = "0.3.0"
+version = "0.6.0"
 files = ["crates/adzuki-core/src/data.rs", "crates/adzuki-engine/src/loader.rs", "crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs"]
 pattern = '^pub (?!struct EntryId|fn locate|fn (change|delete|move)_entry)'
-hash = "7a9b586cb5503cda"
+hash = "e7589a3b16894b72"
 
 [interface.identity]
 version = "0.2.0"
@@ -14,16 +14,26 @@ pattern = 'EntryId|fn locate'
 hash = "0e4f892db4119c07"
 
 [interface.edit]
-version = "0.2.0"
-files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs"]
-hash = "9a5527ded4ce43ac"
+version = "0.3.0"
+files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs", "crates/adzuki-edit/src/print.rs"]
+hash = "6f5786ccb3ce6084"
 
 [interface.diagnostics]
-version = "0.1.0"
+version = "0.2.0"
 files = ["crates/adzuki-diag/src/lib.rs"]
-hash = "fb0abb7f6d7aa990"
+hash = "48224fedc06889da"
+
+[interface.lint]
+version = "0.1.0"
+files = ["crates/adzuki-diag/src/lint.rs"]
+hash = "41ac303840e818e8"
 
 [interface.query]
-version = "0.1.0"
-files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "crates/adzuki-query/src/sources.rs"]
-hash = "e0986a5850fb0502"
+version = "0.9.0"
+files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "crates/adzuki-query/src/sources.rs", "crates/adzuki-query/src/render.rs", "crates/adzuki-query/src/summarize.rs"]
+hash = "527fe1209731670c"
+
+[interface.report]
+version = "0.8.0"
+files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/cashflow.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/gains.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/returns.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
+hash = "fe9384b672b9a4f1"

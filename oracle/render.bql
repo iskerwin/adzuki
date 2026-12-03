@@ -1,0 +1,73 @@
+SELECT date, account, position, balance, narration
+SELECT account, sum(position) GROUP BY account ORDER BY account
+SELECT sum(position)
+SELECT account, sum(units(position)), sum(cost(position)) GROUP BY account
+SELECT position.cost, position.cost.date, position.cost.label FROM postings
+SELECT number, currency, cost_number, price, weight
+SELECT payee, narration, tags, links, flag
+SELECT account, convert(position, 'USD', 2020-02-02), value(position)
+SELECT number * 1.000, number / 3, -number, abs(number)
+SELECT getprice('HOOL', 'USD'), getprice('JPY', 'USD')
+SELECT date, entry_meta('nothing'), meta('nothing'), any_meta('filename') LIMIT 3
+SELECT TRUE, FALSE, NULL, 1, -12, 1.5
+SELECT account, open, close FROM #accounts
+SELECT date, type, meta FROM #entries
+SELECT * FROM #prices
+SELECT * FROM #commodities
+SELECT * FROM #transactions
+SELECT entry FROM postings LIMIT 2
+SELECT accounts FROM #transactions
+SELECT 'Café', '食堂', 'x' AS "a very long column name indeed"
+SELECT count(*), sum(number), first(narration), last(date), min(number), max(position)
+SELECT currency, sum(number) GROUP BY currency ORDER BY currency
+SELECT year, month, sum(position) GROUP BY year, month
+BALANCES
+BALANCES AT cost
+JOURNAL 'Assets:Cash'
+JOURNAL 'Assets:Broker' AT units
+SELECT account, sum(position) FROM OPEN ON 2020-01-05 GROUP BY account
+SELECT 1 WHERE FALSE
+SELECT '食堂', nosuch
+SELECT '食堂' + 
+SELECT 'Café' AS é
+SELECT narration ~ '午' , 1 +
+SELECT '日本' = 1
+SELECT 'é' FROM #nosuch
+BALANCES AT nosuch FROM narration = '午饭'
+SELECT x FROM (SELECT '食' AS y) WHERE z
+SELECT max(position), min(position), max(units(position)), min(units(position)), max(cost(position))
+SELECT account, max(position), max(price) GROUP BY account
+BALANCES AT nosuch WHERE 'x' = 2020
+JOURNAL AT nosuch WHERE 'x' = 2020
+BALANCES AT nosuch FROM 'x' = 2020
+JOURNAL 'A' AT nosuch FROM 'x' = 2020
+BALANCES AT nosuch FROM 'x' = 2020 WHERE 'y' = 1
+JOURNAL AT nosuch FROM nosuchcol WHERE 'x' = 1
+SELECT account, sum(NOT number) GROUP BY account
+SELECT max(NOT units(position)), NOT units(position), NOT position LIMIT 3
+SELECT 'a' IN 'é食', 'é' IN 'é食', meta('x') IN 1, 1 IN units(position), 'USD' IN units(position), units(position) IN position LIMIT 2
+SELECT account NOT IN 'Assets' LIMIT 2
+SELECT 1 GROUP BY sum(1)
+SELECT 1 GROUP BY sum(1.50)
+SELECT 1 GROUP BY count('x')
+SELECT 1 GROUP BY count(2020-01-01)
+SELECT 1 GROUP BY count(TRUE)
+SELECT 1 GROUP BY count(NULL)
+SELECT 1 GROUP BY count((1, 'a'))
+SELECT 1 GROUP BY (1, 2.5)
+SELECT 1 GROUP BY count(-1)
+SELECT 1 GROUP BY count(account)
+SELECT repr('‍')
+SELECT repr('　')
+SELECT repr(' ')
+SELECT repr('')
+SELECT repr('͸')
+SELECT repr('😀')
+SELECT repr('')
+SELECT repr('­')
+SELECT repr('a b')
+SELECT repr('󠀁')
+SELECT repr('é食')
+SELECT repr('it''s')
+SELECT repr('"q"')
+SELECT repr('b''\')

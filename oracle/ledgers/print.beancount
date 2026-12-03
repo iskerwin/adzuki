@@ -1,0 +1,67 @@
+; Fictional data: what PRINT writes, with thousands commas.
+option "render_commas" "TRUE"
+option "operating_currency" "CNY"
+plugin "beancount.plugins.check_drained"
+
+2020-01-01 commodity CNY
+  name: "人民币"
+2020-01-01 commodity FUND
+  precision: 3
+  listed: TRUE
+  since: 2019-06-01
+  minimum: 10.00 CNY
+
+2020-01-01 open Assets:Bank:招商 CNY,USD "STRICT"
+  bank-id: "0042"
+2020-01-01 open Assets:Broker FUND,CNY "FIFO"
+2020-01-01 open Assets:Wallet
+2020-01-01 open Expenses:Food:食堂
+2020-01-01 open Expenses:Fees
+2020-01-01 open Income:Salary
+2020-01-01 open Equity:Opening
+
+2020-01-02 pad Assets:Wallet Equity:Opening
+2020-01-03 balance Assets:Wallet 300.00 CNY
+
+2020-01-05 * "公司" "Salary \"January\" \\ net" #pay ^jan-2020 #work
+  memo: "first"
+  Income:Salary  -1234567.89 CNY
+  Assets:Bank:招商  1234567.89 CNY
+    note: "到账"
+    checked: FALSE
+
+2020-01-06 ! "Canteen"
+  Expenses:Food:食堂  23.5 CNY
+  ! Assets:Wallet
+
+2020-01-07 * "" "No payee"
+  Assets:Wallet  -1 CNY
+  Expenses:Fees  1 CNY
+
+2020-01-07 * "Only payee" ""
+  Assets:Wallet  -2 CNY
+  Expenses:Fees  2 CNY
+
+2020-01-08 * "Buy"
+  Assets:Broker  1000.500 FUND {1.2345 CNY, 2020-01-08, "lot-a"}
+  Assets:Broker  10 FUND {1.30 CNY} @ 1.31 CNY
+  Assets:Bank:招商  -1248.12 CNY
+  Expenses:Fees  0.0225 CNY
+
+2020-02-01 * "Sell"
+  Assets:Broker  -500 FUND {1.2345 CNY} @ 1.5 CNY
+  Assets:Bank:招商  750.00 CNY
+  Income:Salary
+
+2020-02-02 price FUND 1.512 CNY
+2020-02-02 price USD 7.1 CNY
+
+2020-02-03 note Assets:Bank:招商 "Called the bank" #call ^jan-2020
+2020-02-04 document Assets:Bank:招商 "statements/2020-01.pdf" #stmt
+2020-02-05 event "location" "Shanghai"
+2020-02-06 query "fees" "SELECT sum(position) WHERE account ~ 'Fees'"
+2020-02-07 custom "budget" Expenses:Food:食堂 "monthly" 2000.00 CNY 12 TRUE 2020-03-01
+2020-02-08 balance Assets:Bank:招商 1234567.89 ~ 0.01 CNY
+2020-02-09 balance Assets:Wallet 1000 CNY
+
+2020-03-01 close Assets:Wallet

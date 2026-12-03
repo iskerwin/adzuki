@@ -1,0 +1,179 @@
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE ON 2020-05-01
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLOSE
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM CLEAR
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM year = 2020 OPEN ON 2020-04-15
+SELECT date, flag, payee, narration, account, position, weight, lineno, filename, meta FROM OPEN ON 2020-03-01 CLEAR
+BALANCES FROM OPEN ON 2020-03-01
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 GROUP BY account ORDER BY account
+JOURNAL 'Assets' FROM OPEN ON 2020-03-01
+PRINT FROM OPEN ON 2020-03-01
+BALANCES FROM CLOSE ON 2020-05-01
+SELECT account, sum(position), count(*) FROM CLOSE ON 2020-05-01 GROUP BY account ORDER BY account
+JOURNAL 'Assets' FROM CLOSE ON 2020-05-01
+PRINT FROM CLOSE ON 2020-05-01
+BALANCES FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT account, sum(position), count(*) FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR GROUP BY account ORDER BY account
+JOURNAL 'Assets' FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+PRINT FROM OPEN ON 2020-03-01 CLOSE ON 2020-05-01 CLEAR
+SELECT balance, position WHERE empty(balance) LIMIT 3
+SELECT balance, position WHERE account ~ 'Bank' AND NOT empty(balance) LIMIT 3
+SELECT sum(price), sum(getprice('X', currency)), sum(cost_number), sum(number) WHERE FALSE
+SELECT account, sum(price), sum(cost_number), sum(position), sum(1), count(price), min(price), first(price), max(cost_number) GROUP BY account ORDER BY account
+SELECT type, links, tags FROM #entries LIMIT 3
+SELECT parent('A'), parent(''), parent('A:B'), parent(NULL)
+SELECT has_account('Bank'), accounts FROM #entries LIMIT 3
+SELECT has_account('Bank') LIMIT 2
+SELECT has_account('Bank') FROM #transactions LIMIT 2
+SELECT possign(1.5, 'X'), possign(1.5, ''), possign(1.5, 'Income:X'), possign(1.5, 'Assets')
+SELECT neg('x') WHERE units('y')
+SELECT neg('x') WHERE units('y') GROUP BY units('z') ORDER BY neg(1)
+SELECT a FROM #entries WHERE b
+SELECT parent(''), parent('A'), parent('A:B')
+SELECT last(price), first(price), last(cost_number) GROUP BY account ORDER BY account
+SELECT nosuch FROM nosuch2
+SELECT x FROM y WHERE z
+SELECT x GROUP BY y
+SELECT account GROUP BY account HAVING z ORDER BY w
+SELECT account GROUP BY y ORDER BY w
+SELECT account ORDER BY w LIMIT 1
+SELECT x PIVOT BY y, z
+SELECT has_account('x') FROM #documents WHERE nosuch
+SELECT nosuch FROM #documents WHERE has_account('x')
+SELECT any_meta('x'), meta('x') FROM #transactions
+SELECT sum(1) WHERE FALSE GROUP BY account
+SELECT TRUE OR empty(balance), balance LIMIT 3
+SELECT balance, empty(balance) OR TRUE LIMIT 3
+SELECT position, balance ORDER BY date DESC LIMIT 3
+SELECT account, last(balance) GROUP BY account ORDER BY account
+SELECT has_account('bank'), has_account('^Bank'), has_account('ank$') LIMIT 1
+SELECT parse_date('03/01/2020', '%m/%d/%Y'), parse_date('2020 Mar 5', '%Y %b %d'), parse_date('x 2020-3-5', 'X %Y-%m-%d'), parse_date('5', '%d'), parse_date('20  1', '%y %j') LIMIT 1
+SELECT count(*) WHERE FALSE
+SELECT sum(number) WHERE FALSE
+SELECT count(*), sum(number) WHERE FALSE
+SELECT sum(1) FROM #notes
+SELECT first(account) WHERE FALSE
+SELECT count(*) FROM #notes
+SELECT date FROM OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+SELECT date FROM OPEN ON 2015-01-01 CLOSE ON 2015-01-01
+SELECT date FROM year = 2014 OPEN ON 2015-01-01 CLOSE ON 2014-01-01
+SELECT account, account, count(*) FROM #postings GROUP BY account
+SELECT account, sum(number) GROUP BY 2
+SELECT account, sum(number) GROUP BY sum(number)
+SELECT account AS x, sum(number) AS y GROUP BY y
+SELECT tags, count(*) FROM #transactions GROUP BY tags
+SELECT accounts, count(*) GROUP BY accounts
+SELECT balance, count(*) GROUP BY balance
+SELECT meta, count(*) GROUP BY meta
+SELECT position, count(*) GROUP BY position
+SELECT price, count(*) GROUP BY price
+SELECT other_accounts, count(*) GROUP BY other_accounts
+SELECT account, count(*) GROUP BY account HAVING account = 'x'
+SELECT account, count(*) GROUP BY 3
+SELECT account, count(*) GROUP BY 0
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, 1
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, 3
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY 1, 4
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY account, nosuch
+SELECT account, year, count(*) GROUP BY account, year PIVOT BY year, account
+SELECT account, sum(number) GROUP BY account, month PIVOT BY 1, 3
+SELECT account, sum(number) GROUP BY account, month PIVOT BY account, month
+SELECT DISTINCT account, account FROM #accounts ORDER BY 2
+SELECT account AS a, year AS a ORDER BY 2
+SELECT account AS a, year AS a ORDER BY a
+SELECT account AS a, year AS a, count(*) GROUP BY a
+SELECT account AS a, year AS a, count(*) GROUP BY 1, 2 ORDER BY a
+SELECT account, count(*) HAVING count(*) > 1
+SELECT account, count(*) AS n GROUP BY account HAVING n > 1
+SELECT year, account, count(*) GROUP BY 1, 2 PIVOT BY 2, 1
+SELECT -1 % 0.25, 7 % -3, -7 % 3, -7 % -3, 7.5 % -2, -7.5 % 2, 1.00 % 0.3, str(TRUE), str(FALSE), str(1 = 1), repr(NULL), str(NULL) LIMIT 1
+SELECT root(account, int(-1)), root(account, -5), root(account, 0), root(account, 9) LIMIT 3
+SELECT bool(meta('x')), int(meta('x')), str(meta('x')), coalesce(meta('x'), 'd') LIMIT 2
+SELECT DISTINCT close, close, 'name' FROM #accounts WHERE bool(TRUE) ORDER BY 1 DESC, 3 DESC LIMIT 1
+SELECT close, 'name' FROM #accounts ORDER BY 2
+SELECT account, 'name', 3 FROM #accounts ORDER BY 3
+SELECT account, 'name', 3 FROM #accounts ORDER BY 2
+SELECT DISTINCT account, account FROM #accounts ORDER BY 2
+SELECT splitcomp(account, ':', -1), splitcomp(account, ':', -2), splitcomp('a:b', ':', 0) LIMIT 3
+SELECT (1, 2)
+SELECT 1 IN (1, 2)
+SELECT 'a' IN ('a',)
+SELECT 1 IN (1,,2)
+SELECT 1 IN (1, -2)
+SELECT 1 IN (1, year)
+SELECT account = any(other_accounts)
+SELECT 'a' = all(other_accounts)
+SELECT SELECT 1
+SELECT 1 IN (SELECT 1)
+SELECT 'it''s'
+SELECT "a""b"
+SELECT "abc"
+SELECT 1; foo
+SELECT 1 /* c */ LIMIT 2
+SELECT 1 /* unterminated
+SELECT 1 FROM open_date > 2014-01-01
+SELECT 1 AS as_x
+SELECT 1 AS "x y"
+SELECT 1 AS 'x'
+SELECT +(1)
+SELECT (account).x
+SELECT +account.x
+SELECT NULL(1)
+SELECT null
+SELECT * FROM #
+SELECT * FROM "postings" LIMIT 1
+SELECT account NOT BETWEEN 1 AND 2
+SELECT 1 LIMIT 2 PIVOT BY 1, 2
+SELECT account, year, count(*) GROUP BY 1, 2 PIVOT BY 1, 2 LIMIT 3
+SELECT 1 ORDER BY 1.5
+SELECT 1 ORDER BY 1 + 1
+SELECT 1 GROUP BY 2014-01-01
+SELECT 1 FROM year = 2014 OPEN ON 2014-01-01
+SELECT 1 FROM OPEN ON year
+SELECT 1 FROM CLOSE ON x
+SELECT 1 FROM CLOSE
+SELECT 1 FROM CLEAR
+SELECT count() 
+SELECT count(*, 1)
+SELECT 2014-01-012
+SELECT 1.5.5
+SELECT .5
+SELECT 1.
+SELECT account FROM #postings WHERE account ~ 'x' AND NOT year IN (2014, 2015)
+JOURNAL AT 1
+JOURNAL "Assets"
+BALANCES FROM #postings
+PRINT FROM year = 2014
+INSERT INTO t VALUES (1)
+SELECT 1 ;
+SELECT TRUEx
+SELECT x.BY
+SELECT account['k']
+SELECT meta['k']['j']
+SELECT 1 IS NOT NULL IS NULL
+SELECT 1 = 2 = 3
+SELECT NOT NOT TRUE
+SELECT -  -1
+SELECT 1 - - 1
+SELECT 'Assets:Bank' = any(SELECT account FROM #accounts)
+SELECT 'x' = all(SELECT account FROM #accounts)
+SELECT account IN (SELECT account, 1 FROM #accounts)
+SELECT 1 = any(tags)
+SELECT 'a' = any(account)
+SELECT year IN (SELECT year FROM #postings WHERE year > 3000)
+SELECT abs(TRUE), -TRUE, str(TRUE + 1)
+SELECT "account", "nosuch", ("account", 'x') LIMIT 2
+SELECT 1 FROM #
+SELECT ACCOUNT AS Foo, "X" AS "Bar" LIMIT 1
+SELECT repr(tags), repr(links), repr(accounts) FROM #postings WHERE length(accounts) < 2 LIMIT 20
+SELECT repr(tags) FROM #notes LIMIT 3
+SELECT repr(entry.tags) LIMIT 3
+BALANCES AT nosuch
+JOURNAL AT nosuch
+JOURNAL "Assets" AT nosuch FROM year = 2020
+BALANCES AT NoSuchFn WHERE year = 2020
+SELECT 1 WHERE 1.5 <= 'x'
+SELECT 1 WHERE 1.5 >= 'x'
+SELECT 1 WHERE 1.5 < 'x'
+SELECT 1 WHERE 1.5 > 'x'

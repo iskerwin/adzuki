@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use adzuki_core::FileId;
 use adzuki_core::data::{Directive, Error, ErrorKind};
+use adzuki_core::display::DisplayPrecision;
 use adzuki_syntax::options::{OptValue, Options};
 use adzuki_syntax::{Token, parse};
 
@@ -32,8 +33,13 @@ pub struct Parsed {
     pub directives: Vec<Arc<Directive>>,
     /// Parse errors, and `LoadError`s at `<load>:0`, in the order Python reports them.
     pub errors: Vec<Error>,
+    /// The files and include patterns that weren't read: missing, unreadable, encrypted, or a glob that matched
+    /// nothing or failed, as absolute paths. A ledger with any is incomplete, so its totals are wrong.
+    pub unread: Vec<String>,
     /// The root file's options, with `operating_currency` gathered from all files.
     pub options: Options,
+    /// The fractional digits of every amount in all files, by currency (`options["dcontext"]`).
+    pub display: DisplayPrecision,
 }
 
 impl Parsed {
@@ -136,6 +142,7 @@ pub(crate) struct FileParse {
     pub directives: Vec<Arc<Directive>>,
     pub errors: Vec<Error>,
     pub options: Options,
+    pub display: DisplayPrecision,
 }
 
 impl FileParse {
@@ -163,6 +170,7 @@ impl FileParse {
             adzuki_syntax::shift(&mut d, s.delta, s.line_delta);
             directives.push(Arc::new(d));
         }
+        let display = s.display(&self.display);
         directives.extend(s.new.into_iter().map(Arc::new));
         directives.sort_by_key(|d| d.sort_key());
         Self {
@@ -171,6 +179,7 @@ impl FileParse {
             directives,
             errors: Vec::new(),
             options: self.options.clone(),
+            display,
         }
     }
 
@@ -181,6 +190,7 @@ impl FileParse {
             directives: p.directives.into_iter().map(Arc::new).collect(),
             errors: p.errors,
             options: p.options,
+            display: p.display,
         }
     }
 }
@@ -229,7 +239,26 @@ pub(crate) struct Discovered {
     pub parses: Vec<Arc<FileParse>>,
     /// Parse errors and load errors, in the order Python reports them.
     pub errors: Vec<Error>,
+    /// See [`Parsed::unread`].
+    pub unread: Vec<String>,
     pub options: Options,
+}
+
+impl Discovered {
+    /// All files' amounts' fractional digits together, as Python's loader merges each file's display context, with
+    /// the root file's `display_precision`: Python fixes each file's own, and merging keeps the root's.
+    pub fn display(&self) -> DisplayPrecision {
+        let mut display = DisplayPrecision::default();
+        for p in &self.parses {
+            display.merge(&p.display);
+        }
+        if let Some(OptValue::Dict(fixed)) = self.options.get("display_precision") {
+            for (currency, example) in fixed {
+                display.fix(currency, -example.exponent());
+            }
+        }
+        display
+    }
 }
 
 /// Follows the includes from `root`, opening each file through `files`, which may give an earlier parse under the
@@ -239,6 +268,7 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
         files: Vec::new(),
         parses: Vec::new(),
         errors: Vec::new(),
+        unread: Vec::new(),
         options: Options::default(),
     };
     let mut queue = VecDeque::from([path::normalize(root)]);
@@ -258,12 +288,14 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
             Err(Refused::Source(SourceError::NotFound)) => {
                 out.errors
                     .push(load_error(format!("File \"{file}\" does not exist")));
+                out.unread.push(file);
                 continue;
             }
             Err(Refused::Source(e)) => {
                 out.errors.push(load_error(format!(
                     "File \"{file}\" could not be read: {e}"
                 )));
+                out.unread.push(file);
                 continue;
             }
             // Python decrypts these with gpg; adzuki cannot run gpg (iOS), so it
@@ -272,6 +304,7 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
                 out.errors.push(load_error(format!(
                     "File \"{file}\" is encrypted, which adzuki does not support"
                 )));
+                out.unread.push(file);
                 continue;
             }
         };
@@ -282,14 +315,20 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
         // a missing include is "does not match", not "does not exist".
         let cwd = path::dirname(&file).to_owned();
         for inc in parsed.options.includes() {
-            match files.glob(&path::join(&cwd, inc)) {
+            let pattern = path::join(&cwd, inc);
+            match files.glob(&pattern) {
                 Ok(m) if !m.is_empty() => queue.extend(m.into_iter().map(|p| path::normalize(&p))),
-                Ok(_) => out.errors.push(load_error(format!(
-                    "File glob \"{inc}\" does not match any files"
-                ))),
-                Err(e) => out
-                    .errors
-                    .push(load_error(format!("File glob \"{inc}\" failed: {e}"))),
+                Ok(_) => {
+                    out.errors.push(load_error(format!(
+                        "File glob \"{inc}\" does not match any files"
+                    )));
+                    out.unread.push(path::normalize(&pattern));
+                }
+                Err(e) => {
+                    out.errors
+                        .push(load_error(format!("File glob \"{inc}\" failed: {e}")));
+                    out.unread.push(path::normalize(&pattern));
+                }
             }
         }
         if let Some(OptValue::List(list)) = parsed.options.get("operating_currency") {
@@ -327,6 +366,7 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
 
 /// The discovered files' entries in one list, sorted as `loader._load` sorts them.
 pub(crate) fn assemble(found: Discovered) -> Parsed {
+    let display = found.display();
     let mut directives: Vec<Arc<Directive>> = Vec::new();
     for p in found.parses {
         directives.extend(p.directives.iter().cloned());
@@ -337,7 +377,9 @@ pub(crate) fn assemble(found: Discovered) -> Parsed {
         files: found.files,
         directives,
         errors: found.errors,
+        unread: found.unread,
         options: found.options,
+        display,
     }
 }
 
@@ -416,6 +458,8 @@ mod tests {
                 "Duplicate filename parsed: \"/l/a.bean\"",
             ]
         );
+        // a duplicate was read once; the missing include wasn't read at all
+        assert_eq!(d.unread, ["/l/gone.bean"]);
     }
 
     #[test]
@@ -429,6 +473,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["File \"/l/nope.bean\" does not exist"]
         );
+        assert_eq!(d.unread, ["/l/nope.bean"]);
     }
 
     #[test]

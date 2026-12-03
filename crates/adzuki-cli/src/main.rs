@@ -2,6 +2,11 @@ mod add;
 mod check;
 mod doctor;
 mod dump;
+mod lint;
+mod output;
+mod query;
+mod report;
+mod xlsx;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -51,6 +56,7 @@ enum Command {
         /// (then plugins and validation, as `loader.load_file`).
         #[arg(long, default_value = "full", value_parser = ["parse", "book", "full"])]
         stage: String,
+        /// The file to write, which must not exist yet (stdout without one).
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
     },
@@ -103,6 +109,30 @@ enum Command {
     Doctor(doctor::Doctor),
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
+    /// Query a ledger with BQL.
+    Query {
+        /// The ledger to query.
+        ledger: Option<String>,
+        /// A BQL query.
+        query: Option<String>,
+        /// Print the catalog (tables, functions, operators) as JSON, in the shape of `oracle/query_catalog.py`.
+        #[arg(long)]
+        catalog: bool,
+        /// Run each line of this file as a query and print typed results as JSON lines, in the shape of
+        /// `oracle/query_dump.py`.
+        #[arg(long)]
+        dump: Option<String>,
+        /// How to write a result (docs/query-formats.md); a PRINT always prints entries.
+        #[arg(long, value_enum, default_value = "text")]
+        format: query::Format,
+        /// The file to write, which must not exist yet; needed for xlsx.
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
+    },
+    /// A report over a ledger (docs/reports.md).
+    Report(report::Report),
+    /// Check a ledger against the rules beyond Beancount's validation that it turns on (docs/lint.md).
+    Lint(lint::Lint),
 }
 
 fn main() -> ExitCode {
@@ -121,6 +151,8 @@ fn main() -> ExitCode {
             output,
         } => dump_ledger(&ledger, &stage, output.as_deref()),
         Command::Tokens { file } => tokens(&file),
+        Command::Report(r) => report::run(&r),
+        Command::Lint(l) => lint::run(&l),
         Command::Doctor(d) => doctor::run(d),
         Command::Add {
             ledger,
@@ -155,7 +187,36 @@ fn main() -> ExitCode {
             stdout,
             amount_column,
         } => format(&ledger, check, stdout, adzuki_edit::Style { amount_column }),
+        Command::Query {
+            ledger,
+            query: q,
+            catalog,
+            dump,
+            format,
+            output,
+        } => query::run(
+            ledger.as_deref(),
+            q.as_deref(),
+            catalog,
+            dump.as_deref(),
+            format,
+            output.as_deref(),
+        ),
     }
+}
+
+/// The ledger, loaded fully, when every file it names was read; else each file or pattern it couldn't read, on
+/// stderr, after `command`. A report from part of a ledger would print totals that look right but are short.
+pub(crate) fn load_whole(ledger: &str, command: &str) -> Option<adzuki_engine::Parsed> {
+    let parsed = load(&absolute(ledger), &FsSource, Stage::Full);
+    if parsed.unread.is_empty() {
+        return Some(parsed);
+    }
+    for path in &parsed.unread {
+        eprintln!("{command}: not read: {path}");
+    }
+    eprintln!("{command}: the ledger wasn't read in full, so nothing is reported");
+    None
 }
 
 fn absolute(p: &str) -> String {
@@ -244,7 +305,7 @@ fn dump_ledger(ledger: &str, stage: &str, output: Option<&std::path::Path>) -> E
         }
     };
     let written = match output {
-        Some(p) => std::fs::write(p, text),
+        Some(p) => output::publish(p, text.as_bytes()),
         None => std::io::stdout().lock().write_all(text.as_bytes()),
     };
     match written {

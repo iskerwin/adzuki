@@ -4,3 +4,4 @@
 *.xcframework
 .DS_Store
 __pycache__/
+*.picklecache

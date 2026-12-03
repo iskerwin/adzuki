@@ -1,0 +1,16 @@
+[package]
+name = "adzuki-report"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Reports over a ledger, equal to Fava's and beanquery's (docs/reports.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-engine.workspace = true
+adzuki-query.workspace = true
+adzuki-syntax.workspace = true
