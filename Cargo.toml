@@ -16,6 +16,7 @@ adzuki-edit = { path = "crates/adzuki-edit" }
 adzuki-diag = { path = "crates/adzuki-diag" }
 adzuki-query = { path = "crates/adzuki-query" }
 adzuki-report = { path = "crates/adzuki-report" }
+adzuki-lsp = { path = "crates/adzuki-lsp" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -133,6 +133,8 @@ enum Command {
     Report(report::Report),
     /// Check a ledger against the rules beyond Beancount's validation that it turns on (docs/lint.md).
     Lint(lint::Lint),
+    /// The language server, on stdin and stdout (docs/editor.md).
+    Lsp,
 }
 
 fn main() -> ExitCode {
@@ -153,6 +155,13 @@ fn main() -> ExitCode {
         Command::Tokens { file } => tokens(&file),
         Command::Report(r) => report::run(&r),
         Command::Lint(l) => lint::run(&l),
+        Command::Lsp => match adzuki_lsp::run(FsSource) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("adzuki lsp: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Command::Doctor(d) => doctor::run(d),
         Command::Add {
             ledger,

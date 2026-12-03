@@ -115,6 +115,17 @@ impl<S: FileSource> Db<S> {
         self.touched(path);
     }
 
+    /// `path` reads from its source again, as it was before `set_file` (an editor closing a buffer without saving
+    /// it). Entries outside the part that changed keep their ids.
+    pub fn unset_file(&mut self, path: &str) {
+        let old = self.seen(path);
+        self.source.unset(path);
+        if let (Some(old), Ok(new)) = (old, self.source.read(path)) {
+            self.changed(path, &old, &new);
+        }
+        self.touched(path);
+    }
+
     /// `path` may read differently from its source now (the file changed on disk): it is read again at the next
     /// load, include patterns are matched again, and entries outside the part that changed keep their ids. A file
     /// set in the Db reads as set, whatever the disk holds.
@@ -676,6 +687,29 @@ mod tests {
         assert_ne!(id_of(&l, "A"), a);
         assert_eq!(id_of(&l, "b"), b);
         assert_eq!(db.locate(b).map(|(p, _)| p), Some("/l/j.bean"));
+    }
+
+    /// A buffer closed without saving: the file reads from its source again, and ids outside the change survive.
+    #[test]
+    fn unset_file_goes_back_to_the_source() {
+        let mut db = db();
+        let l = db.load(Stage::Full);
+        let b = id_of(&l, "b");
+        db.set_file("/l/j.bean", J.replace("\"a\"", "\"A\""));
+        assert_eq!(
+            db.load(Stage::Full).ledger.directives.len(),
+            l.ledger.directives.len()
+        );
+        db.unset_file("/l/j.bean");
+        assert_eq!(db.text("/l/j.bean").as_deref(), Some(J));
+        let l = db.load(Stage::Full);
+        id_of(&l, "a");
+        assert_eq!(id_of(&l, "b"), b);
+        let fresh = crate::load("/l/main.bean", &db.source, Stage::Full);
+        assert_eq!(
+            format!("{:?}", l.ledger.directives),
+            format!("{:?}", fresh.directives)
+        );
     }
 
     #[test]
