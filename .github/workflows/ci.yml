@@ -21,6 +21,17 @@ jobs:
       - run: cargo test --workspace
       - run: cargo build -p adzuki-engine --no-default-features
 
+  editors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p adzuki-cli
+      - name: Neovim starts the server and shows its diagnostic
+        run: |
+          curl -fsSL https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-linux-x86_64.tar.gz | tar xz -C "$RUNNER_TEMP"
+          ADZUKI="$PWD/target/release/adzuki" "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --headless -u NONE -l editors/neovim/test/smoke.lua
+
   oracle:
     runs-on: ubuntu-latest
     defaults:
