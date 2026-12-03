@@ -2,6 +2,8 @@ mod add;
 mod check;
 mod doctor;
 mod dump;
+mod import;
+mod ledger_write;
 mod lint;
 mod output;
 mod price;
@@ -110,6 +112,8 @@ enum Command {
     Doctor(doctor::Doctor),
     /// Fetch the prices the ledger's commodities need, from the sources their `price` metadata names.
     Price(price::Args),
+    /// Statements to entries, with the ledger's duplicates marked.
+    Import(import::Args),
     /// Print one file's tokens in the format of `oracle/lex.py`, to diff against Python.
     Tokens { file: String },
     /// Query a ledger with BQL.
@@ -167,6 +171,7 @@ fn main() -> ExitCode {
         },
         Command::Doctor(d) => doctor::run(d),
         Command::Price(a) => price::run(a),
+        Command::Import(a) => import::run(a),
         Command::Add {
             ledger,
             date,

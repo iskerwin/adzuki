@@ -562,6 +562,11 @@ fn run(b: &[u8], i: usize, f: impl Fn(u8) -> bool) -> usize {
     i + b[i..].iter().take_while(|&&c| f(c)).count()
 }
 
+/// Whether a transaction's flag can be `c`: one of `*!&#?%` or a capital letter, as the lexer reads them.
+pub fn is_flag(c: char) -> bool {
+    matches!(c, '*' | '!' | '&' | '#' | '?' | '%') || c.is_ascii_uppercase()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

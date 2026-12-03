@@ -56,3 +56,19 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   does the same. A mutation that inverts at 28 digits makes 74 of the 90 runs on the sources ledger differ.
   Deviations 26 and 27; 27 lists the five sources not ported, with what their services answered.
 - **Next in M6a**: the parallel run on the real ledger, proposed to Kerwin (switching its workflow is his).
+- **M6b, CSV** (`crates/adzuki-import`, `adzuki import -c CONFIG [-e LEDGER] FILES`): importers configured in a
+  TOML file, each setting one of beangulp 0.2.0's `CSVImporter` (columns by header or number, joined and defaulted
+  text columns, the date's format, number substitutions, balance, currency, account, flag, tag and link columns,
+  encoding, skipped lines, header, delimiter, quote, comments, order). Entries the ledger already has are marked as
+  beangulp marks them (two days either side, amounts within 5%), and the proposal is printed as `bean-extract`
+  prints it, a duplicate commented out. Nothing is written unless `--write FILE` is given; then the entries that
+  aren't duplicates go into that file of the ledger in date order, checked as `add` checks (refused when they add
+  errors, `--force` to write anyway), the main file including a new file. `oracle/import_diff.py` turns the same
+  TOML into beangulp importers and runs both on seeded fictional statements (delimiters, quoting, line endings, date
+  and number formats, BOM, GB18030, Latin-1, blank, comment and preamble lines, rows in either order, bad rows) and
+  a ledger with copies of rows at the window's and the tolerance's edges: 1,000 cases equal, 3,025 duplicates
+  marked. With `--write`, the ledger then loads as before plus exactly the entries beangulp didn't comment out, and
+  the written file's old lines are all kept in order. Mutations caught: the window at three days (95 of 200 cases),
+  6% tolerance (33), the first match instead of the last (35), filled-in postings counted (72), earlier statements
+  not compared (24), one entry not written (71 of 100), blank lines dropped (46 of 100); the account-subset rule,
+  which a one-posting CSV entry always meets, is pinned by a unit test against beangulp's answers. Deviations 28–30.
