@@ -149,6 +149,12 @@ impl Decimal {
 
     /// `x / y`, which fails where Python raises: division by zero, `0 / 0`.
     pub fn checked_div(self, other: Self) -> Result<Self, DecimalError> {
+        self.checked_div_in(other, PRECISION)
+    }
+
+    /// `x / y` in a context of `prec` significant digits (1 to 28), as after `getcontext().prec = prec`.
+    pub fn checked_div_in(self, other: Self, prec: u32) -> Result<Self, DecimalError> {
+        let prec = prec.clamp(1, PRECISION);
         if other.is_zero() {
             return Err(if self.is_zero() {
                 DecimalError::Undefined
@@ -159,10 +165,10 @@ impl Decimal {
         let neg = self.neg != other.neg;
         let ideal = self.exp - other.exp;
         if self.is_zero() {
-            return Ok(fix(neg, BigUint::ZERO, ideal));
+            return Ok(fix_in(neg, BigUint::ZERO, ideal, prec));
         }
         let shift =
-            digits_u128(other.coef) as i32 - digits_u128(self.coef) as i32 + PRECISION as i32 + 1;
+            digits_u128(other.coef) as i32 - digits_u128(self.coef) as i32 + prec as i32 + 1;
         let mut exp = ideal - shift;
         let (a, b) = if shift >= 0 {
             (scaled(self.coef, shift), BigUint::from(other.coef))
@@ -184,7 +190,7 @@ impl Decimal {
                 exp += 1;
             }
         }
-        Ok(fix(neg, q, exp))
+        Ok(fix_in(neg, q, exp, prec))
     }
 
     /// Same sign, coefficient and exponent: `4.50` is not `4.5`.
@@ -378,10 +384,15 @@ fn digits(c: &BigUint) -> u32 {
 /// Round `coef × 10^exp` to [`PRECISION`] digits, half even (Python's `_fix`,
 /// without exponent limits, which no ledger reaches).
 fn fix(neg: bool, coef: BigUint, exp: i32) -> Decimal {
+    fix_in(neg, coef, exp, PRECISION)
+}
+
+/// [`fix`] to `prec` significant digits.
+fn fix_in(neg: bool, coef: BigUint, exp: i32, prec: u32) -> Decimal {
     if let Ok(c) = u128::try_from(&coef) {
-        return fix_u128(neg, c, exp);
+        return fix_u128_in(neg, c, exp, prec);
     }
-    let drop = digits(&coef) - PRECISION;
+    let drop = digits(&coef) - prec;
     let p = BigUint::from(10u32).pow(drop);
     let (q, r) = (&coef / &p, &coef % &p);
     let half = &p / 2u32;
@@ -391,16 +402,20 @@ fn fix(neg: bool, coef: BigUint, exp: i32) -> Decimal {
         Ordering::Equal => q.bit(0),
     };
     let q = u128::try_from(q).expect("28 digits fit in u128");
-    carry(neg, q + u128::from(up), exp + drop as i32)
+    carry(neg, q + u128::from(up), exp + drop as i32, prec)
 }
 
 /// [`fix`] for a coefficient that fits a `u128`: no allocation.
 fn fix_u128(neg: bool, coef: u128, exp: i32) -> Decimal {
+    fix_u128_in(neg, coef, exp, PRECISION)
+}
+
+fn fix_u128_in(neg: bool, coef: u128, exp: i32, prec: u32) -> Decimal {
     let d = digits_u128(coef);
-    if d <= PRECISION {
+    if d <= prec {
         return Decimal { neg, coef, exp };
     }
-    let drop = d - PRECISION;
+    let drop = d - prec;
     let p = 10u128.pow(drop);
     let (q, r) = (coef / p, coef % p);
     let up = match r.cmp(&(p / 2)) {
@@ -408,12 +423,12 @@ fn fix_u128(neg: bool, coef: u128, exp: i32) -> Decimal {
         Ordering::Less => false,
         Ordering::Equal => q % 2 == 1,
     };
-    carry(neg, q + u128::from(up), exp + drop as i32)
+    carry(neg, q + u128::from(up), exp + drop as i32, prec)
 }
 
-/// A rounded-up coefficient that reached 10^28 loses a digit.
-fn carry(neg: bool, coef: u128, exp: i32) -> Decimal {
-    if coef == 10u128.pow(PRECISION) {
+/// A rounded-up coefficient that reached 10^prec loses a digit.
+fn carry(neg: bool, coef: u128, exp: i32, prec: u32) -> Decimal {
+    if coef == 10u128.pow(prec) {
         Decimal {
             neg,
             coef: coef / 10,
@@ -606,6 +621,27 @@ impl fmt::Debug for Decimal {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn division_in_a_smaller_context() {
+        // `getcontext().prec = p; str(Decimal(a) / Decimal(b))` in Python
+        for (a, b, p, want) in [
+            ("1", "3", 5, "0.33333"),
+            ("2", "3", 5, "0.66667"),
+            ("1.0905", "0.85642", 5, "1.2733"),
+            ("162.47", "1.0905", 7, "148.9867"),
+            ("9999.95", "1", 5, "10000"),
+            ("1", "7", 1, "0.1"),
+            ("7.4581", "0.86125", 6, "8.65962"),
+        ] {
+            let d = |t| super::Decimal::from_literal(t).unwrap();
+            assert_eq!(
+                d(a).checked_div_in(d(b), p).unwrap().to_string(),
+                want,
+                "{a} / {b} at {p}"
+            );
+        }
+    }
+
     use super::*;
 
     fn d(s: &str) -> Decimal {

@@ -12,7 +12,10 @@ regex = "1.13.2"
 serde_json = { version = "1.0.154", features = ["raw_value"] }
 serde = { version = "1", features = ["derive"] }
 jiff = "1.0.3"
-ureq = "3.5.1"
+ureq = { version = "3.5.1", features = ["cookies"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+adzuki-engine.workspace = true
