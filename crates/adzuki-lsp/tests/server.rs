@@ -298,3 +298,305 @@ fn shutdown_and_exit() {
     c.notify("exit", Value::Null);
     assert!(c.server.exited());
 }
+
+const BOOK: &str = "2024-01-01 open Assets:Cash\n2024-01-01 open Expenses:Food\n2024-01-01 open Expenses:Fees\n2024-01-01 commodity KITE\n\n* 一月\n\n2024-01-02 * \"Cafe\" \"Lunch\" #trip ^inv-1\n  Expenses:Food  12.50 CNY\n  Assets:Cash\n\n2024-01-03 * \"Cafe\" \"Tea\"\n  Expenses:Food  3.00 CNY\n  Assets:Cash\n\n2024-01-04 * \"Market\" \"Fruit\"\n  Expenses:Food  5 CNY\n  Assets:Cash\n";
+
+/// The client after opening `text` as /l/main.bean, with `edit` replacing it: the completion at the end of `edit`'s
+/// first line that contains `|` (the cursor), the `|` removed.
+fn complete_at(edit: &str) -> (Vec<Value>, Value) {
+    let at = edit.find('|').unwrap();
+    let text = edit.replace('|', "");
+    let mut c = Client::new(&[("/l/main.bean", BOOK)], utf8());
+    c.open("/l/main.bean", BOOK);
+    let uri = from_path("/l/main.bean");
+    c.notify(
+        "textDocument/didChange",
+        json!({"textDocument": {"uri": uri.as_str(), "version": 2}, "contentChanges": [{"text": text}]}),
+    );
+    let line = text[..at].matches('\n').count();
+    let character = at - text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let r = c.request(
+        "textDocument/completion",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": line, "character": character}}),
+    );
+    let items = r["items"].as_array().cloned().unwrap_or_default();
+    let first = items.first().cloned().unwrap_or(Value::Null);
+    (items, first)
+}
+
+fn labels(items: &[Value]) -> Vec<String> {
+    items
+        .iter()
+        .map(|i| i["label"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn completion_by_what_is_being_typed() {
+    let (items, first) = complete_at(&format!("{BOOK}2024-01-05 * \"x\"\n  Ex:F|\n"));
+    assert_eq!(labels(&items), ["Expenses:Fees", "Expenses:Food"]);
+    let line = BOOK.lines().count() + 1;
+    assert_eq!(
+        first["textEdit"]["range"],
+        json!({"start": {"line": line, "character": 2}, "end": {"line": line, "character": 6}})
+    );
+    // payees, most used first, over the quote the editor closed
+    let (items, first) = complete_at(&format!("{BOOK}2024-01-05 * \"|\"\n"));
+    assert_eq!(labels(&items), ["Cafe", "Market"]);
+    assert_eq!(first["textEdit"]["newText"], "\"Cafe\"");
+    let line = BOOK.lines().count();
+    assert_eq!(
+        first["textEdit"]["range"]["end"],
+        json!({"line": line, "character": 15})
+    );
+    let (items, first) = complete_at(&format!("{BOOK}2024-01-05 * \"x\" #t|\n"));
+    assert_eq!(
+        (labels(&items), first["textEdit"]["newText"].clone()),
+        (vec!["trip".to_owned()], json!("#trip"))
+    );
+    let (items, _) = complete_at(&format!("{BOOK}2024-01-05 * \"x\" ^|\n"));
+    assert_eq!(labels(&items), ["inv-1"]);
+    let (items, _) = complete_at(&format!("{BOOK}2024-01-05 * \"x\"\n  Expenses:Food  1 |\n"));
+    assert_eq!(labels(&items), ["CNY", "KITE"]);
+    let (items, _) = complete_at(&format!("{BOOK}; a note |\n"));
+    assert!(items.is_empty());
+}
+
+fn position_of(text: &str, needle: &str, nth: usize) -> Value {
+    let at = text.match_indices(needle).nth(nth).unwrap().0;
+    let line = text[..at].matches('\n').count();
+    json!({"line": line, "character": at - text[..at].rfind('\n').map_or(0, |i| i + 1)})
+}
+
+#[test]
+fn hover_shows_the_balance_on_the_entrys_day() {
+    let mut c = Client::new(&[("/l/main.bean", BOOK)], utf8());
+    c.open("/l/main.bean", BOOK);
+    let uri = from_path("/l/main.bean");
+    // Expenses:Food in the second transaction, on 2024-01-03
+    let h = c.request(
+        "textDocument/hover",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": position_of(BOOK, "Expenses:Food  3.00", 0)}),
+    );
+    assert_eq!(
+        h["contents"]["value"],
+        "**Expenses:Food** at the end of 2024-01-03: 15.50 CNY"
+    );
+    // not on an account: nothing
+    let h = c.request(
+        "textDocument/hover",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": position_of(BOOK, "Cafe", 0)}),
+    );
+    assert_eq!(h, Value::Null);
+    // a ledger not read in full shows no balance (deviation 21)
+    let partial = format!("include \"gone.bean\"\n{BOOK}");
+    let mut c = Client::new(&[("/l/main.bean", &partial)], utf8());
+    c.open("/l/main.bean", &partial);
+    let h = c.request(
+        "textDocument/hover",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": position_of(&partial, "Expenses:Food  3.00", 0)}),
+    );
+    assert!(
+        h["contents"]["value"]
+            .as_str()
+            .unwrap()
+            .contains("wasn't read in full"),
+        "{h}"
+    );
+    let hints = c.request(
+        "textDocument/inlayHint",
+        json!({"textDocument": {"uri": uri.as_str()}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 99, "character": 0}}}),
+    );
+    assert_eq!(hints, json!([]));
+}
+
+#[test]
+fn definition_goes_to_the_open() {
+    let mut c = Client::new(&[("/l/main.bean", BOOK)], utf16());
+    c.open("/l/main.bean", BOOK);
+    let uri = from_path("/l/main.bean");
+    let d = c.request(
+        "textDocument/definition",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": position_of(BOOK, "Expenses:Food", 2)}),
+    );
+    assert_eq!(d["range"]["start"], json!({"line": 1, "character": 0}));
+    let d = c.request(
+        "textDocument/definition",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": 3, "character": 22}}),
+    );
+    assert_eq!(
+        d["range"]["start"],
+        json!({"line": 3, "character": 0}),
+        "KITE's commodity"
+    );
+}
+
+#[test]
+fn rename_changes_the_accounts_and_no_other_byte() {
+    let main = format!("include \"more.bean\"\n{BOOK}");
+    let more = "2024-02-01 * \"Expenses:Food is a string\"\n  Expenses:Food:Snacks  2 CNY ; Expenses:Food\n  Assets:Cash\n";
+    let mut c = Client::new(&[("/l/main.bean", &main), ("/l/more.bean", more)], utf16());
+    c.open("/l/main.bean", &main);
+    let uri = from_path("/l/main.bean");
+    let p = position_of(&main, "Expenses:Food", 1);
+    let prep = c.request(
+        "textDocument/prepareRename",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": p}),
+    );
+    assert_eq!(prep["placeholder"], "Expenses:Food");
+    let edit = c.request(
+        "textDocument/rename",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": p, "newName": "Expenses:餐饮"}),
+    );
+    let apply = |text: &str, file: &str| {
+        let edits = edit["changes"][from_path(file).as_str()]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
+        // UTF-16 columns: these lines are ASCII before each account
+        let offset = |p: &Value| {
+            lines[..p["line"].as_u64().unwrap() as usize]
+                .iter()
+                .map(|l| l.len())
+                .sum::<usize>()
+                + p["character"].as_u64().unwrap() as usize
+        };
+        let mut out = text.to_owned();
+        let mut edits: Vec<&Value> = edits.iter().collect();
+        edits.sort_by_key(|e| std::cmp::Reverse(offset(&e["range"]["start"])));
+        for e in edits {
+            out.replace_range(
+                offset(&e["range"]["start"])..offset(&e["range"]["end"]),
+                e["newText"].as_str().unwrap(),
+            );
+        }
+        out
+    };
+    // by hand: the account tokens, not the strings or comments that name them
+    let by_hand_main = main.replace("Expenses:Food", "Expenses:餐饮");
+    let by_hand_more = "2024-02-01 * \"Expenses:Food is a string\"\n  Expenses:餐饮:Snacks  2 CNY ; Expenses:Food\n  Assets:Cash\n";
+    assert_eq!(apply(&main, "/l/main.bean"), by_hand_main);
+    assert_eq!(apply(more, "/l/more.bean"), by_hand_more);
+    // not an account name: refused
+    let r = c.server.handle(Message::Request(Request::new(
+        RequestId::from(99),
+        "textDocument/rename".into(),
+        json!({"textDocument": {"uri": uri.as_str()}, "position": p, "newName": "food"}),
+    )));
+    assert!(matches!(&r[0], Message::Response(r) if r.response_result.is_err()));
+}
+
+#[test]
+fn inlay_hints_are_running_balances() {
+    let mut c = Client::new(&[("/l/main.bean", BOOK)], utf8());
+    c.open("/l/main.bean", BOOK);
+    let uri = from_path("/l/main.bean");
+    let hints = c.request(
+        "textDocument/inlayHint",
+        json!({"textDocument": {"uri": uri.as_str()}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 99, "character": 0}}}),
+    );
+    let got: Vec<(u64, String)> = hints
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| {
+            (
+                h["position"]["line"].as_u64().unwrap(),
+                h["label"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let line = |n: &str| BOOK[..BOOK.find(n).unwrap()].matches('\n').count() as u64;
+    assert_eq!(
+        got,
+        [
+            (line("  Expenses:Food  12.50"), "= 12.50 CNY".to_owned()),
+            (
+                line("  Expenses:Food  12.50") + 1,
+                "= -12.50 CNY".to_owned()
+            ),
+            (line("  Expenses:Food  3.00"), "= 15.50 CNY".to_owned()),
+            (line("  Expenses:Food  3.00") + 1, "= -15.50 CNY".to_owned()),
+            (line("  Expenses:Food  5 CNY"), "= 20.50 CNY".to_owned()),
+            (
+                line("  Expenses:Food  5 CNY") + 1,
+                "= -20.50 CNY".to_owned()
+            ),
+        ]
+    );
+    // at the end of the posting's line
+    let first = &hints[0]["position"]["character"];
+    assert_eq!(first, &json!("  Expenses:Food  12.50 CNY".len()));
+}
+
+#[test]
+fn sections_fold_and_make_the_outline() {
+    let text = format!("* 2024\n** 一月\n{BOOK}** 二月\n\n* 2025\n");
+    let mut c = Client::new(&[("/l/main.bean", &text)], utf16());
+    c.open("/l/main.bean", &text);
+    let uri = from_path("/l/main.bean");
+    let folds = c.request(
+        "textDocument/foldingRange",
+        json!({"textDocument": {"uri": uri.as_str()}}),
+    );
+    let folds: Vec<(u64, u64)> = folds
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["startLine"].as_u64().unwrap(),
+                f["endLine"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    let line = |l: &str| text.lines().position(|x| x == l).unwrap() as u64;
+    // "* 2024" runs to BOOK's own top-level "* 一月", without the blank line; each transaction is three lines
+    let tx = line("2024-01-02 * \"Cafe\" \"Lunch\" #trip ^inv-1");
+    for f in [
+        (0, line("* 一月") - 2),
+        (1, line("* 一月") - 2),
+        (tx, tx + 2),
+    ] {
+        assert!(folds.contains(&f), "{f:?} in {folds:?}");
+    }
+    let outline = c.request(
+        "textDocument/documentSymbol",
+        json!({"textDocument": {"uri": uri.as_str()}}),
+    );
+    let names = |v: &Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&outline), ["2024", "一月", "2025"]);
+    assert_eq!(names(&outline[0]["children"]), ["一月"]);
+    assert_eq!(names(&outline[1]["children"]), ["二月"]);
+}
+
+#[test]
+fn completion_offers_at_most_200_and_says_there_are_more() {
+    let mut text = String::new();
+    for i in 0..250 {
+        text.push_str(&format!("2024-01-01 open Assets:A{i:03}\n"));
+    }
+    let mut c = Client::new(&[("/l/main.bean", &text)], utf8());
+    let typing = format!("{text}2024-01-02 * \"x\"\n  Assets:A\n");
+    c.open("/l/main.bean", &typing);
+    let uri = from_path("/l/main.bean");
+    let line = typing.lines().count() - 1;
+    let r = c.request(
+        "textDocument/completion",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": line, "character": 10}}),
+    );
+    assert_eq!(r["items"].as_array().unwrap().len(), 200);
+    assert_eq!(r["isIncomplete"], true);
+    let r = c.request(
+        "textDocument/completion",
+        json!({"textDocument": {"uri": uri.as_str()}, "position": {"line": line, "character": 10}}),
+    );
+    assert_eq!(r["items"][0]["label"], "Assets:A000");
+}

@@ -37,3 +37,21 @@ none: the fallbacks E0200, E0400 and E0600, which only a message no rule knows t
 document message adzuki has today has a rule; `adzuki-diag` tests them with such a message. `oracle/lsp_diff.py`
 compares the server's diagnostics with `adzuki check --format json` and its formatting with `adzuki format` on the
 corpus, the generated cases, the oracle ledgers and the fixtures, in CI: 1,376 ledgers, all equal, none skipped. A code with a fix must have one, against a list kept in the test.
+
+**M3b** (branch `m3b`):
+- Completion of accounts (opened ones, by component prefixes: `Ex:Fo`), payees (most used first), currencies,
+  tags and links, by what the text before the cursor is completing. A name written once and equal to what is being
+  typed is that text, not offered; at most 200 names, marked incomplete when there are more.
+- Hover on an account: its own balance in units at the end of the day of the entry under the cursor, as
+  `report balances` shows it for the period that ends that day. Inlay hints: each posting's running balance in
+  units, its account and those under it, as `report register --account` shows it at that row. Both say nothing
+  but that the ledger is incomplete while a file is unread (deviation 21).
+- Go to definition: an account's `open`, a currency's `commodity`. Rename: an account and those under it, in every
+  file the ledger loads; only the accounts' bytes change (no re-alignment), so strings and comments that name it
+  stay as they are.
+- Folding: org-style `*` sections and each entry over several lines. Outline: the sections, nested by level.
+
+Evidence: `tests/balances.rs` compares every posting's hint with the register's typed rows and each account's hover
+with the balances report on twelve days of each oracle ledger and code fixture; `tests/server.rs` drives each
+request. `oracle/lsp_bench.py` (in CI) times completion on a generated 100,000-entry ledger: slowest 1.0 ms
+here; on the real ledger (read only) 2.6 ms.

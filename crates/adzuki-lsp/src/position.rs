@@ -13,14 +13,30 @@ pub enum Encoding {
 pub struct Lines<'a> {
     text: &'a str,
     /// The byte offset each line starts at.
-    starts: Vec<usize>,
+    starts: std::borrow::Cow<'a, [usize]>,
+}
+
+/// The byte offset each line of `text` starts at.
+pub fn line_starts(text: &str) -> Vec<usize> {
+    let mut starts = vec![0];
+    starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
+    starts
 }
 
 impl<'a> Lines<'a> {
     pub fn new(text: &'a str) -> Self {
-        let mut starts = vec![0];
-        starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
-        Self { text, starts }
+        Self {
+            text,
+            starts: line_starts(text).into(),
+        }
+    }
+
+    /// With the line starts already counted ([`line_starts`] of `text`).
+    pub fn with_starts(text: &'a str, starts: &'a [usize]) -> Self {
+        Self {
+            text,
+            starts: starts.into(),
+        }
     }
 
     /// The position of byte `offset` (clamped to the text, and back to a character's start).
