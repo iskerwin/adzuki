@@ -1,0 +1,31 @@
+# Import, reconcile and prices (M6)
+
+M6's row in [plan.md](plan.md): `adzuki import` (CSV, OFX, QIF, then camt.053 and PDF), rules, duplicate detection,
+review before writing; reconcile; `adzuki price`. Done when it replaces the importers and price fetching the real
+ledger uses today.
+
+What the real ledger uses today (read 2026-12-03 from its import and price code and configuration, by Kerwin's
+leave; nothing private is recorded here):
+- **Prices**: `bean-price --update --update-rate weekday` on the ledger every weekday, from one source, for
+  stocks, funds, stablecoins and exchange rates declared with `price:` metadata. A script merges the output into
+  the prices file: no (date, commodity) twice, sorted by date then commodity, numbers aligned and rounded by its
+  own rule. A second script backfills weekly exchange-rate history once.
+- **Import**: no importer. Statements are kept as documents and entries are written by hand. So for import, "replaces
+  what is used today" decides nothing; each format gets its own Done-when below.
+
+## Steps
+
+| Step | What | Done when |
+|---|---|---|
+| **M6a** | `adzuki price`: `price:` metadata as bean-price reads it (quote currency, source, ticker, `^` to invert, `,` between fallback sources, several quotes); `--update` from each commodity's latest price to a date, daily, weekday or weekly, active commodities only unless `--inactive`; `--write FILE` merges into a prices file; an on-disk cache with expiry; history in one request per ticker (the backfill) | On fictional ledgers, the jobs and the prices equal bean-price 2.1.0's against the same local mock of each source (no test reaches a real one), for every update rate, inactive or not, inverted, with fallbacks, holidays and timezones. `--write` keeps the file's other bytes, and its rounding and alignment are configurable so the real ledger's rule is one setting. A second run inside the expiry makes no request. A parallel run beside bean-price on the real ledger is proposed to Kerwin (switching its workflow is his) |
+| **M6b** | `adzuki import`: CSV (columns by configuration), OFX, QIF, camt.053, PDF (text by layout, a profile per statement); rules that set payee and accounts; duplicate detection against the ledger; transfer matching between imported accounts; review before writing (nothing is written until accepted) | Each format against an oracle where one exists (beangulp's CSV importer and duplicate finder, an established OFX parser), on fictional statements; where none exists (expected: QIF, camt.053, PDF), fictional fixtures cover every field the format defines, recorded here as the fallbacks are in editor.md. Accepted entries are written with M2's edit API: untouched bytes stay, the ledger reloads equal |
+| **M6c** | `adzuki reconcile`: a statement balance against the ledger at a date, the balance assertion it suggests, the entries left unmatched | The ledger side equals `report balances` at that date on the oracle ledgers and corpus (as the hover balances are checked); suggested assertions pass `adzuki check` |
+
+Sources in M6a: the one the real ledger uses first, then the others bean-price ships, each against its mock.
+
+## Open
+
+- Bank-specific PDF profiles need real statements as samples; none are granted. M6b ships the profile format and
+  fictional profiles; the real banks' profiles wait for Kerwin.
+- The switch of the real ledger's price workflow to `adzuki price` modifies that repository: Kerwin's step, after
+  the parallel run.
