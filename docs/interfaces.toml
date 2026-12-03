@@ -2,10 +2,10 @@
 # Checked by scripts/check-interfaces.py; record a change with --bump NAME VERSION.
 
 [interface.engine]
-version = "0.6.0"
+version = "0.7.0"
 files = ["crates/adzuki-core/src/data.rs", "crates/adzuki-engine/src/loader.rs", "crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs"]
 pattern = '^pub (?!struct EntryId|fn locate|fn (change|delete|move)_entry)'
-hash = "e7589a3b16894b72"
+hash = "fc56aa240517dcaa"
 
 [interface.identity]
 version = "0.2.0"
@@ -19,9 +19,9 @@ files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "
 hash = "6f5786ccb3ce6084"
 
 [interface.diagnostics]
-version = "0.2.0"
+version = "0.3.0"
 files = ["crates/adzuki-diag/src/lib.rs"]
-hash = "48224fedc06889da"
+hash = "fc2468c0026c1d19"
 
 [interface.lint]
 version = "0.1.0"

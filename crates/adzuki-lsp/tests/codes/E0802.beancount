@@ -1,0 +1,12 @@
+plugin "beancount.plugins.sellgains"
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-01 open Assets:Broker
+2024-01-01 open Income:Gains
+2024-01-02 * "Lunch"
+  Assets:Broker  1 KITE {10 CNY}
+  Assets:Cash
+2024-01-03 * "Sell"
+  Assets:Broker  -1 KITE {10 CNY} @ 20 CNY
+  Assets:Cash  15 CNY
+  Income:Gains  -10 CNY

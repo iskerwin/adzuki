@@ -1,0 +1,6 @@
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-01 open Assets:Broker
+2024-01-02 * "Lunch"
+  Assets:Broker  1 KITE {10 CNY, 11 CNY}
+  Assets:Cash

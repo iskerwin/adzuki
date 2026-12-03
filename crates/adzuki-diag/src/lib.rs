@@ -14,11 +14,12 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use adzuki_core::data::{Error, ErrorKind, Kind};
+use adzuki_core::path;
 use adzuki_core::{Date, FileId};
 use adzuki_edit::TextEdit;
 use adzuki_edit::intent::insert_dated;
 use adzuki_engine::Parsed;
-use adzuki_syntax::lex;
+use adzuki_syntax::{TokenKind, lex, unescape};
 use regex::{Captures, Regex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -556,6 +557,16 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
 });
 
 /// The code for an error no rule covers, by its kind.
+/// The codes of an error of each kind that no rule knows: its message is shown as it comes.
+const FALLBACKS: [&str; 9] = [
+    "E0001", "E0100", "E0200", "E0300", "E0400", "E0500", "E0600", "E0700", "E0800",
+];
+
+/// Every code a diagnostic can have: the rules', then the kinds' fallbacks.
+pub fn codes() -> Vec<&'static str> {
+    RULES.iter().map(|r| r.code).chain(FALLBACKS).collect()
+}
+
 fn code_of(kind: ErrorKind) -> &'static str {
     use ErrorKind as K;
     match kind {
@@ -611,6 +622,50 @@ impl<'a> View<'a> {
         };
         let end = text[start..].find('\n').map_or(text.len(), |i| start + i);
         Some(start..end.min(text.len()))
+    }
+
+    /// The string after each `include` or `plugin` keyword in the loaded files, in the load's order: its file and
+    /// bytes, the keyword, the name as written, and (for an include) the path it names.
+    fn named(&self) -> Vec<(&'a str, Range<usize>, TokenKind, String, String)> {
+        let mut out = Vec::new();
+        for f in &self.ledger.files {
+            let text = &*f.text;
+            let tokens: Vec<_> = lex(FileId(0), text)
+                .into_iter()
+                .filter(|t| !t.kind.is_trivia())
+                .collect();
+            for w in tokens.windows(2) {
+                if matches!(w[0].kind, TokenKind::Include | TokenKind::Plugin)
+                    && w[1].kind == TokenKind::String
+                {
+                    let name = unescape(w[1].text(text));
+                    let target = path::normalize(&path::join(path::dirname(&f.path), &name));
+                    out.push((f.path.as_str(), w[1].span.range(), w[0].kind, name, target));
+                }
+            }
+        }
+        out
+    }
+
+    /// Where the load met what it couldn't use, the `n`-th time: the include whose pattern matched nothing (E0701),
+    /// that names a missing file (E0702) or a file again (E0703: after its first include), or the plugin it couldn't
+    /// import (E0704).
+    fn load_place(&self, code: &str, named: &str, n: usize) -> Option<Place> {
+        use TokenKind::{Include, Plugin};
+        let all = self.named();
+        let mut found = all
+            .iter()
+            .filter(|(_, _, kind, name, target)| match (code, kind) {
+                ("E0701", Include) => name == named && self.ledger.unread.contains(target),
+                ("E0702" | "E0703", Include) => target == named,
+                ("E0704", Plugin) => name == named,
+                _ => false,
+            });
+        let (file, range, ..) = found.nth(n + usize::from(code == "E0703"))?;
+        Some(Place {
+            file: (*file).to_owned(),
+            range: range.clone(),
+        })
     }
 
     /// The entry that starts on `line` of `file`: its lines' bytes.
@@ -707,10 +762,21 @@ impl<'a> View<'a> {
 /// The diagnostics of a loaded ledger, one per error, in the errors' order.
 pub fn diagnose(ledger: &Parsed) -> Vec<Diagnostic> {
     let view = View::new(ledger);
-    ledger.errors.iter().map(|e| diagnostic(&view, e)).collect()
+    let mut loads = HashMap::new();
+    ledger
+        .errors
+        .iter()
+        .map(|e| diagnostic(&view, e, &mut loads))
+        .collect()
 }
 
-fn diagnostic(v: &View, e: &Error) -> Diagnostic {
+/// `loads` counts the load errors seen per code and file named: errors and includes come in the load's order, so
+/// the n-th is the n-th include that fits.
+fn diagnostic(
+    v: &View,
+    e: &Error,
+    loads: &mut HashMap<(&'static str, String), usize>,
+) -> Diagnostic {
     let mut d = Diagnostic {
         code: code_of(e.kind),
         error: e.clone(),
@@ -733,6 +799,11 @@ fn diagnostic(v: &View, e: &Error) -> Diagnostic {
     };
     d.code = rule.code;
     d.message.zh = (rule.zh)(&caps);
+    if e.file == "<load>" {
+        let n = loads.entry((rule.code, caps[1].to_owned())).or_default();
+        d.place = v.load_place(rule.code, &caps[1], *n);
+        *n += 1;
+    }
     // an error reported nowhere (a plugin's) is shown at the currency's first use
     let (file, line) = match (rule.fix, v.texts.contains_key(e.file.as_str())) {
         (Fixer::DeclareCommodity, false) => v
@@ -989,6 +1060,117 @@ mod tests {
             .map(|(p, t)| (p.as_str(), t.as_str()))
             .collect();
         assert!(check(&refs).1.is_empty());
+    }
+
+    const KINDS: [ErrorKind; 25] = {
+        use ErrorKind::*;
+        [
+            LexerError,
+            ParserError,
+            ParserSyntaxError,
+            DeprecatedError,
+            LoadError,
+            BookingError,
+            CategorizationError,
+            ReductionError,
+            AmbiguousMatchError,
+            InterpolationError,
+            DocumentError,
+            PadError,
+            BalanceError,
+            ValidationError,
+            CheckCommodityError,
+            ConfigError,
+            CompareError,
+            UnusedAccountError,
+            OneCommodityError,
+            SellGainsError,
+            UniquePricesError,
+            LeafOnlyError,
+            CoherentCostError,
+            CommodityError,
+            MatchBasisError,
+        ]
+    };
+
+    /// Each code once, and each kind's fallback one of them.
+    #[test]
+    fn codes_are_listed_once() {
+        let all = codes();
+        let mut seen = std::collections::HashSet::new();
+        assert!(all.iter().all(|c| seen.insert(*c)), "{all:?}");
+        for k in KINDS {
+            assert!(FALLBACKS.contains(&code_of(k)), "{k:?}");
+        }
+    }
+
+    /// A message no rule knows takes its kind's code: the way the fallbacks no adzuki message reaches today are
+    /// reached (E0200, E0400, E0600; docs/editor.md).
+    #[test]
+    fn an_unknown_message_takes_its_kinds_code() {
+        let mut l = crate::testing::ledger("2024-01-01 open Assets:Cash\n");
+        for kind in [
+            ErrorKind::BookingError,
+            ErrorKind::PadError,
+            ErrorKind::DocumentError,
+        ] {
+            l.errors.push(Error {
+                kind,
+                file: "/l/main.bean".into(),
+                line: 1,
+                message: "A message no rule knows".into(),
+            });
+        }
+        let got: Vec<_> = diagnose(&l).iter().map(|d| d.code).collect();
+        assert_eq!(got, ["E0200", "E0400", "E0600"]);
+    }
+
+    /// What the load couldn't use shows where it is named: a file at the include that names it, in the file that has
+    /// it; a plugin at its directive.
+    #[test]
+    fn load_errors_point_at_their_include() {
+        let main = "include \"sub/a.bean\" ; a comment\ninclude \"gone.bean\"\nplugin \"fictional.plugin\"\n";
+        let a = "2024-01-01 open Assets:Cash\ninclude \"gone.bean\"\ninclude \"../sub/a.bean\"\n";
+        let (_, ds) = check(&[("/l/main.bean", main), ("/l/sub/a.bean", a)]);
+        let at = |code: &str| {
+            let p = ds
+                .iter()
+                .filter(|d| d.code == code)
+                .map(|d| d.place.clone())
+                .collect::<Vec<_>>();
+            p.into_iter()
+                .map(|p| {
+                    p.map(|p| {
+                        (
+                            p.file.clone(),
+                            [main, a][(p.file == "/l/sub/a.bean") as usize][p.range].to_owned(),
+                        )
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        // each missing "gone.bean" at its own include
+        assert_eq!(
+            at("E0701"),
+            [
+                Some(("/l/main.bean".to_owned(), "\"gone.bean\"".to_owned())),
+                Some(("/l/sub/a.bean".to_owned(), "\"gone.bean\"".to_owned())),
+            ]
+        );
+        assert_eq!(
+            at("E0703"),
+            [Some((
+                "/l/sub/a.bean".to_owned(),
+                "\"../sub/a.bean\"".to_owned()
+            ))]
+        );
+        assert_eq!(
+            at("E0704"),
+            [Some((
+                "/l/main.bean".to_owned(),
+                "\"fictional.plugin\"".to_owned()
+            ))]
+        );
     }
 
     #[test]

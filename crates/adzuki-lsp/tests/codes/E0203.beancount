@@ -1,0 +1,6 @@
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-01 open Assets:Broker
+2024-01-02 * "Buy"
+  Assets:Broker  5 KITE {10 # 2 CNY} @ CNY
+  Assets:Cash  -52 CNY

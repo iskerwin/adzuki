@@ -193,52 +193,27 @@ impl<S: FileSource> Server<S> {
             .unwrap_or_default()
     }
 
-    /// Each diagnostic with the file and bytes it shows at: its exact place, else its line; a file or include that
-    /// couldn't be read, at the `include` that names it; any other error of the load, at the root's first line.
-    fn shown<'a>(&self, ledger: &Parsed, ds: &'a [Diagnostic]) -> Vec<Shown<'a>> {
+    /// Each diagnostic with the file and bytes it shows at: its place, else (an error of no file it loaded) the
+    /// root's first line.
+    fn shown<'a>(&self, ds: &'a [Diagnostic]) -> Vec<Shown<'a>> {
         let root = self
             .db
             .as_ref()
             .map(|db| db.root().to_owned())
             .unwrap_or_default();
-        let includes = includes(ledger, |p| self.text(p));
+        let first = Lines::new(&self.text(&root)).line(0);
         ds.iter()
-            .map(|d| {
-                if let Some(p) = &d.place {
-                    return Shown {
-                        file: p.file.clone(),
-                        bytes: p.range.clone(),
-                        d,
-                    };
-                }
-                if d.error.file == "<load>" {
-                    // the include of an unread file whose name (as written, or as a path) the message quotes
-                    let found = includes.iter().find(|(_, _, name, target)| {
-                        ledger.unread.contains(target)
-                            && (d.error.message.contains(&format!("\"{name}\""))
-                                || d.error.message.contains(&format!("\"{target}\"")))
-                    });
-                    if let Some((file, bytes, _, _)) = found {
-                        return Shown {
-                            file: file.clone(),
-                            bytes: bytes.clone(),
-                            d,
-                        };
-                    }
-                    let text = self.text(&root);
-                    return Shown {
-                        file: root.clone(),
-                        bytes: Lines::new(&text).line(0),
-                        d,
-                    };
-                }
-                let text = self.text(&d.error.file);
-                let line = (d.error.line as usize).saturating_sub(1);
-                Shown {
-                    file: d.error.file.clone(),
-                    bytes: Lines::new(&text).line(line),
+            .map(|d| match &d.place {
+                Some(p) => Shown {
+                    file: p.file.clone(),
+                    bytes: p.range.clone(),
                     d,
-                }
+                },
+                None => Shown {
+                    file: root.clone(),
+                    bytes: first.clone(),
+                    d,
+                },
             })
             .collect()
     }
@@ -264,7 +239,7 @@ impl<S: FileSource> Server<S> {
             return Vec::new();
         };
         let ds = diagnose(&ledger);
-        let shown = self.shown(&ledger, &ds);
+        let shown = self.shown(&ds);
         let texts: HashMap<&str, String> = shown
             .iter()
             .map(|s| (s.file.as_str(), self.text(&s.file)))
@@ -301,6 +276,10 @@ impl<S: FileSource> Server<S> {
     }
 
     /// Each fix of a diagnostic shown in the range, as a quick fix with its edits.
+    #[expect(
+        clippy::mutable_key_type,
+        reason = "lsp_types::WorkspaceEdit keys its changes by Uri, whose inner cell doesn't change its hash"
+    )]
     fn code_actions(&mut self, params: Value) -> Result<Value, (lsp_server::ErrorCode, String)> {
         let p: lsp::CodeActionParams = from(params)?;
         let path = uri::to_path(&p.text_document.uri).ok_or_else(not_a_file)?;
@@ -315,7 +294,7 @@ impl<S: FileSource> Server<S> {
             lines.offset(p.range.end, self.encoding),
         );
         let mut actions = Vec::new();
-        for s in self.shown(&ledger, &ds) {
+        for s in self.shown(&ds) {
             if s.file != path || s.bytes.end < from_b || s.bytes.start > to_b {
                 continue;
             }
@@ -369,34 +348,6 @@ fn publish(file: &str, diagnostics: Vec<lsp::Diagnostic>) -> Message {
         "textDocument/publishDiagnostics".to_owned(),
         lsp::PublishDiagnosticsParams::new(uri::from_path(file), diagnostics, None),
     ))
-}
-
-/// Every `include` line of the loaded files: its file, its bytes, the name as written, and the path it names.
-fn includes(
-    ledger: &Parsed,
-    text: impl Fn(&str) -> String,
-) -> Vec<(String, std::ops::Range<usize>, String, String)> {
-    let mut out = Vec::new();
-    for f in &ledger.files {
-        let t = text(&f.path);
-        let lines = Lines::new(&t);
-        let dir = adzuki_core::path::dirname(&f.path);
-        for (n, line) in t.lines().enumerate() {
-            let Some(rest) = line.strip_prefix("include") else {
-                continue;
-            };
-            let Some(name) = rest
-                .trim_start()
-                .strip_prefix('"')
-                .and_then(|r| r.split('"').next())
-            else {
-                continue;
-            };
-            let target = adzuki_core::path::normalize(&adzuki_core::path::join(dir, name));
-            out.push((f.path.clone(), lines.line(n), name.to_owned(), target));
-        }
-    }
-    out
 }
 
 /// Serves on stdin and stdout until the client says `exit`.

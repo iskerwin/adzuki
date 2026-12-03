@@ -275,7 +275,7 @@ fn formatting_equals_adzuki_format() {
 }
 
 #[test]
-fn an_unread_include_shows_on_its_include_line() {
+fn an_unread_include_shows_at_its_include() {
     let main = "2024-01-01 open Assets:Cash\ninclude \"gone.bean\"\n";
     let mut c = Client::new(&[("/l/main.bean", main)], utf16());
     c.open("/l/main.bean", main);
@@ -284,10 +284,10 @@ fn an_unread_include_shows_on_its_include_line() {
         .iter()
         .find(|d| d["code"] == "E0701")
         .expect("the missing include");
-    assert_eq!(d["range"]["start"], json!({"line": 1, "character": 0}));
+    // the name the include gives
     assert_eq!(
-        d["range"]["end"],
-        json!({"line": 1, "character": main.lines().nth(1).unwrap().len()})
+        d["range"],
+        json!({"start": {"line": 1, "character": 8}, "end": {"line": 1, "character": 19}})
     );
 }
 
