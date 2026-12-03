@@ -1,0 +1,4 @@
+editors/tree-sitter-beancount/src/parser.c linguist-generated
+editors/tree-sitter-beancount/src/grammar.json linguist-generated
+editors/tree-sitter-beancount/src/node-types.json linguist-generated
+editors/tree-sitter-beancount/src/tree_sitter/** linguist-generated

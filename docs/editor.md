@@ -66,3 +66,21 @@ Evidence:
 - `oracle/lsp_bench.py` (in CI) times each keystroke on a generated 100,000-entry ledger, from the change (two
   incremental edits) to the completion's answer. The slowest was 4.6 ms here against a limit of 20 ms. On the real
   ledger (read only) it was 3.6 ms.
+
+**M3c, the grammar** (branch `m3c-grammar`): `editors/tree-sitter-beancount`.
+- Every token comes from `src/scanner.c`, a port of adzuki's lexer, which is Beancount's flex lexer: the same
+  tokens at the same places, indents, org-style lines and error tokens included, whatever the parser expects.
+  The rules follow `grammar/beancount.y`. The generated parser is committed, and CI regenerates it with
+  tree-sitter-cli 0.27.2 and fails on any difference.
+- Done-when evidence: `tests/corpus.rs` reads each ledger with the grammar and with adzuki's parser. It covers the
+  oracle ledgers, the code fixtures, and in CI the corpus, its examples and the generated parse, full and plugin
+  cases.
+  - Wherever adzuki finds no lexer or syntax error, the tree has no `ERROR` or `MISSING` node. Locally that is
+    1,311 corpus ledgers and the 2,000 cases of seeds 1 to 5.
+  - Where no rule raised an error either, the entries are adzuki's, kind for kind and span for span (from the
+    date to the last line's newline): 21,913 entries in the corpus.
+  - The directives without a date (`option`, `include`, `plugin`, `pushtag` and the like) aren't entries in
+    adzuki's output, so they are counted, not compared.
+  - `tests/nodes.rs` checks that the grammar reads a ledger as its entries and fails on what Beancount rejects.
+- The language is named `beancount`, like other Beancount grammars; an editor that also has one of those uses
+  whichever it is configured with.
