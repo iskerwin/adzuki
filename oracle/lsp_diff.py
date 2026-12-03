@@ -30,6 +30,10 @@ def ledgers(paths: list[str]) -> list[Path]:
     return out
 
 
+# ledgers whose formatting wasn't compared: `adzuki format --stdout` refused them
+formatting_skipped: list[Path] = []
+
+
 def frame(msg: dict) -> bytes:
     body = json.dumps(msg).encode()
     return b"Content-Length: %d\r\n\r\n" % len(body) + body
@@ -94,14 +98,17 @@ def first_line(text: bytes) -> tuple[int, int]:
     return 0, len(text) if end < 0 else end
 
 
+SKIP = "skipped: "
+
+
 def compare(binary: str, root: Path) -> str | None:
-    """None when equal, else the first difference."""
+    """None when equal, else the first difference, or why it was skipped (SKIP...)."""
     root = root.resolve()
     raw = root.read_bytes()
     try:
         text = raw.decode()
     except UnicodeDecodeError:
-        return None
+        return SKIP + "not UTF-8"
     r = subprocess.run([binary, "check", "--format", "json", str(root)], capture_output=True, text=True, timeout=120)
     want: dict[str, list] = {}
     for d in json.loads(r.stdout):
@@ -118,7 +125,9 @@ def compare(binary: str, root: Path) -> str | None:
     for e in sorted(edits, key=lambda e: offset(raw, e["range"]["start"]), reverse=True):
         formatted[offset(raw, e["range"]["start"]):offset(raw, e["range"]["end"])] = e["newText"].encode()
     f = subprocess.run([binary, "format", "--stdout", str(root)], capture_output=True, timeout=120)
-    if f.returncode == 0 and bytes(formatted) != f.stdout:
+    if f.returncode != 0:
+        formatting_skipped.append(root)
+    elif bytes(formatted) != f.stdout:
         return f"formatting: the server's edits give {len(formatted)} bytes, adzuki format {len(f.stdout)}"
     for n in published:
         file = unquote(n["uri"].removeprefix("file://"))
@@ -147,10 +156,13 @@ def main() -> int:
     files = ledgers(a.paths)
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(lambda f: (f, compare(a.binary, f)), files))
-    bad = [(f, d) for f, d in results if d]
+    skipped = [f for f, d in results if d and d.startswith(SKIP)]
+    bad = [(f, d) for f, d in results if d and not d.startswith(SKIP)]
     for f, d in bad[: a.show]:
         print(f"DIFFER {f}\n  {d}")
-    print(f"{len(files) - len(bad)} equal, {len(bad)} differ, of {len(files)} ledgers")
+    equal = len(files) - len(bad) - len(skipped)
+    print(f"{equal} equal, {len(bad)} differ, {len(skipped)} skipped (not UTF-8), of {len(files)} ledgers; "
+          f"formatting not compared on {len(formatting_skipped)} (adzuki format refuses them)")
     return 1 if bad else 0
 
 

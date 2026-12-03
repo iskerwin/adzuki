@@ -1,6 +1,7 @@
 //! Every diagnostic code through the server: `tests/codes/CODE.beancount` (or a folder `CODE/` whose ledger is
-//! `main.beancount`) reaches it, the server publishes what `adzuki check` reports, and each fix comes back as a
-//! quick fix with its edits. A code without a fixture fails, unless it is a fallback no adzuki message reaches.
+//! `main.beancount`) reaches it, the server publishes what `adzuki check` reports, a code with a fix has one, and
+//! each fix comes back as a quick fix with its edits. A code without a fixture fails, unless it is a fallback no
+//! adzuki message reaches.
 
 use std::path::Path;
 
@@ -14,6 +15,9 @@ use serde_json::{Value, json};
 /// The fallbacks a message no rule knows takes, which no adzuki message reaches (docs/editor.md); adzuki-diag tests
 /// them with such a message.
 const UNREACHED: [&str; 3] = ["E0200", "E0400", "E0600"];
+
+/// The codes with a fix, kept here too: a fixer added or lost changes this list.
+const FIXED: [&str; 4] = ["E0101", "E0401", "E0402", "E0501"];
 
 fn send(server: &mut Server<FsSource>, msg: Message) -> (Vec<Value>, Option<Value>) {
     let mut published = Vec::new();
@@ -47,6 +51,9 @@ fn every_code_through_the_server() {
         .filter(|c| !fixtures.iter().any(|f| f == c))
         .collect();
     assert_eq!(missing, UNREACHED, "codes without a fixture");
+    let mut fixable = adzuki_diag::fixable();
+    fixable.sort();
+    assert_eq!(fixable, FIXED, "codes with a fix");
 
     for code in &fixtures {
         let path = dir.join(code);
@@ -108,6 +115,13 @@ fn every_code_through_the_server() {
         got_codes.sort();
         assert_eq!(got_codes, want_codes, "{code}");
 
+        // a code with a fix has one here
+        if FIXED.contains(&code.as_str()) {
+            assert!(
+                want.iter().any(|d| d.code == code && !d.fixes.is_empty()),
+                "{code}: no fix"
+            );
+        }
         // each fix, at its diagnostic, as a quick fix with the same edits
         for d in want.iter().filter(|d| !d.fixes.is_empty()) {
             let place = d.place.as_ref().expect("a fix has a place");

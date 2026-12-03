@@ -567,6 +567,15 @@ pub fn codes() -> Vec<&'static str> {
     RULES.iter().map(|r| r.code).chain(FALLBACKS).collect()
 }
 
+/// The codes whose diagnostics come with a fix (when the entry has a date to fix it at).
+pub fn fixable() -> Vec<&'static str> {
+    RULES
+        .iter()
+        .filter(|r| !matches!(r.fix, Fixer::None))
+        .map(|r| r.code)
+        .collect()
+}
+
 fn code_of(kind: ErrorKind) -> &'static str {
     use ErrorKind as K;
     match kind {

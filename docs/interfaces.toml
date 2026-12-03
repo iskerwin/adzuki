@@ -21,7 +21,7 @@ hash = "6f5786ccb3ce6084"
 [interface.diagnostics]
 version = "0.3.0"
 files = ["crates/adzuki-diag/src/lib.rs"]
-hash = "fc2468c0026c1d19"
+hash = "4e1be51cc1e31f3b"
 
 [interface.lint]
 version = "0.1.0"

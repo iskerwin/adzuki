@@ -36,4 +36,4 @@ check's, and each fix comes back as a quick fix with its edits; a code without a
 none: the fallbacks E0200, E0400 and E0600, which only a message no rule knows takes, and every booking, pad and
 document message adzuki has today has a rule; `adzuki-diag` tests them with such a message. `oracle/lsp_diff.py`
 compares the server's diagnostics with `adzuki check --format json` and its formatting with `adzuki format` on the
-corpus, the generated cases, the oracle ledgers and the fixtures, in CI: 1,375 ledgers, all equal.
+corpus, the generated cases, the oracle ledgers and the fixtures, in CI: 1,376 ledgers, all equal, none skipped. A code with a fix must have one, against a list kept in the test.
