@@ -95,3 +95,12 @@ fails when the server doesn't start.
 and a small TextMate grammar for highlighting, since VS Code doesn't use tree-sitter. The smoke test runs VS Code
 1.147.0 under `xvfb-run` in CI's `editors` job (`@vscode/test-electron`). It opens a fictional ledger with an
 unopened account and waits for the server's diagnostic. It fails when the server doesn't start.
+
+**M3c, Zed** (branch `m3c-zed`): `editors/zed`, which starts `adzuki lsp`, reads the root ledger from
+`lsp.adzuki.initialization_options`, and takes the grammar from this repository (`path` in `extension.toml`).
+- The Done-when's smoke test isn't met as written: Zed loads an extension only from its UI (`zed: install dev
+  extension`) and has no headless mode. CI checks what Zed would load instead:
+  - the extension builds for `wasm32-wasip2`, as Zed builds it;
+  - the grammar at the commit `extension.toml` pins equals the grammar tested here;
+  - Zed's queries compile against the grammar, and its highlights are the grammar's (`tests/nodes.rs`).
+- Whether Zed starts the server and shows the diagnostic is checked by hand, in Zed.

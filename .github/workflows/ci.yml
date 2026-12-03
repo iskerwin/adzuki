@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
       - run: cargo build --release -p adzuki-cli
       - name: Neovim starts the server and shows its diagnostic
         run: |
@@ -39,6 +41,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           ADZUKI="$GITHUB_WORKSPACE/target/release/adzuki" xvfb-run -a npm test
+      # Zed loads an extension only from its UI, so no smoke test starts it: what it would load is checked instead
+      - name: Zed's extension builds as Zed builds it, and pins the grammar tested here
+        run: |
+          cargo build --release --target wasm32-wasip2 --manifest-path editors/zed/Cargo.toml
+          rev=$(sed -n 's/^rev = "\(.*\)"/\1/p' editors/zed/extension.toml)
+          git fetch --depth 1 origin "$rev"
+          git diff --exit-code "$rev" HEAD -- editors/tree-sitter-beancount/grammar.js editors/tree-sitter-beancount/src
 
   oracle:
     runs-on: ubuntu-latest
