@@ -1,0 +1,17 @@
+id = "adzuki"
+name = "adzuki"
+version = "0.1.0"
+schema_version = 1
+authors = ["iskerwin"]
+description = "Beancount ledgers with adzuki: diagnostics, completion, balances, formatting"
+repository = "https://github.com/iskerwin/adzuki"
+
+[language_servers.adzuki]
+name = "adzuki"
+languages = ["Beancount"]
+
+# the grammar in this repository, at a commit that has it
+[grammars.beancount]
+repository = "https://github.com/iskerwin/adzuki"
+rev = "8e057dae1c70cf2de1fdb3fb913952d73be3b61c"
+path = "editors/tree-sitter-beancount"

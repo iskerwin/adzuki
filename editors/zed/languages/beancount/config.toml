@@ -1,0 +1,5 @@
+name = "Beancount"
+grammar = "beancount"
+path_suffixes = ["beancount", "bean"]
+line_comments = ["; "]
+tab_size = 2

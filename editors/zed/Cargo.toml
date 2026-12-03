@@ -1,0 +1,16 @@
+[package]
+name = "zed-adzuki"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# built for wasm32-wasip2 by Zed, apart from adzuki's workspace
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7.0"

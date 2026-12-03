@@ -41,3 +41,21 @@ fn the_queries_compile() {
     Query::new(&lang, tree_sitter_beancount::HIGHLIGHTS_QUERY).unwrap();
     Query::new(&lang, tree_sitter_beancount::FOLDS_QUERY).unwrap();
 }
+
+/// Zed's copies of the queries compile, and its highlights are the grammar's.
+#[test]
+fn the_zed_queries_compile() {
+    let lang = tree_sitter_beancount::LANGUAGE.into();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../zed/languages/beancount");
+    let highlights = std::fs::read_to_string(dir.join("highlights.scm")).unwrap();
+    assert_eq!(
+        highlights,
+        tree_sitter_beancount::HIGHLIGHTS_QUERY,
+        "copy queries/highlights.scm to Zed's"
+    );
+    Query::new(
+        &lang,
+        &std::fs::read_to_string(dir.join("outline.scm")).unwrap(),
+    )
+    .unwrap();
+}
