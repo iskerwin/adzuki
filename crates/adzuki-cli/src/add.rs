@@ -1,12 +1,10 @@
 //! `adzuki add`: write a transaction where it belongs, after checking it with the engine.
 
-use std::collections::HashMap;
 use std::process::ExitCode;
 
 use adzuki_core::{Date, Decimal, path};
 use adzuki_edit::intent::{NewPosting, NewTxn, insert_dated, render};
-use adzuki_edit::{Style, TextEdit, apply};
-use adzuki_engine::{FsSource, Overlay, Stage, load, load_parsed};
+use adzuki_edit::{Style, apply};
 
 pub struct Args {
     pub ledger: String,
@@ -60,14 +58,6 @@ fn posting(s: &str) -> Result<NewPosting, String> {
     })
 }
 
-fn messages(errors: &[adzuki_core::data::Error]) -> HashMap<String, usize> {
-    let mut m = HashMap::new();
-    for e in errors {
-        *m.entry(e.message.clone()).or_default() += 1;
-    }
-    m
-}
-
 pub fn run(a: Args) -> ExitCode {
     match add(a) {
         Ok(code) => code,
@@ -108,89 +98,26 @@ fn add(a: Args) -> Result<ExitCode, String> {
     };
     let text = render(&txn, a.style);
 
-    let dir = root.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
     let target = match &a.file {
-        Some(f) => path::normalize(&format!(
-            "{dir}/{}",
-            f.replace("{year}", &d.year.to_string())
-        )),
+        Some(f) => crate::ledger_write::target(&root, &f.replace("{year}", &d.year.to_string())),
         None => root.clone(),
     };
-    let old = match std::fs::read_to_string(&target) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("{target}: {e}")),
-    };
-    let new = apply(&old, &[insert_dated(&old, d, &text)]);
-    let mut writes = vec![(target.clone(), new.clone())];
-
-    // a file the ledger doesn't read yet gets an include in the main file, unless a wildcard already reads it
-    let mut overlay = Overlay::new(&FsSource);
-    overlay.set(target.clone(), new);
-    if !load_parsed(&root, &overlay)
-        .files
-        .iter()
-        .any(|f| f.path == target)
-    {
-        let main = std::fs::read_to_string(&root).map_err(|e| format!("{root}: {e}"))?;
-        let rel = target.strip_prefix(&format!("{dir}/")).unwrap_or(&target);
-        let line = format!("include {}\n", adzuki_edit::intent::quoted(rel));
-        let at = include_point(&main);
-        let lead = if at > 0 && !main[..at].ends_with('\n') {
-            "\n"
-        } else {
-            ""
-        };
-        let main = apply(&main, &[TextEdit::insert(at, format!("{lead}{line}"))]);
-        overlay.set(root.clone(), main.clone());
-        writes.push((root.clone(), main));
-    }
-
-    let before = messages(&load(&root, &FsSource, Stage::Full).errors);
-    let after = load(&root, &overlay, Stage::Full);
-    let mut seen = before;
-    let added: Vec<_> = after
-        .errors
-        .iter()
-        .filter(|e| match seen.get_mut(&e.message) {
-            Some(n) if *n > 0 => {
-                *n -= 1;
-                false
-            }
-            _ => true,
-        })
-        .collect();
-    for e in &added {
+    let old = crate::ledger_write::read(&target)?;
+    let change =
+        crate::ledger_write::prepare(&root, &target, apply(&old, &[insert_dated(&old, d, &text)]))?;
+    for e in &change.added {
         eprintln!("{}:{}: {}", e.file, e.line, e.message);
     }
-    if !added.is_empty() && !a.force {
+    if !change.added.is_empty() && !a.force {
         eprintln!(
             "add: not written; the transaction adds {} error(s) (--force writes it anyway)",
-            added.len()
+            change.added.len()
         );
         return Ok(ExitCode::FAILURE);
     }
     print!("{target}\n{text}");
     if !a.dry_run {
-        for (p, t) in writes {
-            if let Some((d, _)) = p.rsplit_once('/') {
-                std::fs::create_dir_all(d).map_err(|e| format!("{d}: {e}"))?;
-            }
-            std::fs::write(&p, t).map_err(|e| format!("{p}: {e}"))?;
-        }
+        change.commit()?;
     }
     Ok(ExitCode::SUCCESS)
-}
-
-/// After the main file's last `include` line, or at its end.
-fn include_point(main: &str) -> usize {
-    let mut at = None;
-    let mut pos = 0;
-    for line in main.split_inclusive('\n') {
-        pos += line.len();
-        if line.starts_with("include ") {
-            at = Some(pos);
-        }
-    }
-    at.unwrap_or(main.len())
 }

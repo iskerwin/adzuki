@@ -92,6 +92,8 @@ jobs:
           uv run lsp_bench.py ../target/release/adzuki
           # adzuki price equals bean-price against a local mock of Yahoo
           uv run price_diff.py ../target/release/adzuki ledgers/prices
+          # adzuki import equals beangulp's extract on generated fictional statements
+          uv run import_diff.py ../target/release/adzuki 1000
           # hover and inlay balances equal the reports on the corpus and the generated cases too
           ADZUKI_LEDGERS="$corpus/examples:$RUNNER_TEMP/corpus:$RUNNER_TEMP/full-cases:$RUNNER_TEMP/plugin-cases" \
             cargo test -q --release -p adzuki-lsp --test balances -- --nocapture
