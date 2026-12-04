@@ -63,12 +63,21 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   beangulp marks them (two days either side, amounts within 5%), and the proposal is printed as `bean-extract`
   prints it, a duplicate commented out. Nothing is written unless `--write FILE` is given; then the entries that
   aren't duplicates go into that file of the ledger in date order, checked as `add` checks (refused when they add
-  errors, `--force` to write anyway), the main file including a new file. `oracle/import_diff.py` turns the same
-  TOML into beangulp importers and runs both on seeded fictional statements (delimiters, quoting, line endings, date
-  and number formats, BOM, GB18030, Latin-1, blank, comment and preamble lines, rows in either order, bad rows) and
-  a ledger with copies of rows at the window's and the tolerance's edges: 1,000 cases equal, 3,025 duplicates
-  marked. With `--write`, the ledger then loads as before plus exactly the entries beangulp didn't comment out, and
-  the written file's old lines are all kept in order. Mutations caught: the window at three days (95 of 200 cases),
-  6% tolerance (33), the first match instead of the last (35), filled-in postings counted (72), earlier statements
-  not compared (24), one entry not written (71 of 100), blank lines dropped (46 of 100); the account-subset rule,
-  which a one-posting CSV entry always meets, is pinned by a unit test against beangulp's answers. Deviations 28–30.
+  errors, `--force` to write anyway), the main file including a new file; nothing is written when a statement
+  couldn't be read, when the ledger has a file that couldn't be read, or when every entry is a duplicate. A path
+  that isn't there is a usage error (exit 2) before anything is read, as with click. `oracle/import_diff.py` turns
+  the same TOML into beangulp importers and runs both on seeded fictional statements (delimiters, quoting, line
+  endings, date and number formats, BOM, GB18030, GBK, Latin-1, blank, comment and preamble lines, rows in either
+  order, account, currency, flag, tag and link columns, bad rows), named one by one or as a folder, some through a
+  symbolic link, some missing, and a ledger with copies of rows at the window's and the tolerance's edges (exactly
+  5% among them): 1,000 cases equal, 2,107 duplicates marked. With `--write`, the ledger then loads as before plus
+  exactly the entries beangulp didn't comment out (6,939), the written file's old lines are all kept in order, and
+  a statement the ledger already holds leaves every file as it was. Every two-byte code and the Basic Multilingual
+  Plane's four-byte codes (with a sample above it) decode as Python's `gbk` and `gb18030` decode them, or fail where
+  Python's fail. Mutations caught: the window at three days (95 of 200 cases), 6% tolerance (33), the tolerance
+  taken as ≤ 5% (85 of 300), the first match instead of the last (35), filled-in postings counted (72), earlier
+  statements not compared (24), one entry not written (71 of 100), blank lines dropped (46 of 100), the path not
+  resolved through a link (86 of 300), a missing path read on (31 of 300), the account column ignored (121 of 300),
+  writing when every entry is a duplicate (the check above), one GB18030-2005 code mapped as 2022 maps it, the euro
+  or a private-use code accepted by `gbk` (each by the codec check); the account-subset rule, which a one-posting
+  CSV entry always meets, is pinned by a unit test against beangulp's answers. Deviations 28–30.

@@ -73,6 +73,22 @@ fn amount(c: &AmountColumn, row: &[String], names: Option<&Names>) -> Result<Dec
     Decimal::from_python_str(&v).ok_or_else(|| format!("Invalid number: {v:?}"))
 }
 
+/// `d`, if Beancount reads its text back as one entry. beangulp proposes whatever the cells hold; adzuki stops the
+/// file at a cell (flag, tag, link, account, currency) that makes an entry that doesn't parse (deviation 29).
+fn readable(d: Directive) -> Result<Directive, String> {
+    let text = adzuki_edit::print::entry(&d, false);
+    let parsed = adzuki_syntax::parse(FileId(0), "", &text);
+    if parsed.errors.is_empty() && parsed.directives.len() == 1 {
+        Ok(d)
+    } else {
+        Err(format!(
+            "row {}: not an entry Beancount reads: {}",
+            d.meta.line,
+            text.trim_end()
+        ))
+    }
+}
+
 /// The entries of the statement at `path` (`bytes` its content). An error is beangulp's exception for the file.
 pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>, String> {
     let decoded = decode(bytes, &i.encoding)?;
@@ -125,13 +141,9 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
             .collect();
         let flag = get(&c.flag)?.unwrap_or_else(|| i.flag.clone());
         let mut flags = flag.chars();
-        // beangulp takes any text; one Beancount can't read back is refused (deviation 29)
         let (Some(flag), None) = (flags.next(), flags.next()) else {
             return Err(format!("not a flag: {flag:?}"));
         };
-        if !adzuki_syntax::is_flag(flag) {
-            return Err(format!("not a flag: {flag:?}"));
-        }
         let payee = get(&c.payee)?;
         let account = get(&c.account)?.unwrap_or_else(|| i.account.clone());
         let currency = get(&c.currency)?.unwrap_or_else(|| i.currency.clone());
@@ -148,7 +160,7 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
             meta: None,
             span: nowhere(),
         };
-        entries.push(Directive {
+        entries.push(readable(Directive {
             date,
             meta: meta.clone(),
             kind: Kind::Transaction {
@@ -160,11 +172,11 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
                 postings: vec![posting],
             },
             span: nowhere(),
-        });
+        })?);
         if let Some(b) = &c.balance {
             let units = Amount::new(amount(b, &row, names)?, currency.clone());
             let day = date.next_day().ok_or("no day after the last")?;
-            let balance = Directive {
+            let balance = readable(Directive {
                 date: day,
                 meta: Meta::new(file.clone(), line),
                 kind: Kind::Balance {
@@ -174,7 +186,7 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
                     diff_amount: None,
                 },
                 span: nowhere(),
-            };
+            })?;
             match balances.iter_mut().find(|(c, _)| *c == currency) {
                 Some((_, list)) => list.push(balance),
                 None => balances.push((currency, vec![balance])),

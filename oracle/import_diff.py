@@ -82,7 +82,7 @@ def statement(rng: random.Random, k: int, account: str, descending: bool | None)
     style = rng.choice(list(SUBS))
     words = WORDS + (CHINESE if encoding == "gb18030" else LATIN if encoding == "latin-1" else []) + ODD
     names = ["Date", "Payee", "Description", "Memo", "Amount"]
-    extra = [c for c in ["Balance", "Currency", "Tag", "Link", "Flag"] if rng.random() < 0.3]
+    extra = [c for c in ["Balance", "Currency", "Tag", "Link", "Flag", "Account"] if rng.random() < 0.3]
     cols = names + extra
     rng.shuffle(cols)
     n = rng.randint(1, 14)
@@ -94,7 +94,10 @@ def statement(rng: random.Random, k: int, account: str, descending: bool | None)
         rng.shuffle(days)
     rows, data = [], []
     for day in days:
-        amount = rng.choice([0.0, round(rng.uniform(-3000, 3000), 2), round(rng.uniform(-50, 50), 2)])
+        # multiples of 0.21 can be divided by 1.05 exactly, for the tolerance's edge both ways
+        amount = rng.choice(
+            [0.0, round(rng.uniform(-3000, 3000), 2), round(rng.uniform(-50, 50), 2), rng.randint(-300, 300) * 0.21]
+        )
         payee = rng.choice(PAYEES)
         cell = {
             "Date": day.strftime(fmt),
@@ -107,11 +110,12 @@ def statement(rng: random.Random, k: int, account: str, descending: bool | None)
             "Tag": rng.choice(["", "trip", "home"]),
             "Link": rng.choice(["", "ref-1", "ref-2"]),
             "Flag": rng.choice(["*", "*", "!"]),
+            "Account": rng.choice(ACCOUNTS),
         }
         if "Currency" not in cols:
             cell["Currency"] = "EUR"
         rows.append([cell[c] for c in cols])
-        data.append((day, f"{amount:.2f}", cell["Currency"]))
+        data.append((day, f"{amount:.2f}", cell["Currency"], cell["Account"] if "Account" in cols else account))
     bad = rng.random() < 0.06
     if bad and rows:
         rows[rng.randrange(len(rows))][cols.index(rng.choice(["Date", "Amount"]))] = "n/a"
@@ -181,7 +185,9 @@ def statement(rng: random.Random, k: int, account: str, descending: bool | None)
 
 
 def existing(rng: random.Random, data: list[tuple[dt.date, str, str, str]]) -> str:
-    """A ledger with copies of some statement rows, near the window's and the tolerance's edges."""
+    """A ledger with copies of some statement rows, near the window's and the tolerance's edges: amounts exactly 5%
+    off either way (computed in decimal, so the ratio is exactly 1.05 or its inverse), and 4% and 6% off."""
+    from decimal import Decimal
     out = ['option "operating_currency" "EUR"\n']
     for a in ACCOUNTS + ["Expenses:Misc", "Income:Misc"]:
         out.append(f"2023-12-01 open {a}\n")
@@ -189,14 +195,20 @@ def existing(rng: random.Random, data: list[tuple[dt.date, str, str, str]]) -> s
         if rng.random() > 0.5:
             continue
         shifted = day + dt.timedelta(days=rng.choice([-3, -2, -1, 0, 0, 1, 2, 3]))
-        factor = rng.choice(["1", "1", "1.04", "1.06", "0.96", "-1"])
-        n = (float(amount) * float(factor)) if amount != "0.00" else 0.0
+        amt = Decimal(amount)
+        factor = rng.choice(["1", "1", "1.04", "1.06", "0.96", "-1", "1.05", "1/1.05"])
+        if factor == "1/1.05" and (amt / Decimal("1.05")) * Decimal("1.05") == amt:
+            n = amt / Decimal("1.05")
+        elif factor in ("1.05", "1/1.05"):
+            n = amt * Decimal("1.05")
+        else:
+            n = (amt * Decimal(factor)).quantize(Decimal("0.01"))
         other = rng.choice(["Expenses:Misc", "Income:Misc"])
         if rng.random() < 0.3:
             # the statement's leg elided: booking fills it in, and beangulp leaves a filled-in posting out
-            out.append(f'{shifted} * "Copy"\n  {other}  {-n:.2f} {ccy}\n  {account}\n')
+            out.append(f'{shifted} * "Copy"\n  {other}  {-n} {ccy}\n  {account}\n')
         else:
-            out.append(f'{shifted} * "Copy"\n  {account}  {n:.2f} {ccy}\n  {other}\n')
+            out.append(f'{shifted} * "Copy"\n  {account}  {n} {ccy}\n  {other}\n')
         # what --write must leave as it is: blank lines, comments, unusual spacing
         out.append(rng.choice(["", "\n", "\n\n", "; kept as written\n", "\n;   odd   spacing\n\n"]))
     return "".join(out)
@@ -213,7 +225,7 @@ def make(seed: int, root: Path):
         importers.append(imp)
         (root / name).write_bytes(raw)
         files.append(str(root / name))
-        data += [(d, a, c, account) for d, a, c in rows]
+        data += rows
         bad |= b
     config = "".join(
         "[[importer]]\n"
@@ -295,41 +307,130 @@ def only_inserted(old: str, new: str) -> bool:
 
 
 def one(binary: str, seed: int, base: Path) -> tuple[int, list[str], int, int]:
-    root = base / f"case{seed}"
-    files, bad = make(seed, root)
+    # a third of the cases under a symbolic link to the folder (click resolves it; adzuki must too)
+    root = base / ("link" if seed % 3 == 2 else "real") / f"case{seed}"
+    files, bad = make(seed, base / "real" / f"case{seed}")
     config, ledger = str(root / "import.toml"), str(root / "main.bean")
     use_ledger = seed % 4 != 0
     tail = ["-e", ledger] if use_ledger else []
+    args = [str(root)] if seed % 5 == 3 else [str(root / Path(f).name) for f in files]
+    # some cases name a statement or a ledger that isn't there: usage, nothing printed
+    missing = seed % 17 == 5 or (use_ledger and seed % 17 == 11)
+    if seed % 17 == 5:
+        args.append(str(root / "stmt9-000.csv"))
+    elif missing:
+        tail = ["-e", str(root / "missing.bean")]
     bean = subprocess.run(
-        [sys.executable, __file__, "--run-bean", config, "extract", *tail, *files], capture_output=True, text=True
+        [sys.executable, __file__, "--run-bean", config, "extract", *tail, *args], capture_output=True, text=True
     )
-    ours = subprocess.run([binary, "import", "-c", config, *tail, *files], capture_output=True, text=True)
+    ours = subprocess.run([binary, "import", "-c", config, *tail, *args], capture_output=True, text=True)
     problems = []
-    if bean.stdout != ours.stdout or (bean.returncode == 0) != (ours.returncode == 0):
+    same_exit = bean.returncode == ours.returncode if missing else (bean.returncode == 0) == (ours.returncode == 0)
+    if bean.stdout != ours.stdout or not same_exit:
         problems.append(
             f"case {seed}: output differs (exit {bean.returncode} vs {ours.returncode})\n"
             f"--- beangulp\n{bean.stdout}{bean.stderr[-2000:]}\n--- adzuki\n{ours.stdout}{ours.stderr}"
         )
+    if missing and bean.returncode != 2:
+        problems.append(f"case {seed}: beangulp exited {bean.returncode} on a missing path")
     written = 0
-    if use_ledger and not problems:
+    if use_ledger and not missing and not problems:
         # half the cases write into the main file itself, half into a new file the main file then includes
         target = root / ("main.bean" if seed % 2 else "imported.bean")
         before_files = {p: p.read_text() for p in (root / "main.bean", target) if p.exists()}
         before = entries_text(path=ledger)
         w = subprocess.run(
-            [binary, "import", "-c", config, "-e", ledger, "--write", target.name, "--force", *files],
+            [binary, "import", "-c", config, "-e", ledger, "--write", target.name, "--force", *args],
             capture_output=True,
             text=True,
         )
-        want = entries_text("".join(line for line in bean.stdout.splitlines(keepends=True) if not line.startswith(";")))
+        # a statement that couldn't be read stops the writing; so does having nothing to write
+        accepted = "".join(line for line in bean.stdout.splitlines(keepends=True) if not line.startswith(";"))
+        want = entries_text(accepted) if bean.returncode == 0 else []
         after = entries_text(path=ledger)
         if sorted(after) != sorted(before + want):
             problems.append(f"case {seed}: the ledger after --write isn't the old one plus\n{''.join(want)}\n{w.stderr}")
         for p, text in before_files.items():
             if not only_inserted(text, p.read_text()):
                 problems.append(f"case {seed}: --write changed bytes of {p.name}, not only inserted")
+        if not want and (not target.exists() and target.name == "main.bean" or target.exists() != (target in before_files)):
+            problems.append(f"case {seed}: --write with nothing to write made {target.name}")
+        if not want and (root / "main.bean").read_text() != before_files[root / "main.bean"]:
+            problems.append(f"case {seed}: --write with nothing to write changed main.bean")
         written = len(want)
     return int(bad), problems, written, bean.stdout.count("; duplicate of ")
+
+
+def codec(binary: str, base: Path, encoding: str) -> list[str]:
+    """Every code of a Chinese codec: one statement holding each code Python decodes (all two-byte codes, the
+    four-byte ones for the Basic Multilingual Plane, a sample above it), and a statement for each two-byte code it
+    refuses and for samples of the four-byte and single bytes it refuses."""
+    root = base / f"codec-{encoding}"
+    root.mkdir()
+    (root / "import.toml").write_text(
+        f'[[importer]]\nname = "gb"\nfiles = "gb-*.csv"\naccount = "Assets:Fict:Checking"\ncurrency = "EUR"\n'
+        f'encoding = "{encoding}"\n[importer.columns]\ndate = {{ column = "D" }}\namount = {{ column = "A" }}\n'
+        f'narration = "N"\n'
+    )
+    two = [bytes([a, b]) for a in range(0x81, 0xFF) for b in range(0x40, 0xFF) if b != 0x7F]
+    def four(n: int) -> bytes:
+        return bytes([0x81 + n // 12600, 0x30 + n // 1260 % 10, 0x81 + n // 10 % 126, 0x30 + n % 10])
+    rng = random.Random(1)
+    # the BMP's four-byte range, and around the supplementary range's ends and the gaps
+    picks = list(range(0, 39420 + 5)) + [189000 + i for i in range(-3, 3)] + [1237575 + i for i in range(-3, 3)]
+    picks += [rng.randrange(189000, 1237576) for _ in range(20000)] + [rng.randrange(39420, 189000) for _ in range(40)]
+    picks += [1587599]
+    codes = two + [four(n) for n in picks] + [b"\x80", b"\xff", b"\x81", b"\x81\x7f", b"\x81\x30\x81", b"\x81\x30"]
+    good, bad = [], []
+    for c in codes:
+        try:
+            c.decode(encoding)
+            good.append(c)
+        except UnicodeDecodeError:
+            bad.append(c)
+    head = b"D,A,N\n"
+    rows = [b"2024-01-01,1.00," + b"".join(good[i : i + 300]) + b"\n" for i in range(0, len(good), 300)]
+    (root / "gb-all.csv").write_bytes(head + b"".join(rows))
+    for c in bad:
+        (root / f"gb-x{c.hex()}.csv").write_bytes(head + b"2024-01-01,1.00,a" + c + b"\n")
+    args = ["-c", str(root / "import.toml"), str(root)]
+    bean = subprocess.run([sys.executable, __file__, "--run-bean", *args[1:2], "extract", *args[2:]], capture_output=True)
+    ours = subprocess.run([binary, "import", *args], capture_output=True)
+    if bean.stdout != ours.stdout or bean.returncode != ours.returncode:
+        a, b = bean.stdout.decode(), ours.stdout.decode()
+        at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        return [f"codec {encoding}: output differs at {at}: {a[at - 80 : at + 80]!r} vs {b[at - 80 : at + 80]!r} "
+                f"(exit {bean.returncode} vs {ours.returncode}; {len(good)} codes decoded, {len(bad)} refused)"]
+    return []
+
+
+def nothing(binary: str, base: Path) -> list[str]:
+    """A statement the ledger already holds, every row: beangulp proposes only duplicates, so `--write` must leave
+    the main file as it is and make no new file."""
+    root = base / "nothing"
+    root.mkdir()
+    (root / "import.toml").write_text(
+        '[[importer]]\nname = "n"\nfiles = "n-*.csv"\naccount = "Assets:Fict:Checking"\ncurrency = "EUR"\n'
+        '[importer.columns]\ndate = { column = "D" }\namount = { column = "A" }\nnarration = "N"\n'
+    )
+    rows = [("2024-01-02", "-12.60", "Fict cafe"), ("2024-01-05", "1000.00", "Fict pay"), ("2024-01-09", "-4.20", "x")]
+    (root / "n-1.csv").write_text("D,A,N\n" + "".join(f"{d},{a},{n}\n" for d, a, n in rows))
+    ledger = "2024-01-01 open Assets:Fict:Checking EUR\n2024-01-01 open Expenses:Fict EUR\n\n" + "".join(
+        f'{d} * "{n}"\n  Assets:Fict:Checking  {a} EUR\n  Expenses:Fict\n\n' for d, a, n in rows
+    )
+    (root / "main.bean").write_text(ledger)
+    args = ["-c", str(root / "import.toml"), "-e", str(root / "main.bean"), str(root / "n-1.csv")]
+    bean = subprocess.run([sys.executable, __file__, "--run-bean", args[1], "extract", *args[2:]], capture_output=True,
+                          text=True)
+    problems = []
+    if bean.returncode != 0 or bean.stdout.count("; duplicate of ") != len(rows):
+        problems.append(f"nothing: beangulp didn't mark every row a duplicate\n{bean.stdout}{bean.stderr}")
+    for target in ("imported.bean", "main.bean"):
+        w = subprocess.run([binary, "import", *args, "--write", target, "--force"], capture_output=True, text=True)
+        if w.returncode != 0 or (root / "main.bean").read_text() != ledger or (root / "imported.bean").exists():
+            problems.append(f"nothing: --write {target} with only duplicates changed the ledger (exit {w.returncode})"
+                            f"\n{w.stderr}")
+    return problems
 
 
 def main() -> int:
@@ -340,9 +441,13 @@ def main() -> int:
     cases = int(sys.argv[2]) if len(sys.argv) > 2 else 300
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
+        (base / "real").mkdir()
+        (base / "link").symlink_to(base / "real")
         with ThreadPoolExecutor(8) as pool:
             results = list(pool.map(lambda s: one(binary, s, base), range(cases)))
-    problems = [p for _, ps, _, _ in results for p in ps]
+            codecs = list(pool.map(lambda e: codec(binary, base, e), ["gbk", "gb18030"]))
+        codecs.append(nothing(binary, base))
+    problems = [p for _, ps, _, _ in results for p in ps] + [p for ps in codecs for p in ps]
     for p in problems[:5]:
         print(p)
     bad = sum(r[0] for r in results)

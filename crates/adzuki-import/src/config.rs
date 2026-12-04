@@ -178,16 +178,63 @@ impl Config {
     }
 }
 
-/// Shell-style `*` and `?` over a whole name.
-fn glob(pattern: &str, name: &str) -> bool {
-    let re = pattern
-        .chars()
-        .map(|c| match c {
-            '*' => ".*".to_owned(),
-            '?' => ".".to_owned(),
-            c => regex::escape(&c.to_string()),
-        })
-        .collect::<String>();
+/// Python's `fnmatch.fnmatchcase(name, pattern)`: `*`, `?`, `[seq]` and `[!seq]` over the whole name, a `[` with no
+/// closing `]` taken as itself.
+pub fn glob(pattern: &str, name: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let mut re = String::new();
+    let mut i = 0;
+    while i < p.len() {
+        let c = p[i];
+        i += 1;
+        match c {
+            '*' => re.push_str(".*"),
+            '?' => re.push('.'),
+            '[' => {
+                let mut j = i;
+                if p.get(j) == Some(&'!') {
+                    j += 1;
+                }
+                if p.get(j) == Some(&']') {
+                    j += 1;
+                }
+                while j < p.len() && p[j] != ']' {
+                    j += 1;
+                }
+                if j >= p.len() {
+                    re.push_str("\\[");
+                    continue;
+                }
+                let set: Vec<char> = p[i..j].to_vec();
+                i = j + 1;
+                let (negate, set) = match set.split_first() {
+                    Some(('!', rest)) => (true, rest.to_vec()),
+                    _ => (false, set),
+                };
+                if set.is_empty() {
+                    // `[!]` is any character; `[]` none
+                    re.push_str(if negate { "." } else { "[^\\s\\S]" });
+                    continue;
+                }
+                re.push('[');
+                if negate {
+                    re.push('^');
+                }
+                for ch in set {
+                    match ch {
+                        '-' => re.push('-'),
+                        '\\' | '[' | ']' | '&' | '~' | '^' => {
+                            re.push('\\');
+                            re.push(ch);
+                        }
+                        _ => re.push(ch),
+                    }
+                }
+                re.push(']');
+            }
+            c => re.push_str(&regex::escape(&c.to_string())),
+        }
+    }
     regex::Regex::new(&format!("^(?s:{re})$")).is_ok_and(|r| r.is_match(name))
 }
 
@@ -229,5 +276,27 @@ tag = { column = "Tag", default = "none" }
         ));
         assert!(c.identify("/x/my-bank-2024.csv").unwrap().is_some());
         assert!(c.identify("/x/other.csv").unwrap().is_none());
+    }
+
+    #[test]
+    fn globs_as_fnmatch_reads_them() {
+        // each expectation is Python's `fnmatch.fnmatchcase(name, pattern)`
+        let cases = [
+            ("stmt[0-9].csv", "stmt3.csv", true),
+            ("stmt[0-9].csv", "stmtx.csv", false),
+            ("stmt[!0-9].csv", "stmtx.csv", true),
+            ("stmt[!0-9].csv", "stmt3.csv", false),
+            ("a[].csv", "a].csv", false),
+            ("a[]].csv", "a].csv", true),
+            ("a[!]].csv", "ab.csv", true),
+            ("a[.csv", "a[.csv", true),
+            ("a[^b].csv", "a^.csv", true),
+            ("*.CSV", "x.csv", false),
+            ("a?c", "abc", true),
+            ("a[&~]c", "a~c", true),
+        ];
+        for (pattern, name, want) in cases {
+            assert_eq!(glob(pattern, name), want, "{pattern} {name}");
+        }
     }
 }

@@ -63,14 +63,10 @@ pub fn read(target: &str) -> Result<String, String> {
     }
 }
 
-/// `target` normalized: an absolute path, or relative to the main file's folder.
+/// A file of the ledger at `root`, named relative to the main file's folder.
 pub fn target(root: &str, file: &str) -> String {
     let dir = root.rsplit_once('/').map_or("", |(d, _)| d);
-    if file.starts_with('/') {
-        path::normalize(file)
-    } else {
-        path::normalize(&format!("{dir}/{file}"))
-    }
+    path::normalize(&format!("{dir}/{file}"))
 }
 
 impl Change {
