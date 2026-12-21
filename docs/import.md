@@ -19,7 +19,7 @@ leave; nothing private is recorded here):
 |---|---|---|
 | **M6a** | `adzuki price`: `price:` metadata as bean-price reads it (quote currency, source, ticker, `^` to invert, `,` between fallback sources, several quotes); `--update` from each commodity's latest price to a date, daily, weekday or weekly, active commodities only unless `--inactive`; `--write FILE` merges into a prices file; an on-disk cache with expiry; history in one request per ticker (the backfill) | On fictional ledgers, the jobs and the prices equal bean-price 2.1.0's against the same local mock of each source (no test reaches a real one), for every update rate, inactive or not, inverted, with fallbacks, holidays and timezones. `--write` keeps the file's other bytes, and its rounding and alignment are configurable so the real ledger's rule is one setting. A second run inside the expiry asks only for what failed in the first (bean-price keeps no failures in its cache either). A parallel run beside bean-price on the real ledger is proposed to Kerwin (switching its workflow is his) |
 | **M6b** | `adzuki import`: CSV (columns by configuration), OFX, QIF, camt.053, PDF (text by layout, a profile per statement); rules that set payee and accounts; duplicate detection against the ledger; transfer matching between imported accounts; review before writing (nothing is written until accepted) | Each format against an oracle where one exists (beangulp's CSV importer and duplicate finder, an established OFX parser), on fictional statements; where none exists (expected: QIF, camt.053, PDF), fictional fixtures cover every field the format defines, recorded here as the fallbacks are in editor.md. Accepted entries are written with M2's edit API: untouched bytes stay, the ledger reloads equal |
-| **M6c** | `adzuki reconcile`: a statement balance against the ledger at a date, the balance assertion it suggests, the entries left unmatched | The ledger side equals `report balances` at that date on the oracle ledgers and corpus (as the hover balances are checked); suggested assertions pass `adzuki check` |
+| **M6c** | `adzuki reconcile`: a statement balance against the ledger at a date, the balance assertion it suggests, the entries left unmatched. A statement date is the last day the statement covers, that day included (an account's `statement_day`, as Ledger X reads it for card bills and its check); the balance compared is the one that day ended with, and the assertion suggested is dated the day after, since Beancount checks one at the start of its date | The ledger side equals `report balances` at that date on the oracle ledgers and corpus (as the hover balances are checked); suggested assertions pass `adzuki check`; an entry on the statement day is in the balance compared and in the assertion, and one the day after is in neither |
 
 Sources in M6a: the one the real ledger uses first, then the others bean-price ships whose services still answer (deviation 27), each against its mock.
 
@@ -137,3 +137,44 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   first remittance line (165), the value date before the booking date (180), date-times ignored (189), the balance on
   its own day (214), the opening balance too (218), a batch given a payee (162). Numbers are compared as written, so a
   zero debit stays `0`, never `-0`.
+- **M6c, reconcile** (`crates/adzuki-import/src/reconcile.rs`, `adzuki reconcile`): a balance given by hand
+  (`ACCOUNT --date LAST-DAY --balance "NUMBER CURRENCY"`) or every closing balance of statements read as `import`
+  reads them (`-c CONFIG --statement FILE…`), set against the ledger's balance at the end of the statement's last
+  day: the account and the accounts under it, in units, which is what Beancount weighs an assertion against. It
+  prints both, the difference, and the assertion that records the statement's balance, dated the day after; with
+  statements, also their entries the ledger lacks and the ledger's entries for the account in the statement's days
+  that the statement lacks (matched one to one by beangulp's duplicate test). Exit 1 when anything disagrees, 2 on a
+  usage error; nothing is written. `oracle/reconcile_diff.py` picks accounts and days on the example ledger and the
+  oracle's ledgers (each day an account is posted to, the day before and the day after) and checks with Beancount
+  3.2.3 that the suggested assertion with the ledger's number passes and one unit off fails: 175 balances, none
+  differ. Mutations caught (of 175): the statement's last day left out (93), the day after it counted (89), the
+  subaccounts left out (9). Where Done-when says "equals `report balances`": `report balances` gives an account's
+  own balance, while an assertion weighs its subaccounts too, so Beancount's check is the oracle instead; for an
+  account with no subaccounts the two are one number.
+- **M6b, PDF** (`crates/adzuki-import/src/pdf.rs`, `format = "pdf"` with a `[importer.pdf]` profile): the
+  statement's text as poppler's `pdftotext -layout` lays it out (so poppler is needed where PDFs are imported:
+  `brew install poppler` on a Mac), each line matched against the profile's regular expressions: `row` (groups
+  `date`, `amount`, optional `narration` and `payee`), `more` for a description wrapped onto the next lines,
+  `closing` for the closing balance and `statement_date` for the day it is on, with the profile's `date_format`,
+  the importer's `decimal` mark and `negate` for a card statement that shows charges as positive. The closing
+  balance becomes an assertion the day after its date, as M6c dates one. This is the profile format the plan asks
+  for; the real banks' profiles wait for real statements (Open, above). Two fictional statements, made by
+  `scripts/make-pdf-fixtures.py` with the standard library alone, are in `tests/pdf` with their profiles: rows over
+  two pages, descriptions wrapped onto one and two lines, an opening-balance line that isn't a row, thousands
+  separators, a card statement's signs, both kinds of closing date; their expected output was checked by hand,
+  each closing balance equal to the sum of the rows. A profile is checked when the configuration is read (each
+  expression compiles and has the groups it needs), and a statement the profile matches nothing in is refused.
+- **M6b, transfers and review** (`crates/adzuki-import/src/transfers.rs`, `[transfers]` in the configuration;
+  `adzuki import --write --review`): with `[transfers]` (`days`, 3 unless given), one payment seen on two statements
+  of the run (opposite amounts in one currency, different accounts, both still one posting, at most `days` apart,
+  the nearest taken) is made one entry: the earlier side gains the other's account, and the other side is printed
+  commented out as its duplicate and never written. A side whose transfer the ledger already has (a posting to its
+  account of exactly its amount, filled in by Beancount or not, and another to an account the run's statements post
+  to, within `days`) is marked a duplicate of it: beangulp's test leaves filled-in postings out and would propose it
+  again. Rules then no longer give a joined entry, or a QIF entry with a category, a second other account. `--review`
+  asks about each entry before writing (yes, no, all from here, quit writing nothing; the input's end is quit), so
+  nothing is written until accepted. No oracle has either (beangulp has no transfers and no review), so unit tests
+  pin each condition: the window's edge, the nearer of two candidates, the same sign, the ledger's side found with
+  its amount filled in, an expense with the same amount not taken for a transfer; and the review's every answer.
+  With this, every part of M6b's row is in place; what is left before M6's Done-when is the real ledger: the parallel
+  price run and, for import, real statements' profiles and Kerwin's choice of importers.
