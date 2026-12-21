@@ -45,17 +45,27 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Importer {
     pub name: String,
-    /// What the files are: CSV (the default) or OFX (see [`crate::ofx`]).
+    /// What the files are: CSV (the default), OFX (see [`crate::ofx`]) or QIF (see [`crate::qif`]).
     #[serde(default)]
     pub format: Format,
     pub files: String,
     pub account: String,
-    /// OFX: the account of each account number the file names; one not listed is `account`'s.
+    /// OFX: the account of each account number the file names; QIF: of each account name (`!Account`'s `N`, and
+    /// `[Name]` in a category). One not listed is `account`'s.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, String>,
-    /// CSV: the currency of a row with no currency column. OFX: unused, each statement names its own.
+    /// CSV: the currency of a row with no currency column; QIF: of every amount. OFX: unused, each statement names
+    /// its own.
     #[serde(default)]
     pub currency: String,
+    /// QIF: how its dates are written (strftime), `%m/%d/%Y` unless given.
+    pub date_format: Option<String>,
+    /// QIF: the decimal mark of its amounts, `.` unless given; the other of `.` and `,` is then a thousands
+    /// separator, dropped.
+    pub decimal: Option<char>,
+    /// QIF: the account of each category (`L` and `S`).
+    #[serde(default)]
+    pub categories: std::collections::BTreeMap<String, String>,
     #[serde(default = "star")]
     pub flag: String,
     #[serde(default = "utf8")]
@@ -81,6 +91,7 @@ pub enum Format {
     #[default]
     Csv,
     Ofx,
+    Qif,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -176,29 +187,31 @@ impl Config {
     pub fn parse(text: &str) -> Result<Self, String> {
         let c: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         for i in &c.importers {
-            match i.format {
-                Format::Csv if i.columns.is_none() => {
-                    return Err(format!(
-                        "importer {:?}: a CSV importer needs `columns`",
-                        i.name
-                    ));
-                }
-                Format::Csv if i.currency.is_empty() => {
-                    return Err(format!(
-                        "importer {:?}: a CSV importer needs `currency`",
-                        i.name
-                    ));
-                }
-                Format::Csv if !i.accounts.is_empty() => {
-                    return Err(format!("importer {:?}: `accounts` is for OFX", i.name));
-                }
-                Format::Ofx if i.columns.is_some() => {
-                    return Err(format!(
-                        "importer {:?}: an OFX importer has no `columns`",
-                        i.name
-                    ));
-                }
-                _ => {}
+            let wrong = |what: &str| Err(format!("importer {:?}: {what}", i.name));
+            let csv = i.format == Format::Csv;
+            let qif = i.format == Format::Qif;
+            if csv && i.columns.is_none() {
+                return wrong("a CSV importer needs `columns`");
+            }
+            if !csv && i.columns.is_some() {
+                return wrong("only a CSV importer has `columns`");
+            }
+            if (csv || qif) && i.currency.is_empty() {
+                return wrong(if csv {
+                    "a CSV importer needs `currency`"
+                } else {
+                    "a QIF importer needs `currency`"
+                });
+            }
+            if csv && !i.accounts.is_empty() {
+                return wrong("`accounts` is for OFX and QIF");
+            }
+            if !qif && (i.date_format.is_some() || i.decimal.is_some() || !i.categories.is_empty())
+            {
+                return wrong("`date_format`, `decimal` and `categories` are for QIF");
+            }
+            if !matches!(i.decimal, None | Some('.' | ',')) {
+                return wrong("`decimal` is \".\" or \",\"");
             }
         }
         Ok(c)

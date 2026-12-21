@@ -5,6 +5,7 @@
 pub mod config;
 pub mod csv;
 pub mod ofx;
+pub mod qif;
 pub mod rules;
 pub mod text;
 
@@ -21,6 +22,7 @@ pub fn extract(i: &config::Importer, path: &str, bytes: &[u8]) -> Result<Vec<Dir
     match i.format {
         config::Format::Csv => csv::extract(i, path, bytes),
         config::Format::Ofx => ofx::extract(i, path, bytes),
+        config::Format::Qif => qif::extract(i, path, bytes),
     }
 }
 

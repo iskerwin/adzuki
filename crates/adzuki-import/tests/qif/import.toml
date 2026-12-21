@@ -1,0 +1,29 @@
+[[importer]]
+name = "bank"
+format = "qif"
+files = "bank*.qif"
+account = "Assets:Fict:Checking"
+currency = "EUR"
+accounts = { "Savings" = "Assets:Fict:Savings" }
+categories = { "Food:Coffee" = "Expenses:Fict:Coffee", "Housing" = "Expenses:Fict:Rent", "Food:Groceries" = "Expenses:Fict:Groceries", "Household" = "Expenses:Fict:Household", "Groceries" = "Expenses:Fict:Groceries" }
+
+[[importer]]
+name = "multi"
+format = "qif"
+files = "multi*.qif"
+account = "Assets:Fict:Unnamed"
+currency = "USD"
+accounts = { "Checking" = "Assets:Fict:Checking", "Visa" = "Liabilities:Fict:Visa", "Wallet" = "Assets:Fict:Cash", "House" = "Assets:Fict:House", "Mortgage" = "Liabilities:Fict:Mortgage" }
+categories = { "Salary" = "Income:Fict:Salary" }
+
+[[importer]]
+name = "dmy"
+format = "qif"
+files = "dmy*.qif"
+account = "Assets:Fict:CNY"
+currency = "CNY"
+encoding = "gb18030"
+date_format = "%d.%m.%Y"
+flag = "!"
+decimal = ","
+categories = { "工资" = "Income:Fict:Salary" }

@@ -109,3 +109,14 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   `CURRENCY` ignored (88), `ORIGCURRENCY` taken as the currency (104), the balance on `DTASOF`'s day (282), no decimal
   comma (168), `&amp;` kept (94), `accounts` ignored (219), cp1252 read as latin-1 (59), the date not the one
   written (273). Deviation 31. Investment statements are not read yet.
+- **M6b, QIF** (`crates/adzuki-import/src/qif.rs`, `format = "qif"`): bank, cash, card and other asset and
+  liability sections; `!Account` records name the account the following records belong to (through `accounts`),
+  `!Option:AutoSwitch` lists and category, class and memorized lists are read past, investment sections refused.
+  Each record becomes an entry: `D` by the importer's `date_format` (with Quicken's `'` year), `T` (or `U`) with
+  the importer's `decimal` mark, `P`, `M`, `N` as `number` metadata, `L` through `categories` or, as `[Name]`,
+  through `accounts`, giving the other posting; splits (`S`, `$`, `E`) become postings of their negated amounts
+  with `memo` metadata. `C`, `A`, `F` and `%` are read past, each for a reason given in the module. No established
+  reader exists to diff against (the case the plan foresaw), so fictional fixtures (`tests/qif`) cover every field
+  and section above, among them a split, a transfer, an unmapped category, an AutoSwitch list, every section type, a
+  GB18030 file with day-first dates and a decimal comma, and fifteen ways a file is refused; their expected output
+  was read by hand and loaded with Beancount 3.2.3, where only the entries left one posting on purpose don't balance.

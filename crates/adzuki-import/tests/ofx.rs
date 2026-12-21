@@ -83,11 +83,11 @@ fn the_configuration_says_what_each_format_needs() {
         ),
         (
             "format = \"ofx\"\n[importer.columns]\ndate = { column = 0 }\namount = { column = 1 }\nnarration = 2\n",
-            "no `columns`",
+            "only a CSV importer",
         ),
         (
             "currency = \"EUR\"\naccounts = { \"1\" = \"Assets:B\" }\n[importer.columns]\ndate = { column = 0 }\namount = { column = 1 }\nnarration = 2\n",
-            "is for OFX",
+            "is for OFX and QIF",
         ),
     ];
     for (rest, want) in cases {

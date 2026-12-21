@@ -1,0 +1,9 @@
+;; -*- mode: beancount -*-
+
+**** dmy.qif
+
+2024-02-03 ! "北京主人公司" "二月工资"
+  Assets:Fict:CNY     8000.00 CNY
+  Income:Fict:Salary
+
+
