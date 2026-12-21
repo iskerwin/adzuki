@@ -81,3 +81,74 @@ fn entries_every_rule_balances_are_written_without_force() {
         String::from_utf8_lossy(&check.stdout)
     );
 }
+
+/// `--write --review` with answers on standard input.
+fn review(d: &PathBuf, answers: &str) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_adzuki"))
+        .current_dir(d)
+        .args([
+            "import",
+            "-c",
+            "import.toml",
+            "-e",
+            "main.beancount",
+            "--write",
+            "imported.beancount",
+            "--review",
+            "bank.csv",
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(answers.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn review_writes_only_what_is_accepted() {
+    let config =
+        format!("{IMPORTER}\n[[rule]]\nset = {{ account = \"Expenses:Uncategorized\" }}\n");
+    // yes to the coffee, no to the salary, a wrong answer asked again, yes to the taxi
+    let d = dir("review-some", &config);
+    let out = review(&d, "y\nn\nmaybe\ny\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    assert!(
+        err.contains("(1 of 3)") && err.contains("y, n, a or q"),
+        "{err}"
+    );
+    let written = fs::read_to_string(d.join("imported.beancount")).unwrap();
+    assert!(
+        written.contains("Coffee") && written.contains("Taxi"),
+        "{written}"
+    );
+    assert!(!written.contains("Salary"), "{written}");
+    // all from the second on
+    let d = dir("review-all", &config);
+    let out = review(&d, "n\na\n");
+    assert!(out.status.success());
+    let written = fs::read_to_string(d.join("imported.beancount")).unwrap();
+    assert!(
+        !written.contains("Coffee") && written.contains("Salary") && written.contains("Taxi"),
+        "{written}"
+    );
+    // q, or the input ending, writes nothing
+    for answers in ["y\nq\n", "y\n"] {
+        let d = dir("review-quit", &config);
+        let out = review(&d, answers);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("nothing written"));
+        assert!(!d.join("imported.beancount").exists());
+        assert_eq!(
+            fs::read_to_string(d.join("main.beancount")).unwrap(),
+            LEDGER
+        );
+    }
+}
