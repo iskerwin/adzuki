@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>FICT-2024-01</MsgId>
+      <CreDtTm>2024-02-01T06:00:00+01:00</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>FICT-2024-01-1</Id>
+      <CreDtTm>2024-02-01T06:00:00+01:00</CreDtTm>
+      <Acct>
+        <Id><IBAN>DE00123456780000000001</IBAN></Id>
+        <Ccy>EUR</Ccy>
+      </Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1000.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2024-01-01</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">2310.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2024-01-31</Dt></Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="EUR">89.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2024-01-03</Dt></BookgDt>
+        <ValDt><Dt>2024-01-02</Dt></ValDt>
+        <BkTxCd/>
+        <NtryDtls>
+          <TxDtls>
+            <RltdPties>
+              <Dbtr><Pty><Nm>Fiction Account Holder</Nm></Pty></Dbtr>
+              <Cdtr><Pty><Nm>Fernhill Markt &amp; Co</Nm></Pty></Cdtr>
+            </RltdPties>
+            <RmtInf>
+              <Ustrd>Rechnung 42</Ustrd>
+              <Ustrd>Kundennr 7</Ustrd>
+            </RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">1400.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2024-01-31T23:30:00+01:00</DtTm></BookgDt>
+        <BkTxCd/>
+        <NtryDtls>
+          <TxDtls>
+            <RltdPties>
+              <Dbtr><Pty><Nm>Northwind AG</Nm></Pty></Dbtr>
+            </RltdPties>
+            <RmtInf><Ustrd>Gehalt Januar</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">0.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <ValDt><Dt>2024-01-15</Dt></ValDt>
+        <BkTxCd/>
+        <NtryDtls>
+          <TxDtls><AddtlTxInf>Sammelauftrag</AddtlTxInf></TxDtls>
+          <TxDtls><AddtlTxInf>Sammelauftrag</AddtlTxInf></TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>Batch of two</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">50.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>PDNG</Cd></Sts>
+        <BookgDt><Dt>2024-01-31</Dt></BookgDt>
+        <BkTxCd/>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
