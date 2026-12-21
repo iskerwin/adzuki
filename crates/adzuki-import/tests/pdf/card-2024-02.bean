@@ -1,0 +1,19 @@
+;; -*- mode: beancount -*-
+
+**** card-2024-02.pdf
+
+2024-01-27 * "Kestrel Taxis" ""
+  Liabilities:Fict:Card  -45.00 CNY
+
+2024-02-03 * "Bluebell Books" ""
+  Liabilities:Fict:Card  -128.40 CNY
+
+2024-02-10 * "Payment received - thank you" ""
+  Liabilities:Fict:Card  500.00 CNY
+
+2024-02-24 * "Fernhill Market" ""
+  Liabilities:Fict:Card  -1036.75 CNY
+
+2024-02-26 balance Liabilities:Fict:Card                           -710.15 CNY
+
+

@@ -1,0 +1,30 @@
+;; -*- mode: beancount -*-
+
+**** multi.qif
+
+2024-01-31 * "Northwind" ""
+  Assets:Fict:Checking  3000.00 USD
+  Income:Fict:Salary
+
+2024-02-01 * "Visa payment" ""
+  Assets:Fict:Checking   -120.00 USD
+  Liabilities:Fict:Visa
+
+2024-02-01 * "Payment, thank you" ""
+  Liabilities:Fict:Visa  120.00 USD
+  Assets:Fict:Checking
+
+2024-02-02 * "Newsstand" ""
+  Assets:Fict:Cash  -5.00 USD
+
+2024-02-03 * "Revaluation"
+  Assets:Fict:House  1000.00 USD
+
+2024-02-04 * "Repayment"
+  Liabilities:Fict:Mortgage  -900.00 USD
+  Assets:Fict:Checking
+
+2024-02-05 * "An account the importer doesn't list"
+  Assets:Fict:Unnamed  1.00 USD
+
+

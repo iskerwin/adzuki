@@ -75,7 +75,7 @@ fn amount(c: &AmountColumn, row: &[String], names: Option<&Names>) -> Result<Dec
 
 /// `d`, if Beancount reads its text back as one entry. beangulp proposes whatever the cells hold; adzuki stops the
 /// file at a cell (flag, tag, link, account, currency) that makes an entry that doesn't parse (deviation 29).
-fn readable(d: Directive) -> Result<Directive, String> {
+pub(crate) fn readable(d: Directive) -> Result<Directive, String> {
     let text = adzuki_edit::print::entry(&d, false);
     let parsed = adzuki_syntax::parse(FileId(0), "", &text);
     if parsed.errors.is_empty() && parsed.directives.len() == 1 {
@@ -112,7 +112,7 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
         None
     };
     let names = names.as_ref();
-    let c = &i.columns;
+    let c = i.columns.as_ref().ok_or("a CSV importer needs `columns`")?;
     let file: Arc<str> = Arc::from(path);
     // beangulp numbers rows from the first after the skipped lines and the header, counting no dropped comment
     let first = (i.skip_lines + usize::from(i.header) + 1) as u32;

@@ -1,0 +1,27 @@
+# Profiles for the fictional statements beside this file (made by scripts/make-pdf-fixtures.py).
+
+[[importer]]
+name = "bank"
+format = "pdf"
+files = "bank-*.pdf"
+account = "Assets:Fict:Savings"
+currency = "EUR"
+
+[importer.pdf]
+row = '^(?P<date>\d{2}\.\d{2}\.\d{4})\s+(?P<narration>\S.*?)\s{2,}(?P<amount>-?[\d,]+\.\d{2})\s+-?[\d,]+\.\d{2}$'
+more = '^\s{10,}(?P<narration>\S.*)$'
+closing = '^Closing balance on (?P<date>\S+)\s+(?P<amount>-?[\d,]+\.\d{2})$'
+date_format = "%d.%m.%Y"
+
+[[importer]]
+name = "card"
+format = "pdf"
+files = "card-*.pdf"
+account = "Liabilities:Fict:Card"
+currency = "CNY"
+
+[importer.pdf]
+row = '^(?P<date>\d{4}-\d{2}-\d{2})\s+(?P<payee>\S.*?)\s{2,}(?P<amount>-?[\d,]+\.\d{2})$'
+closing = '^New balance\s+(?P<amount>-?[\d,]+\.\d{2})$'
+statement_date = '^Statement date:\s+(?P<date>\S+)$'
+negate = true

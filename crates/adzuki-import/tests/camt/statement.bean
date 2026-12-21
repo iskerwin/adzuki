@@ -1,0 +1,16 @@
+;; -*- mode: beancount -*-
+
+**** statement.xml
+
+2024-01-03 * "Fernhill Markt & Co" "Rechnung 42 Kundennr 7"
+  Assets:Fict:Giro  -89.50 EUR
+
+2024-01-15 * "Batch of two"
+  Assets:Fict:Giro  0.00 EUR
+
+2024-01-31 * "Northwind AG" "Gehalt Januar"
+  Assets:Fict:Giro  1400.00 EUR
+
+2024-02-01 balance Assets:Fict:Giro                                2310.50 EUR
+
+
