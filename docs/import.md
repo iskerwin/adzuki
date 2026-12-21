@@ -120,3 +120,20 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   and section above, among them a split, a transfer, an unmapped category, an AutoSwitch list, every section type, a
   GB18030 file with day-first dates and a decimal comma, and fifteen ways a file is refused; their expected output
   was read by hand and loaded with Beancount 3.2.3, where only the entries left one posting on purpose don't balance.
+- **M6b, camt.053** (`crates/adzuki-import/src/camt.rs`, `format = "camt053"`): ISO 20022 bank-to-customer
+  statements of every version (elements matched by local name), read with `roxmltree`. Booked entries only (pending
+  and information-only ones aren't on the account yet), dated by booking date (or the date a booking date-time was
+  written with), else the value date; the amount signed by `CdtDbtInd`; with one transaction detail, the other party
+  as payee (the creditor of a debit, the debtor of a credit, in either version's layout) and the remittance lines as
+  narration, else the entry's or the transaction's additional information; a batch has no payee. The closing booked
+  balance becomes an assertion the day after its date; other balances are left out. The account comes from
+  `accounts` by IBAN or other id. No established camt.053 reader is in the oracle's dependencies, so
+  `oracle/camt_diff.py` is a second implementation of these rules on Python's own XML parser: it catches a misread
+  element, namespace, entity or sign, not a misreading of the standard both share; a fixture in a bank's layout
+  (`tests/camt`) was checked by hand. 1,000 generated cases equal (versions 001.02 and 001.08, default and prefixed
+  namespaces, CDATA, entities, Chinese text, every status and balance type, batches); broken amounts, currencies,
+  indicators and XML refused by both. Mutations caught (of 300): pending entries kept (195), version 08's status
+  missed (130), debits not negated (212), the wrong party as payee (194), version 08's party missed (107), only the
+  first remittance line (165), the value date before the booking date (180), date-times ignored (189), the balance on
+  its own day (214), the opening balance too (218), a batch given a payee (162). Numbers are compared as written, so a
+  zero debit stays `0`, never `-0`.

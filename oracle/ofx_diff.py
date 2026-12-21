@@ -237,9 +237,9 @@ def expected(path: Path, config: Path) -> list[tuple] | None:
             date = f"{written[:4]}-{written[4:6]}-{written[6:8]}"
             payee = t.name if t.name is not None else (t.payee.name if t.payee is not None else None)
             currency = t.currency.cursym if t.currency is not None else s.curdef
-            out.append(("txn", date, payee, t.memo or "", account, t.trnamt, currency))
+            out.append(("txn", date, payee, t.memo or "", account, str(t.trnamt), currency))
         b = s.ledgerbal
-        out.append(("balance", None, account, b.balamt, s.curdef, b.dtasof))
+        out.append(("balance", None, account, str(b.balamt), s.curdef, b.dtasof))
     # each balance's written date: the raw DTASOF in document order
     asofs = [el.text for el in tree.getroot().iter("DTASOF")]
     j = 0
@@ -264,9 +264,9 @@ def ours(binary: str, path: Path, config: Path) -> tuple[int, list[tuple], str]:
         kind = type(e).__name__
         if kind == "Transaction":
             p = e.postings[0]
-            out.append(("txn", e.date.isoformat(), e.payee, e.narration, p.account, p.units.number, p.units.currency))
+            out.append(("txn", e.date.isoformat(), e.payee, e.narration, p.account, str(p.units.number), p.units.currency))
         elif kind == "Balance":
-            out.append(("balance", e.date.isoformat(), e.account, e.amount.number, e.amount.currency))
+            out.append(("balance", e.date.isoformat(), e.account, str(e.amount.number), e.amount.currency))
     return run.returncode, sorted(out, key=repr), run.stderr + "".join(str(x) for x in errors)
 
 

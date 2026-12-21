@@ -2,6 +2,7 @@
 //! marked as duplicates. The result is a proposal, printed as `bean-extract` prints it (a duplicate commented out);
 //! nothing is written until it is accepted.
 
+pub mod camt;
 pub mod config;
 pub mod csv;
 pub mod ofx;
@@ -23,6 +24,7 @@ pub fn extract(i: &config::Importer, path: &str, bytes: &[u8]) -> Result<Vec<Dir
         config::Format::Csv => csv::extract(i, path, bytes),
         config::Format::Ofx => ofx::extract(i, path, bytes),
         config::Format::Qif => qif::extract(i, path, bytes),
+        config::Format::Camt053 => camt::extract(i, path, bytes),
     }
 }
 

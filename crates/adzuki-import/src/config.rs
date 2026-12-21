@@ -45,13 +45,14 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Importer {
     pub name: String,
-    /// What the files are: CSV (the default), OFX (see [`crate::ofx`]) or QIF (see [`crate::qif`]).
+    /// What the files are: CSV (the default), OFX (see [`crate::ofx`]), QIF (see [`crate::qif`]) or camt.053 (see
+    /// [`crate::camt`]).
     #[serde(default)]
     pub format: Format,
     pub files: String,
     pub account: String,
-    /// OFX: the account of each account number the file names; QIF: of each account name (`!Account`'s `N`, and
-    /// `[Name]` in a category). One not listed is `account`'s.
+    /// OFX and camt.053: the account of each account number (an IBAN for camt.053) the file names; QIF: of each
+    /// account name (`!Account`'s `N`, and `[Name]` in a category). One not listed is `account`'s.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, String>,
     /// CSV: the currency of a row with no currency column; QIF: of every amount. OFX: unused, each statement names
@@ -92,6 +93,8 @@ pub enum Format {
     Csv,
     Ofx,
     Qif,
+    /// ISO 20022 camt.053, written `format = "camt053"`.
+    Camt053,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -204,7 +207,7 @@ impl Config {
                 });
             }
             if csv && !i.accounts.is_empty() {
-                return wrong("`accounts` is for OFX and QIF");
+                return wrong("`accounts` is for OFX, QIF and camt.053");
             }
             if !qif && (i.date_format.is_some() || i.decimal.is_some() || !i.categories.is_empty())
             {
