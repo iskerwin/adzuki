@@ -11,6 +11,7 @@ pub mod qif;
 pub mod reconcile;
 pub mod rules;
 pub mod text;
+pub mod transfers;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

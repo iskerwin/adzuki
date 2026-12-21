@@ -39,6 +39,8 @@ pub struct Config {
     /// What the statements don't say, set by rules (see [`crate::rules`]).
     #[serde(default, rename = "rule")]
     pub rules: Vec<crate::rules::Rule>,
+    /// One payment seen on two statements made one entry (see [`crate::transfers`]); off unless given.
+    pub transfers: Option<crate::transfers::Transfers>,
 }
 
 #[derive(Debug, Deserialize)]
