@@ -6,7 +6,7 @@ use adzuki_core::data::Directive;
 use adzuki_edit::apply;
 use adzuki_edit::intent::insert_dated;
 use adzuki_engine::{FsSource, Stage, load};
-use adzuki_import::{Config, csv, deduplicate, print, rules};
+use adzuki_import::{Config, deduplicate, print, rules};
 use std::process::ExitCode;
 
 /// beangulp skips a file larger than this.
@@ -29,6 +29,10 @@ pub struct Args {
     /// Writes even when the entries add errors.
     #[arg(long, requires = "write")]
     force: bool,
+    /// Asks about each entry before writing: y writes it, n leaves it out, a writes it and every one after it, q
+    /// stops and writes nothing. Answers are read from standard input, one a line; its end is q.
+    #[arg(long, requires = "write")]
+    review: bool,
 }
 
 /// Files under each path: a folder walked with its names sorted, a file as given.
@@ -111,7 +115,8 @@ fn import(a: Args) -> Result<ExitCode, String> {
             None => Ok(None),
             Some(i) => {
                 let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
-                let entries = csv::extract(i, &path, &bytes).map_err(|e| format!("{path}: {e}"))?;
+                let entries =
+                    adzuki_import::extract(i, &path, &bytes).map_err(|e| format!("{path}: {e}"))?;
                 Ok(Some((path.clone(), i.account.clone(), entries)))
             }
         });
@@ -125,6 +130,13 @@ fn import(a: Args) -> Result<ExitCode, String> {
         }
     }
     let mut extracted = deduplicate(statements, &ledger);
+    // one payment on two statements made one entry, before rules give either side another account
+    if let Some(t) = &config.transfers {
+        let joined = adzuki_import::transfers::join(t, &mut extracted, &ledger);
+        if joined > 0 {
+            eprintln!("import: {joined} transfer(s) between the statements joined");
+        }
+    }
     // rules after the marking, as a beangulp hook runs (see `rules`)
     rules::apply(&compiled, &mut extracted, |path| {
         config
@@ -154,6 +166,17 @@ fn import(a: Args) -> Result<ExitCode, String> {
         .filter(|(_, dup)| dup.is_none())
         .map(|(e, _)| e)
         .collect();
+    let accepted = if a.review {
+        match review(accepted) {
+            Some(kept) => kept,
+            None => {
+                eprintln!("import: stopped; nothing written");
+                return Ok(code);
+            }
+        }
+    } else {
+        accepted
+    };
     if accepted.is_empty() {
         eprintln!("import: nothing to write");
         return Ok(code);
@@ -184,4 +207,46 @@ fn import(a: Args) -> Result<ExitCode, String> {
     change.commit()?;
     eprintln!("import: {} entries written to {target}", accepted.len());
     Ok(code)
+}
+
+/// The entries the person accepts, asked one by one on standard error, answered on standard input; `None` when they
+/// stop (q, or the input ends).
+fn review(entries: Vec<&Directive>) -> Option<Vec<&Directive>> {
+    use std::io::{BufRead, Write};
+    let stdin = std::io::stdin();
+    let mut lines = stdin.lock().lines();
+    let mut kept = Vec::new();
+    let total = entries.len();
+    let mut all = false;
+    for (n, e) in entries.into_iter().enumerate() {
+        if all {
+            kept.push(e);
+            continue;
+        }
+        loop {
+            eprint!(
+                "\n{}\nWrite this entry ({} of {total})? [y]es, [n]o, [a]ll from here, [q]uit without writing: ",
+                adzuki_edit::print::entry(e, false).trim_end(),
+                n + 1
+            );
+            let _ = std::io::stderr().flush();
+            let answer = lines.next()?.ok()?;
+            match answer.trim() {
+                "y" | "yes" => {
+                    kept.push(e);
+                    break;
+                }
+                "n" | "no" => break,
+                "a" | "all" => {
+                    kept.push(e);
+                    all = true;
+                    break;
+                }
+                "q" | "quit" => return None,
+                _ => eprintln!("y, n, a or q"),
+            }
+        }
+    }
+    eprintln!();
+    Some(kept)
 }

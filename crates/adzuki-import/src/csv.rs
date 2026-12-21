@@ -112,7 +112,7 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
         None
     };
     let names = names.as_ref();
-    let c = &i.columns;
+    let c = i.columns.as_ref().ok_or("a CSV importer needs `columns`")?;
     let file: Arc<str> = Arc::from(path);
     // beangulp numbers rows from the first after the skipped lines and the header, counting no dropped comment
     let first = (i.skip_lines + usize::from(i.header) + 1) as u32;

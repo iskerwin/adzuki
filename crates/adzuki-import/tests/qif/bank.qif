@@ -1,0 +1,46 @@
+!Type:Bank
+D01/02/2024
+T-3.50
+PCorner Cafe
+MFlat white
+C*
+LFood:Coffee
+^
+D1/ 5'24
+T-1,234.56
+N1042
+PNorthwind Lettings
+MJanuary rent
+CX
+LHousing
+A12 Fiction Road
+ANowhere
+^
+D01/06/2024
+U250.00
+PAcme Ltd
+CR
+L[Savings]
+^
+D01/07/2024
+T-80.00
+PFernhill Market
+MWeekly shop
+LGroceries
+S Food:Groceries
+EBread and fruit
+$-60.00
+%75%
+SHousehold
+$-20.00
+^
+D01/08/2024
+T-12.00
+PKestrel Taxis
+LTravel:Unmapped
+F
+^
+D01/09/2024
+T0
+MA record with neither payee nor category
+^

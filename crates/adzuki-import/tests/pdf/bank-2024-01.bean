@@ -1,0 +1,22 @@
+;; -*- mode: beancount -*-
+
+**** bank-2024-01.pdf
+
+2024-01-03 * "Card payment Fernhill Market"
+  Assets:Fict:Savings  -89.50 EUR
+
+2024-01-05 * "Standing order Northwind Lettings Rent January, ref 42"
+  Assets:Fict:Savings  -1200.00 EUR
+
+2024-01-15 * "Transfer from Acme Ltd"
+  Assets:Fict:Savings  3000.00 EUR
+
+2024-01-20 * "Card payment Corner Cafe Flat white & croissant Terminal 7"
+  Assets:Fict:Savings  -3.50 EUR
+
+2024-01-31 * "Account fee"
+  Assets:Fict:Savings  -5.00 EUR
+
+2024-02-01 balance Assets:Fict:Savings                             2702.00 EUR
+
+
