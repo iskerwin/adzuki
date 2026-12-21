@@ -151,3 +151,16 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   subaccounts left out (9). Where Done-when says "equals `report balances`": `report balances` gives an account's
   own balance, while an assertion weighs its subaccounts too, so Beancount's check is the oracle instead; for an
   account with no subaccounts the two are one number.
+- **M6b, PDF** (`crates/adzuki-import/src/pdf.rs`, `format = "pdf"` with a `[importer.pdf]` profile): the
+  statement's text as poppler's `pdftotext -layout` lays it out (so poppler is needed where PDFs are imported:
+  `brew install poppler` on a Mac), each line matched against the profile's regular expressions: `row` (groups
+  `date`, `amount`, optional `narration` and `payee`), `more` for a description wrapped onto the next lines,
+  `closing` for the closing balance and `statement_date` for the day it is on, with the profile's `date_format`,
+  the importer's `decimal` mark and `negate` for a card statement that shows charges as positive. The closing
+  balance becomes an assertion the day after its date, as M6c dates one. This is the profile format the plan asks
+  for; the real banks' profiles wait for real statements (Open, above). Two fictional statements, made by
+  `scripts/make-pdf-fixtures.py` with the standard library alone, are in `tests/pdf` with their profiles: rows over
+  two pages, descriptions wrapped onto one and two lines, an opening-balance line that isn't a row, thousands
+  separators, a card statement's signs, both kinds of closing date; their expected output was checked by hand,
+  each closing balance equal to the sum of the rows. A profile is checked when the configuration is read (each
+  expression compiles and has the groups it needs), and a statement the profile matches nothing in is refused.

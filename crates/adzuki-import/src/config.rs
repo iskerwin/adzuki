@@ -45,8 +45,8 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Importer {
     pub name: String,
-    /// What the files are: CSV (the default), OFX (see [`crate::ofx`]), QIF (see [`crate::qif`]) or camt.053 (see
-    /// [`crate::camt`]).
+    /// What the files are: CSV (the default), OFX (see [`crate::ofx`]), QIF (see [`crate::qif`]), camt.053 (see
+    /// [`crate::camt`]) or PDF (see [`crate::pdf`]).
     #[serde(default)]
     pub format: Format,
     pub files: String,
@@ -61,7 +61,9 @@ pub struct Importer {
     pub currency: String,
     /// QIF: how its dates are written (strftime), `%m/%d/%Y` unless given.
     pub date_format: Option<String>,
-    /// QIF: the decimal mark of its amounts, `.` unless given; the other of `.` and `,` is then a thousands
+    /// PDF: how its statement's text is read (see [`crate::pdf`]).
+    pub pdf: Option<crate::pdf::Profile>,
+    /// QIF and PDF: the decimal mark of its amounts, `.` unless given; the other of `.` and `,` is then a thousands
     /// separator, dropped.
     pub decimal: Option<char>,
     /// QIF: the account of each category (`L` and `S`).
@@ -95,6 +97,7 @@ pub enum Format {
     Qif,
     /// ISO 20022 camt.053, written `format = "camt053"`.
     Camt053,
+    Pdf,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -193,18 +196,24 @@ impl Config {
             let wrong = |what: &str| Err(format!("importer {:?}: {what}", i.name));
             let csv = i.format == Format::Csv;
             let qif = i.format == Format::Qif;
+            let pdf = i.format == Format::Pdf;
             if csv && i.columns.is_none() {
                 return wrong("a CSV importer needs `columns`");
             }
             if !csv && i.columns.is_some() {
                 return wrong("only a CSV importer has `columns`");
             }
-            if (csv || qif) && i.currency.is_empty() {
-                return wrong(if csv {
-                    "a CSV importer needs `currency`"
-                } else {
-                    "a QIF importer needs `currency`"
-                });
+            if (csv || qif || pdf) && i.currency.is_empty() {
+                return wrong("a CSV, QIF or PDF importer needs `currency`");
+            }
+            if pdf != i.pdf.is_some() {
+                return wrong("a PDF importer, and only one, has a `pdf` profile");
+            }
+            if let Some(p) = &i.pdf {
+                crate::pdf::compile_check(p).map_err(|e| format!("importer {:?}: {e}", i.name))?;
+            }
+            if !(qif || pdf) && i.decimal.is_some() {
+                return wrong("`decimal` is for QIF and PDF");
             }
             if csv && !i.accounts.is_empty() {
                 return wrong("`accounts` is for OFX, QIF and camt.053");

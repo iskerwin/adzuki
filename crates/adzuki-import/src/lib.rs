@@ -6,6 +6,7 @@ pub mod camt;
 pub mod config;
 pub mod csv;
 pub mod ofx;
+pub mod pdf;
 pub mod qif;
 pub mod reconcile;
 pub mod rules;
@@ -26,6 +27,7 @@ pub fn extract(i: &config::Importer, path: &str, bytes: &[u8]) -> Result<Vec<Dir
         config::Format::Ofx => ofx::extract(i, path, bytes),
         config::Format::Qif => qif::extract(i, path, bytes),
         config::Format::Camt053 => camt::extract(i, path, bytes),
+        config::Format::Pdf => pdf::extract(i, path, bytes),
     }
 }
 
