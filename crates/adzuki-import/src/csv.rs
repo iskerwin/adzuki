@@ -75,7 +75,7 @@ fn amount(c: &AmountColumn, row: &[String], names: Option<&Names>) -> Result<Dec
 
 /// `d`, if Beancount reads its text back as one entry. beangulp proposes whatever the cells hold; adzuki stops the
 /// file at a cell (flag, tag, link, account, currency) that makes an entry that doesn't parse (deviation 29).
-fn readable(d: Directive) -> Result<Directive, String> {
+pub(crate) fn readable(d: Directive) -> Result<Directive, String> {
     let text = adzuki_edit::print::entry(&d, false);
     let parsed = adzuki_syntax::parse(FileId(0), "", &text);
     if parsed.errors.is_empty() && parsed.directives.len() == 1 {

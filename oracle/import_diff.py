@@ -9,6 +9,9 @@ GB18030 and Latin-1, rows in either order. An existing ledger holds copies of so
 either side, amounts off by up to 6%, the other leg elided or named, so duplicates are marked at the window's and the
 tolerance's edges. Some cases have a bad date or number in one statement.
 
+Half the cases add rules (`[[rule]]`): beangulp has none, so here they are a beangulp hook written from their
+description in `crates/adzuki-import/src/rules.rs`, run where beangulp runs hooks, after duplicates are marked.
+
 beangulp's printed output and exit status must equal adzuki's. With `--write --force`, the entries adzuki writes
 must be the ones beangulp's output doesn't comment out.
 
@@ -214,6 +217,60 @@ def existing(rng: random.Random, data: list[tuple[dt.date, str, str, str]]) -> s
     return "".join(out)
 
 
+RULE_ACCOUNTS = ["Expenses:Fict:Food", "Expenses:Fict:Travel", "Income:Fict:Pay", "Expenses:Fict:Other"]
+# patterns Rust's regex and Python's re read alike
+PATTERNS = ["(?i)coffee", "^Rent", "Taxi|Lunch", "s$", "工资", "Café", "o", "(?i)^[a-m]", "Acme|North", "^$"]
+
+
+def rules(seed: int, importers: list[str]) -> str:
+    """Half the cases: one to five rules, some for one importer, the last sometimes a fallback. A generator of its
+    own, so the statements stay those of the seed before rules existed."""
+    rng = random.Random(seed * 7919 + 1)
+    if rng.random() < 0.5:
+        return ""
+    out = []
+    for n in range(rng.randint(1, 5)):
+        rule: dict[str, object] = {}
+        if rng.random() < 0.3:
+            rule["importer"] = rng.choice(importers)
+        when: dict[str, object] = {}
+        fallback = n > 0 and rng.random() < 0.2
+        if not fallback:
+            if rng.random() < 0.6:
+                when["narration"] = rng.choice(PATTERNS)
+            if rng.random() < 0.3:
+                when["payee"] = rng.choice(PATTERNS)
+            if rng.random() < 0.2:
+                when["account"] = rng.choice(ACCOUNTS)
+            if rng.random() < 0.1:
+                when["currency"] = rng.choice(["EUR", "USD"])
+            for bound in ("min", "max"):
+                if rng.random() < 0.3:
+                    when[bound] = rng.choice(["-50", "0", "0.00", "12.6", "-1000.5", "250"])
+        se: dict[str, object] = {}
+        while not se:
+            if rng.random() < 0.7:
+                se["account"] = rng.choice(RULE_ACCOUNTS)
+            if rng.random() < 0.3:
+                se["payee"] = rng.choice(["Fict Payee", 'Say "hi"', "超市"])
+            if rng.random() < 0.2:
+                se["narration"] = rng.choice(["Ruled", "规则"])
+            if rng.random() < 0.2:
+                se["flag"] = rng.choice(["!", "*"])
+            if rng.random() < 0.3:
+                se["tags"] = rng.sample(["ruled", "fict", "x-1"], rng.randint(1, 2))
+            if rng.random() < 0.2:
+                se["links"] = ["ruled-link"]
+        text = "[[rule]]\n" + "".join(f"{k} = {toml_value(v)}\n" for k, v in rule.items())
+        if when:
+            text += f"when = {toml_value(when)}\n"
+        text += f"set = {toml_value(se)}\n"
+        out.append(text)
+        if fallback:
+            break
+    return "\n".join(out)
+
+
 def make(seed: int, root: Path):
     rng = random.Random(seed)
     root.mkdir(parents=True)
@@ -235,6 +292,7 @@ def make(seed: int, root: Path):
         + "\n"
         for imp in importers
     )
+    config += rules(seed, [imp["name"] for imp in importers])
     (root / "import.toml").write_text(config)
     (root / "main.bean").write_text(existing(rng, data))
     return files, bad
@@ -255,8 +313,9 @@ def run_bean(config: str, args: list[str]) -> None:
             return csvbase.Columns(*spec["columns"], sep=spec.get("sep", " "))
         return csvbase.Column(spec["column"], default=spec.get("default"))
 
+    loaded = tomllib.loads(Path(config).read_text())
     importers = []
-    for c in tomllib.loads(Path(config).read_text())["importer"]:
+    for c in loaded["importer"]:
         cols = c["columns"]
         dialect = type("D", (csv.excel,), {"delimiter": c.get("delimiter", ","), "quotechar": c.get("quote", '"')})
         attrs = {
@@ -281,7 +340,64 @@ def run_bean(config: str, args: list[str]) -> None:
                 attrs[key] = text(cols[key])
         cls = csvbase.CSVMeta("Fict", (csvbase.Importer,), attrs)
         importers.append(cls(c["account"], c["currency"], c.get("flag", "*")))
-    beangulp.Ingest(importers).cli.main(args=args, prog_name="beangulp")
+    beangulp.Ingest(importers, hooks=[rules_hook(loaded.get("rule", []))]).cli.main(args=args, prog_name="beangulp")
+
+
+def rules_hook(rules: list[dict]):
+    """The rules as a beangulp hook, from their description: the first rule whose `when` holds (narration and payee
+    searched as regular expressions, a missing payee as ""; account and currency equal to the first posting's; min and
+    max bounding its number, both included) applies its `set` (payee, narration, flag replaced; tags and links added;
+    `account` appended as a posting with no amount); a rule's `importer` limits it to that importer's entries."""
+    import re
+    from decimal import Decimal
+
+    from beancount.core import data
+
+    def holds(rule, importer, e) -> bool:
+        if not isinstance(e, data.Transaction):
+            return False
+        w = rule.get("when", {})
+        if "importer" in rule and rule["importer"] != importer.name:
+            return False
+        if "narration" in w and not re.search(w["narration"], e.narration):
+            return False
+        if "payee" in w and not re.search(w["payee"], e.payee or ""):
+            return False
+        p = e.postings[0]
+        if "account" in w and w["account"] != p.account:
+            return False
+        if "currency" in w and w["currency"] != p.units.currency:
+            return False
+        if "min" in w and p.units.number < Decimal(w["min"]):
+            return False
+        if "max" in w and p.units.number > Decimal(w["max"]):
+            return False
+        return True
+
+    def apply(rule, e):
+        s = rule["set"]
+        e = e._replace(
+            payee=s.get("payee", e.payee),
+            narration=s.get("narration", e.narration),
+            flag=s.get("flag", e.flag),
+            tags=frozenset(e.tags | set(s.get("tags", []))),
+            links=frozenset(e.links | set(s.get("links", []))),
+        )
+        if "account" in s:
+            e = e._replace(postings=[*e.postings, data.Posting(s["account"], None, None, None, None, None)])
+        return e
+
+    def hook(extracted, existing):
+        out = []
+        for filename, entries, account, importer in extracted:
+            ruled = []
+            for e in entries:
+                rule = next((r for r in rules if holds(r, importer, e)), None)
+                ruled.append(apply(rule, e) if rule else e)
+            out.append((filename, ruled, account, importer))
+        return out
+
+    return hook
 
 
 def entries_text(text: str | None = None, path: str | None = None) -> list[str]:
@@ -306,7 +422,7 @@ def only_inserted(old: str, new: str) -> bool:
     return all(tag in ("equal", "insert") for tag, *_ in ops)
 
 
-def one(binary: str, seed: int, base: Path) -> tuple[int, list[str], int, int]:
+def one(binary: str, seed: int, base: Path) -> tuple[int, list[str], int, int, int]:
     # a third of the cases under a symbolic link to the folder (click resolves it; adzuki must too)
     root = base / ("link" if seed % 3 == 2 else "real") / f"case{seed}"
     files, bad = make(seed, base / "real" / f"case{seed}")
@@ -358,7 +474,8 @@ def one(binary: str, seed: int, base: Path) -> tuple[int, list[str], int, int]:
         if not want and (root / "main.bean").read_text() != before_files[root / "main.bean"]:
             problems.append(f"case {seed}: --write with nothing to write changed main.bean")
         written = len(want)
-    return int(bad), problems, written, bean.stdout.count("; duplicate of ")
+    ruled = sum(bean.stdout.count(f"  {a}\n") for a in RULE_ACCOUNTS)
+    return int(bad), problems, written, bean.stdout.count("; duplicate of "), ruled
 
 
 def codec(binary: str, base: Path, encoding: str) -> list[str]:
@@ -447,13 +564,17 @@ def main() -> int:
             results = list(pool.map(lambda s: one(binary, s, base), range(cases)))
             codecs = list(pool.map(lambda e: codec(binary, base, e), ["gbk", "gb18030"]))
         codecs.append(nothing(binary, base))
-    problems = [p for _, ps, _, _ in results for p in ps] + [p for ps in codecs for p in ps]
+    problems = [p for _, ps, _, _, _ in results for p in ps] + [p for ps in codecs for p in ps]
     for p in problems[:5]:
         print(p)
     bad = sum(r[0] for r in results)
     written = sum(r[2] for r in results)
     dups = sum(r[3] for r in results)
-    print(f"{cases} cases, {len(problems)} differ; {bad} with a bad row, {dups} duplicates marked; --write wrote {written} entries")
+    ruled = sum(r[4] for r in results)
+    print(
+        f"{cases} cases, {len(problems)} differ; {bad} with a bad row, {dups} duplicates marked, {ruled} other postings"
+        f" from rules; --write wrote {written} entries"
+    )
     return 1 if problems else 0
 
 

@@ -6,7 +6,7 @@ use adzuki_core::data::Directive;
 use adzuki_edit::apply;
 use adzuki_edit::intent::insert_dated;
 use adzuki_engine::{FsSource, Stage, load};
-use adzuki_import::{Config, csv, deduplicate, print};
+use adzuki_import::{Config, csv, deduplicate, print, rules};
 use std::process::ExitCode;
 
 /// beangulp skips a file larger than this.
@@ -80,6 +80,9 @@ fn import(a: Args) -> Result<ExitCode, String> {
     }
     let text = std::fs::read_to_string(&a.config).map_err(|e| format!("{}: {e}", a.config))?;
     let config = Config::parse(&text).map_err(|e| format!("{}: {e}", a.config))?;
+    let names: Vec<String> = config.importers.iter().map(|i| i.name.clone()).collect();
+    let compiled =
+        rules::compile(&config.rules, &names).map_err(|e| format!("{}: {e}", a.config))?;
     let root = a
         .existing
         .as_ref()
@@ -121,7 +124,16 @@ fn import(a: Args) -> Result<ExitCode, String> {
             }
         }
     }
-    let extracted = deduplicate(statements, &ledger);
+    let mut extracted = deduplicate(statements, &ledger);
+    // rules after the marking, as a beangulp hook runs (see `rules`)
+    rules::apply(&compiled, &mut extracted, |path| {
+        config
+            .identify(path)
+            .ok()
+            .flatten()
+            .map(|i| i.name.clone())
+            .unwrap_or_default()
+    });
     print!("{}", print(&extracted));
     let code = if failed > 0 {
         ExitCode::FAILURE

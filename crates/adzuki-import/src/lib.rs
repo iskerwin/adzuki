@@ -4,6 +4,7 @@
 
 pub mod config;
 pub mod csv;
+pub mod rules;
 pub mod text;
 
 use std::collections::BTreeMap;

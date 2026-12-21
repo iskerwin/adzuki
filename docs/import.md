@@ -81,3 +81,17 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   writing when every entry is a duplicate (the check above), one GB18030-2005 code mapped as 2022 maps it, the euro
   or a private-use code accepted by `gbk` (each by the codec check); the account-subset rule, which a one-posting
   CSV entry always meets, is pinned by a unit test against beangulp's answers. Deviations 28–30.
+- **M6b, rules** (`crates/adzuki-import/src/rules.rs`): `[[rule]]` in the import configuration, each a `when` and
+  a `set`; an entry takes the first rule whose `when` holds (narration and payee by regular expression, the
+  statement's account and currency, a minimum and maximum amount, both included; a rule may name one importer) and
+  no other, so a rule with an empty `when` placed last is the fallback. `set` replaces the payee, narration or flag,
+  adds tags and links, and with `account` adds the other posting, its amount left to Beancount, so the entry
+  balances and `--write` no longer needs `--force` once every entry has a rule. A rule that is wrong (no such
+  importer, a bad expression or bound, a `set` that sets nothing or writes what Beancount can't read) stops the run
+  before any statement is read. beangulp has no rules, so `import_diff.py` writes them as a beangulp hook from this
+  description and runs it where beangulp runs hooks: after duplicates are marked, which keeps the marking
+  beangulp's (an added account would otherwise change which ledger entries an entry is like). Half its cases add
+  one to five rules: 1,000 cases equal, 2,661 postings added by rules. Mutations caught: the last matching rule
+  instead of the first (19 of 100), `max` exclusive (5), `min` exclusive (2), a missing payee never matched (2), a
+  rule's importer ignored (9), its account ignored (10), tags replaced instead of added (7); rules applied before
+  the marking, by a unit test.

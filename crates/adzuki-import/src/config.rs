@@ -26,7 +26,8 @@
 //! Each setting is one of beangulp's `CSVImporter` (`beangulp.importers.csvbase`): `files` is its `identify`,
 //! `header` its `names`, `delimiter` and `quote` its `dialect`, the columns its `Column`, `Columns`, `Date` and
 //! `Amount` fields. A column is named by its header or numbered from 0. Substitutions are Rust regular expressions
-//! (`$1` in a replacement).
+//! (`$1` in a replacement). `[[rule]]` tables, in the same file, set what a statement doesn't say (see
+//! [`crate::rules`]).
 
 use serde::Deserialize;
 
@@ -35,6 +36,9 @@ use serde::Deserialize;
 pub struct Config {
     #[serde(default, rename = "importer")]
     pub importers: Vec<Importer>,
+    /// What the statements don't say, set by rules (see [`crate::rules`]).
+    #[serde(default, rename = "rule")]
+    pub rules: Vec<crate::rules::Rule>,
 }
 
 #[derive(Debug, Deserialize)]
