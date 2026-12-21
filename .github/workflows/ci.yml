@@ -98,6 +98,8 @@ jobs:
           uv run ofx_diff.py ../target/release/adzuki 1000
           # and on generated camt.053 statements, the entries their rules describe, read with Python's XML parser
           uv run camt_diff.py ../target/release/adzuki 1000
+          # adzuki reconcile's ledger side is the balance Beancount checks an assertion against
+          uv run reconcile_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/*.beancount --pairs 60
           # hover and inlay balances equal the reports on the corpus and the generated cases too
           ADZUKI_LEDGERS="$corpus/examples:$RUNNER_TEMP/corpus:$RUNNER_TEMP/full-cases:$RUNNER_TEMP/plugin-cases" \
             cargo test -q --release -p adzuki-lsp --test balances -- --nocapture

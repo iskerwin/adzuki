@@ -7,6 +7,7 @@ pub mod config;
 pub mod csv;
 pub mod ofx;
 pub mod qif;
+pub mod reconcile;
 pub mod rules;
 pub mod text;
 

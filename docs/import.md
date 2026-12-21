@@ -137,3 +137,17 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   first remittance line (165), the value date before the booking date (180), date-times ignored (189), the balance on
   its own day (214), the opening balance too (218), a batch given a payee (162). Numbers are compared as written, so a
   zero debit stays `0`, never `-0`.
+- **M6c, reconcile** (`crates/adzuki-import/src/reconcile.rs`, `adzuki reconcile`): a balance given by hand
+  (`ACCOUNT --date LAST-DAY --balance "NUMBER CURRENCY"`) or every closing balance of statements read as `import`
+  reads them (`-c CONFIG --statement FILE…`), set against the ledger's balance at the end of the statement's last
+  day: the account and the accounts under it, in units, which is what Beancount weighs an assertion against. It
+  prints both, the difference, and the assertion that records the statement's balance, dated the day after; with
+  statements, also their entries the ledger lacks and the ledger's entries for the account in the statement's days
+  that the statement lacks (matched one to one by beangulp's duplicate test). Exit 1 when anything disagrees, 2 on a
+  usage error; nothing is written. `oracle/reconcile_diff.py` picks accounts and days on the example ledger and the
+  oracle's ledgers (each day an account is posted to, the day before and the day after) and checks with Beancount
+  3.2.3 that the suggested assertion with the ledger's number passes and one unit off fails: 175 balances, none
+  differ. Mutations caught (of 175): the statement's last day left out (93), the day after it counted (89), the
+  subaccounts left out (9). Where Done-when says "equals `report balances`": `report balances` gives an account's
+  own balance, while an assertion weighs its subaccounts too, so Beancount's check is the oracle instead; for an
+  account with no subaccounts the two are one number.
