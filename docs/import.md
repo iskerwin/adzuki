@@ -95,3 +95,17 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   instead of the first (19 of 100), `max` exclusive (5), `min` exclusive (2), a missing payee never matched (2), a
   rule's importer ignored (9), its account ignored (10), tags replaced instead of added (7); rules applied before
   the marking, by a unit test.
+- **M6b, OFX** (`crates/adzuki-import/src/ofx.rs`, `format = "ofx"` on an importer): OFX 1 (SGML, the header's
+  `CHARSET` 1252, ISO-8859-1 or NONE) and OFX 2 (XML), bank and card statements. Each transaction becomes a
+  one-posting entry dated as `DTPOSTED` was written (its first eight digits, whatever time and zone follow), with the
+  payee `NAME` (or the `PAYEE` aggregate's), the narration `MEMO`, the amount in the transaction's `CURRENCY` or the
+  statement's `CURDEF`, posted to the account `accounts` gives the statement's account number (else `account`); the
+  ledger balance becomes an assertion the day after `DTASOF`, as M6c dates one. Duplicates and rules work as for
+  CSV. `oracle/ofx_diff.py` (new; ofxtools 0.9.5 added to the oracle) builds those entries from what ofxtools reads
+  in fictional files (both versions and charsets, end tags kept or left out, one line or indented, comments, CDATA,
+  entities, cp1252-only characters, Chinese in UTF-8, date-times with time, milliseconds and zones, decimal commas,
+  `CURRENCY` and `ORIGCURRENCY`, one to three statements): 1,000 cases equal; broken dates, amounts and OFX 2 files
+  without the XML declaration refused by both. Mutations caught (of 300): the `PAYEE` aggregate ignored (177),
+  `CURRENCY` ignored (88), `ORIGCURRENCY` taken as the currency (104), the balance on `DTASOF`'s day (282), no decimal
+  comma (168), `&amp;` kept (94), `accounts` ignored (219), cp1252 read as latin-1 (59), the date not the one
+  written (273). Deviation 31. Investment statements are not read yet.

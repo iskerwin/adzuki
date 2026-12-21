@@ -6,7 +6,7 @@ use adzuki_core::data::Directive;
 use adzuki_edit::apply;
 use adzuki_edit::intent::insert_dated;
 use adzuki_engine::{FsSource, Stage, load};
-use adzuki_import::{Config, csv, deduplicate, print, rules};
+use adzuki_import::{Config, deduplicate, print, rules};
 use std::process::ExitCode;
 
 /// beangulp skips a file larger than this.
@@ -111,7 +111,8 @@ fn import(a: Args) -> Result<ExitCode, String> {
             None => Ok(None),
             Some(i) => {
                 let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
-                let entries = csv::extract(i, &path, &bytes).map_err(|e| format!("{path}: {e}"))?;
+                let entries =
+                    adzuki_import::extract(i, &path, &bytes).map_err(|e| format!("{path}: {e}"))?;
                 Ok(Some((path.clone(), i.account.clone(), entries)))
             }
         });

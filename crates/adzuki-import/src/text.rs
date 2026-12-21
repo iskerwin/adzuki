@@ -20,6 +20,19 @@ pub fn decode(bytes: &[u8], name: &str) -> Result<String, String> {
         "latin-1" | "latin1" | "iso-8859-1" | "iso8859-1" => {
             bytes.iter().map(|&b| b as char).collect()
         }
+        "cp1252" | "windows-1252" | "1252" => {
+            // encoding_rs gives the five bytes cp1252 leaves undefined a C1 control; Python's codec refuses them
+            if let Some(b) = bytes
+                .iter()
+                .find(|b| matches!(b, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d))
+            {
+                return Err(format!("not {name}: byte 0x{b:02x}"));
+            }
+            encoding_rs::WINDOWS_1252
+                .decode_without_bom_handling(bytes)
+                .0
+                .into_owned()
+        }
         "gb18030" | "gb18030-2000" => gb(bytes, false).map_err(|e| format!("not {name}: {e}"))?,
         "gbk" | "cp936" | "ms936" | "936" => {
             gb(bytes, true).map_err(|e| format!("not {name}: {e}"))?

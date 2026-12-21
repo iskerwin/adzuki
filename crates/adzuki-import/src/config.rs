@@ -45,8 +45,16 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Importer {
     pub name: String,
+    /// What the files are: CSV (the default) or OFX (see [`crate::ofx`]).
+    #[serde(default)]
+    pub format: Format,
     pub files: String,
     pub account: String,
+    /// OFX: the account of each account number the file names; one not listed is `account`'s.
+    #[serde(default)]
+    pub accounts: std::collections::BTreeMap<String, String>,
+    /// CSV: the currency of a row with no currency column. OFX: unused, each statement names its own.
+    #[serde(default)]
     pub currency: String,
     #[serde(default = "star")]
     pub flag: String,
@@ -63,7 +71,16 @@ pub struct Importer {
     #[serde(default = "hash")]
     pub comments: String,
     pub order: Option<Order>,
-    pub columns: Columns,
+    /// CSV only, and required there.
+    pub columns: Option<Columns>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    #[default]
+    Csv,
+    Ofx,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -157,7 +174,34 @@ fn space() -> String {
 
 impl Config {
     pub fn parse(text: &str) -> Result<Self, String> {
-        toml::from_str(text).map_err(|e| e.to_string())
+        let c: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        for i in &c.importers {
+            match i.format {
+                Format::Csv if i.columns.is_none() => {
+                    return Err(format!(
+                        "importer {:?}: a CSV importer needs `columns`",
+                        i.name
+                    ));
+                }
+                Format::Csv if i.currency.is_empty() => {
+                    return Err(format!(
+                        "importer {:?}: a CSV importer needs `currency`",
+                        i.name
+                    ));
+                }
+                Format::Csv if !i.accounts.is_empty() => {
+                    return Err(format!("importer {:?}: `accounts` is for OFX", i.name));
+                }
+                Format::Ofx if i.columns.is_some() => {
+                    return Err(format!(
+                        "importer {:?}: an OFX importer has no `columns`",
+                        i.name
+                    ));
+                }
+                _ => {}
+            }
+        }
+        Ok(c)
     }
 
     /// The importer whose `files` matches the file's name; an error if more than one does (beangulp's identify).
@@ -269,10 +313,15 @@ tag = { column = "Tag", default = "none" }
             (i.delimiter, i.header, i.encoding.as_str()),
             (',', true, "utf8")
         );
-        assert!(matches!(i.columns.amount.column, Name::Index(2)));
-        assert!(matches!(i.columns.narration, TextColumn::Many { ref sep, .. } if sep == " "));
         assert!(matches!(
-            i.columns.tag,
+            i.columns.as_ref().unwrap().amount.column,
+            Name::Index(2)
+        ));
+        assert!(
+            matches!(i.columns.as_ref().unwrap().narration, TextColumn::Many { ref sep, .. } if sep == " ")
+        );
+        assert!(matches!(
+            i.columns.as_ref().unwrap().tag,
             Some(TextColumn::One {
                 default: Some(_),
                 ..

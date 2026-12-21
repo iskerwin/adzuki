@@ -4,6 +4,7 @@
 
 pub mod config;
 pub mod csv;
+pub mod ofx;
 pub mod rules;
 pub mod text;
 
@@ -14,6 +15,14 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 
 pub use config::Config;
+
+/// The entries of the statement at `path` (`bytes` its content), read as the importer's format reads it.
+pub fn extract(i: &config::Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>, String> {
+    match i.format {
+        config::Format::Csv => csv::extract(i, path, bytes),
+        config::Format::Ofx => ofx::extract(i, path, bytes),
+    }
+}
 
 /// One statement's entries, and for each a duplicate if one was found: an entry the ledger (or a statement before
 /// it in this run) already has.
