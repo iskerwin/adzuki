@@ -164,3 +164,17 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   separators, a card statement's signs, both kinds of closing date; their expected output was checked by hand,
   each closing balance equal to the sum of the rows. A profile is checked when the configuration is read (each
   expression compiles and has the groups it needs), and a statement the profile matches nothing in is refused.
+- **M6b, transfers and review** (`crates/adzuki-import/src/transfers.rs`, `[transfers]` in the configuration;
+  `adzuki import --write --review`): with `[transfers]` (`days`, 3 unless given), one payment seen on two statements
+  of the run (opposite amounts in one currency, different accounts, both still one posting, at most `days` apart,
+  the nearest taken) is made one entry: the earlier side gains the other's account, and the other side is printed
+  commented out as its duplicate and never written. A side whose transfer the ledger already has (a posting to its
+  account of exactly its amount, filled in by Beancount or not, and another to an account the run's statements post
+  to, within `days`) is marked a duplicate of it: beangulp's test leaves filled-in postings out and would propose it
+  again. Rules then no longer give a joined entry, or a QIF entry with a category, a second other account. `--review`
+  asks about each entry before writing (yes, no, all from here, quit writing nothing; the input's end is quit), so
+  nothing is written until accepted. No oracle has either (beangulp has no transfers and no review), so unit tests
+  pin each condition: the window's edge, the nearer of two candidates, the same sign, the ledger's side found with
+  its amount filled in, an expense with the same amount not taken for a transfer; and the review's every answer.
+  With this, every part of M6b's row is in place; what is left before M6's Done-when is the real ledger: the parallel
+  price run and, for import, real statements' profiles and Kerwin's choice of importers.
