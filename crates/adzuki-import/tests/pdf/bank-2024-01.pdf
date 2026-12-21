@@ -1,0 +1,84 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Length 955 >>
+stream
+BT /F1 9 Tf
+1 0 0 1 40 800 Tm (Fictional Savings Bank) Tj
+1 0 0 1 40 786 Tm (Account statement  1 January 2024 to 31 January 2024) Tj
+1 0 0 1 40 772 Tm (Account number  0000-1111-22) Tj
+1 0 0 1 40 740 Tm (Date) Tj
+1 0 0 1 110 740 Tm (Description) Tj
+1 0 0 1 390 740 Tm (Amount) Tj
+1 0 0 1 500 740 Tm (Balance) Tj
+1 0 0 1 40 720 Tm (02.01.2024) Tj
+1 0 0 1 110 720 Tm (Opening balance) Tj
+1 0 0 1 500 720 Tm (1,000.00) Tj
+1 0 0 1 40 706 Tm (03.01.2024) Tj
+1 0 0 1 110 706 Tm (Card payment Fernhill Market) Tj
+1 0 0 1 390 706 Tm (-89.50) Tj
+1 0 0 1 510 706 Tm (910.50) Tj
+1 0 0 1 40 692 Tm (05.01.2024) Tj
+1 0 0 1 110 692 Tm (Standing order Northwind Lettings) Tj
+1 0 0 1 375 692 Tm (-1,200.00) Tj
+1 0 0 1 505 692 Tm (-289.50) Tj
+1 0 0 1 110 678 Tm (Rent January, ref 42) Tj
+1 0 0 1 40 664 Tm (15.01.2024) Tj
+1 0 0 1 110 664 Tm (Transfer from Acme Ltd) Tj
+1 0 0 1 380 664 Tm (3,000.00) Tj
+1 0 0 1 500 664 Tm (2,710.50) Tj
+1 0 0 1 40 60 Tm (Page 1 of 2) Tj
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Length 574 >>
+stream
+BT /F1 9 Tf
+1 0 0 1 40 800 Tm (Fictional Savings Bank) Tj
+1 0 0 1 40 786 Tm (continued) Tj
+1 0 0 1 40 760 Tm (20.01.2024) Tj
+1 0 0 1 110 760 Tm (Card payment Corner Cafe) Tj
+1 0 0 1 395 760 Tm (-3.50) Tj
+1 0 0 1 500 760 Tm (2,707.00) Tj
+1 0 0 1 110 746 Tm (Flat white & croissant) Tj
+1 0 0 1 110 732 Tm (Terminal 7) Tj
+1 0 0 1 40 718 Tm (31.01.2024) Tj
+1 0 0 1 110 718 Tm (Account fee) Tj
+1 0 0 1 395 718 Tm (-5.00) Tj
+1 0 0 1 500 718 Tm (2,702.00) Tj
+1 0 0 1 40 600 Tm (Closing balance on 31.01.2024) Tj
+1 0 0 1 500 600 Tm (2,702.00) Tj
+1 0 0 1 40 60 Tm (Page 2 of 2) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000106 00000 n 
+0000001112 00000 n 
+0000001238 00000 n 
+0000001863 00000 n 
+0000001989 00000 n 
+0000002052 00000 n 
+trailer
+<< /Size 8 /Root 7 0 R >>
+startxref
+2101
+%%EOF

@@ -1,0 +1,80 @@
+!Option:AutoSwitch
+!Account
+NChecking
+TBank
+DEveryday account
+^
+NVisa
+TCCard
+L5000.00
+$-120.00
+/01/31/2024
+^
+!Clear:AutoSwitch
+!Type:Cat
+NSalary
+DPay
+I
+^
+!Account
+NChecking
+TBank
+^
+!Type:Bank
+D01/31/2024
+T3000.00
+PNorthwind
+LSalary
+^
+D02/01/2024
+T-120.00
+PVisa payment
+L[Visa]
+^
+!Account
+NVisa
+TCCard
+^
+!Type:CCard
+D02/01/2024
+T120.00
+PPayment, thank you
+L[Checking]
+^
+!Account
+NWallet
+TCash
+^
+!Type:Cash
+D02/02/2024
+T-5.00
+PNewsstand
+^
+!Account
+NHouse
+TOth A
+^
+!Type:Oth A
+D02/03/2024
+T1000.00
+MRevaluation
+^
+!Account
+NMortgage
+TOth L
+^
+!Type:Oth L
+D02/04/2024
+T-900.00
+MRepayment
+L[Checking]
+^
+!Account
+NUnlisted
+TBank
+^
+!Type:Bank
+D02/05/2024
+T1.00
+MAn account the importer doesn't list
+^

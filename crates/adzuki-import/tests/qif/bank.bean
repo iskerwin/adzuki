@@ -1,0 +1,30 @@
+;; -*- mode: beancount -*-
+
+**** bank.qif
+
+2024-01-02 * "Corner Cafe" "Flat white"
+  Assets:Fict:Checking  -3.50 EUR
+  Expenses:Fict:Coffee
+
+2024-01-05 * "Northwind Lettings" "January rent"
+  number: "1042"
+  Assets:Fict:Checking  -1234.56 EUR
+  Expenses:Fict:Rent
+
+2024-01-06 * "Acme Ltd" ""
+  Assets:Fict:Checking  250.00 EUR
+  Assets:Fict:Savings
+
+2024-01-07 * "Fernhill Market" "Weekly shop"
+  Assets:Fict:Checking     -80.00 EUR
+  Expenses:Fict:Groceries   60.00 EUR
+    memo: "Bread and fruit"
+  Expenses:Fict:Household   20.00 EUR
+
+2024-01-08 * "Kestrel Taxis" ""
+  Assets:Fict:Checking  -12.00 EUR
+
+2024-01-09 * "A record with neither payee nor category"
+  Assets:Fict:Checking  0 EUR
+
+

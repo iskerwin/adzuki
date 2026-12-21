@@ -13,7 +13,8 @@
 //! `when`: `narration` and `payee` are regular expressions found anywhere in the text (an entry with no payee is
 //! matched as an empty one); `account` and `currency` equal the statement's posting's; `min` and `max` bound its
 //! number, both included. `set`: `payee`, `narration` and `flag` replace the entry's; `account` adds the other
-//! posting, its amount left for Beancount to fill in, so the entry balances; `tags` and `links` are added.
+//! posting, its amount left for Beancount to fill in, so the entry balances (unless the entry has its other posting
+//! already: a transfer joined, a QIF category); `tags` and `links` are added.
 //!
 //! beangulp has no rules; they run after duplicates are marked, as a beangulp hook would, so the marking stays the
 //! one beangulp makes (an entry's other account would otherwise change which ledger entries it is like).
@@ -226,7 +227,9 @@ impl Compiled<'_> {
         }
         tags.extend(s.tags.iter().cloned());
         links.extend(s.links.iter().cloned());
+        // an entry that already has its other posting (a transfer joined, a QIF category) keeps it
         if let Some(account) = &s.account
+            && postings.len() == 1
             && let Some(first) = postings.first()
         {
             let span = first.span;
