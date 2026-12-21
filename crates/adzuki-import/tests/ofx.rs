@@ -87,7 +87,7 @@ fn the_configuration_says_what_each_format_needs() {
         ),
         (
             "currency = \"EUR\"\naccounts = { \"1\" = \"Assets:B\" }\n[importer.columns]\ndate = { column = 0 }\namount = { column = 1 }\nnarration = 2\n",
-            "is for OFX and QIF",
+            "is for OFX, QIF and camt.053",
         ),
     ];
     for (rest, want) in cases {
