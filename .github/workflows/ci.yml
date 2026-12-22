@@ -122,6 +122,7 @@ jobs:
           uv run xlsx_diff.py ../target/release/adzuki ledgers/render.beancount render.bql
           uv run xlsx_diff.py ../target/release/adzuki ledgers/print.beancount commas.bql
           uv run gen_printable.py --check
+          uv run gen_pystr.py --check
           uv run query_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" parse_errors.bql --messages --text
           uv run fuzz_query.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/periods.beancount ledgers/render.beancount ledgers/print.beancount --cases 300 --seed 1 --keep "$RUNNER_TEMP/fuzz-query"
           uv run query_catalog.py --check ../target/release/adzuki

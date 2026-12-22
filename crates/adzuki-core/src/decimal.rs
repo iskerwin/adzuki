@@ -77,11 +77,12 @@ impl Decimal {
         })
     }
 
-    /// `Decimal(s)` for finite values: optional sign, digits with an
-    /// optional fraction (`_` allowed between digits), optional exponent.
-    /// Surrounding whitespace is ignored. `NaN` and `Infinity` are refused.
+    /// `Decimal(s)` for finite values, as CPython's `_decimal` reads `s`: optional sign, digits with an optional
+    /// fraction, optional exponent; underscores anywhere dropped, Python's white space stripped at either end, any
+    /// decimal digit (`٣`, `９`) read as its value. `NaN` and `Infinity` are refused.
     pub fn from_python_str(s: &str) -> Option<Self> {
-        let s = s.trim();
+        let s = crate::pystr::numeric_as_ascii(s)?;
+        let s = s.as_str();
         let (neg, s) = match s.as_bytes().first() {
             Some(b'-') => (true, &s[1..]),
             Some(b'+') => (false, &s[1..]),
@@ -92,14 +93,9 @@ impl Decimal {
             None => (s, 0),
         };
         let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-        let clean = |part: &str| -> Option<String> {
-            if part.starts_with('_') || part.ends_with('_') || part.contains("__") {
-                return None;
-            }
-            let out: String = part.chars().filter(|&c| c != '_').collect();
-            out.bytes().all(|b| b.is_ascii_digit()).then_some(out)
-        };
-        let (int, frac) = (clean(int)?, clean(frac)?);
+        if !int.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit()) {
+            return None;
+        }
         if int.is_empty() && frac.is_empty() {
             return None;
         }
@@ -684,7 +680,17 @@ mod tests {
         assert_eq!(p("1e+0").as_deref(), Some("1"));
         assert_eq!(p("abc"), None);
         assert_eq!(p("."), None);
-        assert_eq!(p("1__0"), None);
+        // CPython's `_decimal` drops every underscore and reads any decimal digit
+        assert_eq!(p("1__0").as_deref(), Some("10"));
+        assert_eq!(p("_1_").as_deref(), Some("1"));
+        assert_eq!(p("1e_1").as_deref(), Some("1E+1"));
+        assert_eq!(p("-１４４９.３３").as_deref(), Some("-1449.33"));
+        assert_eq!(p("\x1c٣.٥\u{85}").as_deref(), Some("3.5"));
+        assert_eq!(p("\u{a0}-1.5").as_deref(), Some("-1.5"));
+        assert_eq!(p("-\u{a0}1"), None);
+        assert_eq!(p("1 0"), None);
+        assert_eq!(p("¹"), None);
+        assert_eq!(p("1\x00"), None);
     }
 
     #[test]
