@@ -143,7 +143,7 @@ struct Points {
     booked: bool,
     columns: Vec<Column>,
     rows: Vec<Point>,
-    /// The categories' sums over the whole period.
+    /// The categories' and sources' sums over the whole period.
     sums: Vec<Amount>,
 }
 
@@ -971,7 +971,7 @@ fn fill(
                 rows.stat("income", w.income, income, old(0)),
                 rows.stat("expenses", w.expenses, expenses, old(2)),
             ];
-            page.points = rows.flow(f, asked, expenses);
+            page.points = rows.flow(f, asked, income, expenses);
             page.budgets = rows.budgets(f, expenses);
         }
         (Report::BalanceSheet, [assets, liabilities, _], _) => {
@@ -1050,6 +1050,12 @@ const DEEPEST: usize = 8;
 /// How many categories have a color; the rest share one.
 const COLORS: usize = 7;
 const GREY: usize = COLORS + 1;
+
+/// Which of `parts` an account is in, if that one has a color.
+fn part(parts: &[String], account: &str) -> Option<usize> {
+    let i = parts.iter().position(|c| is_under(account, c));
+    i.filter(|i| *i < COLORS)
+}
 
 pub fn find(t: &Totals, currency: &str) -> Option<Decimal> {
     t.iter().find(|(k, _)| *k == currency).map(|(_, n)| *n)
@@ -1454,51 +1460,58 @@ impl<'a> Rows<'a> {
     }
 
     fn color(&self, account: &str) -> usize {
-        let i = self
-            .book
-            .categories
-            .iter()
-            .position(|c| is_under(account, c));
-        i.filter(|i| *i < COLORS).map_or(GREY, |i| i + 1)
+        part(&self.book.categories, account).map_or(GREY, |i| i + 1)
     }
 
-    /// Income, expenses and the net profit in each interval, and the expenses by category.
-    fn flow(&self, f: &Filtered, asked: &Asked, expenses: &TreeNode) -> Vec<Points> {
-        let [_, _, _, income_root, expense_root] = self.book.ledger.options.root_names();
-        let named = self.book.categories.len().min(COLORS);
-        // income, expenses, both, then the categories with a color, then the other expenses
+    /// Income, expenses and the net profit in each interval, the expenses by category and the income by source.
+    fn flow(
+        &self,
+        f: &Filtered,
+        asked: &Asked,
+        income: &TreeNode,
+        expenses: &TreeNode,
+    ) -> Vec<Points> {
+        let named = |all: &'a [String]| &all[..all.len().min(COLORS)];
+        let categories = named(&self.book.categories);
+        let sources = named(&self.book.sources);
+        // income, expenses, both, then the categories with a color, the other expenses, the sources, the other income
+        let after = 3 + categories.len() + 1;
         let member = |a: &str, into: &mut Vec<usize>| {
-            if is_under(a, income_root) {
-                into.extend([0, 2]);
-            } else if is_under(a, expense_root) {
-                let i = self.color(a);
-                into.extend([1, 2, 2 + if i == GREY { named + 1 } else { i }]);
+            if is_under(a, &income.account) {
+                into.extend([0, 2, after + part(sources, a).unwrap_or(sources.len())]);
+            } else if is_under(a, &expenses.account) {
+                into.extend([1, 2, 3 + part(categories, a).unwrap_or(categories.len())]);
             }
         };
-        let Some(points) = interval_points(f, asked.interval, 4 + named, member, &asked.conversion)
+        let groups = after + sources.len() + 1;
+        let Some(points) = interval_points(f, asked.interval, groups, member, &asked.conversion)
         else {
             return Vec::new();
         };
         let ranges: Vec<DateRange> = points.iter().map(|(r, _)| *r).collect();
-        let budgets = f.budgets.over(expense_root, &ranges, false);
-        let mut sums: Vec<Totals> = self.book.categories[..named]
-            .iter()
-            .map(|c| node(expenses, c).map_or_else(Totals::default, |n| n.balance_children.clone()))
-            .collect();
-        let mut rest = expenses.balance_children.clone();
-        for (c, n) in sums.iter().flat_map(Totals::iter) {
-            rest.add(c, -*n);
-        }
-        sums.push(rest);
+        let budgets = f.budgets.over(&expenses.account, &ranges, false);
+        let split = |all: &TreeNode, parts: &[String]| {
+            let of = |c: &String| node(all, c).map(|n| n.balance_children.clone());
+            let mut sums: Vec<Totals> = parts.iter().map(|c| of(c).unwrap_or_default()).collect();
+            let mut rest = all.balance_children.clone();
+            for (c, n) in sums.iter().flat_map(Totals::iter) {
+                rest.add(c, -*n);
+            }
+            sums.push(rest);
+            sums
+        };
+        let mut sums = split(expenses, categories);
+        sums.extend(split(income, sources));
         let make = |currency: &String| {
             let number = |t: &Totals| find(t, currency).unwrap_or(Decimal::ZERO);
-            // only the categories there is something in
-            let used: Vec<usize> = (0..=named)
+            // only the parts there is something in
+            let used: Vec<usize> = (0..sums.len())
                 .filter(|i| {
                     points.iter().any(|(_, g)| !number(&g[3 + i]).is_zero())
                         || !number(&sums[*i]).is_zero()
                 })
                 .collect();
+            let credit = |i: usize| 3 + i >= after;
             let plain = |key, name: &str| Column {
                 key,
                 name: name.to_owned(),
@@ -1510,14 +1523,21 @@ impl<'a> Rows<'a> {
                 plain("expenses", self.w.expenses),
                 plain("net", self.w.net_profit),
             ];
-            columns.extend(used.iter().map(|i| match self.book.categories.get(*i) {
-                Some(c) if *i < named => Column {
-                    key: "category",
-                    name: c.rsplit(':').next().unwrap_or(c).to_owned(),
-                    account: c.clone(),
-                    color: i + 1,
-                },
-                _ => plain("rest", self.w.other),
+            columns.extend(used.iter().map(|&i| {
+                let (parts, i, key, rest) = if credit(i) {
+                    (sources, 3 + i - after, "source", "other-income")
+                } else {
+                    (categories, i, "category", "rest")
+                };
+                parts.get(i).map_or_else(
+                    || plain(rest, self.w.other),
+                    |c| Column {
+                        key,
+                        name: c.rsplit(':').next().unwrap_or(c).to_owned(),
+                        account: c.clone(),
+                        color: i + 1,
+                    },
+                )
             }));
             let allowed = |[_, all]: &[Sums; 2]| {
                 let found = all.iter().find(|(c, _)| c == currency);
@@ -1545,7 +1565,7 @@ impl<'a> Rows<'a> {
                             show(number(&g[1]), false),
                             show(number(&g[2]), true),
                         ];
-                        cells.extend(used.iter().map(|i| show(number(&g[3 + i]), false)));
+                        cells.extend(used.iter().map(|i| show(number(&g[3 + i]), credit(*i))));
                         if budgeted {
                             cells.push(show(allowed(b), false));
                         }
@@ -1559,7 +1579,7 @@ impl<'a> Rows<'a> {
                     .collect(),
                 sums: used
                     .iter()
-                    .map(|i| show(number(&sums[*i]), false))
+                    .map(|i| show(number(&sums[*i]), credit(*i)))
                     .collect(),
                 columns,
             }

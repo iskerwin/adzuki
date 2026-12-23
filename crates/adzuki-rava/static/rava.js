@@ -236,7 +236,7 @@ function read(table) {
   const heads = [...table.tHead.rows[0].cells].slice(1);
   const plain = (th) => th.dataset.key !== "budget" && !("budget" in th.dataset);
   const columns = heads.filter(plain).map((th) => ({
-    key: th.dataset.key, name: th.textContent, cls: th.dataset.key === "category" ? th.className : th.dataset.key,
+    key: th.dataset.key, name: th.textContent, cls: { category: th.className, source: th.className, "other-income": "rest" }[th.dataset.key] ?? th.dataset.key,
   }));
   const points = [...table.tBodies[0].rows].map((tr) => ({
     name: tr.dataset.point, href: tr.querySelector("a")?.href, cells: [...tr.cells].slice(1).filter((_, i) => plain(heads[i])).map(cell),
@@ -276,29 +276,35 @@ function drawFlow(d, w, h, picked, pick) {
   return f.root;
 }
 
-// the categories' expenses on each other, in the same order and color everywhere; what was given back is below the line
-function drawStack(d, w, h, picked, pick) {
-  const cats = d.columns.slice(3);
-  const sum = (p, s) => p.cells.slice(3).reduce((a, c) => a + Math.max(0, c.n * s), 0);
-  const lo = -Math.max(0, ...d.points.map((p) => sum(p, -1))), hi = Math.max(0, ...d.points.map((p) => Math.max(sum(p, 1), p.budgets.get("")?.n ?? 0)));
+// the columns of the expenses' categories, or of the income's sources: which each is, and its sign
+function parts(d, income) {
+  const keys = income ? ["source", "other-income"] : ["category", "rest"];
+  return d.columns.map((c, k) => ({ ...c, k, up: income ? d.up : 1 })).filter((c) => keys.includes(c.key));
+}
+// those on each other, in the same order and color everywhere; what was given back is below the line
+function drawStack(d, income, w, h, picked, pick) {
+  const cats = parts(d, income), all = income ? 0 : 1;
+  const budget = (p) => (income ? undefined : p.budgets.get(""));
+  const sum = (p, s) => cats.reduce((a, c) => a + Math.max(0, p.cells[c.k].n * c.up * s), 0);
+  const lo = -Math.max(0, ...d.points.map((p) => sum(p, -1))), hi = Math.max(0, ...d.points.map((p) => Math.max(sum(p, 1), budget(p)?.n ?? 0)));
   const f = frame(w, h, lo * 1.05, hi * 1.05, d.points.map((p) => label(p.name)));
   const width = Math.min(36, f.band * 0.56);
   d.points.forEach((p, i) => {
     const at = { 1: 0, "-1": 0 };
     cats.forEach((c, k) => {
-      const v = p.cells[3 + k].n;
+      const v = p.cells[c.k].n * c.up;
       if (!v) return;
       const s = Math.sign(v), from = f.y(at[s]) - s, to = f.y((at[s] += v));
       if ((from - to) * s < 1) return;
       const faint = picked !== null && picked !== i ? " faint" : "";
-      const last = !p.cells.slice(4 + k).some((x) => x.n * s > 0);
+      const last = !cats.slice(k + 1).some((x) => p.cells[x.k].n * x.up * s > 0);
       const left = f.x(i) - width / 2;
       f.root.append(svg("path", { d: last ? bar(left, width, from, to) : `M${left},${from}V${to}h${width}V${from}Z`, class: `fill ${c.cls}${faint}` }));
     });
-    const b = p.budgets.get("");
+    const b = budget(p);
     if (b?.n) f.root.append(limit(f, i, width, b.n));
   });
-  targets(f, d.points, (p) => [p.name, [...cats.map((c, k) => [c.cls, c.name, p.cells[3 + k]]).filter((l) => l[2].n).reverse().map(([a, b, c]) => [a, b, c.text]), ["", d.columns[1].name, p.cells[1].text], ...budgetLine(p.budgets.get(""))]], { pick });
+  targets(f, d.points, (p) => [p.name, [...cats.map((c) => [c.cls, c.name, p.cells[c.k]]).filter((l) => l[2].n).reverse().map(([a, b, c]) => [a, b, c.text]), ["", d.columns[all].name, p.cells[all].text], ...budgetLine(budget(p))]], { pick });
   return f.root;
 }
 
@@ -683,8 +689,8 @@ function start(all) {
   const pick = (i) => { picked = picked === i ? null : i; again(); };
   const chart = plot((w, h) => {
     if (!flow) return drawLine(d, w, h);
-    if (view === 2) return shape(w, h);
-    return (view ? drawStack : drawFlow)(d, w, h, picked, pick);
+    if (view === 3) return shape(w, h);
+    return view ? drawStack(d, view === 2, w, h, picked, pick) : drawFlow(d, w, h, picked, pick);
   });
   // the makeup of the first section, as tiles or as rings, whichever was chosen last
   let rings = localStorage.getItem("rava-makeup") === "rings";
@@ -697,20 +703,20 @@ function start(all) {
   const makeup = plot(shape);
 
   function again() {
-    legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : d.columns.slice(3)).map((c) => html("span", "", swatch(c.cls), c.name)) : []),
+    legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : parts(d, view === 2)).map((c) => html("span", "", swatch(c.cls), c.name)) : []),
       ...(flow && view < 2 && d.points.some((p) => p.budgets.get("")?.n) ? [html("span", "", swatch("limit"), d.points[0].budgets.get("").name)] : []));
-    if (flow) shapes.hidden = view !== 2;
+    if (flow) shapes.hidden = view !== 3;
     chart.again();
     if (flow) rank();
     else makeup.again();
   }
-  // the categories of the interval picked, or of them all
+  // the categories of the interval picked, or of them all; beside the income, its sources
   function rank() {
     const p = picked === null ? null : d.points[picked];
-    const cells = p ? p.cells.slice(3) : d.sums;
-    const items = d.columns.slice(3).map((c, i) => ({ ...c, ...cells[i] })).filter((i) => i.n).sort((a, b) => b.n - a.n);
+    const items = parts(d, view === 2).map((c) => ({ ...c, ...(p ? p.cells[c.k] : d.sums[c.k - 3]) })).filter((i) => i.n).sort((a, b) => b.n * b.up - a.n * a.up);
+    const title = view === 2 ? side.dataset.income : side.dataset.expenses;
     const most = Math.max(...items.map((i) => Math.abs(i.n)), 0);
-    const head = html("div", "tools", html("h2", "", p ? `${p.name} ${side.dataset.expenses}` : side.dataset.expenses));
+    const head = html("div", "tools", html("h2", "", p ? `${p.name} ${title}` : title));
     if (p) {
       const open = html("a", "", side.dataset.open), whole = html("button", "", side.dataset.whole);
       open.href = p.href;
@@ -726,7 +732,7 @@ function start(all) {
     side.hidden = !items.length && !p;
   }
 
-  if (flow) tools.append(tabs([text.flow, text.category, text.makeup], 0, (i) => { view = i; if (i === 2) picked = null; again(); }));
+  if (flow) tools.append(tabs([text.flow, text.category, text.source, text.makeup], 0, (i) => { view = i; if (i === 3) picked = null; again(); }));
   else tools.append(html("h2", "", text.worth));
   if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
   if (flow) tools.append(shapes);

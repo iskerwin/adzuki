@@ -279,14 +279,14 @@ class Fava:
                 return {"interval": self.wanted, "main": main, "worth": [
                     [str(p.date), {c: self.amount(p.balance, c, "") for c in main}] for p in points]}
             groups = {"income": self.roots[3], "expenses": self.roots[4], "net": (self.roots[3], self.roots[4])}
-            under = [a for a in self.known | set(self.filtered.root_tree) if a.startswith(f"{self.roots[4]}:")]
+            under = [a for a in self.known | set(self.filtered.root_tree) if a.startswith((f"{self.roots[3]}:", f"{self.roots[4]}:"))]
             groups |= {a: a for a in under if a.count(":") <= 2}
             out = {}
             of = charts.interval_totals(self.filtered, interval, self.roots[4], self.c)
             out["budget"] = [[str(p.date), {c: [p.budgets.get(c, Decimal(0)), self.shown(p.budgets.get(c, Decimal(0)), c)] for c in main}]
                              for p in of]
             for key, accounts in groups.items():
-                account = self.roots[3] if key in ("income", "net") else ""
+                account = self.roots[3] if key in ("income", "net") or key.startswith(f"{self.roots[3]}:") else ""
                 out[key] = [[str(p.date), {c: self.amount(p.balance, c, account) for c in main}]
                             for p in charts.interval_totals(self.filtered, interval, accounts, self.c)]
         except Exception:  # noqa: BLE001 - Fava raises (deviation 20): Rava has no chart
@@ -632,6 +632,10 @@ def listed_differ(want: dict | None, status: int, html: str) -> str | None:
                               for k in ("units", "cost", "price")} for x in r["postings"]]
         for m in [r["meta"], *(x["meta"] for x in r["postings"])]:
             m[:] = [[k, plain_text(v)] for k, v in m]
+        # the sums of what those pads came to are in their order too
+        if want["unordered"] and re.match(r"(Opening|Transfer) balance for |Conversion for ", f["text"]):
+            for e in (f, r):
+                e["postings"].sort(key=str)
         for m in [f["meta"], *(x["meta"] for x in f["postings"])]:
             m[:] = [[k, plain_text(v)] for k, v in m]
         if f["kind"] == "custom":
@@ -770,11 +774,12 @@ def cases_of(ledger: Path, cases: int, seed: int):
                         if n > 0:
                             s = (spent(tree, a) or {}).get(c, Decimal(0))
                             case["limits"].append([a, s, n - s, c])
-        case["export"] = export_of(filtered, not account and not advanced, not fl.load_errors,
+        case["export"] = export_of(filtered, not account and not advanced, [str(e.message) for e in fl.load_errors],
                                    o["plugin_processing_mode"] == "raw")
         for x in (case["journal"], case["of"]):
             if x is not None:
                 x["unordered"] = unordered
+        case["lists"]["unordered"] = unordered
     return {"today": str(today), "unread": 0, "cases": out}
 
 
@@ -844,10 +849,10 @@ def charts_differ(want: dict, have: list[dict]) -> str | None:
         if t["interval"] != want["interval"]:
             return f"by {t['interval']}, not {want['interval']}"
         rows = [r for r in t["rows"] if r[0] != "sums"]
-        rest = None
+        rests = set()
         for i, (key, group) in enumerate(t["columns"], 1):
-            if key == "rest":
-                rest = i
+            if key in ("rest", "other-income"):
+                rests.add(key)
                 continue
             fava = want[group or key]
             if len(fava) != len(rows):
@@ -859,11 +864,12 @@ def charts_differ(want: dict, have: list[dict]) -> str | None:
                     return f"a point on {row[0]}, not {day}"
         if t["kind"] == "flow" and any(Decimal(a[c][0]) for _, a in want["budget"]) != any(k == "budget" for k, _ in t["columns"]):
             return f"a budget in {c} on one side only"
-        if t["kind"] == "flow":  # the categories, with the rest, are all the expenses
+        if t["kind"] == "flow":  # the categories, with the rest, are all the expenses, and the sources all the income
             for row in rows:
-                parts = sum(Decimal(x[0]) for x, (k, _) in zip(row[4:], t["columns"][3:]) if k != "budget")
-                if abs(parts - Decimal(row[2][0])) > Decimal("1e-9") * max(1, abs(parts)):
-                    return f"{row[0]}: categories of {parts}, expenses of {row[2][0]}{'' if rest else ', nothing else'}"
+                for at, name, rest in ((2, "category", "rest"), (1, "source", "other-income")):
+                    parts = sum(Decimal(x[0]) for x, (k, _) in zip(row[4:], t["columns"][3:]) if k in (name, rest))
+                    if abs(parts - Decimal(row[at][0])) > Decimal("1e-9") * max(1, abs(parts)):
+                        return f"{row[0]}: {name} sums of {parts}, all of {row[at][0]}{'' if rest in rests else ', nothing else'}"
     return None
 
 
@@ -903,11 +909,11 @@ def held(entries) -> dict[str, str]:
     return {" ".join(k): str(n.normalize()) for k, n in sorted(lots.items()) if n}
 
 
-def export_of(filtered, whole: bool, sound: bool, raw: bool) -> dict:
+def export_of(filtered, whole: bool, said: list[str], raw: bool) -> dict:
     """What the exported journal must load to: the same lots when no transaction was left out, else that it parses."""
     from beancount.core import data
 
-    return {"held": held(filtered.entries) if whole else None, "sound": whole and sound and not filtered.date_range,
+    return {"held": held(filtered.entries) if whole else None, "sound": whole and not said and not filtered.date_range, "said": said,
             "count": sum(raw or not isinstance(e, data.Pad) for e in filtered.entries)}
 
 
@@ -932,7 +938,8 @@ def export_differs(want: dict, status: int, text: str, dest: Path) -> str | None
         return f"export: Beancount fails to load it: {dest.read_text()[:200]}"
     count, wrong, have, errors = json.loads(dest.read_text())
     # an account written before the option that renames its root, which only the whole file's options find wrong
-    wrong = [m for m in wrong if not m.startswith("Invalid account name")]
+    # or what is as wrong in the ledger
+    wrong = [m for m in wrong if not m.startswith("Invalid account name") and m not in want["said"]]
     errors = [m for m in errors if not m.startswith("File does not exist")]
     if wrong or count != want["count"]:
         return f"export: {want['count']} entries, {count} parsed: {wrong[:2]}"

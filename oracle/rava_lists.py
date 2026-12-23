@@ -223,7 +223,11 @@ def differ(want: dict, q: str, get) -> str | None:
     elif want["result"] != "undefined":
         if status != 200:
             return f"query: Rava gives {status}: {want['query']}"
-        if len(want["result"][1]) <= 5000 and (d := table(want["result"][1], rows(p, "result"), want["query"])):
+        names, fava = want["result"]
+        rava = rows(p, "result")
+        if want["unordered"]:  # what a balance runs through is in the order of a set (deviation 12)
+            fava, rava = ([[c for c, n in zip(r, names) if n != "balance"] for r in x] for x in (fava, rava))
+        if len(fava) <= 5000 and (d := table(fava, rava, want["query"])):
             return d
     _, p = page("prices", pair=want["pair"])
     listed = {n: cells for n, cells in p.lists.get("pairs", []) if n not in want["ties"] or n in want["prices"]}

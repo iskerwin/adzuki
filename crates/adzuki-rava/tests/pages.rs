@@ -652,3 +652,27 @@ fn a_changed_ledger_has_another_version() {
     );
     assert_ne!(first, get(&r, "/version"));
 }
+
+#[test]
+fn income_is_split_by_source() {
+    let l = Ledger::new(
+        "sources",
+        "2021-01-01 open Assets:Bank\n2021-01-01 open Income:Job:Pay\n2021-01-01 open Income:Interest\n\
+         2021-01-02 * \"a\"\n  Assets:Bank  100 EUR\n  Income:Job:Pay  -90 EUR\n  Income:Interest  -10 EUR\n",
+    );
+    let (_, html) = get(&l.rava(), "/income-statement/?time=2021");
+    for (source, total) in [("Income:Job", "90"), ("Income:Interest", "10")] {
+        assert!(
+            html.contains(&format!("data-key=\"source\" data-group=\"{source}\"")),
+            "{html}"
+        );
+        let sums = html
+            .split("<tfoot>")
+            .nth(1)
+            .unwrap()
+            .split("</tfoot>")
+            .next()
+            .unwrap();
+        assert!(sums.contains(&format!("data-n=\"{total}\"")), "{sums}");
+    }
+}

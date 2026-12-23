@@ -29,6 +29,8 @@ pub struct Book {
     /// The accounts one level under Expenses, those with the most postings first: a category keeps its place, and so
     /// its color, whatever a page's filters.
     pub categories: Vec<String>,
+    /// The same under Income.
+    pub sources: Vec<String>,
     pub title: String,
     /// The documents: each one's account and its file's whole path. Only these files are served.
     pub documents: Vec<(String, String)>,
@@ -91,7 +93,8 @@ impl Book {
             accounts,
             closed,
             operating_currencies,
-            categories: categories(&ledger),
+            categories: categories(&ledger, 4),
+            sources: categories(&ledger, 3),
             ledger,
         }
     }
@@ -138,8 +141,8 @@ fn known(ledger: &Parsed, accounts: &BTreeSet<String>) -> HashSet<String> {
     known
 }
 
-fn categories(ledger: &Parsed) -> Vec<String> {
-    let root = ledger.options.root_names()[4];
+fn categories(ledger: &Parsed, root: usize) -> Vec<String> {
+    let root = ledger.options.root_names()[root];
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut level = 1;
     let mut used: Vec<&str> = Vec::new();

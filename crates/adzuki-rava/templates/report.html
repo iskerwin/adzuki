@@ -6,7 +6,7 @@
 <div class="grid{% if flow %} flow{% endif %}">
 {% include "stats.html" %}
 {%- if points.len() > 0 %}
-<div class="card chart" id="chart" data-tiles="{{ w.tiles }}" data-rings="{{ w.rings }}" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
+<div class="card chart" id="chart" data-tiles="{{ w.tiles }}" data-rings="{{ w.rings }}" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-source="{{ w.by_source }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
 {%- for t in points %}
 <details class="figures"><summary>{{ w.figures }}{% if points.len() > 1 %} {{ t.currency }}{% endif %}</summary>
 <table class="points" data-kind="{{ t.kind }}" data-currency="{{ t.currency }}" data-interval="{{ t.interval }}"{% if t.booked %} data-booked{% endif %}>
@@ -23,7 +23,7 @@
 </details>
 {%- endfor %}
 </div>
-<div class="card" id="side" data-whole="{{ w.whole }}" data-expenses="{{ w.expenses }}" data-makeup="{{ w.assets_makeup }}" data-open="{{ w.open }}" hidden></div>
+<div class="card" id="side" data-whole="{{ w.whole }}" data-expenses="{{ w.expenses }}" data-income="{{ w.income }}" data-makeup="{{ w.assets_makeup }}" data-open="{{ w.open }}" hidden></div>
 {%- endif %}
 {%- if budgets.len() > 0 %}
 <div class="card budgets">

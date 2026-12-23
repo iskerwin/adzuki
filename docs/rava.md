@@ -48,7 +48,7 @@ Each has its own Done-when; together they are M5's.
 | Add entries, an entry's context, its source, upload and move a document | M5c | `adzuki-edit` |
 | Import | M5d | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
-| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b; done but for income stacked by account | Trees, interval totals, budgets |
+| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b, done | Trees, interval totals, budgets |
 | Export of the entries shown | M5b, done (deviation 41) | The printer |
 | Several ledgers and switching between them | M5b, done | `serve` takes one or more |
 | Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts, `default-page`, `language`, `auto-reload` | M5b, done but for `collapse-pattern` (deviation 42) | The entries and options |
@@ -63,7 +63,7 @@ Each has its own Done-when; together they are M5's.
   chart, and the accounts in cards. `adzuki report` takes the filters too (`--filter`, `--account-filter`), except on
   the reports made by queries over the whole ledger, which refuse them.
   - *Headline numbers*: the income statement's compare with the year, quarter or month before when the time is one.
-  - *Charts*: income, expenses and net profit; the expenses by category; what the expenses went on; the net worth; what
+  - *Charts*: income, expenses and net profit; the expenses by category and the income by source; what the expenses went on; the net worth; what
     the assets are in. Picking an interval shows its categories beside the chart, with a link to that interval's page.
     The script draws from the tables under "Figures", so every number is there without it. The interval is Fava's, or
     chosen by how long the period is. The seven categories with the most postings in the ledger have a color, the same
