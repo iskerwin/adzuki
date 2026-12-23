@@ -1,6 +1,6 @@
 <table class="tree" data-root="{{ s.account }}">
-<thead><tr data-account="{{ s.account }}" data-total><th scope="col" title="{{ s.account }}"><h2>{{ s.title }}</h2></th><td class="meter"></td>
-{%- for cell in s.total %}<td>{% if let Some(a) = cell %}{% include "amount.html" %}{% endif %}</td>{% endfor %}
+<thead><tr data-account="{{ s.account }}" data-total><th scope="col" title="{{ s.account }}"><h2>{% if let Some(h) = s.href %}<a href="{{ h }}">{{ s.title }}</a>{% else %}{{ s.title }}{% endif %}</h2></th><td class="meter"></td>
+{%- if s.stacked %}<td>{% for cell in s.total %}{% if let Some(a) = cell %}{% include "amount.html" %}{% endif %}{% endfor %}</td>{% else %}{% for cell in s.total %}<td>{% if let Some(a) = cell %}{% include "amount.html" %}{% endif %}</td>{% endfor %}{% endif %}
 {%- if s.gains %}<td>{% for cell in s.total %}{% if let Some(a) = cell %}{% include "gain.html" %}{% endif %}{% endfor %}</td>{% endif %}</tr></thead>
 <tbody>
 {%- for r in s.rows %}

@@ -1,6 +1,6 @@
 //! The ledger as the pages read it, loaded again when a file it reads changes on disk.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
@@ -20,6 +20,8 @@ pub struct Book {
     /// Every account opened or closed.
     pub accounts: BTreeSet<String>,
     pub closed: HashMap<String, Date>,
+    /// Those, the ones with postings, and every account above them: the ones with a page.
+    pub known: HashSet<String>,
     pub operating_currencies: Vec<String>,
     /// The accounts one level under Expenses, those with the most postings first: a category keeps its place, and so
     /// its color, whatever a page's filters.
@@ -61,6 +63,7 @@ impl Book {
                 .str("title")
                 .unwrap_or("Beancount")
                 .to_owned(),
+            known: known(&ledger, &accounts),
             accounts,
             closed,
             operating_currencies,
@@ -80,6 +83,23 @@ impl Book {
             .collect();
         years.into_iter().rev().collect()
     }
+}
+
+fn known(ledger: &Parsed, accounts: &BTreeSet<String>) -> HashSet<String> {
+    let mut known = HashSet::new();
+    let mut add = |a: &str| {
+        if !known.contains(a) {
+            known.extend(a.match_indices(':').map(|(i, _)| a[..i].to_owned()));
+            known.insert(a.to_owned());
+        }
+    };
+    accounts.iter().for_each(|a| add(a));
+    for d in &ledger.directives {
+        if let Kind::Transaction { postings, .. } = &d.kind {
+            postings.iter().for_each(|p| add(&p.account));
+        }
+    }
+    known
 }
 
 fn categories(ledger: &Parsed) -> Vec<String> {

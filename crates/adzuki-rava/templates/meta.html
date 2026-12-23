@@ -1,0 +1,1 @@
+{% if meta.len() > 0 %}<dl>{% for (k, t) in meta %}<div><dt>{{ k }}</dt><dd{% if t.href.is_some() %} class="web"{% endif %}>{% if let Some(h) = t.href %}<a href="{{ h }}" target="_blank" rel="noopener noreferrer">{{ t.text }}</a>{% else %}{{ t.text }}{% endif %}</dd></div>{% endfor %}</dl>{% endif %}

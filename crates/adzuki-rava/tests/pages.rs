@@ -236,3 +236,87 @@ fn a_ledger_of_a_year_is_shown_by_month() {
     let (_, html) = get(&l.rava(), "/income-statement/");
     assert!(html.contains("data-interval=\"month\""));
 }
+
+/// An account's page: its numbers have the sign its row has on a report, its postings the ledger's.
+#[test]
+fn an_account_has_its_entries() {
+    let l = Ledger::new("account", TEXT);
+    let r = l.rava();
+    let (status, html) = get(&r, "/account/Income:Pay/");
+    assert_eq!(status, 200);
+    let entry = html.split("data-kind=\"transaction\"").nth(1).unwrap();
+    assert!(entry.contains("data-n=\"1500\"") && entry.contains("\u{2212}1,500 EUR"));
+    // what the period opens with is in the balance, and nothing that came in
+    let (_, html) = get(&r, "/account/Assets:Bank/?time=2021");
+    let stat = |k: &str| {
+        let s = html.split(&format!("data-stat=\"{k}\"")).nth(1).unwrap();
+        s.split("data-n=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        [stat("balance"), stat("up"), stat("down")],
+        ["1485.155", "0", "14.845"]
+    );
+    assert_eq!(get(&r, "/account/Assets:Nowhere/").0, 404);
+    // an account above others is one too, whatever its name is written with
+    assert_eq!(get(&r, "/account/Assets%3ABank/?view=balances").0, 200);
+}
+
+/// Subaccounts that add up to nothing still have their rows.
+#[test]
+fn balances_that_cancel_out_are_shown() {
+    let extra = "2021-03-01 * \"move\"\n  Expenses:Food:Out  5 USD\n  Expenses:Food:In  -5 USD\n\
+                 2020-01-01 open Expenses:Food:Out\n2020-01-01 open Expenses:Food:In\n";
+    let l = Ledger::new("cancel", &format!("{TEXT}{extra}"));
+    let (_, html) = get(
+        &l.rava(),
+        "/account/Expenses:Food/?view=changes&time=2021-03",
+    );
+    assert!(html.contains("data-wide=\"Expenses:Food:Out\""), "{html}");
+}
+
+#[test]
+fn the_journal_is_paged_and_ordered() {
+    let many: String = (0..501)
+        .map(|i| format!("2021-03-01 * \"n{i}\"\n  Expenses:Food  1 EUR\n  Assets:Bank\n"))
+        .collect();
+    let l = Ledger::new("paged", &format!("{TEXT}{many}"));
+    let r = l.rava();
+    let count = |q: &str| {
+        get(&r, &format!("/journal/{q}"))
+            .1
+            .matches("data-entry=")
+            .count()
+    };
+    assert_eq!([count(""), count("?page=2"), count("?page=9")], [500, 8, 8]);
+    let (_, html) = get(&r, "/journal/?order=asc");
+    assert!(
+        html.split("data-entry=\"")
+            .nth(1)
+            .unwrap()
+            .starts_with("0\"")
+    );
+}
+
+/// A payee leads to its entries, whatever is in its name.
+#[test]
+fn a_payee_filters_itself() {
+    let extra =
+        "2021-03-01 * \"A (b) \\\"c\\\" + d\" \"x\"\n  Expenses:Food  1 EUR\n  Assets:Bank\n";
+    let l = Ledger::new("payee", &format!("{TEXT}{extra}"));
+    let r = l.rava();
+    let (_, html) = get(&r, "/journal/");
+    let link = html.split("class=\"payee\"><a href=\"").nth(1).unwrap();
+    let link = link.split('"').next().unwrap().replace("&#38;", "&");
+    let (status, html) = get(&r, &link);
+    assert_eq!(
+        (status, html.matches("data-entry=").count()),
+        (200, 1),
+        "{link}"
+    );
+}

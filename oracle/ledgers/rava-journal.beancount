@@ -1,0 +1,54 @@
+; Rava's journals: every kind of directive, failed checks, lots, flags, metadata, awkward text, an account's journal without its subaccounts
+option "title" "Every <kind>"
+option "operating_currency" "EUR"
+plugin "beancount.plugins.unrealized" "Unrealized"
+2019-01-01 custom "fava-option" "account-journal-include-children" "false"
+2019-01-01 commodity FUND
+  name: "A fund & more"
+2019-01-01 open Assets:Bank EUR
+  bank-id: "x<y>"
+2019-01-01 open Assets:Bank:儲蓄
+2019-01-01 open Assets:Shares
+2019-01-01 open Liabilities:Card
+2019-01-01 open Income:Pay
+2019-01-01 open Expenses:Food
+2019-01-01 open Equity:Start
+2019-01-01 event "home" "Berlin \"Mitte\""
+2019-01-02 pad Assets:Bank Equity:Start
+2019-01-05 balance Assets:Bank  1000.00 EUR
+2019-02-01 * "A \"quoted\" <b>shop</b>" "lunch & 'tea'" #trip #food ^bill-1
+  receipt: "https://example.com/a?b=1&c=2"
+  day: 2019-02-03
+  amount: 12.50 EUR
+  count: 1234.500
+  good: TRUE
+  empty:
+  Expenses:Food  12.50 EUR
+    who: "me"
+  ! Liabilities:Card  -12.50 EUR
+2019-02-10 ! "Fund" "buy"
+  Assets:Shares  10 FUND {10.50 EUR, "first"}
+  Assets:Shares  2.500 FUND {11.00 EUR}
+  Assets:Bank  -132.50 EUR
+2019-03-01 price FUND 12.00 EUR
+2019-03-02 * "Fund" "sell"
+  Assets:Shares  -4 FUND {10.50 EUR, "first"} @ 12.00 EUR
+  Assets:Bank:儲蓄  48.00 EUR
+  Income:Pay  -6.00 EUR
+2019-03-10 * "Exchange"
+  Assets:Bank:儲蓄  100.00 USD @ 0.90 EUR
+  Assets:Bank  -90.00 EUR
+2019-03-31 note Assets:Bank "called <them>" #trip
+2019-04-01 balance Liabilities:Card  -20.00 EUR
+2019-04-02 custom "budget" Expenses:Food "monthly" 100.00 EUR
+2019-04-03 query "all" "SELECT 1"
+2020-01-15 * "Work" "pay"
+  Assets:Bank  2000.00 EUR
+  Income:Pay
+2020-02-01 * "Food \\ (more)" ""
+  Expenses:Food  30.00 EUR
+  Liabilities:Card
+2020-03-01 * "pay the card"
+  Liabilities:Card  42.50 EUR
+  Assets:Bank
+2020-04-01 close Liabilities:Card

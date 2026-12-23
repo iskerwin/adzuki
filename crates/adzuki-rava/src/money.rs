@@ -40,6 +40,11 @@ impl Precisions {
     }
 }
 
+/// A number with all its digits, as it is written.
+pub fn exact(n: Decimal) -> String {
+    group(&n.to_fixed())
+}
+
 /// Python's `int()` of a metadata value.
 fn integer(v: &MetaValue) -> Option<i32> {
     match v {

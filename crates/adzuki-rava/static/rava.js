@@ -6,8 +6,8 @@
 // the accounts opened or folded by hand; the others are folded
 const KEY = "rava-open";
 const chosen = new Map(JSON.parse(localStorage.getItem(KEY) ?? "[]"));
-const keyOf = (row) => row.dataset.account ?? `:${row.dataset.other}`;
-const isOpen = (row) => chosen.get(keyOf(row)) ?? false;
+const keyOf = (row) => row.dataset.account ?? (row.dataset.wide ? `=${row.dataset.wide}` : `:${row.dataset.other}`);
+const isOpen = (row) => chosen.get(keyOf(row)) ?? "open" in row.dataset;
 
 // hides the rows under a folded account
 function show(tbody) {
@@ -34,13 +34,13 @@ for (const row of document.querySelectorAll("tr[data-parent]")) {
   });
   row.cells[0].prepend(button);
 }
-document.querySelectorAll(".tree tbody, .others tbody").forEach(show);
+document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(show);
 
 const form = document.querySelector("form");
 form.querySelector("button").classList.add("quiet");
 form.addEventListener("change", () => form.requestSubmit());
 
-// ── drawing ──
+// ── the journal ──
 
 const html = (tag, cls = "", ...kids) => {
   const e = document.createElement(tag);
@@ -48,6 +48,58 @@ const html = (tag, cls = "", ...kids) => {
   e.append(...kids);
   return e;
 };
+
+const journal = document.querySelector(".journal");
+if (journal) {
+  const bar = document.querySelector(".show"), words = bar.dataset;
+  const entries = [...journal.tBodies], inside = entries.filter((b) => b.rows.length > 1);
+  const open = (body, on) => {
+    body.rows[1].hidden = !on;
+    body.querySelector("th button").setAttribute("aria-expanded", String(on));
+  };
+  for (const body of inside) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", words.details);
+    body.rows[0].querySelector("th").prepend(button);
+    body.rows[0].addEventListener("click", (e) => {
+      if (!e.target.closest("a") && !String(getSelection())) open(body, body.rows[1].hidden);
+    });
+  }
+  // what is chosen here stays chosen: the kinds of entries hidden, and whether each shows its postings
+  const kept = JSON.parse(localStorage.getItem("rava-journal") ?? '{"hidden":["opened"],"details":false}');
+  const keep = () => localStorage.setItem("rava-journal", JSON.stringify(kept));
+  const box = html("div", "tabs");
+  const toggle = (name, on, go) => {
+    const b = html("button", "", name);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", () => {
+      const now = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", String(now));
+      go(now);
+      keep();
+    });
+    return b;
+  };
+  const groups = ["transactions", "pending", "flagged", "checks", "notes", "documents", "other", "opened"]
+    .filter((g) => entries.some((b) => b.dataset.group === g));
+  const filter = () => entries.forEach((b) => { b.hidden = groups.length > 1 && kept.hidden.includes(b.dataset.group); });
+  if (groups.length > 1) {
+    box.append(...groups.map((g) => toggle(words[g], !kept.hidden.includes(g), (on) => {
+      kept.hidden = kept.hidden.filter((x) => x !== g).concat(on ? [] : [g]);
+      filter();
+    })));
+  }
+  const all = (on) => { kept.details = on; inside.forEach((b) => open(b, on)); };
+  if (inside.length) bar.prepend(html("div", "tabs", toggle(words.details, kept.details, all)));
+  bar.prepend(box);
+  filter();
+  all(kept.details);
+}
+
+// ── drawing ──
+
 const svg = (tag, at = {}, ...kids) => {
   const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(at)) e.setAttribute(k, v);
@@ -93,7 +145,7 @@ function frame(w, h, lo, hi, names) {
     root.append(svg("line", { x1: PAD.l, x2: w - PAD.r, y1: y(t), y2: y(t), class: t === 0 ? "zero" : "grid-line" }));
     root.append(svg("text", { x: PAD.l - 8, y: y(t) + 4, "text-anchor": "end" }, short(t)));
   }
-  const band = (w - PAD.l - PAD.r) / names.length;
+  const band = (w - PAD.l - PAD.r) / Math.max(1, names.length);
   const x = (i) => PAD.l + band * (i + 0.5);
   const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / 68));
   names.forEach((s, i) => {
@@ -143,7 +195,7 @@ function read(table) {
     key: th.dataset.key, name: th.textContent, cls: th.dataset.key === "category" ? th.className : th.dataset.key,
   }));
   const points = [...table.tBodies[0].rows].map((tr) => ({
-    name: tr.dataset.point, href: tr.querySelector("a").href, cells: [...tr.cells].slice(1).map(cell),
+    name: tr.dataset.point, href: tr.querySelector("a")?.href, cells: [...tr.cells].slice(1).map(cell),
   }));
   const sums = table.tFoot ? [...table.tFoot.rows[0].cells].slice(4).map(cell) : [];
   // income as a positive number, whichever way the ledger shows it
@@ -303,9 +355,90 @@ function plot(draw) {
 
 const card = document.getElementById("chart");
 const side = document.getElementById("side");
-if (card) {
-  const all = [...card.querySelectorAll(".points")].map(read).filter((d) => d.points.length);
-  if (all.length) start(all);
+// an account: its balance as it changed, day by day, and its change in each interval
+function track([balance, change]) {
+  let c = 0, view = 0;
+  const tools = html("div", "tools");
+  // the points there is a number at
+  const of = (d) => d.points.map((p) => ({ ...p, cells: [p.cells[c]] }));
+  const chart = plot((w, h) => (view ? drawBars(of(change), change.columns[c].name, w, h)
+    : drawSteps(of(balance).filter((p) => p.cells[0].text), balance.columns[c].name, w, h)));
+  tools.append(tabs([card.dataset.balance, card.dataset.change], 0, (i) => { view = i; chart.again(); }));
+  if (balance.columns.length > 1) tools.append(tabs(balance.columns.map((x) => x.name), 0, (i) => { c = i; chart.again(); }));
+  card.prepend(tools, chart.box);
+  chart.again();
+}
+
+const dayOf = (s) => Date.parse(`${s}T00:00:00Z`) / 864e5;
+function drawSteps(points, name, w, h) {
+  const root = () => svg("svg", { width: w, height: h });
+  if (!points.length) return root();
+  const v = points.map((p) => p.cells[0].n), t = points.map((p) => dayOf(p.name));
+  const f = frame(w, h, Math.min(0, ...v) * 1.05, Math.max(0, ...v) * 1.05, []);
+  const from = t[0], span = Math.max(1, t.at(-1) - from), wide = w - PAD.l - PAD.r - 8;
+  const x = (day) => PAD.l + ((day - from) / span) * wide;
+  const marks = Math.max(2, Math.min(7, Math.floor(wide / 90)));
+  if (t.length > 1) {
+    for (let i = 0; i < marks; i++) {
+      const day = from + (span * i) / (marks - 1), s = new Date(Math.round(day) * 864e5).toISOString();
+      f.root.append(svg("text", { x: x(day), y: h - 6, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, s.slice(0, span > 200 ? 7 : 10)));
+    }
+  }
+  const path = points.map((p, i) => (i ? `H${x(t[i])}V${f.y(v[i])}` : `M${x(t[0])},${f.y(v[0])}`)).join("");
+  const cross = svg("line", { y1: PAD.t, y2: h - PAD.b, class: "cross", visibility: "hidden" });
+  const dot = svg("circle", { r: 4, class: "dot worth" });
+  const last = points.length - 1;
+  let at = last;
+  const put = (i) => {
+    at = i;
+    dot.setAttribute("cx", x(t[i]));
+    dot.setAttribute("cy", f.y(v[i]));
+    cross.setAttribute("x1", x(t[i]));
+    cross.setAttribute("x2", x(t[i]));
+  };
+  put(last);
+  f.root.append(svg("path", { d: `${path}V${f.y(0)}H${x(from)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
+  // one place to point at: the day before the pointer that changed it, or the arrow keys
+  const hit = svg("rect", { x: PAD.l, y: 0, width: wide + 8, height: h - PAD.b, class: "hit", tabindex: 0, role: "slider", "aria-label": name, "aria-valuemin": 0, "aria-valuemax": last });
+  const say = (i, px, py) => {
+    put(i);
+    cross.setAttribute("visibility", "visible");
+    const text = points[i].cells[0].text;
+    hit.setAttribute("aria-valuenow", i);
+    hit.setAttribute("aria-valuetext", `${points[i].name} ${text}`);
+    const b = f.root.getBoundingClientRect();
+    showTip(points[i].name, [["worth", name, text]], px ?? b.left + x(t[i]), py ?? b.top + f.y(v[i]));
+  };
+  const leave = () => { hideTip(); put(last); cross.setAttribute("visibility", "hidden"); };
+  hit.addEventListener("pointermove", (e) => {
+    const day = from + ((e.clientX - f.root.getBoundingClientRect().left - PAD.l) / wide) * span;
+    let lo = 0, hi = last;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t[m] <= day) lo = m; else hi = m - 1; }
+    say(lo, e.clientX, e.clientY);
+  });
+  hit.addEventListener("pointerleave", leave);
+  hit.addEventListener("focus", () => say(at));
+  hit.addEventListener("blur", leave);
+  hit.addEventListener("keydown", (e) => {
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    say(Math.max(0, Math.min(last, to)));
+  });
+  f.root.append(hit);
+  return f.root;
+}
+
+// a bar for each interval; one leads to that interval's page
+function drawBars(points, name, w, h) {
+  const v = points.map((p) => p.cells[0].n || 0);
+  const f = frame(w, h, Math.min(0, ...v) * 1.05, Math.max(0, ...v) * 1.05, points.map((p) => label(p.name)));
+  const width = Math.min(36, f.band * 0.56);
+  v.forEach((n, i) => {
+    if (n) f.root.append(svg("path", { d: bar(f.x(i) - width / 2, width, f.y(0) - Math.sign(n), f.y(n)), class: `fill ${n > 0 ? "income" : "expenses"}` }));
+  });
+  targets(f, points, (p) => [p.name, [["", name, p.cells[0].text || "0"]]], { pick: (i) => { location.href = points[i].href; } });
+  return f.root;
 }
 
 function start(all) {
@@ -361,4 +494,10 @@ function start(all) {
 }
 function expensesRoot() {
   return document.querySelector(".tree").dataset.root;
+}
+
+if (card) {
+  const all = [...card.querySelectorAll(".points")].map(read).filter((d) => d.points.length);
+  if (all[0]?.kind === "balance") track(all);
+  else if (all.length) start(all);
 }

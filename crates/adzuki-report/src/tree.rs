@@ -3,13 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use adzuki_core::data::{Directive, Kind, Maybe, PostingCost};
+use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_query::render::json_string;
 
 use adzuki_syntax::options::Options;
 
-use crate::inventory::{Balance, Conversion, Totals};
+use crate::inventory::{Balance, Conversion, Totals, add_posting};
 use crate::prices::Prices;
 
 #[derive(Default)]
@@ -29,6 +29,13 @@ fn parent(name: &str) -> &str {
     name.rsplit_once(':').map_or("", |(p, _)| p)
 }
 
+/// Whether `account` is `root` or one of its subaccounts.
+pub fn is_under(account: &str, root: &str) -> bool {
+    account
+        .strip_prefix(root)
+        .is_some_and(|r| r.is_empty() || r.starts_with(':'))
+}
+
 impl Tree {
     /// From entries, as Fava builds it: opened accounts first made, then each account's postings summed and added
     /// in name order.
@@ -43,25 +50,30 @@ impl Tree {
                 Kind::Open { account, .. } => t.make(account),
                 Kind::Transaction { postings, .. } => {
                     for p in postings {
-                        let b = balances.entry(p.account.clone()).or_default();
-                        if let Some(u) = &p.units
-                            && let (Maybe::Some(n), Maybe::Some(c)) = (&u.number, &u.currency)
-                        {
-                            let cost = match &p.cost {
-                                Some(PostingCost::Cost(c)) => Some(c),
-                                _ => None,
-                            };
-                            b.add(&(c.clone(), cost.cloned()), *n);
-                        }
+                        add_posting(balances.entry(p.account.clone()).or_default(), p);
                     }
                 }
                 _ => {}
             }
         }
-        for (name, b) in balances {
-            t.insert(&name, &b);
-        }
+        t.fill(&balances);
         t
+    }
+
+    /// From each account's own balance.
+    pub(crate) fn of(balances: &BTreeMap<String, Balance>) -> Self {
+        let mut t = Self {
+            nodes: HashMap::new(),
+        };
+        t.make("");
+        t.fill(balances);
+        t
+    }
+
+    fn fill(&mut self, balances: &BTreeMap<String, Balance>) {
+        for (name, b) in balances {
+            self.insert(name, b);
+        }
     }
 
     /// `get(name, insert=True)`: the account and its parents, made if missing.

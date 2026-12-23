@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="{{ w.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% for l in shell.above %}{{ l.name }}:{% endfor %}{{ shell.heading }} · {{ shell.title }}</title>
+<link rel="stylesheet" href="/static/rava.css">
+<script src="/static/rava.js" defer></script>
+</head>
+<body>
+<header>
+<p class="ledger">{{ shell.title }}</p>
+{%- for g in shell.nav %}
+<nav aria-label="{{ g.name }}">
+<p>{{ g.name }}</p>
+{%- for l in g.links %}
+<a href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}</a>
+{%- endfor %}
+</nav>
+{%- endfor %}
+{%- if shell.errors > 0 %}
+<p class="errors">{{ shell.errors }} {{ w.errors }}</p>
+{%- endif %}
+</header>
+<main>
+<form action="{{ shell.path }}" method="get">
+<h1>{% for l in shell.above %}<a href="{{ l.href }}">{{ l.name }}</a>:<wbr>{% endfor %}{{ shell.heading }}</h1>
+{%- for (k, v) in shell.hidden %}
+<input type="hidden" name="{{ k }}" value="{{ v }}">
+{%- endfor %}
+<div class="when">
+{%- if let Some(h) = shell.before %}<a href="{{ h }}" aria-label="{{ w.previous }}">‹</a>{% endif -%}
+<input name="time" value="{{ shell.time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}"{% if let Some(r) = shell.range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
+{%- if let Some(h) = shell.after %}<a href="{{ h }}" aria-label="{{ w.next }}">›</a>{% endif -%}
+</div>
+<select name="conversion" aria-label="{{ w.conversion }}">
+{%- for c in shell.conversions %}
+<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
+{%- endfor %}
+</select>
+<input name="account" value="{{ shell.account }}" placeholder="{{ w.account }}" aria-label="{{ w.account }}" list="accounts" autocomplete="off" spellcheck="false">
+<input name="filter" value="{{ shell.filter }}" placeholder="{{ w.filter }}" aria-label="{{ w.filter }}" autocomplete="off" spellcheck="false">
+{%- if shell.intervals.len() > 0 %}
+<select name="interval" aria-label="{{ w.interval }}">
+{%- for c in shell.intervals %}
+<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
+{%- endfor %}
+</select>
+{%- endif %}
+<button>{{ w.apply }}</button>
+<datalist id="times">{% for y in shell.years %}<option value="{{ y }}"></option>{% endfor %}</datalist>
+<datalist id="accounts">{% for a in shell.accounts %}<option value="{{ a }}"></option>{% endfor %}</datalist>
+</form>
+{%- if shell.unread.len() > 0 %}
+<div class="problem" role="alert">
+<p>{{ w.incomplete }}</p>
+<ul>
+{%- for p in shell.unread %}
+<li>{{ p }}</li>
+{%- endfor %}
+</ul>
+</div>
+{%- else if let Some(p) = shell.problem %}
+<p class="problem" role="alert">{{ p }}</p>
+{%- else %}
+{% block content %}{% endblock %}
+{%- endif %}
+</main>
+</body>
+</html>

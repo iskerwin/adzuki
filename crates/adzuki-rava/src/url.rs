@@ -1,5 +1,10 @@
 //! Query strings, as HTML forms write them.
 
+/// A part of a path, where `+` is itself.
+pub fn path_part(s: &str) -> String {
+    decode(&s.replace('+', "%2B"))
+}
+
 fn decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -19,11 +24,11 @@ fn decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+        if b.is_ascii_alphanumeric() || b"-_.~:".contains(&b) {
             out.push(b as char);
         } else {
             let _ = write!(out, "%{b:02X}");

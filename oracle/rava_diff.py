@@ -7,7 +7,10 @@ for the income statement, the balance sheet and the trial balance with random ti
 conversions and intervals, and reads the numbers out of the HTML, each exactly and as it is rounded: which accounts are
 shown and in which order, at market value the gains, the currencies without a column, the headline numbers and their
 change since the period before, and the points of the charts. Fava's come from its Python API: its filtered ledger, its
-trees, its charts, its `format_decimal`; what Rava shows of them is written here from docs/rava.md. A filter Fava refuses must be refused (400), with no numbers. Exit status: 0 when nothing differs.
+trees, its charts, its `format_decimal`; what Rava shows of them is written here from docs/rava.md.
+It asks for the journal and a random account's page too (its journal, changes or balances by interval, either order, any
+page), and reads every entry (its text, tags, links, metadata, postings, change and balance), the headline numbers, the
+charts' points and the accounts by interval. A filter Fava refuses must be refused (400), with no numbers. Exit status: 0 when nothing differs.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from diff_corpus import ledgers, unread
 from filter_cases import filters
 from report_diff import conversions, periods
 
+PER_PAGE = 500  # entries on a page of a journal
 PAGES = ("income-statement", "balance-sheet", "trial-balance")
 
 
@@ -289,6 +293,359 @@ class Fava:
         return [v, self.shown(v, c)]
 
 
+class Listed(HTMLParser):
+    """What the journal and an account's page show: `entries` (dicts), the `total` of them, `stats`, the charts'
+    `points` by kind (`[name, [[exact, shown] or None by currency]]`), and the accounts by interval (`columns`, `wide`:
+    `[account, own, [[currency, exact, shown]] by column]`)."""
+
+    FIELDS = ("payee", "of", "text", "mark", "posting", "units", "cost", "price")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entries: list[dict] = []
+        self.total = 0
+        self.stats: dict[str, list] = {}
+        self.points: dict[str, list] = {}
+        self.currencies: list[str] = []
+        self.columns: list[str] = []
+        self.wide: list = []
+        self.table = ""
+        self.amounts: list = []
+        self.into = None  # called with the text that follows
+        self.spans: list = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = a.get("class", "")
+        if tag == "table":
+            self.table = cls
+            if cls == "journal":
+                self.total = int(a["data-total"])
+            elif cls == "points":
+                self.rows = self.points.setdefault(a["data-kind"], [])
+                self.interval, self.currencies = a["data-interval"], []
+        elif tag == "div" and "data-stat" in a:
+            self.table, self.amounts = "stats", self.stats.setdefault(a["data-stat"], [])
+        elif tag == "small":
+            self.amounts = self.stats.setdefault("before", [])
+        elif self.table == "journal":
+            self.entry(tag, a, cls)
+        elif self.table == "points":
+            if tag == "th" and a["scope"] == "col":
+                self.into = self.currencies.append
+            elif tag == "tr" and "data-point" in a:
+                self.rows.append([a["data-point"], []])
+            elif tag == "td" and self.rows:
+                self.rows[-1][1].append([a["data-n"], ""] if "data-n" in a else None)
+                if "data-n" in a:
+                    self.into = self.adder(self.rows[-1][1][-1], 1)
+        elif self.table == "wide":
+            if tag == "th" and a["scope"] == "col":
+                self.columns.append("")
+                self.into = self.adder(self.columns, -1)
+            elif tag == "tr" and "data-wide" in a:
+                self.wide.append([a["data-wide"], "data-own" in a, []])
+            elif tag == "td" and self.wide:
+                self.amounts = []
+                self.wide[-1][2].append(self.amounts)
+        if tag == "span" and "data-n" in a and self.table in ("stats", "wide", "journal"):
+            self.amounts.append([a["data-currency"], a["data-n"], ""])
+            self.into = self.adder(self.amounts[-1], 2)
+        if tag == "span":
+            self.spans.append(cls)
+        elif tag == "i" and self.table in ("stats", "wide", "journal") and self.spans[-1:] == ["n"]:
+            self.into = None  # the currency beside a number
+
+    def entry(self, tag, a, cls):
+        e = self.entries[-1] if self.entries else None
+        if tag == "tbody":
+            self.entries.append({"index": int(a["data-entry"]), "kind": a["data-kind"], "date": "", "flag": "", "payee": "",
+                                 "text": "", "of": [], "mark": [], "checked": [], "off": [], "change": [], "balance": [],
+                                 "postings": [], "meta": []})
+        elif tag == "td" and cls in ("date", "flag"):
+            self.into = self.adder(e, cls)
+        elif tag == "td" and cls in ("change", "balance"):
+            self.amounts = e[cls]
+        elif tag == "span" and cls in ("checked", "off"):
+            self.amounts = e[cls]
+        elif cls in ("payee", "text"):
+            self.into = self.adder(e, cls)
+        elif cls in ("of", "mark"):
+            e[cls].append("")
+            self.into = self.adder(e[cls], -1)
+        elif tag == "li":
+            e["postings"].append({"flag": "", "posting": "", "units": "", "cost": "", "price": "", "meta": []})
+            self.meta = e["postings"][-1]["meta"]
+        elif tag == "i" and e["postings"] and self.spans[-1:] != ["n"]:
+            self.into = self.adder(e["postings"][-1], "flag")
+        elif cls in ("posting", "units", "cost", "price"):
+            self.into = self.adder(e["postings"][-1], cls)
+        elif tag == "tr" and e:
+            self.meta = e["meta"]
+        elif tag == "dt":
+            self.meta.append(["", ""])
+            self.into = self.adder(self.meta[-1], 0)
+        elif tag == "dd":
+            self.into = self.adder(self.meta[-1], 1)
+
+    @staticmethod
+    def adder(holder, key):
+        def add(text):
+            holder[key] += text
+        return add
+
+    def handle_data(self, data):
+        if self.into:
+            self.into(data)
+
+    def handle_endtag(self, tag):
+        if tag == "span" and self.spans:
+            self.spans.pop()
+        if tag not in ("a", "wbr"):
+            self.into = None
+
+
+def number(s: str) -> str:
+    return s.replace(",", "").replace("\u2212", "-").strip()
+
+
+def same(rows: list) -> list:
+    """Amounts `[currency, exact, shown]` as compared: by currency, any zero alike."""
+    return sorted([c, "0" if not Decimal(n) else str(Decimal(n)), number(t)] for c, n, t in rows)
+
+
+class Entries:
+    """What Fava's journals, account charts and interval balances make on Rava's journal and account pages."""
+
+    def __init__(self, fava: Fava) -> None:
+        self.fava, self.fl, self.filtered = fava, fava.fl, fava.filtered
+
+    def amounts(self, b, account: str) -> list:
+        return [[c, str(v), self.fava.shown(v, c)] for c, n in b.items() for v in [self.fava.turn(n, account)]]
+
+    def entry(self, index: int, e, account: str | None) -> dict:
+        from beancount.core import data
+        from fava.template_filters import basename, meta_items
+
+        kind = type(e).__name__.lower()
+
+        def amount(a) -> str:
+            return "" if a is None else f"{a.number:f} {a.currency}"
+
+        def meta(m) -> list:
+            say = {True: "TRUE", False: "FALSE", None: ""}
+            return [[k, say[v] if v is None or isinstance(v, bool) else amount(v) if isinstance(v, data.Amount) else str(v)]
+                    for k, v in meta_items(m)]
+        out = {"index": index, "kind": kind, "date": str(e.date), "flag": "", "payee": "", "text": "", "of": [], "mark": [],
+               "checked": [], "off": [], "postings": [], "meta": meta(e.meta)}
+        if kind in ("transaction", "note", "document"):
+            out["mark"] = [f"#{t}" for t in sorted(e.tags or ())] + [f"^{x}" for x in sorted(e.links or ())]
+        if kind == "transaction":
+            out |= {"flag": e.flag, "payee": e.payee or "", "text": e.narration or ""}
+            for p in e.postings:
+                cost = p.cost and f"{p.cost.number:f} {p.cost.currency}" + (f", {p.cost.date}" if p.cost.date else "") + (
+                    f', "{p.cost.label}"' if p.cost.label else "")
+                out["postings"].append({"flag": p.flag or "", "posting": p.account, "units": amount(p.units), "cost": cost or "",
+                                        "price": amount(p.price), "meta": meta(p.meta)})
+        elif kind in ("open", "close", "note", "document"):
+            out["of"] = [e.account]
+            out["text"] = e.comment if kind == "note" else basename(e.filename) if kind == "document" else ""
+        elif kind == "balance":
+            out["of"] = [e.account]
+            for key, a in (("checked", e.amount), ("off", e.diff_amount)):
+                if a is not None:
+                    n = self.fava.turn(a.number, e.account) if account is not None else a.number
+                    out[key] = [[a.currency, str(n), self.fava.shown(n, a.currency)]]
+        elif kind == "pad":
+            out["of"] = [e.account, e.source_account]
+        elif kind == "event":
+            out["text"] = f"{e.type}: {e.description}"
+        elif kind == "query":
+            out["text"] = e.name
+        elif kind == "commodity":
+            out["text"] = e.currency
+        elif kind == "custom":
+            values = [(v.dtype, meta({"x": v.value})[0][1]) for v in e.values or ()]
+            account_type = "<AccountDummy>"
+            out["of"] = [v for t, v in values if str(t) == account_type]
+            out["text"] = " ".join([e.type, *(v for t, v in values if str(t) != account_type)])
+        return out
+
+    def slice(self, entries: list, page: int, oldest: bool) -> list:
+        page = min(page, max(1, -(-len(entries) // PER_PAGE)))
+        return (entries if oldest else entries[::-1])[(page - 1) * PER_PAGE:page * PER_PAGE]
+
+    def journal(self, page: int, oldest: bool) -> dict:
+        from fava.core.inventory import CounterInventory
+
+        entries = list(enumerate(self.filtered.entries_without_prices))
+        rows = []
+        for i, e in self.slice(entries, page, oldest):
+            moved: dict[str, Decimal] = {}
+            for p in getattr(e, "postings", ()):
+                one = CounterInventory()
+                one.add_position(p)
+                for c, n in self.fava.c.apply(one, self.fl.prices, e.date).items():
+                    if n > 0:
+                        moved[c] = moved.get(c, Decimal(0)) + n
+            rows.append(self.entry(i, e, None) | {"change": [[c, str(n), self.fava.shown(n, c)] for c, n in moved.items()],
+                                                  "balance": []})
+        return {"entries": rows, "total": len(entries)}
+
+    def account(self, name: str, view: str, page: int, oldest: bool, before) -> dict | None:
+        from fava.util.date import get_interval
+
+        fl, c = self.fl, self.fava.c
+        lines = fl.account_journal(self.filtered, name, c, with_children=self.fava.f.account_journal_include_children)
+        everything = fl.account_journal(self.filtered, name, c, with_children=True)
+        node = self.fava.node(self.filtered.root_tree.get(name))
+        used = {a for e in fl.all_entries for p in getattr(e, "postings", ()) for a in [p.account]} | {
+            e.account for e in fl.all_entries if type(e).__name__ in ("Open", "Close")}
+        if not any(a == name or a.startswith(name + ":") for a in used) and not lines and not node.children and not node.has_txns:
+            return None
+        out: dict = {"entries": [], "total": 0, "stats": {}, "columns": [], "wide": []}
+        turned = self.fava.sign(name) == -1
+        # what came and went, without what the period opens with
+        up, down, net = {}, {}, {}
+        begin = self.filtered.date_range and self.filtered.date_range.begin
+        for _, e, change, _ in everything:
+            if begin and e.date < begin:
+                continue
+            for x, n in change.items():
+                n = -n if turned else n
+                net[x] = net.get(x, Decimal(0)) + n
+                into, n = (up, n) if n > 0 else (down, -n)
+                into[x] = into.get(x, Decimal(0)) + n
+        balance = {x: -n if turned else n for x, n in node.balance_children.items()}
+        if name.split(":")[0] in self.fava.roots[3:]:
+            stats = {"total": balance}
+            if before is not None:
+                old = Fava(fl, before, "at_cost", self.fava.wanted)
+                old.c = c
+                t = old.node(before.root_tree.get(name)).balance_children
+                stats["before"] = {x: self.fava.turn(node.balance_children.get(x, Decimal(0)) - t.get(x, Decimal(0)), name)
+                                   for x in {*node.balance_children.keys(), *t.keys()}}
+        else:
+            stats = {"balance": balance, "up": up, "down": down} | ({"change": net} if begin else {})
+        out["stats"] = {k: [[x, str(n), self.fava.shown(n, x)] for x, n in v.items() if n] for k, v in stats.items()}
+        charts = fl.charts
+        point = lambda p: [str(p.date), {x: [str(n), self.fava.shown(n, x)] for x, v in p.balance.items()  # noqa: E731
+                                         for n in [-v if turned else v]}]
+        out["balances"] = [point(p) for p in charts.linechart(self.filtered, name, c)]
+        interval = get_interval(self.fava.wanted, self.fava.f.fiscal_year_end)
+        try:
+            out["changes"] = [point(p) for p in charts.interval_totals(self.filtered, interval, name, c)]
+            trees, ranges = fl.interval_balances(self.filtered, interval, name, accumulate=view == "balances")
+        except Exception:  # noqa: BLE001 - Fava raises (deviation 20): Rava has none
+            out["changes"], trees, ranges = [], [], []
+        if view:
+            trees, ranges = trees[:100], ranges[:100]
+            nodes = [t.get(name).serialise(c, fl.prices, r.end_inclusive, with_cost=False) for t, r in zip(trees, ranges)]
+            out["columns"] = [str(r.begin) for r in ranges]
+            cells: dict[tuple[str, bool], list] = {}
+
+            def put(n, i: int) -> None:
+                for own, b in ((False, n.balance_children), (True, n.balance)):
+                    if b and (not own or n.children):
+                        cells.setdefault((n.account, own), [[] for _ in nodes])[i] = self.amounts(b, name)
+                for x in n.children:
+                    put(x, i)
+            for i, n in enumerate(nodes):
+                put(n, i)
+            for a, _ in list(cells):  # an account whose subaccounts add up to nothing is there for them
+                while a != name:
+                    a = a.rsplit(":", 1)[0]
+                    cells.setdefault((a, False), [[] for _ in nodes])
+            shown = {a for a, _ in cells}
+            out["wide"] = [[a, own, v] for (a, own), v in cells.items()
+                           if not own or any(x.startswith(a + ":") for x in shown)]
+        else:
+            out["entries"] = [self.entry(i, e, name) | {"change": self.amounts(ch, name), "balance": self.amounts(b, name)}
+                              for i, e, ch, b in self.slice(lines, page, oldest)]
+            out["total"] = len(lines)
+        return out
+
+
+def listed_differ(want: dict | None, status: int, html: str) -> str | None:
+    if want is None:
+        return None if status == 404 and "data-n" not in html else f"an unknown account gives {status}"
+    if status != 200:
+        return f"Rava gives {status}"
+    p = Listed()
+    p.feed(html)
+    if len(p.entries) != len(want["entries"]) or p.total != want["total"]:
+        return f"{len(want['entries'])} of {want['total']} entries in Fava, {len(p.entries)} of {p.total} in Rava"
+    if want["unordered"]:
+        # deviation 12: these plugins open, close and check accounts in the order of a set, and pads then pad in it
+        padding = re.compile(r"\(Padding inserted ").match
+        key = lambda e: (e["date"], e["text"], e["of"], same(e["checked"]))  # noqa: E731
+        for x in (want["entries"], p.entries):
+            days = {e["date"] for e in x if padding(e["text"])}
+            for kind in ("open", "close", "balance", "transaction"):
+                mine = [e["kind"] == kind and (kind != "transaction" or bool(padding(e["text"]))) for e in x]
+                in_order = iter(sorted((e for e, m in zip(x, mine) if m), key=key))
+                x[:] = [next(in_order) | {"index": e["index"]} if m else e for e, m in zip(x, mine)]
+            for e in x:
+                if e["date"] in days:
+                    e["balance"] = []
+    for f, r in zip(want["entries"], p.entries):
+        for e in (f, r):
+            for k in ("change", "balance", "checked", "off"):
+                e[k] = same(e[k])
+        if f["kind"] != "transaction":
+            r["flag"] = ""
+        r["postings"] = [x | {k: number(x[k]) if k == "units" else re.sub(r"(?<=\d),(?=\d{3})", "", x[k]).replace("\u2212", "-")
+                              for k in ("units", "cost", "price")} for x in r["postings"]]
+        for m in [r["meta"], *(x["meta"] for x in r["postings"])]:
+            m[:] = [[k, plain_text(v)] for k, v in m]
+        for m in [f["meta"], *(x["meta"] for x in f["postings"])]:
+            m[:] = [[k, plain_text(v)] for k, v in m]
+        if f["kind"] == "custom":
+            r["text"] = re.sub(r"(?<=\d),(?=\d{3})", "", r["text"]).replace("\u2212", "-")
+        for k in f:
+            if f[k] != r[k]:
+                return f"entry {f['index']} ({f['kind']}) {k}: Fava {f[k]}, Rava {r[k]}"
+    if "stats" not in want:
+        return None
+    for k, v in want["stats"].items():
+        have = [a for a in same(p.stats.get(k, [])) if a[1] != "0"]
+        fava = same(v)
+        if k in ("change", "before"):  # with a sign
+            have = [[c, n, t.lstrip("+")] for c, n, t in have]
+        if want["unordered"]:  # what order it was summed in shows in its last zeros
+            fava, have = ([[c, str(Decimal(n).normalize()), t] for c, n, t in x] for x in (fava, have))
+        if fava != have:
+            return f"stat {k}: Fava {fava}, Rava {have}"
+    if extra := {k for k, v in p.stats.items() if any(Decimal(a[1]) for a in v)} - want["stats"].keys():
+        return f"stats {extra} Fava has no numbers for"
+    for kind, fava in (("balance", want["balances"]), ("change", want["changes"] if want["balances"] else [])):
+        have = p.points.get(kind, [])
+        if len(fava) != len(have):
+            return f"{kind}: {len(fava)} points in Fava, {len(have)} in Rava"
+        for (day, f), (name, cells) in zip(fava, have):
+            r = {c: ["0" if not Decimal(x[0]) else x[0], number(x[1])] for c, x in zip(p.currencies, cells) if x}
+            f = {c: ["0" if not Decimal(x[0]) else x[0], x[1]] for c, x in f.items()}
+            if f != r or (kind == "balance" and name != day):
+                return f"{kind} until {day} ({name}): Fava {f}, Rava {r}"
+    have = [[a, own, [same(c) for c in cells]] for a, own, cells in p.wide]
+    fava = [[a, own, [same(c) for c in cells]] for a, own, cells in want["wide"]]
+    if fava and len(p.columns) != len(want["columns"]):
+        return f"{len(want['columns'])} intervals in Fava, {len(p.columns)} in Rava"
+    for begin, name in zip(want["columns"], p.columns):
+        if fava and name[:4] != begin[:4]:
+            return f"the interval from {begin} is {name}"
+    if sorted(fava) != sorted(have):
+        w, g = next(((w, g) for w, g in zip(sorted(fava), sorted(have)) if w != g), (len(fava), len(have)))
+        return f"by interval: Fava {w}, Rava {g}"
+    return None
+
+
+def plain_text(s: str) -> str:
+    """A metadata value with its numbers written one way."""
+    m = re.fullmatch(r"([-\u2212]?[\d,]+(?:\.\d*)?)( [A-Z][A-Z0-9'._-]*)?", s)
+    return number(m[1]) + (m[2] or "") if m else s
+
+
 def previous(time: str) -> str | None:
     """The year, quarter or month before the one `time` names."""
     m = re.fullmatch(r"(\d{4})(?:-(?:([Qq])([1-4])|(0[1-9]|1[0-2])))?", time.strip(), re.ASCII)
@@ -300,6 +657,12 @@ def previous(time: str) -> str | None:
         y, k = divmod(y * count + int(n or month) - 2, count)
         return f"{y:04}-Q{k + 1}" if q else f"{y:04}-{k + 1:02}"
     return f"{y - 1:04}" if y > 1 else None
+
+
+def accounts_of(e) -> list[str]:
+    if type(e).__name__ == "Transaction":
+        return [p.account for p in e.postings]
+    return [e.account] if hasattr(e, "account") else []
 
 
 def cases_of(ledger: Path, cases: int, seed: int):
@@ -342,6 +705,19 @@ def cases_of(ledger: Path, cases: int, seed: int):
             before = None
         fava = Fava(fl, filtered, conv, interval)
         case["pages"] = {p: fava.page(p, before) for p in PAGES}
+        entries = Entries(fava)
+        names = sorted({a for e in fl.all_entries for a in accounts_of(e)}) or ["Assets"]
+        name = rng.choice([*names, rng.choice(names).rsplit(":", 1)[0], rng.choice(names).split(":")[0], "Assets:Nowhere"])
+        view, oldest = rng.choice(["", "", "changes", "balances"]), rng.random() < 0.5
+        page = rng.choice([1, 1, 2, 3, 99])
+        unordered = any(
+            p.rsplit(".", 1)[-1] in ("close_tree", "check_drained", "auto_accounts", "auto", "pedantic")
+            for p, _ in o["plugin"])
+        case |= {"name": name, "view": view, "order": "asc" if oldest else "", "page": page,
+                 "journal": entries.journal(page, oldest), "of": entries.account(name, view, page, oldest, before)}
+        for x in (case["journal"], case["of"]):
+            if x is not None:
+                x["unordered"] = unordered
     return {"today": str(today), "unread": 0, "cases": out}
 
 
@@ -432,6 +808,10 @@ def charts_differ(want: dict, have: list[dict]) -> str | None:
     return None
 
 
+def said(case: dict) -> dict:
+    return {k: v for k, v in case.items() if k not in ("pages", "journal", "of")}
+
+
 def one(job) -> tuple[str | int, int, list[str]]:
     binary, ledger, cases, seed, dest = job
     found = in_child(ledger, cases, seed, dest)
@@ -456,7 +836,13 @@ def one(job) -> tuple[str | int, int, list[str]]:
                 else:
                     d = differences(case["pages"][page], html) if status == 200 else f"Rava gives {status}"
                 if d:
-                    problems.append(f"{page} {({k: v for k, v in case.items() if k != 'pages'})}: {d}"[:1500])
+                    problems.append(f"{page} {said(case)}: {d}"[:1500])
+            if case["pages"] is None:
+                continue
+            q += "&" + urllib.parse.urlencode({k: case[k] for k in ("view", "order", "page")})
+            for page, want in (("journal", case["journal"]), (f"account/{urllib.parse.quote(case['name'])}", case["of"])):
+                if d := listed_differ(want, *get(f"{base}{page}/?{q}")):
+                    problems.append(f"{page} {said(case)}: {d}"[:1500])
     finally:
         server.kill()
         server.wait()
@@ -487,7 +873,7 @@ def main() -> int:
                     print(f"DIFF {f}: {p}")
     for u in undefined[:a.show]:
         print(f"undefined {u}")
-    print(f"{len(files)} ledgers, {total} cases on {len(PAGES)} pages ({refused} refused by both sides' filters), "
+    print(f"{len(files)} ledgers, {total} cases on {len(PAGES) + 2} pages ({refused} refused by both sides' filters), "
           f"{len(undefined)} undefined, {differ} ledgers differ")
     return 1 if differ or not total else 0
 

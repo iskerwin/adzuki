@@ -1,15 +1,15 @@
 //! Reports over time, as Fava's charts compute them (`fava.core.charts`): the net worth at the end of each interval,
 //! and each interval's totals of some accounts.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use adzuki_core::Date;
-use adzuki_core::data::{Kind, Maybe, Posting, PostingCost};
+use adzuki_core::data::Kind;
+use adzuki_core::{Date, Decimal};
 
 use crate::Filtered;
-use crate::inventory::{Balance, Conversion, Totals};
+use crate::inventory::{Balance, Conversion, Totals, add_posting};
 use crate::period::{DateRange, END_OF_YEAR, FiscalYearEnd, Interval};
-use crate::tree::totals_json;
+use crate::tree::{Tree, TreeNode, View, is_under, totals_json};
 
 /// `get_interval`: an interval's name, any case; the fiscal ones only with a fiscal year other than the calendar's,
 /// and fiscal quarters only for a fiscal year that starts on the first of a month.
@@ -71,25 +71,11 @@ pub(crate) fn ranges(f: &Filtered, interval: Interval) -> Option<Vec<DateRange>>
     )
 }
 
-/// How many intervals Fava's bars show.
+/// How many intervals Fava's bars show, and [`interval_trees`] at most.
 const LAST: usize = 100;
 
-fn add_posting(b: &mut Balance, p: &Posting) {
-    if let Some(u) = &p.units
-        && let (Maybe::Some(n), Maybe::Some(c)) = (&u.number, &u.currency)
-    {
-        let cost = match &p.cost {
-            Some(PostingCost::Cost(c)) => Some(c.clone()),
-            _ => None,
-        };
-        b.add(&(c.clone(), cost), *n);
-    }
-}
-
 fn under(accounts: &[&str], a: &str) -> bool {
-    accounts.iter().any(|x| {
-        a == *x || (a.len() > x.len() && a.starts_with(x) && a.as_bytes()[x.len()] == b':')
-    })
+    accounts.iter().any(|x| is_under(a, x))
 }
 
 fn date_json(d: Date) -> String {
@@ -238,6 +224,88 @@ pub fn interval_totals(
         ));
     }
     format!("[{}]", rows.join(","))
+}
+
+/// `linechart`: the balance of `account` with its subaccounts after each day it changed. A currency there is nothing
+/// left of is zero on the day it went, and then missing.
+pub fn balance_points(f: &Filtered, account: &str, conversion: &Conversion) -> Vec<(Date, Totals)> {
+    let mut points: Vec<(Date, Totals)> = Vec::new();
+    let mut held: Vec<String> = Vec::new();
+    let mut inventory = Balance::default();
+    let mut day = None;
+    let mut point = |d: Date, b: &Balance| {
+        let mut t = conversion.apply(b, &f.prices, Some(d));
+        let now: Vec<String> = t.iter().map(|(c, _)| c.clone()).collect();
+        for c in held.iter().filter(|c| !now.contains(c)) {
+            t.set(c, Decimal::ZERO);
+        }
+        held = now;
+        points.push((d, t));
+    };
+    for d in &f.entries {
+        let Kind::Transaction { postings, .. } = &d.kind else {
+            continue;
+        };
+        for p in postings.iter().filter(|p| is_under(&p.account, account)) {
+            if let Some(last) = day
+                && d.date > last
+            {
+                point(last, &inventory);
+            }
+            add_posting(&mut inventory, p);
+            day = Some(d.date);
+        }
+    }
+    if let Some(last) = day {
+        point(last, &inventory);
+    }
+    points
+}
+
+/// `interval_balances` of `account`, in each of the last 100 intervals: what its accounts changed by, or with
+/// `accumulate` their balances at the end. `None` where Fava raises.
+pub fn interval_trees(
+    f: &Filtered,
+    interval: Interval,
+    account: &str,
+    accumulate: bool,
+    conversion: &Conversion,
+) -> Option<Vec<(DateRange, TreeNode)>> {
+    let mut ranges = ranges(f, interval)?;
+    ranges.drain(..ranges.len().saturating_sub(LAST));
+    // each account's postings are summed in the entries' order, across intervals too: the same sums as from the start
+    let mut balances: BTreeMap<String, Balance> = BTreeMap::new();
+    let mut next = 0;
+    let trees = ranges.into_iter().map(|r| {
+        if !accumulate {
+            balances.clear();
+            next = f.entries.partition_point(|d| d.date < r.begin);
+        }
+        let end = f.entries.partition_point(|d| d.date < r.end);
+        for d in &f.entries[next..end.max(next)] {
+            if let Kind::Transaction { postings, .. } = &d.kind {
+                for p in postings.iter().filter(|p| is_under(&p.account, account)) {
+                    match balances.get_mut(&p.account) {
+                        Some(b) => add_posting(b, p),
+                        None => {
+                            let mut b = Balance::default();
+                            add_posting(&mut b, p);
+                            balances.insert(p.account.clone(), b);
+                        }
+                    }
+                }
+            }
+        }
+        next = end.max(next);
+        let view = View {
+            conversion,
+            prices: &f.prices,
+            date: Some(r.end_inclusive()),
+            with_cost: false,
+        };
+        (r, Tree::of(&balances).subtree(account, &view))
+    });
+    Some(trees.collect())
 }
 
 /// Budgets for each interval: each budgeted account's own budget and its subtree's, as a JSON array of

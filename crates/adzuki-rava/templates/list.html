@@ -1,0 +1,26 @@
+<div class="tools show" data-details="{{ w.details }}" data-transactions="{{ w.transactions }}" data-pending="{{ w.pending }}" data-flagged="{{ w.flagged }}" data-checks="{{ w.checks }}" data-opened="{{ w.opened }}" data-notes="{{ w.notes }}" data-documents="{{ w.documents }}" data-other="{{ w.other }}"><a class="order" href="{{ l.turn }}">{% if l.oldest %}{{ w.oldest_first }}{% else %}{{ w.newest_first }}{% endif %}</a></div>
+<table class="journal" data-total="{{ l.total }}">
+<thead><tr><th scope="col">{{ w.date }}</th><th></th><th scope="col">{{ w.description }}</th>{% if l.account %}<th scope="col">{{ w.changes }}</th><th scope="col">{{ w.balance }}</th>{% else %}<th scope="col">{{ w.amount }}</th>{% endif %}</tr></thead>
+{%- for e in l.entries %}
+<tbody data-entry="{{ e.index }}" data-kind="{{ e.kind }}" data-group="{{ e.group }}">
+<tr><td class="date">{{ e.date }}</td><td class="flag">{{ e.flag }}</td><th scope="row"><div class="what">
+{%- if let Some(t) = e.payee %}<b class="payee">{% include "text.html" %}</b> {% endif -%}
+{%- for t in e.accounts %}<span class="of">{% include "text.html" %}</span> {% endfor -%}
+{%- if !e.text.is_empty() %}<span class="text">{{ e.text }}</span> {% endif -%}
+{%- if let Some(a) = e.checked %}<span class="checked">{% include "amount.html" %}</span>{% endif -%}
+{%- if let Some(a) = e.off %} <span class="off">{{ w.off_by }} {% include "amount.html" %}</span>{% endif -%}
+{%- for t in e.marks %}<span class="mark">{% include "text.html" %}</span> {% endfor -%}
+</div></th><td class="change">{% for a in e.change %}{% include "amount.html" %}{% endfor %}</td>{% if l.account %}<td class="balance">{% for a in e.balance %}{% include "amount.html" %}{% endfor %}</td>{% endif %}</tr>
+{%- if e.postings.len() > 0 || e.meta.len() > 0 %}
+<tr class="inside"><td></td><td></td><td colspan="{% if l.account %}3{% else %}2{% endif %}">
+{%- let meta = &e.meta %}{% include "meta.html" %}
+{%- if e.postings.len() > 0 %}<ul>
+{%- for p in e.postings %}
+<li><i>{{ p.flag }}</i><span class="posting">{% let t = &p.account %}{% include "text.html" %}</span><span class="units">{% if let Some((n, c)) = p.units %}{{ n }} {{ c }}{% endif %}</span><span class="cost">{{ p.cost }}</span><span class="price">{{ p.price }}</span>{% let meta = &p.meta %}{% include "meta.html" %}</li>
+{%- endfor %}
+</ul>{% endif %}</td></tr>
+{%- endif %}
+</tbody>
+{%- endfor %}
+</table>
+<p class="pager">{% if let Some(h) = l.newer %}<a href="{{ h }}">‹ {{ w.newer }}</a>{% endif %}<span>{{ l.first }}–{{ l.last }} / {{ l.total }}</span>{% if let Some(h) = l.older %}<a href="{{ h }}">{{ w.older }} ›</a>{% endif %}</p>

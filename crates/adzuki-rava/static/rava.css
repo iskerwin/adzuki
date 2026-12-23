@@ -136,7 +136,12 @@ h1 {
   margin-right: 8px;
   font-size: 15px;
   font-weight: 600;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+h1 a {
+  color: var(--second);
+  font-weight: 400;
 }
 
 input,
@@ -240,8 +245,17 @@ button.quiet:not(:focus-visible) {
   grid-column: 1 / -1;
 }
 
-.chart:has(+ #side:not([hidden])) {
+.chart:has(+ #side:not([hidden])),
+.chart.beside {
   grid-column: span 8;
+}
+
+.below {
+  grid-column: span 4;
+}
+
+.whole {
+  grid-column: 1 / -1;
 }
 
 #side {
@@ -473,6 +487,205 @@ summary {
   text-underline-offset: 3px;
 }
 
+/* entries */
+main a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tabs a:hover,
+.when a:hover {
+  text-decoration: none;
+}
+
+#entries > .tabs {
+  margin-bottom: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.show {
+  margin-bottom: 8px;
+}
+
+.show .order {
+  color: var(--second);
+}
+
+.journal td.date,
+.journal td.flag {
+  padding-left: 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.journal td.flag {
+  padding-left: 12px;
+  color: var(--muted);
+}
+
+.journal th[scope="col"]:first-child,
+.journal th[scope="col"]:nth-child(3) {
+  text-align: left;
+}
+
+.journal tbody th {
+  position: relative;
+  padding-left: 36px;
+  vertical-align: top;
+}
+
+.journal tr:has(button[aria-expanded="false"]) .what {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.journal thead th:nth-child(3) {
+  width: auto;
+  padding-left: 36px;
+}
+
+.journal td {
+  vertical-align: top;
+}
+
+.journal .payee {
+  margin-right: 6px;
+  font-weight: 500;
+}
+
+.journal .checked .n,
+.journal .off .n {
+  display: inline;
+}
+
+.journal .off,
+.journal [data-group="pending"] .flag {
+  color: var(--bad);
+}
+
+.journal .mark {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.journal tr:not(.inside):has(th button) {
+  cursor: pointer;
+}
+
+.journal .inside td {
+  padding-top: 0;
+  padding-bottom: 12px;
+  border-top: 0;
+}
+
+.journal .inside td:last-child {
+  padding-left: 36px;
+  text-align: left;
+  white-space: normal;
+}
+
+.journal .inside:hover {
+  background: none;
+}
+
+.inside ul {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
+  gap: 4px 16px;
+  padding: 0;
+  color: var(--second);
+  list-style: none;
+}
+
+.inside li {
+  display: contents;
+}
+
+.inside li > i {
+  min-width: 8px;
+  font-style: normal;
+}
+
+.inside .posting {
+  overflow-wrap: anywhere;
+}
+
+.inside .units,
+.inside .cost,
+.inside .price {
+  text-align: right;
+}
+
+.inside .units {
+  color: var(--text);
+}
+
+.inside .cost:not(:empty)::before {
+  content: "{";
+}
+
+.inside .cost:not(:empty)::after {
+  content: "}";
+}
+
+.inside .price:not(:empty)::before {
+  content: "@ ";
+}
+
+.inside dl {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inside dl > div {
+  display: flex;
+  gap: 8px;
+}
+
+.inside dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inside .web {
+  text-decoration: underline;
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 16px;
+  color: var(--second);
+  font-variant-numeric: tabular-nums;
+}
+
+.none {
+  padding-top: 8px;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.wide th:first-child,
+.wide thead td:first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  min-width: 180px;
+  background: var(--paper);
+}
+
+.wide thead th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 /* what the script draws */
 .tools {
   display: flex;
@@ -494,6 +707,12 @@ summary {
   gap: 4px;
 }
 
+.tabs a {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--second);
+}
+
 .tabs button {
   height: 28px;
   border: 0;
@@ -501,6 +720,7 @@ summary {
   color: var(--second);
 }
 
+.tabs a[aria-current],
 .tabs button[aria-pressed="true"] {
   background: var(--pick);
   color: var(--text);
@@ -650,6 +870,7 @@ summary {
 @media (max-width: 1180px) {
   .card,
   .chart:has(+ #side:not([hidden])),
+  .chart.beside,
   #side {
     grid-column: 1 / -1;
   }
@@ -667,6 +888,8 @@ summary {
   header {
     position: static;
     height: auto;
+    display: flex;
+    flex-wrap: wrap;
     padding: 8px 12px;
     border-right: 0;
   }
@@ -675,6 +898,10 @@ summary {
     display: flex;
     gap: 4px;
     overflow-x: auto;
+  }
+
+  .ledger {
+    flex: 1 0 100%;
   }
 
   nav p {
@@ -743,6 +970,94 @@ summary {
   }
 
   .tree .meter {
+    display: none;
+  }
+
+  .wide th:first-child,
+  .wide thead td:first-child {
+    min-width: 120px;
+  }
+
+  .journal thead {
+    display: none;
+  }
+
+  /* an entry on two lines: what and how much, then when and the balance */
+  .journal,
+  .journal tbody {
+    display: block;
+  }
+
+  .journal tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 8px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .journal tbody :is(th, td) {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .journal tbody th {
+    grid-area: 1 / 1 / 2 / 3;
+    padding-left: 20px;
+  }
+
+  .journal th button {
+    top: -2px;
+    margin-left: -22px;
+  }
+
+  .journal .change {
+    grid-area: 1 / 3;
+  }
+
+  .journal td.date {
+    grid-area: 2 / 1;
+    padding-left: 20px;
+    color: var(--second);
+  }
+
+  .journal td.flag {
+    grid-area: 2 / 2;
+    padding-left: 0;
+  }
+
+  .journal .balance {
+    grid-area: 2 / 3;
+    color: var(--second);
+  }
+
+  .journal .inside {
+    display: block;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .journal .inside td:last-child {
+    display: block;
+    padding-left: 20px;
+  }
+
+  .journal .inside td:empty {
+    display: none;
+  }
+
+  .inside ul {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  .inside .cost,
+  .inside .price {
+    grid-column: 2 / -1;
+  }
+
+  .inside :is(.cost, .price):empty {
     display: none;
   }
 }

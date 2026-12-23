@@ -1,7 +1,9 @@
 //! Rava: the web interface (docs/rava.md). [`Rava::respond`] turns a request's path into a page and touches no
 //! socket, so tests read the pages without one; [`serve`] puts it on a loopback port.
 
+mod account;
 mod book;
+mod journal;
 mod money;
 mod page;
 mod server;
@@ -88,7 +90,7 @@ impl Rava {
             }
             _ => {}
         }
-        let Some(report) = page::Report::at(path) else {
+        let Some(place) = page::Place::at(path) else {
             return Response::text(404, "Not found");
         };
         let words = words::of(
@@ -98,7 +100,7 @@ impl Rava {
         // a bug in one page mustn't take the server down with it
         std::panic::catch_unwind(AssertUnwindSafe(|| {
             let book = Arc::clone(lock(&self.shelf).current());
-            page::render(&book, report, query, words, (self.today)())
+            page::render(&book, &place, query, words, (self.today)())
         }))
         .unwrap_or_else(|_| Response::text(500, "Internal error"))
     }

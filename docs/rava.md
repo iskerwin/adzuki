@@ -35,9 +35,9 @@ Each has its own Done-when; together they are M5's.
 | Fava | Rava | In adzuki today |
 |---|---|---|
 | Income statement, balance sheet, trial balance | M5a, done | `adzuki-report` |
-| Account: journal, changes, balances | M5a | The journal's numbers; the balances by interval are to do |
-| Journal, with paging | M5a | To do |
-| Charts on each | M5b | The three reports have theirs; an account's balance over time is to do |
+| Account: journal, changes, balances | M5a, done; the budgets beside them in M5b | `adzuki-report` |
+| Journal, with paging | M5a, done; its documents open in M5b, an entry's context and source in M5c | `adzuki-report` |
+| Charts on each | M5b | The three reports and the account pages have theirs; budgets are to do |
 | Holdings | M5b | The numbers, but the queries read the whole ledger: the filters are to do |
 | Commodities (prices) | M5b | The price map |
 | Documents, events, options | M5b | The entries and options |
@@ -74,14 +74,29 @@ Each has its own Done-when; together they are M5's.
     unless the ledger sets Fava's `invert-income-liabilities-equity` to `false`.
   - *Currencies*: the operating ones have columns and charts; without any, the one most accounts have. The others are
     in a card of their own, each with its totals and the accounts that have it.
+- **An account's page and the journal** (`/account/NAME/`, `/journal/`), reached from every account name on a page:
+  - *The account*: its balance; what was added and taken off in the period, without what the period opened with (income
+    and expenses instead compare their total with the period before); its balance day by day and its change in each
+    interval; its subaccounts; then its journal, or its accounts' changes or balances by interval, the last first.
+    An account without its own postings has a page too.
+  - *An entry*: payee, narration, tags and links, each leading to the journal filtered by it (an awkward payee too);
+    under it its postings as the ledger has them, with lots, prices, flags and metadata. What kinds of entries are shown,
+    and whether with their postings, is remembered in the browser; opened and closed accounts are hidden at first, as in
+    Fava. A failed balance check says by how much.
+  - *The journal's amount*, which Fava has not: the sum of the postings that add to an account, each converted on its day.
+  - *Pages* of 500 entries, the newest first or the oldest. `account-journal-include-children` is followed; the headline
+    numbers and charts always have the subaccounts, as Fava's charts do.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example
-  ledgers, the corpus and the oracle's ledgers: 502 ledgers, 2,622 cases, equal, 651 of them filters Fava refuses too;
+  ledgers, the corpus and the oracle's ledgers: 504 ledgers, 2,634 cases, equal, 682 of them filters Fava refuses too;
   the generated ones: 413 ledgers, 1,648 cases, equal. 3 are undefined (Beancount or Fava fails on them). Planted bugs
   caught: accounts not sorted, a change since the wrong quarter or with its sign not turned, transactions flagged `U` in
   the net worth, the categories without a color added to the last with one, an account's own amounts missing from the
-  other currencies.
-- The real ledger (timing only): 5 to 14 ms a page, 78 ms for the first, which loads the ledger.
-- In a browser (by hand with Playwright, not in CI): folding, picking an interval with the mouse and the keyboard, its
+  other currencies. For the account and journal pages: an opening balance counted as added, the option for subaccounts
+  ignored, the wrong order, balances without the opening, a lot's label or a posting's metadata lost, a check's sign not
+  turned, a currency that went to nothing without its zero.
+- The real ledger (timing only): 4 to 27 ms a page, 67 to 78 ms for the first, which loads the ledger.
+- In a browser (by hand with Playwright, not in CI): from a report to an account and on to its entries, the balance line
+  by pointer and by keys, the lists' buttons and pages, folding, picking an interval with the mouse and the keyboard, its
   link, the period before, the conversion's menu, and no sideways scrolling at 1440, 1000 and 390 pixels.

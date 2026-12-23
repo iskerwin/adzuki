@@ -8,7 +8,7 @@ use adzuki_report::charts::{interval_points, net_worth_points};
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
 use adzuki_report::period::{DateRange, Interval};
-use adzuki_report::tree::TreeNode;
+use adzuki_report::tree::{TreeNode, is_under};
 use adzuki_report::{Filtered, NET_PROFIT, balance_sheet, income_statement, period, trial_balance};
 use askama::Template;
 
@@ -16,6 +16,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::url;
 use crate::words::Words;
+use crate::{account, journal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -53,46 +54,50 @@ impl Report {
 }
 
 /// An amount: rounded for reading, exact in `data-n`.
-struct Amount {
-    exact: Decimal,
-    text: String,
-    currency: String,
+pub struct Amount {
+    pub exact: Decimal,
+    pub text: String,
+    pub currency: String,
     /// Whether to write the currency too: nothing beside it says it.
-    named: bool,
+    pub named: bool,
     /// The value less the cost, at market value.
-    gain: Option<Gain>,
+    pub gain: Option<Gain>,
 }
 
-struct Gain {
-    exact: Decimal,
-    text: String,
+pub struct Gain {
+    pub exact: Decimal,
+    pub text: String,
     /// Whether the owner is better off: more in an account kept as debits, less in one kept as credits.
-    good: bool,
+    pub good: bool,
 }
 
-struct Row {
-    account: String,
-    name: String,
+pub struct Row {
+    pub account: String,
+    pub name: String,
+    pub href: Option<String>,
     /// How deep it is indented, up to what the styles have.
-    depth: usize,
+    pub depth: usize,
     /// The account's own postings, apart from its subaccounts'.
-    own: bool,
-    parent: bool,
+    pub own: bool,
+    pub parent: bool,
     /// By main currency.
-    cells: Vec<Option<Amount>>,
+    pub cells: Vec<Option<Amount>>,
     /// The length of its bar, in percent of the longest.
-    share: f64,
+    pub share: f64,
     /// The color of its bar: a category's place from 1, the accent (0) or grey.
-    color: usize,
+    pub color: usize,
 }
 
 /// A root account: its name and total, and the accounts under it.
-struct Section {
-    account: String,
-    title: String,
-    total: Vec<Option<Amount>>,
-    rows: Vec<Row>,
-    gains: bool,
+pub struct Section {
+    pub account: String,
+    pub title: String,
+    pub href: Option<String>,
+    /// Whether its currencies share a column.
+    pub stacked: bool,
+    pub total: Vec<Option<Amount>>,
+    pub rows: Vec<Row>,
+    pub gains: bool,
 }
 
 /// The currencies without a column in the sections: a total for each, and the accounts that make it.
@@ -104,18 +109,19 @@ struct Others {
 struct OtherRow {
     account: String,
     name: String,
+    href: Option<String>,
     currency: String,
     parent: bool,
     cells: Vec<Option<Amount>>,
 }
 
 /// A headline number, in each main currency.
-struct Stat {
-    key: &'static str,
-    name: String,
-    amounts: Vec<Amount>,
+pub struct Stat {
+    pub key: &'static str,
+    pub name: String,
+    pub amounts: Vec<Amount>,
     /// The change since the period before.
-    change: Vec<Amount>,
+    pub change: Vec<Amount>,
 }
 
 /// What a chart draws, as a table: the script reads the places from it, and shows its text.
@@ -145,40 +151,56 @@ struct Point {
     cells: Vec<Amount>,
 }
 
-struct Link {
-    name: &'static str,
-    href: String,
-    current: bool,
+pub struct Link {
+    pub name: String,
+    pub href: String,
+    pub current: bool,
 }
 
-struct Choice {
-    value: String,
-    name: String,
-    selected: bool,
+pub struct Group {
+    pub name: &'static str,
+    pub links: Vec<Link>,
+}
+
+pub struct Choice {
+    pub value: String,
+    pub name: String,
+    pub selected: bool,
+}
+
+/// What is around every page: the navigation and the filters.
+pub struct Shell<'a> {
+    pub title: &'a str,
+    pub heading: String,
+    /// The accounts above the page's own.
+    pub above: Vec<Link>,
+    pub range: Option<String>,
+    pub nav: Vec<Group>,
+    pub path: String,
+    /// What the form keeps besides its fields.
+    pub hidden: Vec<(&'static str, String)>,
+    pub time: String,
+    pub account: String,
+    pub filter: String,
+    pub conversions: Vec<Choice>,
+    pub intervals: Vec<Choice>,
+    /// The periods before and after, when the time is a year, a quarter or a month.
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub years: Vec<u16>,
+    pub accounts: &'a BTreeSet<String>,
+    pub problem: Option<String>,
+    pub unread: &'a [String],
+    pub errors: usize,
 }
 
 #[derive(Template)]
 #[template(path = "report.html")]
 struct Page<'a> {
     w: &'a Words,
-    title: &'a str,
-    heading: &'static str,
-    range: Option<String>,
-    nav: Vec<Link>,
-    path: &'static str,
-    time: String,
-    account: String,
-    filter: String,
-    conversions: Vec<Choice>,
-    intervals: Vec<Choice>,
-    /// The periods before and after, when the time is a year, a quarter or a month.
-    before: Option<String>,
-    after: Option<String>,
-    years: Vec<u16>,
-    accounts: &'a BTreeSet<String>,
-    problem: Option<String>,
-    unread: &'a [String],
-    errors: usize,
+    shell: Shell<'a>,
+    /// Whether the largest section stands beside the others.
+    flow: bool,
     /// The period before, which the changes are since.
     since: Option<String>,
     stats: Vec<Stat>,
@@ -187,48 +209,199 @@ struct Page<'a> {
     others: Option<Others>,
 }
 
-pub fn render(book: &Book, report: Report, query: &str, w: &Words, today: Date) -> Response {
-    let [time, account, filter, conversion, interval] =
-        ["time", "account", "filter", "conversion", "interval"].map(|k| url::get(query, k));
-    let conversion = if conversion.is_empty() {
-        "at_cost".to_owned()
-    } else {
-        conversion
-    };
-    let kept = |time: &str| {
-        let unusual = if conversion == "at_cost" {
-            ""
-        } else {
-            &conversion
-        };
-        url::query(&[
+/// What a path shows.
+pub enum Place {
+    Report(Report),
+    Account(String),
+    Journal,
+}
+
+impl Place {
+    pub fn at(path: &str) -> Option<Self> {
+        if path == JOURNAL {
+            return Some(Self::Journal);
+        }
+        if let Some(name) = path.strip_prefix("/account/") {
+            let name = url::path_part(name.strip_suffix('/')?);
+            return (!name.is_empty()).then_some(Self::Account(name));
+        }
+        Report::at(path).map(Self::Report)
+    }
+
+    fn path(&self) -> String {
+        match self {
+            Self::Report(r) => r.path().to_owned(),
+            Self::Account(a) => account_path(a),
+            Self::Journal => JOURNAL.to_owned(),
+        }
+    }
+}
+
+const JOURNAL: &str = "/journal/";
+
+pub fn account_path(name: &str) -> String {
+    format!("/account/{}/", url::encode(name))
+}
+
+/// What a request asks for: the filters every page keeps, and what one page shows of its own.
+pub struct Ask {
+    pub time: String,
+    pub account: String,
+    pub filter: String,
+    pub conversion: String,
+    pub interval: String,
+    pub view: View,
+    /// Whether a journal starts with the oldest entry.
+    pub oldest: bool,
+    pub page: usize,
+}
+
+/// What an account's page lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Journal,
+    Changes,
+    Balances,
+}
+
+impl View {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Journal => "",
+            Self::Changes => "changes",
+            Self::Balances => "balances",
+        }
+    }
+}
+
+impl Ask {
+    fn new(query: &str) -> Self {
+        let get = |k| url::get(query, k);
+        let conversion = get("conversion");
+        Self {
+            time: get("time"),
+            account: get("account"),
+            filter: get("filter"),
+            conversion: if conversion.is_empty() {
+                "at_cost".to_owned()
+            } else {
+                conversion
+            },
+            interval: get("interval"),
+            view: match &*get("view") {
+                "changes" => View::Changes,
+                "balances" => View::Balances,
+                _ => View::Journal,
+            },
+            oldest: get("order") == "asc",
+            page: get("page").parse().unwrap_or(1),
+        }
+    }
+
+    /// A page with these filters, and what it shows of its own.
+    pub fn link(&self, path: &str, own: &[(&str, &str)]) -> String {
+        self.link_at(path, &self.time, &self.filter, own)
+    }
+
+    pub fn link_at(&self, path: &str, time: &str, filter: &str, own: &[(&str, &str)]) -> String {
+        let usual = self.conversion == "at_cost";
+        let mut all = vec![
             ("time", time),
-            ("account", &account),
-            ("filter", &filter),
-            ("conversion", unusual),
-            ("interval", &interval),
-        ])
+            ("account", &*self.account),
+            ("filter", filter),
+            ("conversion", if usual { "" } else { &self.conversion }),
+            ("interval", &self.interval),
+        ];
+        all.extend(own);
+        format!("{path}{}", url::query(&all))
+    }
+
+    pub fn to_account(&self, name: &str) -> String {
+        self.link(&account_path(name), &[])
+    }
+
+    pub fn order(&self) -> &'static str {
+        if self.oldest { "asc" } else { "" }
+    }
+
+    /// This page's own parameters, but for where in the list it is.
+    pub fn own(&self, place: &Place) -> Vec<(&'static str, String)> {
+        let mut own = Vec::new();
+        if matches!(place, Place::Account(_)) && self.view != View::Journal {
+            own.push(("view", self.view.key().to_owned()));
+        }
+        if !matches!(place, Place::Report(_)) && self.oldest {
+            own.push(("order", self.order().to_owned()));
+        }
+        own
+    }
+}
+
+pub fn html(status: u16, page: &impl Template) -> Response {
+    match page.render() {
+        Ok(html) => Response::new(status, "text/html; charset=utf-8", html),
+        Err(_) => Response::text(500, "Internal error"),
+    }
+}
+
+pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -> Response {
+    let ask = Ask::new(query);
+    let path = place.path();
+    let own = ask.own(place);
+    let own_refs: Vec<(&str, &str)> = own.iter().map(|(k, v)| (*k, &**v)).collect();
+    let here = |time: &str| ask.link_at(&path, time, &ask.filter, &own_refs);
+    let near = |step| neighbor(&ask.time, step).map(|t| here(&t));
+    let reports = Report::ALL.into_iter().map(|r| Link {
+        name: r.name(w).to_owned(),
+        href: ask.link(r.path(), &[]),
+        current: matches!(place, Place::Report(x) if *x == r),
+    });
+    let journal = Link {
+        name: w.journal.to_owned(),
+        href: ask.link(JOURNAL, &[]),
+        current: matches!(place, Place::Journal),
     };
-    let near = |step| neighbor(&time, step).map(|t| format!("{}{}", report.path(), kept(&t)));
-    let mut page = Page {
-        w,
+    let over_time = match place {
+        Place::Report(r) => *r != Report::TrialBalance,
+        Place::Account(_) => true,
+        Place::Journal => false,
+    };
+    let mut shell = Shell {
         title: &book.title,
-        heading: report.name(w),
+        heading: match place {
+            Place::Report(r) => r.name(w).to_owned(),
+            Place::Account(a) => a.rsplit(':').next().unwrap_or(a).to_owned(),
+            Place::Journal => w.journal.to_owned(),
+        },
+        above: match place {
+            Place::Account(a) => a
+                .match_indices(':')
+                .map(|(i, _)| Link {
+                    name: a[..i].rsplit(':').next().unwrap_or("").to_owned(),
+                    href: ask.to_account(&a[..i]),
+                    current: false,
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
         range: None,
-        nav: Report::ALL
-            .into_iter()
-            .map(|r| Link {
-                name: r.name(w),
-                href: format!("{}{}", r.path(), kept(&time)),
-                current: r == report,
-            })
-            .collect(),
-        path: report.path(),
-        conversions: conversions(book, &conversion, w),
-        intervals: if report == Report::TrialBalance {
-            Vec::new()
+        nav: vec![
+            Group {
+                name: w.reports,
+                links: reports.collect(),
+            },
+            Group {
+                name: w.entries,
+                links: vec![journal],
+            },
+        ],
+        path: path.clone(),
+        hidden: own.clone(),
+        conversions: conversions(book, &ask.conversion, w),
+        intervals: if over_time {
+            intervals(&ask.interval, w)
         } else {
-            intervals(&interval, w)
+            Vec::new()
         },
         before: near(-1),
         after: near(1),
@@ -237,45 +410,62 @@ pub fn render(book: &Book, report: Report, query: &str, w: &Words, today: Date) 
         problem: None,
         unread: &book.ledger.unread,
         errors: book.ledger.errors.len(),
-        since: None,
-        stats: Vec::new(),
-        points: Vec::new(),
-        sections: Vec::new(),
-        others: None,
-        time: time.clone(),
-        account: account.clone(),
-        filter: filter.clone(),
+        time: ask.time.clone(),
+        account: ask.account.clone(),
+        filter: ask.filter.clone(),
     };
+    let filtered_at = |time: &str| filtered(book, time, &ask.account, &ask.filter, w, today);
     let mut status = 200;
     // an incomplete ledger's totals are wrong: none is shown (deviation 21)
-    if page.unread.is_empty() {
-        match filtered(book, &time, &account, &filter, w, today) {
+    let f = if book.ledger.unread.is_empty() {
+        match filtered_at(&ask.time) {
             Ok(f) => {
-                page.range = f
-                    .range
-                    .map(|r| format!("{} – {}", r.begin, r.end_inclusive()));
-                let before = neighbor(&time, -1).filter(|_| report == Report::IncomeStatement);
-                let before = before.and_then(|t| {
-                    let f = filtered(book, &t, &account, &filter, w, today).ok()?;
-                    Some((t, f))
-                });
-                let asked = Asked {
-                    report,
-                    conversion: Conversion::parse(&conversion),
-                    interval: chosen_interval(&interval, &f),
-                    href: &|t| format!("{}{}", report.path(), kept(t)),
-                };
-                fill(&mut page, book, &asked, &f, before.as_ref());
+                let range = f.range.map(|r| (r.begin, r.end_inclusive()));
+                shell.range = range.map(|(a, b)| format!("{a} – {b}"));
+                Some(f)
             }
             Err(problem) => {
-                page.problem = Some(problem);
+                shell.problem = Some(problem);
                 status = 400;
+                None
             }
         }
-    }
-    match page.render() {
-        Ok(html) => Response::new(status, "text/html; charset=utf-8", html),
-        Err(_) => Response::text(500, "Internal error"),
+    } else {
+        None
+    };
+    let before = || {
+        let t = neighbor(&ask.time, -1)?;
+        let f = filtered_at(&t).ok()?;
+        Some((t, f))
+    };
+    let conversion = Conversion::parse(&ask.conversion);
+    let asked = f.as_ref().map(|f| Asked {
+        ask: &ask,
+        conversion,
+        interval: chosen_interval(&ask.interval, f),
+        href: &here,
+    });
+    let seen = f.as_ref().zip(asked.as_ref());
+    match place {
+        Place::Report(report) => {
+            let mut page = Page {
+                w,
+                shell,
+                flow: *report == Report::IncomeStatement,
+                since: None,
+                stats: Vec::new(),
+                points: Vec::new(),
+                sections: Vec::new(),
+                others: None,
+            };
+            if let Some((f, asked)) = seen {
+                let before = before().filter(|_| *report == Report::IncomeStatement);
+                fill(&mut page, book, *report, asked, f, before.as_ref());
+            }
+            html(status, &page)
+        }
+        Place::Account(name) => account::render(book, name, w, shell, status, seen, &|| before()),
+        Place::Journal => journal::render(book, w, shell, status, seen),
     }
 }
 
@@ -384,7 +574,7 @@ fn chosen_interval(asked: &str, f: &Filtered) -> Interval {
     }
 }
 
-fn interval_name(i: Interval) -> &'static str {
+pub fn interval_name(i: Interval) -> &'static str {
     match i {
         Interval::Year | Interval::FiscalYear(_) => "year",
         Interval::Quarter | Interval::FiscalQuarter(_) => "quarter",
@@ -395,7 +585,7 @@ fn interval_name(i: Interval) -> &'static str {
 }
 
 /// The interval as the time filter writes it; a part of one, or a week, by its days.
-fn time_of(r: DateRange, i: Interval) -> String {
+pub fn time_of(r: DateRange, i: Interval) -> String {
     let d = r.begin;
     let whole = i.prev(d) == d && i.next(d) == r.end;
     match i {
@@ -436,17 +626,18 @@ fn neighbor(time: &str, step: i32) -> Option<String> {
     (1..=9999).contains(&y).then(|| format!("{y:04}-{n}"))
 }
 
-struct Asked<'a> {
-    report: Report,
-    conversion: Conversion,
-    interval: Interval,
+pub struct Asked<'a> {
+    pub ask: &'a Ask,
+    pub conversion: Conversion,
+    pub interval: Interval,
     /// The page with another time.
-    href: &'a dyn Fn(&str) -> String,
+    pub href: &'a dyn Fn(&str) -> String,
 }
 
 fn fill(
     page: &mut Page,
     book: &Book,
+    report: Report,
     asked: &Asked,
     f: &Filtered,
     before: Option<&(String, Filtered)>,
@@ -454,7 +645,7 @@ fn fill(
     let (w, conversion) = (page.w, &asked.conversion);
     // what is shown, each root in Fava's order; the net profit isn't an account
     let mut profit = None;
-    let roots: Vec<TreeNode> = match asked.report {
+    let roots: Vec<TreeNode> = match report {
         Report::IncomeStatement => {
             let [income, net, expenses] = income_statement(f, conversion);
             profit = Some(net);
@@ -472,21 +663,22 @@ fn fill(
         book,
         end: f.range.map(|r| r.end),
         w,
+        ask: asked.ask,
         main: main_currencies(book, &roots),
-        sorted: asked.report != Report::TrialBalance,
+        sorted: report != Report::TrialBalance,
     };
     let sections = roots.iter().filter_map(|n| rows.section(n));
     page.sections = sections.collect();
-    page.others = rows.others(&roots, profit.as_ref(), asked.report);
+    page.others = rows.others(&roots, profit.as_ref(), report);
     if page.sections.iter().all(|s| s.rows.is_empty()) && page.others.is_none() {
         page.sections.clear();
         return;
     }
-    if asked.report == Report::IncomeStatement {
+    if report == Report::IncomeStatement {
         // the longer list first, the other currencies under the shorter
         page.sections.reverse();
     }
-    match (asked.report, roots.as_slice(), profit) {
+    match (report, roots.as_slice(), profit) {
         (Report::IncomeStatement, [income, expenses], Some(net)) => {
             let old = before.map(|(_, f)| income_statement(f, conversion));
             let old = |i: usize| old.as_ref().map(|o| &o[i]);
@@ -558,14 +750,16 @@ fn main_currencies(book: &Book, roots: &[TreeNode]) -> Vec<String> {
     main
 }
 
-struct Rows<'a> {
-    book: &'a Book,
+pub struct Rows<'a> {
+    pub book: &'a Book,
     /// The day after the period's last.
-    end: Option<Date>,
-    w: &'a Words,
-    main: Vec<String>,
+    pub end: Option<Date>,
+    pub w: &'a Words,
+    pub ask: &'a Ask,
+    /// The currencies with a column of their own.
+    pub main: Vec<String>,
     /// Whether the largest come first, or the accounts in their own order.
-    sorted: bool,
+    pub sorted: bool,
 }
 
 const DEEPEST: usize = 8;
@@ -573,7 +767,7 @@ const DEEPEST: usize = 8;
 const COLORS: usize = 7;
 const GREY: usize = COLORS + 1;
 
-fn find(t: &Totals, currency: &str) -> Option<Decimal> {
+pub fn find(t: &Totals, currency: &str) -> Option<Decimal> {
     t.iter().find(|(k, _)| *k == currency).map(|(_, n)| *n)
 }
 
@@ -583,7 +777,7 @@ fn place(n: Decimal) -> f64 {
 }
 
 impl Rows<'_> {
-    fn section(&self, root: &TreeNode) -> Option<Section> {
+    pub fn section(&self, root: &TreeNode) -> Option<Section> {
         let mut rows = Vec::new();
         for c in self.ordered(root) {
             self.add(c, 0, &mut rows);
@@ -609,6 +803,13 @@ impl Rows<'_> {
             let first = r.cells.first().and_then(Option::as_ref);
             first.map_or(0.0, |a| place(a.exact).abs())
         };
+        // the one row's name can do without a level the others would share (`US:Chase:Slate`)
+        if let [row] = rows.as_mut_slice()
+            && row.name.matches(':').count() > 1
+            && let Some((_, rest)) = row.name.split_once(':')
+        {
+            row.name = rest.to_owned();
+        }
         let longest = rows.iter().map(size).fold(0.0, f64::max);
         let [_, liabilities, equity, _, expenses] = self.book.ledger.options.root_names();
         for r in &mut rows {
@@ -617,9 +818,12 @@ impl Rows<'_> {
             } else {
                 0.0
             };
-            r.color = if root.account == expenses {
+            r.color = if is_under(&root.account, expenses) {
                 self.color(&r.account)
-            } else if [liabilities, equity].contains(&&*root.account) {
+            } else if [liabilities, equity]
+                .iter()
+                .any(|r| is_under(&root.account, r))
+            {
                 GREY
             } else {
                 0
@@ -628,6 +832,8 @@ impl Rows<'_> {
         }
         Some(Section {
             title: self.root_name(&root.account),
+            href: self.href(&root.account),
+            stacked: false,
             gains: rows
                 .iter()
                 .flat_map(|r| &r.cells)
@@ -638,6 +844,12 @@ impl Rows<'_> {
             total,
             rows,
         })
+    }
+
+    /// The account's page, if a posting or an opening names it.
+    pub fn href(&self, account: &str) -> Option<String> {
+        let known = self.book.known.contains(account);
+        known.then(|| self.ask.to_account(account))
     }
 
     fn root_name(&self, account: &str) -> String {
@@ -715,7 +927,7 @@ impl Rows<'_> {
             && (fava.show_zero_transactions || n.has_txns)
     }
 
-    fn own(&self, n: &TreeNode) -> Vec<Option<Amount>> {
+    pub fn own(&self, n: &TreeNode) -> Vec<Option<Amount>> {
         self.cells(
             &n.balance,
             n.cost.as_ref().map(|c| &c.0),
@@ -737,6 +949,7 @@ impl Rows<'_> {
         };
         Row {
             name: name.to_owned(),
+            href: self.href(&n.account),
             depth,
             own,
             parent: false,
@@ -749,14 +962,14 @@ impl Rows<'_> {
 
     /// Whether the account's balance is usually negative. Its sign is turned, so that a profit is a positive number,
     /// unless the ledger sets Fava's `invert-income-liabilities-equity` to false.
-    fn credit(&self, account: &str) -> bool {
+    pub fn credit(&self, account: &str) -> bool {
         let [_, liabilities, equity, income, _] = self.book.ledger.options.root_names();
         [liabilities, equity, income, NET_PROFIT]
             .iter()
             .any(|r| account.starts_with(r))
     }
 
-    fn turned(&self, credit: bool) -> bool {
+    pub fn turned(&self, credit: bool) -> bool {
         credit && self.book.fava.invert.unwrap_or(true)
     }
 
@@ -784,7 +997,7 @@ impl Rows<'_> {
         self.main.iter().map(cell).collect()
     }
 
-    fn amount(&self, n: Decimal, currency: &str) -> Amount {
+    pub fn amount(&self, n: Decimal, currency: &str) -> Amount {
         Amount {
             exact: n,
             text: self.book.precisions.show(n, currency),
@@ -794,7 +1007,15 @@ impl Rows<'_> {
         }
     }
 
-    fn signed(&self, n: Decimal, currency: &str) -> String {
+    /// An amount beside others in other currencies.
+    pub fn named(&self, n: Decimal, currency: &str) -> Amount {
+        Amount {
+            named: true,
+            ..self.amount(n, currency)
+        }
+    }
+
+    pub fn signed(&self, n: Decimal, currency: &str) -> String {
         let text = self.book.precisions.show(n, currency);
         if n.is_sign_negative() || n.is_zero() {
             text
@@ -804,14 +1025,14 @@ impl Rows<'_> {
     }
 
     /// An amount in every main currency, zero where there is none.
-    fn whole(&self, t: &Totals, credit: bool) -> Vec<Amount> {
+    pub fn whole(&self, t: &Totals, credit: bool) -> Vec<Amount> {
         let sign = |n: Decimal| if self.turned(credit) { -n } else { n };
         let main = self.main.iter();
         main.map(|c| self.amount(sign(find(t, c).unwrap_or(Decimal::ZERO)), c))
             .collect()
     }
 
-    fn changes(&self, t: &Totals, credit: bool) -> Vec<Amount> {
+    pub fn changes(&self, t: &Totals, credit: bool) -> Vec<Amount> {
         let mut v = self.whole(t, credit);
         for a in &mut v {
             a.text = self.signed(a.exact, &a.currency);
@@ -819,7 +1040,13 @@ impl Rows<'_> {
         v
     }
 
-    fn stat(&self, key: &'static str, name: &str, n: &TreeNode, old: Option<&TreeNode>) -> Stat {
+    pub fn stat(
+        &self,
+        key: &'static str,
+        name: &str,
+        n: &TreeNode,
+        old: Option<&TreeNode>,
+    ) -> Stat {
         let credit = self.credit(&n.account);
         let change = old.map(|o| {
             let mut t = n.balance_children.clone();
@@ -876,6 +1103,7 @@ impl Rows<'_> {
             rows.push(OtherRow {
                 account: String::new(),
                 name: c.clone(),
+                href: None,
                 currency: c.clone(),
                 parent: true,
                 cells: columns
@@ -896,6 +1124,7 @@ impl Rows<'_> {
                 rows.push(OtherRow {
                     account: n.account.clone(),
                     name: name.to_owned(),
+                    href: self.href(&n.account),
                     currency: c.clone(),
                     parent: false,
                     cells,
@@ -912,28 +1141,23 @@ impl Rows<'_> {
     }
 
     fn color(&self, account: &str) -> usize {
-        let i = self.book.categories.iter().position(|c| {
-            account == c
-                || account
-                    .strip_prefix(&**c)
-                    .is_some_and(|r| r.starts_with(':'))
-        });
+        let i = self
+            .book
+            .categories
+            .iter()
+            .position(|c| is_under(account, c));
         i.filter(|i| *i < COLORS).map_or(GREY, |i| i + 1)
     }
 
     /// Income, expenses and the net profit in each interval, and the expenses by category.
     fn flow(&self, f: &Filtered, asked: &Asked, expenses: &TreeNode) -> Vec<Points> {
         let [_, _, _, income_root, expense_root] = self.book.ledger.options.root_names();
-        let under = |a: &str, root: &str| {
-            a.strip_prefix(root)
-                .is_some_and(|r| r.is_empty() || r.starts_with(':'))
-        };
         let named = self.book.categories.len().min(COLORS);
         // income, expenses, both, then the categories with a color, then the other expenses
         let member = |a: &str, into: &mut Vec<usize>| {
-            if under(a, income_root) {
+            if is_under(a, income_root) {
                 into.extend([0, 2]);
-            } else if under(a, expense_root) {
+            } else if is_under(a, expense_root) {
                 let i = self.color(a);
                 into.extend([1, 2, 2 + if i == GREY { named + 1 } else { i }]);
             }
