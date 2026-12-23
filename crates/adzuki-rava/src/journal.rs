@@ -11,6 +11,7 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::lists::document_href;
 use crate::money::exact;
 use crate::page::{Amount, Asked, Rows, Shell, html};
 use crate::words::Words;
@@ -33,6 +34,8 @@ pub struct Entry {
     pub flag: String,
     pub payee: Option<Text>,
     pub text: String,
+    /// Where the document is.
+    pub file: Option<String>,
     pub accounts: Vec<Text>,
     /// What a balance checks, and by how much it is off.
     pub checked: Option<Amount>,
@@ -132,14 +135,7 @@ pub fn render(
     let list = seen.and_then(|(f, asked)| {
         let all: Vec<&Directive> = listed(f).collect();
         let (mut list, range) = List::page(asked, "/journal/", all.len(), false);
-        let rows = Rows {
-            book,
-            end: None,
-            w,
-            ask: asked.ask,
-            main: Vec::new(),
-            sorted: false,
-        };
+        let rows = Rows::plain(book, w, asked.ask);
         for i in range {
             let mut e = entry(&rows, i, all[i], false);
             e.change = moved(all[i], f, asked)
@@ -210,6 +206,16 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
             href: Some(href),
         }
     };
+    let of: Vec<&str> = match &d.kind {
+        Kind::Transaction { postings, .. } => postings.iter().map(|p| &*p.account).collect(),
+        Kind::Open { account, .. }
+        | Kind::Close { account }
+        | Kind::Balance { account, .. }
+        | Kind::Pad { account, .. }
+        | Kind::Note { account, .. }
+        | Kind::Document { account, .. } => vec![account],
+        _ => Vec::new(),
+    };
     let mut e = Entry {
         index,
         date: d.date.to_string(),
@@ -218,6 +224,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
         flag: String::new(),
         payee: None,
         text: String::new(),
+        file: None,
         accounts: Vec::new(),
         checked: None,
         off: None,
@@ -225,7 +232,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
         change: Vec::new(),
         balance: Vec::new(),
         postings: Vec::new(),
-        meta: metadata(&d.meta),
+        meta: metadata(rows, &d.meta, &d.meta.file, &of),
     };
     let mut marks = |tags: &std::collections::BTreeSet<String>,
                      links: &std::collections::BTreeSet<String>| {
@@ -260,7 +267,10 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
                     },
                 });
             e.text.clone_from(narration);
-            e.postings = postings.iter().map(|p| line(p, to(&p.account))).collect();
+            e.postings = postings
+                .iter()
+                .map(|p| line(rows, p, to(&p.account), &d.meta.file))
+                .collect();
         }
         Kind::Balance {
             account,
@@ -313,6 +323,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
             marks(tags, links);
             (e.flag, e.group) = (w.k_document.to_owned(), "documents");
             e.accounts = vec![to(account)];
+            e.file = Some(document_href(filename));
             filename
                 .rsplit('/')
                 .next()
@@ -358,7 +369,7 @@ fn written(a: &Units) -> String {
     parts(a).map_or(String::new(), |(n, c)| format!("{} {c}", exact(n)))
 }
 
-fn line(p: &Posting, account: Text) -> Line {
+fn line(rows: &Rows, p: &Posting, account: Text, file: &str) -> Line {
     let cost = match &p.cost {
         Some(PostingCost::Cost(c)) => {
             let mut s = format!("{} {}", exact(c.number), c.currency);
@@ -382,12 +393,16 @@ fn line(p: &Posting, account: Text) -> Line {
             .map(|(n, c)| (exact(n), c.to_owned())),
         cost,
         price: p.price.as_ref().map_or(String::new(), written),
-        meta: p.meta.as_ref().map_or_else(Vec::new, metadata),
+        meta: p
+            .meta
+            .as_ref()
+            .map_or_else(Vec::new, |m| metadata(rows, m, file, &[&p.account])),
     }
 }
 
-/// What the ledger says of an entry, without what Beancount's loader and plugins note for themselves.
-fn metadata(m: &Meta) -> Vec<(String, Text)> {
+/// What the ledger says of an entry in `file` about `accounts`, without what Beancount's loader and plugins note for
+/// themselves. A web address leads there; under a key like `document`, a document's name to the document.
+fn metadata(rows: &Rows, m: &Meta, file: &str, accounts: &[&str]) -> Vec<(String, Text)> {
     let said = m
         .entries
         .iter()
@@ -399,7 +414,14 @@ fn metadata(m: &Meta) -> Vec<(String, Text)> {
         (
             k.clone(),
             Text {
-                href: web.then(|| text.clone()),
+                href: if web {
+                    Some(text.clone())
+                } else if matches!(v, MetaValue::Str(_)) && k.starts_with("document") {
+                    let found = rows.book.document(&text, file, accounts);
+                    found.map(document_href)
+                } else {
+                    None
+                },
                 text,
             },
         )
@@ -407,7 +429,7 @@ fn metadata(m: &Meta) -> Vec<(String, Text)> {
     .collect()
 }
 
-fn value(v: &MetaValue) -> String {
+pub fn value(v: &MetaValue) -> String {
     match v {
         MetaValue::Str(s) | MetaValue::Account(s) => s.clone(),
         MetaValue::Number(n) => n.to_string(),

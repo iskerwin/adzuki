@@ -3,9 +3,12 @@
 
 mod account;
 mod book;
+mod grid;
 mod journal;
+mod lists;
 mod money;
 mod page;
+mod queries;
 mod server;
 mod url;
 mod words;
@@ -33,6 +36,8 @@ pub struct Response {
     pub body: Vec<u8>,
     /// Where a redirect goes.
     pub location: Option<&'static str>,
+    /// How the browser takes it: a file to keep or to show, with its name.
+    pub disposition: Option<String>,
 }
 
 impl Response {
@@ -42,6 +47,43 @@ impl Response {
             content_type,
             body: body.into(),
             location: None,
+            disposition: None,
+        }
+    }
+
+    /// A file to keep under `name`.
+    fn named(self, name: &str) -> Self {
+        Self {
+            disposition: Some(format!(
+                "attachment; filename*=UTF-8''{}",
+                url::encode(name).replace(':', "%3A")
+            )),
+            ..self
+        }
+    }
+
+    /// A document. What a browser would run on this address (HTML, SVG) is only given as a file to keep.
+    fn document(path: &str) -> Self {
+        let Ok(body) = std::fs::read(path) else {
+            return Self::text(404, "Not found");
+        };
+        let name = path.rsplit('/').next().unwrap_or("");
+        let kind = name.rsplit_once('.').map_or("", |(_, e)| e);
+        let content_type = match &*kind.to_ascii_lowercase() {
+            "pdf" => "application/pdf",
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "txt" | "csv" | "md" | "bean" | "beancount" => "text/plain; charset=utf-8",
+            _ => return Self::new(200, "application/octet-stream", body).named(name),
+        };
+        let out = Self::new(200, content_type, body).named(name);
+        Self {
+            disposition: out
+                .disposition
+                .map(|d| d.replacen("attachment", "inline", 1)),
+            ..out
         }
     }
 
@@ -93,14 +135,13 @@ impl Rava {
         let Some(place) = page::Place::at(path) else {
             return Response::text(404, "Not found");
         };
-        let words = words::of(
-            self.lang
-                .unwrap_or_else(|| words::accepted(accept_language)),
-        );
+        let lang = self
+            .lang
+            .unwrap_or_else(|| words::accepted(accept_language));
         // a bug in one page mustn't take the server down with it
         std::panic::catch_unwind(AssertUnwindSafe(|| {
             let book = Arc::clone(lock(&self.shelf).current());
-            page::render(&book, &place, query, words, (self.today)())
+            page::render(&book, &place, query, lang, (self.today)())
         }))
         .unwrap_or_else(|_| Response::text(500, "Internal error"))
     }

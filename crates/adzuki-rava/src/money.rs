@@ -45,6 +45,17 @@ pub fn exact(n: Decimal) -> String {
     group(&n.to_fixed())
 }
 
+/// A number without a currency: with all its digits, or rounded to eight after the point.
+pub fn brief(n: Decimal) -> String {
+    const MOST: i32 = 8;
+    let long = -n.exponent() > MOST && n.abs() >= Decimal::new(false, 1, -4);
+    let n = match n.quantize(Decimal::new(false, 1, -MOST)) {
+        Ok(r) if long => r,
+        _ => n,
+    };
+    group(&n.to_fixed())
+}
+
 /// Python's `int()` of a metadata value.
 fn integer(v: &MetaValue) -> Option<i32> {
     match v {

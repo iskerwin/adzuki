@@ -9,6 +9,8 @@ use adzuki_core::{Date, Decimal};
 
 #[derive(Default)]
 pub struct Prices {
+    /// The pairs priced, each in the direction most of its prices are in (the first, when as many are in both).
+    pairs: Vec<(String, String)>,
     rates: HashMap<(String, String), Vec<(Date, Decimal)>>,
 }
 
@@ -20,6 +22,8 @@ impl Prices {
     /// From the ledger's Price entries, in its order.
     pub fn new<'a>(entries: impl IntoIterator<Item = &'a Directive>) -> Self {
         let mut raw: HashMap<(String, String), Vec<(Date, Decimal)>> = HashMap::new();
+        let mut counts: HashMap<(String, String), usize> = HashMap::new();
+        let mut order: Vec<(String, String)> = Vec::new();
         for d in entries {
             let Kind::Price { currency, amount } = &d.kind else {
                 continue;
@@ -27,9 +31,12 @@ impl Prices {
             let (Maybe::Some(rate), Maybe::Some(quote)) = (&amount.number, &amount.currency) else {
                 continue;
             };
-            raw.entry((currency.clone(), quote.clone()))
-                .or_default()
-                .push((d.date, *rate));
+            let pair = (currency.clone(), quote.clone());
+            *counts.entry(pair.clone()).or_insert_with(|| {
+                order.push(pair.clone());
+                0
+            }) += 1;
+            raw.entry(pair).or_default().push((d.date, *rate));
             if !rate.is_zero()
                 && let Ok(inverse) = one().checked_div(*rate)
             {
@@ -49,7 +56,36 @@ impl Prices {
             }
             *rates = kept;
         }
-        Self { rates: raw }
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for pair in order {
+            let back = (pair.1.clone(), pair.0.clone());
+            let other = counts.get(&back).copied().unwrap_or(0);
+            let n = counts[&pair];
+            if other < n || pair == back || (other == n && !pairs.contains(&back)) {
+                pairs.push(pair);
+            }
+        }
+        Self { pairs, rates: raw }
+    }
+
+    /// The pairs there are prices of, sorted; one of two `operating` currencies both ways.
+    pub fn pairs(&self, operating: &[String]) -> Vec<(&str, &str)> {
+        let mut all: Vec<(&str, &str)> = Vec::new();
+        for (base, quote) in &self.pairs {
+            all.push((base, quote));
+            if operating.contains(base) && operating.contains(quote) {
+                all.push((quote, base));
+            }
+        }
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
+    /// The pair's prices, the last of each day, the oldest first.
+    pub fn all(&self, base: &str, quote: &str) -> &[(Date, Decimal)] {
+        let key = (base.to_owned(), quote.to_owned());
+        self.rates.get(&key).map_or(&[], Vec::as_slice)
     }
 
     /// The rate of `base` in `quote` on `date` (the latest on or before it), or the latest of all without a date; 1

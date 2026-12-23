@@ -320,3 +320,110 @@ fn a_payee_filters_itself() {
         "{link}"
     );
 }
+
+const LISTS: &str = "option \"operating_currency\" \"EUR\"\n\
+    2020-01-01 open Assets:Broker\n2020-01-01 open Assets:Bank\n2020-01-01 open Income:Pay\n\
+    2020-01-02 * \"buy\"\n  Assets:Broker  2 HOOL {10 EUR}\n  Income:Pay\n\
+    2020-01-03 * \"receipt\"\n  document: \"slip.txt\"\n  Assets:Bank  1 EUR\n  Income:Pay\n\
+    2020-06-01 price HOOL 12 EUR\n2021-06-01 price HOOL 20 EUR\n\
+    2020-01-03 document Assets:Bank \"docs/slip.txt\"\n2020-01-04 document Assets:Bank \"docs/page.html\"\n\
+    2020-01-01 query \"mine\" \"SELECT account, sum(position) GROUP BY account\"\n";
+
+#[test]
+fn holdings_are_worth_what_they_were_at_the_periods_end() {
+    let l = Ledger::new("holdings", LISTS);
+    let r = l.rava();
+    let (_, now) = get(&r, "/holdings/");
+    assert!(
+        now.contains("data-n=\"40\"") && now.contains("+100.00%"),
+        "{now}"
+    );
+    let (_, then) = get(&r, "/holdings/?time=2020");
+    assert!(
+        then.contains("data-n=\"24\"") && then.contains("+20.00%"),
+        "{then}"
+    );
+}
+
+#[test]
+fn a_query_runs_over_the_entries_shown() {
+    let l = Ledger::new("query", LISTS);
+    let r = l.rava();
+    let q = "query_string=SELECT+account,+sum(position)+GROUP+BY+account";
+    let (_, all) = get(&r, &format!("/query/?{q}"));
+    assert!(
+        all.contains("data-name=\"Assets:Broker\"") && all.contains("data-name=\"Assets:Bank\"")
+    );
+    let (_, some) = get(&r, &format!("/query/?{q}&account=Bank"));
+    assert!(!some.contains("data-name=\"Assets:Broker\""), "{some}");
+    let (status, saved) = get(&r, "/query/?query_string=run+mine");
+    assert!(status == 200 && saved.contains("data-name=\"Assets:Broker\""));
+    let (status, csv) = get(&r, "/query/result.csv?query_string=run+mine&account=Bank");
+    assert_eq!((status, csv.lines().count()), (200, 3), "{csv}");
+    for bad in ["SELECT", "run+nothing", "SELECT+nothing", "help"] {
+        let (status, html) = get(&r, &format!("/query/?query_string={bad}"));
+        assert!(
+            status == 400 && html.contains("role=\"alert\""),
+            "{bad}: {status}"
+        );
+    }
+}
+
+#[test]
+fn a_query_nested_deep_leaves_the_server_running() {
+    let l = Ledger::new("nested", LISTS);
+    let r = l.rava();
+    for (open, close) in [("(", ")"), ("NOT ", ""), ("- ", ""), ("abs(", ")")] {
+        let n = 7900 / (open.len() + close.len());
+        let q = format!("SELECT {}1{}", open.repeat(n), close.repeat(n)).replace(' ', "+");
+        let (status, _) = get(&r, &format!("/query/?query_string={q}"));
+        assert!(status == 200 || status == 400, "{open}: {status}");
+    }
+    let (status, _) = get(&r, &format!("/query/?query_string={}", "(".repeat(9000)));
+    assert_eq!(status, 400);
+}
+
+#[test]
+fn only_the_ledgers_documents_are_served() {
+    let l = Ledger::new("documents", LISTS);
+    let docs = l.0.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    std::fs::write(docs.join("slip.txt"), "a receipt").unwrap();
+    std::fs::write(docs.join("page.html"), "<script>1</script>").unwrap();
+    std::fs::write(docs.join("other.txt"), "not a document").unwrap();
+    let r = l.rava();
+    let at = |p: &str| r.respond(&format!("/document/?name={}", docs.join(p).display()), "");
+    let slip = at("slip.txt");
+    assert_eq!((slip.status, &*slip.body), (200, &b"a receipt"[..]));
+    assert!(slip.disposition.unwrap().starts_with("inline"));
+    let page = at("page.html");
+    assert_eq!(page.content_type, "application/octet-stream");
+    assert!(page.disposition.unwrap().starts_with("attachment"));
+    for no in [
+        "other.txt",
+        "../docs/slip.txt",
+        "../main.bean",
+        "/etc/hosts",
+        "%2e%2e/docs/slip.txt",
+    ] {
+        assert_eq!(at(no).status, 404, "{no}");
+    }
+    // an entry leads to the document its metadata names
+    let (_, journal) = get(&r, "/journal/");
+    assert!(
+        journal.matches("/document/?name=").count() == 3,
+        "{journal}"
+    );
+}
+
+#[test]
+fn an_incomplete_ledger_still_lists_its_errors() {
+    let l = Ledger::new(
+        "errors",
+        "include \"gone.beancount\"\n2020-01-01 open assets:Bad\n",
+    );
+    let r = l.rava();
+    let (status, html) = get(&r, "/errors/");
+    assert!(status == 200 && html.contains("main.bean:2"), "{html}");
+    assert!(!get(&r, "/statistics/").1.contains("data-n"));
+}

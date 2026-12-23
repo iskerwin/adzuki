@@ -272,6 +272,7 @@ fn fill<'b>(
         name: name.to_owned(),
         href: ask.link(&path, &[("view", v.key()), ("order", ask.order())]),
         current: v == ask.view,
+        count: 0,
     })
     .collect();
     if ask.view == View::Journal {

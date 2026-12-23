@@ -1,0 +1,16 @@
+[package]
+name = "adzuki-xlsx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A query's result as an Excel workbook (docs/query-formats.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-edit.workspace = true
+adzuki-query.workspace = true
+rust_xlsxwriter = { version = "0.105.0", default-features = false }

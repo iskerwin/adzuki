@@ -105,7 +105,9 @@ pub fn run(
             }
             (Format::Xlsx, Shown { json: Some(_), .. }) => {
                 let path = output.expect("checked before the query runs");
-                match crate::xlsx::write(&t, &parsed.display, commas, path) {
+                let bytes = adzuki_xlsx::workbook(&t, &parsed.display, commas);
+                let bytes = bytes.map_err(std::io::Error::other);
+                match bytes.and_then(|b| crate::output::publish(path, &b)) {
                     Ok(()) => ExitCode::SUCCESS,
                     Err(e) => {
                         eprintln!("adzuki query: can't write {}: {e}", path.display());

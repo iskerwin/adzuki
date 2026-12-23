@@ -36,19 +36,19 @@ Each has its own Done-when; together they are M5's.
 |---|---|---|
 | Income statement, balance sheet, trial balance | M5a, done | `adzuki-report` |
 | Account: journal, changes, balances | M5a, done; the budgets beside them in M5b | `adzuki-report` |
-| Journal, with paging | M5a, done; its documents open in M5b, an entry's context and source in M5c | `adzuki-report` |
+| Journal, with paging | M5a, done; its documents open, an entry's context and source in M5c | `adzuki-report` |
 | Charts on each | M5b | The three reports and the account pages have theirs; budgets are to do |
-| Holdings | M5b | The numbers, but the queries read the whole ledger: the filters are to do |
-| Commodities (prices) | M5b | The price map |
-| Documents, events, options | M5b | The entries and options |
-| Statistics | M5b | `adzuki-report` |
-| Errors | M5b | `adzuki-diag` |
-| Query, with CSV and Excel downloads | M5b | `adzuki-query`, `adzuki query` |
+| Holdings | M5b, done | `adzuki-query`, over the filtered entries |
+| Commodities (prices) | M5b, done | The price map |
+| Documents, events, options | M5b, done; a document's preview beside the list is to do | The entries and options |
+| Statistics | M5b, done | `adzuki-report` |
+| Errors | M5b, done; a link to the source in M5c | `adzuki-diag` |
+| Query, with CSV and Excel downloads | M5b, done but for the shell's other commands (deviation 39) | `adzuki-query`, `adzuki-xlsx` |
 | Editor | M5c | `adzuki-lsp` |
 | Add entries, an entry's context, its source, upload and move a document | M5c | `adzuki-edit` |
 | Import | M5d | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
-| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b | Trees, interval totals, budgets |
+| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b; treemaps and the charts of prices, events, holdings and query results are done, sunbursts and budgets to do | Trees, interval totals, budgets |
 | Export of the entries shown; several ledgers and switching between them | M5b | The printer; `serve` takes one ledger |
 | Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts | M5b | The entries and options; the rest is to do |
 | Opening the external editor, `insert-entry`, documents dropped on accounts and transactions | M5c | `adzuki-edit` |
@@ -86,6 +86,16 @@ Each has its own Done-when; together they are M5's.
   - *The journal's amount*, which Fava has not: the sum of the postings that add to an account, each converted on its day.
   - *Pages* of 500 entries, the newest first or the oldest. `account-journal-include-children` is followed; the headline
     numbers and charts always have the subaccounts, as Fava's charts do.
+- **The lists** (`src/grid.rs`, `queries.rs`, `lists.rs`): each a table that sorts by any column, the filters above it.
+  - *Holdings*: by account, commodity, cost currency or lot: what they are worth, cost and gained, a treemap and the
+    gains ranked, the largest first. They are Fava's queries, which the page links to and downloads (deviation 38).
+  - *Query*: over the filtered entries, with the ledger's saved queries and the ones run lately in this browser; a
+    result of text or dates with sums has a chart; CSV and Excel (deviation 39).
+  - *Prices*: every pair, the one picked charted. *Events*: a line of time for each kind. *Documents*: each opens from
+    its name, here and in the journal, as does one an entry's `document` metadata names (deviation 40).
+  - *Statistics*: entries by type; each asset's and liability's last entry and balance, and for those with
+    `fava-uptodate-indication` whether it is checked, with the `balance` directives still to write. *Errors* say what
+    `adzuki check` does, also for a ledger too incomplete for numbers. *Options*: Beancount's and Fava's.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example
@@ -96,7 +106,10 @@ Each has its own Done-when; together they are M5's.
   other currencies. For the account and journal pages: an opening balance counted as added, the option for subaccounts
   ignored, the wrong order, balances without the opening, a lot's label or a posting's metadata lost, a check's sign not
   turned, a currency that went to nothing without its zero.
-- The real ledger (timing only): 4 to 27 ms a page, 67 to 78 ms for the first, which loads the ledger.
+- `oracle/rava_lists.py` compares the lists in the same cases: every holding, cell of a query's result, pair and price,
+  event, document, count and account state, the lines errors are on, and the options. 918 ledgers, 2,556 cases, equal, 635
+  refused by both; altering any one kind of number it expects is noticed in every case that has one.
+- The real ledger (timing only): the lists 2 to 30 ms, the others 4 to 27 ms a page, 67 to 78 ms for the first, which loads the ledger.
 - In a browser (by hand with Playwright, not in CI): from a report to an account and on to its entries, the balance line
   by pointer and by keys, the lists' buttons and pages, folding, picking an interval with the mouse and the keyboard, its
   link, the period before, the conversion's menu, and no sideways scrolling at 1440, 1000 and 390 pixels.

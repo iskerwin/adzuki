@@ -108,18 +108,20 @@ nav a:hover {
   background: var(--hover);
 }
 
+nav b {
+  float: right;
+  margin-left: 6px;
+  color: var(--bad);
+  font-weight: 500;
+}
+
 nav a[aria-current] {
   background: var(--pick);
   font-weight: 500;
 }
 
-.errors {
-  padding: 20px 8px 0;
-  color: var(--bad);
-}
-
 /* the bar over every page */
-form {
+.bar {
   position: sticky;
   z-index: 2;
   top: 0;
@@ -146,6 +148,7 @@ h1 a {
 
 input,
 select,
+textarea,
 button {
   height: 32px;
   min-width: 0;
@@ -161,7 +164,7 @@ input::placeholder {
   color: var(--muted);
 }
 
-form > input {
+.bar > input {
   flex: 1;
   max-width: 220px;
 }
@@ -485,6 +488,129 @@ summary {
   text-decoration: underline;
   text-decoration-color: var(--field);
   text-underline-offset: 3px;
+}
+
+/* lists: names on the left, numbers on the right, each column as wide as it needs */
+.list td,
+.list th[scope="col"] {
+  width: auto;
+  padding-left: 20px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.list td:first-child,
+.list th[scope="col"]:first-child {
+  padding-left: 0;
+}
+
+.list .num,
+.list th[scope="col"].num {
+  text-align: right;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.list td {
+  min-width: 64px;
+  vertical-align: top;
+}
+
+.list th button {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  color: inherit;
+}
+
+.list th button::before {
+  content: none;
+}
+
+.list th[aria-sort] {
+  color: var(--text);
+}
+
+.list th[aria-sort="ascending"] button::after {
+  content: " ↑";
+}
+
+.list th[aria-sort="descending"] button::after {
+  content: " ↓";
+}
+
+.list tr[data-name="total"] td {
+  font-weight: 600;
+}
+
+.pairs tr[aria-current] {
+  background: var(--pick);
+}
+
+.errors-list td:last-child {
+  color: var(--muted);
+}
+
+.options td:first-child {
+  white-space: nowrap;
+}
+
+.files {
+  display: flex;
+  gap: 12px;
+  color: var(--second);
+}
+
+.count {
+  color: var(--second);
+}
+
+pre {
+  overflow-x: auto;
+  font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.ask textarea {
+  height: auto;
+  min-height: 88px;
+  padding: 8px;
+  font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+.ask button {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--paper);
+}
+
+.saved,
+.recent {
+  margin-top: 12px;
+}
+
+.recent a {
+  display: block;
+  overflow: hidden;
+  padding: 4px 0;
+  color: var(--second);
+  font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wrong {
+  margin-top: 12px;
+  color: var(--bad);
 }
 
 /* entries */
@@ -875,7 +1001,7 @@ main a:hover {
     grid-column: 1 / -1;
   }
 
-  form {
+  .bar {
     flex-wrap: wrap;
   }
 }
@@ -912,11 +1038,7 @@ main a:hover {
     flex: none;
   }
 
-  .errors {
-    padding: 8px;
-  }
-
-  form {
+  .bar {
     position: static;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -976,6 +1098,18 @@ main a:hover {
   .wide th:first-child,
   .wide thead td:first-child {
     min-width: 120px;
+  }
+
+  .holds td:first-child {
+    min-width: 150px;
+  }
+
+  .ask {
+    grid-template-columns: 1fr;
+  }
+
+  .ask textarea {
+    font-size: 16px;
   }
 
   .journal thead {
@@ -1065,6 +1199,7 @@ main a:hover {
 @media print {
   header,
   form,
+  .files,
   th button,
   .figures {
     display: none;

@@ -36,7 +36,7 @@ for (const row of document.querySelectorAll("tr[data-parent]")) {
 }
 document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(show);
 
-const form = document.querySelector("form");
+const form = document.querySelector(".bar");
 form.querySelector("button").classList.add("quiet");
 form.addEventListener("change", () => form.requestSubmit());
 
@@ -353,6 +353,141 @@ function plot(draw) {
   return { box, again: () => go(true) };
 }
 
+// a dot for each event, a line for each kind of them
+function drawEvents(kinds, w) {
+  const row = 36, h = kinds.length * row + PAD.b, left = Math.min(140, w * 0.3);
+  const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  const days = kinds.flatMap((k) => k.items.map((i) => dayOf(i.day)));
+  const from = Math.min(...days), span = Math.max(1, Math.max(...days) - from), wide = w - left - 24;
+  const x = (day) => left + 12 + ((day - from) / span) * wide;
+  const marks = Math.max(2, Math.min(7, Math.floor(wide / 90)));
+  for (let i = 0; i < marks; i++) {
+    const day = from + (span * i) / (marks - 1);
+    root.append(svg("text", { x: x(day), y: h - 6, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, new Date(Math.round(day) * 864e5).toISOString().slice(0, span > 200 ? 7 : 10)));
+  }
+  kinds.forEach((k, at) => {
+    const y = at * row + row / 2;
+    root.append(svg("line", { x1: left, x2: w, y1: y, y2: y, class: "grid-line" }));
+    root.append(svg("text", { x: 0, y: y + 4 }, k.name.length > 18 ? `${k.name.slice(0, 17)}…` : k.name));
+    for (const i of k.items) {
+      const dot = svg("circle", { cx: x(dayOf(i.day)), cy: y, r: 5, class: "dot worth", tabindex: 0, role: "img", "aria-label": `${i.day} ${k.name} ${i.text}` });
+      const say = (e) => { const b = dot.getBoundingClientRect(); showTip(i.day, [["", i.text, ""]], e.clientX ?? b.left, e.clientY ?? b.top); };
+      for (const on of ["pointermove", "focus"]) dot.addEventListener(on, say);
+      for (const off of ["pointerleave", "blur"]) dot.addEventListener(off, hideTip);
+      root.append(dot);
+    }
+  });
+  return { root, h };
+}
+
+// the charts of plain tables: holdings, prices, events and a query's result
+function drawList(kind) {
+  const table = document.querySelector(".list"), rows = [...(table?.tBodies[0].rows ?? [])];
+  if (kind === "events") {
+    const kinds = [...document.querySelectorAll("[data-event]")].map((c) => ({
+      name: c.dataset.event,
+      items: [...c.querySelectorAll("tbody tr")].map((r) => ({ day: r.dataset.name, text: r.cells[1].textContent })),
+    }));
+    card.hidden = false;
+    const box = html("div", "plot");
+    box.style.minHeight = `${kinds.length * 36 + PAD.b}px`;
+    card.append(box);
+    new ResizeObserver(() => { if (box.clientWidth) box.replaceChildren(drawEvents(kinds, box.clientWidth).root); }).observe(box);
+    return;
+  }
+  if (kind === "prices") {
+    const points = [...card.querySelectorAll("tr[data-point]")].map((r) => ({ name: r.dataset.point, cells: [cell(r.cells[1])] }));
+    const chart = plot((w, h) => drawSteps(points, card.dataset.pair, w, h, true));
+    card.querySelector(".tools").after(chart.box);
+    return;
+  }
+  const column = kind === "holdings" ? [...table.tHead.rows[0].cells].findIndex((c) => c.dataset.key === "market_value") : 1;
+  const amount = (row, at, currency) => {
+    const n = [...row.cells[at].querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
+    return n && { n: Number(n.dataset.n), text: n.textContent };
+  };
+  const counts = new Map();
+  for (const row of rows) for (const n of row.cells[column].querySelectorAll(".n")) counts.set(n.dataset.currency, (counts.get(n.dataset.currency) ?? 0) + 1);
+  const first = document.querySelector('[data-stat="value"] .n')?.dataset.currency;
+  const currencies = [...counts.keys()].sort((a, b) => (b === first) - (a === first) || counts.get(b) - counts.get(a)).slice(0, 6);
+  if (!currencies.length) return;
+  let currency = currencies[0];
+  const items = (at) => rows.map((r) => ({ account: r.dataset.name, cls: "c0", ...amount(r, at, currency) })).filter((i) => i.n);
+  const chart = plot((w, h) => {
+    if (kind === "steps") return drawSteps(items(column).map((i) => ({ name: i.account, cells: [i] })).sort((a, b) => (a.name < b.name ? -1 : 1)), currency, w, h);
+    const all = items(column), turned = all.every((i) => i.n < 0);
+    return drawTiles(all.map((i) => ({ ...i, n: turned ? -i.n : i.n })).map((i) => ({ n: i.n, items: [i] })), w, h);
+  });
+  const again = () => {
+    chart.again();
+    if (kind !== "holdings") return;
+    const gains = items(column + 1).sort((a, b) => b.n - a.n), most = Math.max(...gains.map((i) => Math.abs(i.n)), 0);
+    side.hidden = !gains.length;
+    card.classList.toggle("beside", gains.length > 0);
+    side.replaceChildren(html("div", "tools", html("h2", "", side.dataset.gain)), html("div", "rank", ...gains.flatMap((i) => [
+      html("span", "", i.account.split(":").at(-1)),
+      svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.n > 0 ? "c0" : "c8" })),
+      html("span", "", i.text),
+    ])));
+  };
+  const tools = html("div", "tools");
+  if (card.dataset.makeup) tools.append(html("h2", "", card.dataset.makeup));
+  if (currencies.length > 1) tools.append(tabs(currencies, 0, (i) => { currency = currencies[i]; again(); }));
+  card.hidden = false;
+  card.append(...(tools.childNodes.length ? [tools] : []), chart.box);
+  again();
+}
+
+// a click on a column's name sorts by it
+for (const table of document.querySelectorAll(".list")) {
+  const body = table.tBodies[0];
+  if (body.rows.length < 2) continue;
+  [...table.tHead.rows[0].cells].forEach((th, at) => {
+    const button = html("button", "", th.textContent);
+    button.type = "button";
+    th.replaceChildren(button);
+    button.addEventListener("click", () => {
+      const number = th.classList.contains("num");
+      const down = th.ariaSort ? th.ariaSort === "ascending" : number;
+      for (const other of table.tHead.rows[0].cells) other.removeAttribute("aria-sort");
+      th.setAttribute("aria-sort", down ? "descending" : "ascending");
+      const key = (row) => {
+        const n = row.cells[at].querySelector("[data-n]");
+        return number ? (n ? Number(n.dataset.n) : null) : row.cells[at].textContent;
+      };
+      const total = [...body.rows].filter((r) => r.dataset.name === "total" && table.classList.contains("types"));
+      const rows = [...body.rows].filter((r) => !total.includes(r)).map((r) => [key(r), r]);
+      // what has no number stays last
+      rows.sort(([a], [b]) => (a === null) - (b === null) || (a < b ? -1 : a > b ? 1 : 0) * (down ? -1 : 1));
+      body.append(...rows.map((r) => r[1]), ...total);
+    });
+  });
+}
+
+const ask = document.querySelector(".ask");
+if (ask) {
+  const field = ask.elements.query_string;
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask.requestSubmit(); }
+  });
+  // the queries run in this browser, the last first
+  const KEPT = "rava-queries", now = field.defaultValue.trim();
+  let recent = JSON.parse(localStorage.getItem(KEPT) ?? "[]");
+  if (now && !document.querySelector(".wrong")) {
+    recent = [now, ...recent.filter((q) => q !== now)].slice(0, 20);
+    localStorage.setItem(KEPT, JSON.stringify(recent));
+  }
+  const others = recent.filter((q) => q !== now);
+  if (others.length) {
+    ask.parentElement.append(html("details", "recent", html("summary", "", ask.dataset.recent), ...others.map((q) => {
+      const a = html("a", "", q), to = new URL(location.href);
+      to.searchParams.set("query_string", q);
+      a.href = to;
+      return a;
+    })));
+  }
+}
+
 const card = document.getElementById("chart");
 const side = document.getElementById("side");
 // an account: its balance as it changed, day by day, and its change in each interval
@@ -370,11 +505,14 @@ function track([balance, change]) {
 }
 
 const dayOf = (s) => Date.parse(`${s}T00:00:00Z`) / 864e5;
-function drawSteps(points, name, w, h) {
+// the axis starts at nothing unless it is `near`: a price is read against itself
+function drawSteps(points, name, w, h, near = false) {
   const root = () => svg("svg", { width: w, height: h });
   if (!points.length) return root();
   const v = points.map((p) => p.cells[0].n), t = points.map((p) => dayOf(p.name));
-  const f = frame(w, h, Math.min(0, ...v) * 1.05, Math.max(0, ...v) * 1.05, []);
+  const low = Math.min(...v), high = Math.max(...v), room = (high - low) * 0.08 || Math.abs(high) * 0.08;
+  const f = near ? frame(w, h, low - room, high + room, []) : frame(w, h, Math.min(0, low) * 1.05, Math.max(0, high) * 1.05, []);
+  const floor = near ? h - PAD.b : f.y(0);
   const from = t[0], span = Math.max(1, t.at(-1) - from), wide = w - PAD.l - PAD.r - 8;
   const x = (day) => PAD.l + ((day - from) / span) * wide;
   const marks = Math.max(2, Math.min(7, Math.floor(wide / 90)));
@@ -397,7 +535,7 @@ function drawSteps(points, name, w, h) {
     cross.setAttribute("x2", x(t[i]));
   };
   put(last);
-  f.root.append(svg("path", { d: `${path}V${f.y(0)}H${x(from)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
+  f.root.append(svg("path", { d: `${path}V${floor}H${x(from)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
   // one place to point at: the day before the pointer that changed it, or the arrow keys
   const hit = svg("rect", { x: PAD.l, y: 0, width: wide + 8, height: h - PAD.b, class: "hit", tabindex: 0, role: "slider", "aria-label": name, "aria-valuemin": 0, "aria-valuemax": last });
   const say = (i, px, py) => {
@@ -496,7 +634,9 @@ function expensesRoot() {
   return document.querySelector(".tree").dataset.root;
 }
 
-if (card) {
+if (card?.dataset.draw) {
+  drawList(card.dataset.draw);
+} else if (card) {
   const all = [...card.querySelectorAll(".points")].map(read).filter((d) => d.points.length);
   if (all[0]?.kind === "balance") track(all);
   else if (all.length) start(all);

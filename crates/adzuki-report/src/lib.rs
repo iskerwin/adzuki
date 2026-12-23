@@ -21,7 +21,7 @@ pub mod tree;
 use std::sync::Arc;
 
 use adzuki_core::Date;
-use adzuki_core::data::Directive;
+use adzuki_core::data::{Directive, Kind};
 use adzuki_engine::Parsed;
 
 use crate::budgets::Budgets;
@@ -70,6 +70,27 @@ impl<'a> Filtered<'a> {
     /// The day prices are taken on: the period's last day, or none (the latest price).
     pub fn price_date(&self) -> Option<Date> {
         self.range.map(|r| r.end_inclusive())
+    }
+
+    /// What Fava runs queries over: these entries, with all the ledger's prices, each once.
+    pub fn with_prices(&self) -> Vec<Arc<Directive>> {
+        let price = |d: &&Arc<Directive>| matches!(d.kind, Kind::Price { .. });
+        let own = self.entries.iter().filter(|d| !price(d));
+        let mut all: Vec<Arc<Directive>> = own
+            .chain(self.ledger.directives.iter().filter(price))
+            .cloned()
+            .collect();
+        all.sort_by_key(|d| {
+            let rank = match d.kind {
+                Kind::Open { .. } => -2,
+                Kind::Balance { .. } => -1,
+                Kind::Document { .. } => 1,
+                Kind::Close { .. } => 2,
+                _ => 0,
+            };
+            (d.date, rank)
+        });
+        all
     }
 
     pub fn tree(&self) -> Tree {

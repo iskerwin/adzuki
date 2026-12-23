@@ -6,7 +6,7 @@
 <tr><td class="date">{{ e.date }}</td><td class="flag">{{ e.flag }}</td><th scope="row"><div class="what">
 {%- if let Some(t) = e.payee %}<b class="payee">{% include "text.html" %}</b> {% endif -%}
 {%- for t in e.accounts %}<span class="of">{% include "text.html" %}</span> {% endfor -%}
-{%- if !e.text.is_empty() %}<span class="text">{{ e.text }}</span> {% endif -%}
+{%- if !e.text.is_empty() %}<span class="text">{% if let Some(h) = e.file %}<a href="{{ h }}" target="_blank" rel="noopener">{{ e.text }}</a>{% else %}{{ e.text }}{% endif %}</span> {% endif -%}
 {%- if let Some(a) = e.checked %}<span class="checked">{% include "amount.html" %}</span>{% endif -%}
 {%- if let Some(a) = e.off %} <span class="off">{{ w.off_by }} {% include "amount.html" %}</span>{% endif -%}
 {%- for t in e.marks %}<span class="mark">{% include "text.html" %}</span> {% endfor -%}

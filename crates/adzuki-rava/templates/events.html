@@ -1,0 +1,16 @@
+{% extends "shell.html" %}
+{% block content %}
+{%- if kinds.len() > 0 %}
+<div class="grid">
+<div class="card chart" id="chart" data-draw="events" hidden></div>
+{%- for (name, g) in kinds %}
+<div class="card" data-event="{{ name }}">
+<div class="tools"><h2>{{ name }}</h2></div>
+{% include "grid.html" %}
+</div>
+{%- endfor %}
+</div>
+{%- else %}
+<p class="nothing">{{ w.nothing }}</p>
+{%- endif %}
+{% endblock %}

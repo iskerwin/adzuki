@@ -10,7 +10,8 @@ change since the period before, and the points of the charts. Fava's come from i
 trees, its charts, its `format_decimal`; what Rava shows of them is written here from docs/rava.md.
 It asks for the journal and a random account's page too (its journal, changes or balances by interval, either order, any
 page), and reads every entry (its text, tags, links, metadata, postings, change and balance), the headline numbers, the
-charts' points and the accounts by interval. A filter Fava refuses must be refused (400), with no numbers. Exit status: 0 when nothing differs.
+charts' points and the accounts by interval. The pages of lists (holdings, a query, prices, events, documents, statistics, options, errors) are in rava_lists.py.
+A filter Fava refuses must be refused (400), with no numbers. Exit status: 0 when nothing differs.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from diff_corpus import ledgers, unread
+import rava_lists
 from filter_cases import filters
 from report_diff import conversions, periods
 
@@ -714,6 +716,7 @@ def cases_of(ledger: Path, cases: int, seed: int):
             p.rsplit(".", 1)[-1] in ("close_tree", "check_drained", "auto_accounts", "auto", "pedantic")
             for p, _ in o["plugin"])
         case |= {"name": name, "view": view, "order": "asc" if oldest else "", "page": page,
+                 "lists": rava_lists.of_case(fl, filtered, rng),
                  "journal": entries.journal(page, oldest), "of": entries.account(name, view, page, oldest, before)}
         for x in (case["journal"], case["of"]):
             if x is not None:
@@ -809,7 +812,7 @@ def charts_differ(want: dict, have: list[dict]) -> str | None:
 
 
 def said(case: dict) -> dict:
-    return {k: v for k, v in case.items() if k not in ("pages", "journal", "of")}
+    return {k: v for k, v in case.items() if k not in ("pages", "journal", "of", "lists")}
 
 
 def one(job) -> tuple[str | int, int, list[str]]:
@@ -843,6 +846,11 @@ def one(job) -> tuple[str | int, int, list[str]]:
             for page, want in (("journal", case["journal"]), (f"account/{urllib.parse.quote(case['name'])}", case["of"])):
                 if d := listed_differ(want, *get(f"{base}{page}/?{q}")):
                     problems.append(f"{page} {said(case)}: {d}"[:1500])
+            if d := rava_lists.differ(case["lists"], q, lambda path: get(base + path)):
+                problems.append(f"{said(case)}: {d}"[:1500])
+        if whole := next((c["lists"] for c in found["cases"] if "lists" in c), None):
+            if d := rava_lists.whole_differ(whole, lambda path: get(base + path)):
+                problems.append(d[:1500])
     finally:
         server.kill()
         server.wait()
@@ -873,7 +881,7 @@ def main() -> int:
                     print(f"DIFF {f}: {p}")
     for u in undefined[:a.show]:
         print(f"undefined {u}")
-    print(f"{len(files)} ledgers, {total} cases on {len(PAGES) + 2} pages ({refused} refused by both sides' filters), "
+    print(f"{len(files)} ledgers, {total} cases on {len(PAGES) + 10} pages ({refused} refused by both sides' filters), "
           f"{len(undefined)} undefined, {differ} ledgers differ")
     return 1 if differ or not total else 0
 

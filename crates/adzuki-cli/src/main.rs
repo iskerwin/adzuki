@@ -11,7 +11,6 @@ mod query;
 mod reconcile;
 mod report;
 mod serve;
-mod xlsx;
 
 use std::io::Write;
 use std::process::ExitCode;

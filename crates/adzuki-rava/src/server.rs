@@ -76,7 +76,9 @@ impl Server {
             ),
         ];
         let location = response.location.map(|l| ("Location", l));
-        for (name, value) in headers.into_iter().chain(location) {
+        let disposition = response.disposition.as_deref();
+        let disposition = disposition.map(|d| ("Content-Disposition", d));
+        for (name, value) in headers.into_iter().chain(location).chain(disposition) {
             if let Ok(h) = Header::from_bytes(name, value) {
                 out.add_header(h);
             }

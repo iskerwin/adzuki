@@ -1,0 +1,23 @@
+{% extends "shell.html" %}
+{% block content %}
+{%- if grids.len() > 0 %}
+<div class="grid">
+{%- for (name, g) in grids %}
+<div class="card{% if name.is_empty() %} whole{% endif %}">
+{%- if !name.is_empty() %}
+<div class="tools"><h2>{{ name }}</h2></div>
+{%- endif %}
+{% include "grid.html" %}
+</div>
+{%- endfor %}
+{%- if !to_check.is_empty() %}
+<div class="card whole">
+<div class="tools"><h2>{{ w.to_check }}</h2></div>
+<pre>{{ to_check }}</pre>
+</div>
+{%- endif %}
+</div>
+{%- else %}
+<p class="nothing">{{ nothing }}</p>
+{%- endif %}
+{% endblock %}

@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use adzuki_core::Date;
 use adzuki_core::data::Kind;
+use adzuki_core::path;
 use adzuki_engine::{Db, FileSource, FsSource, Parsed, SourceError, Stage, WalkDir};
 use adzuki_report::options::FavaOptions;
 use adzuki_syntax::options::OptValue;
@@ -27,6 +28,8 @@ pub struct Book {
     /// its color, whatever a page's filters.
     pub categories: Vec<String>,
     pub title: String,
+    /// The documents: each one's account and its file's whole path. Only these files are served.
+    pub documents: Vec<(String, String)>,
 }
 
 impl Book {
@@ -63,6 +66,16 @@ impl Book {
                 .str("title")
                 .unwrap_or("Beancount")
                 .to_owned(),
+            documents: ledger
+                .directives
+                .iter()
+                .filter_map(|d| match &d.kind {
+                    Kind::Document {
+                        account, filename, ..
+                    } => Some((account.clone(), filename.clone())),
+                    _ => None,
+                })
+                .collect(),
             known: known(&ledger, &accounts),
             accounts,
             closed,
@@ -70,6 +83,18 @@ impl Book {
             categories: categories(&ledger),
             ledger,
         }
+    }
+
+    /// The document an entry in `file` names in its metadata, as Fava finds it: by its path from there, or by its name
+    /// alone among those of the entry's accounts.
+    pub fn document(&self, named: &str, file: &str, accounts: &[&str]) -> Option<&str> {
+        let whole = path::normalize(&path::join(path::dirname(file), named));
+        let found = self.documents.iter().find(|(account, filename)| {
+            *filename == whole
+                || (accounts.contains(&account.as_str())
+                    && filename.rsplit('/').next() == Some(named))
+        });
+        found.map(|(_, filename)| filename.as_str())
     }
 
     /// The years with a transaction, the last first.

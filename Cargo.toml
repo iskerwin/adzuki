@@ -20,6 +20,7 @@ adzuki-report = { path = "crates/adzuki-report" }
 adzuki-lsp = { path = "crates/adzuki-lsp" }
 adzuki-price = { path = "crates/adzuki-price" }
 adzuki-rava = { path = "crates/adzuki-rava" }
+adzuki-xlsx = { path = "crates/adzuki-xlsx" }
 adzuki-import = { path = "crates/adzuki-import" }
 
 [workspace.lints.rust]

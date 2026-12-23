@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use adzuki_core::data::Kind;
 use adzuki_core::{Date, Decimal};
+use adzuki_diag::Lang;
 use adzuki_report::charts::{interval_points, net_worth_points};
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
@@ -15,8 +16,8 @@ use askama::Template;
 use crate::Response;
 use crate::book::Book;
 use crate::url;
-use crate::words::Words;
-use crate::{account, journal};
+use crate::words::{self, Words};
+use crate::{account, journal, lists, queries};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -155,6 +156,8 @@ pub struct Link {
     pub name: String,
     pub href: String,
     pub current: bool,
+    /// How many there are, when that needs saying.
+    pub count: usize,
 }
 
 pub struct Group {
@@ -191,7 +194,11 @@ pub struct Shell<'a> {
     pub accounts: &'a BTreeSet<String>,
     pub problem: Option<String>,
     pub unread: &'a [String],
-    pub errors: usize,
+    /// Whether the time and the filters have a say in what the page shows.
+    pub timed: bool,
+    pub filtered: bool,
+    /// Whether the page is shown for an incomplete ledger too.
+    pub always: bool,
 }
 
 #[derive(Template)]
@@ -214,12 +221,78 @@ pub enum Place {
     Report(Report),
     Account(String),
     Journal,
+    Tool(Tool),
+    /// A query's result, as an Excel workbook or as CSV.
+    Download {
+        xlsx: bool,
+    },
+    /// A document's file.
+    Document,
+}
+
+/// The pages that aren't a report or a journal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Statistics,
+    Documents,
+    Events,
+    Holdings,
+    Prices,
+    Query,
+    Options,
+    Errors,
+}
+
+impl Tool {
+    const ALL: [Self; 8] = [
+        Self::Statistics,
+        Self::Documents,
+        Self::Events,
+        Self::Holdings,
+        Self::Prices,
+        Self::Query,
+        Self::Options,
+        Self::Errors,
+    ];
+
+    fn path(self) -> &'static str {
+        match self {
+            Self::Statistics => "/statistics/",
+            Self::Documents => "/documents/",
+            Self::Events => "/events/",
+            Self::Holdings => "/holdings/",
+            Self::Prices => "/prices/",
+            Self::Query => "/query/",
+            Self::Options => "/options/",
+            Self::Errors => "/errors/",
+        }
+    }
+
+    fn name(self, w: &Words) -> &'static str {
+        match self {
+            Self::Statistics => w.statistics,
+            Self::Documents => w.documents,
+            Self::Events => w.events,
+            Self::Holdings => w.holdings,
+            Self::Prices => w.prices,
+            Self::Query => w.query,
+            Self::Options => w.options,
+            Self::Errors => w.errors_page,
+        }
+    }
 }
 
 impl Place {
     pub fn at(path: &str) -> Option<Self> {
-        if path == JOURNAL {
-            return Some(Self::Journal);
+        match path {
+            JOURNAL => return Some(Self::Journal),
+            queries::CSV => return Some(Self::Download { xlsx: false }),
+            queries::XLSX => return Some(Self::Download { xlsx: true }),
+            "/document/" => return Some(Self::Document),
+            _ => {}
+        }
+        if let Some(t) = Tool::ALL.into_iter().find(|t| t.path() == path) {
+            return Some(Self::Tool(t));
         }
         if let Some(name) = path.strip_prefix("/account/") {
             let name = url::path_part(name.strip_suffix('/')?);
@@ -233,6 +306,8 @@ impl Place {
             Self::Report(r) => r.path().to_owned(),
             Self::Account(a) => account_path(a),
             Self::Journal => JOURNAL.to_owned(),
+            Self::Tool(t) => t.path().to_owned(),
+            Self::Download { .. } | Self::Document => String::new(),
         }
     }
 }
@@ -254,6 +329,12 @@ pub struct Ask {
     /// Whether a journal starts with the oldest entry.
     pub oldest: bool,
     pub page: usize,
+    /// The query page's query.
+    pub query: String,
+    /// What the holdings are grouped by.
+    pub by: String,
+    /// The prices charted, `BASE/QUOTE`.
+    pub pair: String,
 }
 
 /// What an account's page lists.
@@ -295,6 +376,9 @@ impl Ask {
             },
             oldest: get("order") == "asc",
             page: get("page").parse().unwrap_or(1),
+            query: get("query_string"),
+            by: get("by"),
+            pair: get("pair"),
         }
     }
 
@@ -304,16 +388,24 @@ impl Ask {
     }
 
     pub fn link_at(&self, path: &str, time: &str, filter: &str, own: &[(&str, &str)]) -> String {
-        let usual = self.conversion == "at_cost";
         let mut all = vec![
             ("time", time),
             ("account", &*self.account),
             ("filter", filter),
-            ("conversion", if usual { "" } else { &self.conversion }),
+            ("conversion", self.conversion_asked()),
             ("interval", &self.interval),
         ];
         all.extend(own);
         format!("{path}{}", url::query(&all))
+    }
+
+    /// The conversion, unless it is the usual one.
+    pub fn conversion_asked(&self) -> &str {
+        if self.conversion == "at_cost" {
+            ""
+        } else {
+            &self.conversion
+        }
     }
 
     pub fn to_account(&self, name: &str) -> String {
@@ -330,7 +422,16 @@ impl Ask {
         if matches!(place, Place::Account(_)) && self.view != View::Journal {
             own.push(("view", self.view.key().to_owned()));
         }
-        if !matches!(place, Place::Report(_)) && self.oldest {
+        let one = match place {
+            Place::Tool(Tool::Query) => ("query_string", &self.query),
+            Place::Tool(Tool::Holdings) => ("by", &self.by),
+            Place::Tool(Tool::Prices) => ("pair", &self.pair),
+            _ => ("", &self.query),
+        };
+        if !one.0.is_empty() && !one.1.is_empty() {
+            own.push((one.0, one.1.clone()));
+        }
+        if matches!(place, Place::Account(_) | Place::Journal) && self.oldest {
             own.push(("order", self.order().to_owned()));
         }
         own
@@ -344,8 +445,31 @@ pub fn html(status: u16, page: &impl Template) -> Response {
     }
 }
 
-pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -> Response {
+pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) -> Response {
+    let w = words::of(lang);
     let ask = Ask::new(query);
+    match place {
+        Place::Document => {
+            let name = url::get(query, "name");
+            // the ledger's own documents, by the whole path it has for them: no other path is ever read
+            let known = book.documents.iter().any(|(_, f)| *f == name);
+            return if known {
+                Response::document(&name)
+            } else {
+                Response::text(404, "Not found")
+            };
+        }
+        Place::Download { xlsx } => {
+            if !book.ledger.unread.is_empty() {
+                return Response::text(400, w.incomplete);
+            }
+            return match filtered(book, &ask.time, &ask.account, &ask.filter, w, today) {
+                Ok(f) => queries::download(book, w, &f, &ask, *xlsx),
+                Err(e) => Response::text(400, &e),
+            };
+        }
+        _ => {}
+    }
     let path = place.path();
     let own = ask.own(place);
     let own_refs: Vec<(&str, &str)> = own.iter().map(|(k, v)| (*k, &**v)).collect();
@@ -355,23 +479,58 @@ pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -
         name: r.name(w).to_owned(),
         href: ask.link(r.path(), &[]),
         current: matches!(place, Place::Report(x) if *x == r),
+        count: 0,
     });
     let journal = Link {
         name: w.journal.to_owned(),
         href: ask.link(JOURNAL, &[]),
         current: matches!(place, Place::Journal),
+        count: 0,
     };
     let over_time = match place {
         Place::Report(r) => *r != Report::TrialBalance,
         Place::Account(_) => true,
-        Place::Journal => false,
+        _ => false,
     };
+    let tool = match place {
+        Place::Tool(t) => Some(*t),
+        _ => None,
+    };
+    let tools = |all: &[Tool]| -> Vec<Link> {
+        let link = |t: &Tool| Link {
+            name: t.name(w).to_owned(),
+            href: ask.link(t.path(), &[]),
+            current: tool == Some(*t),
+            count: if *t == Tool::Errors {
+                book.ledger.errors.len()
+            } else {
+                0
+            },
+        };
+        all.iter().map(link).collect()
+    };
+    let whole = matches!(tool, Some(Tool::Errors | Tool::Options));
+    let by_entry = !whole && tool != Some(Tool::Prices);
+    let mut hidden = own.clone();
+    if tool.is_some() {
+        // these pages show amounts as they are, but the next one may not
+        let kept = [
+            ("conversion", ask.conversion_asked()),
+            ("interval", &ask.interval),
+            ("time", if whole { &ask.time } else { "" }),
+            ("account", if by_entry { "" } else { &ask.account }),
+            ("filter", if by_entry { "" } else { &ask.filter }),
+        ];
+        let kept = kept.into_iter().filter(|(_, v)| !v.is_empty());
+        hidden.extend(kept.map(|(k, v)| (k, v.to_owned())));
+    }
     let mut shell = Shell {
         title: &book.title,
         heading: match place {
             Place::Report(r) => r.name(w).to_owned(),
             Place::Account(a) => a.rsplit(':').next().unwrap_or(a).to_owned(),
             Place::Journal => w.journal.to_owned(),
+            _ => tool.map_or("", |t| t.name(w)).to_owned(),
         },
         above: match place {
             Place::Account(a) => a
@@ -380,6 +539,7 @@ pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -
                     name: a[..i].rsplit(':').next().unwrap_or("").to_owned(),
                     href: ask.to_account(&a[..i]),
                     current: false,
+                    count: 0,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -388,16 +548,30 @@ pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -
         nav: vec![
             Group {
                 name: w.reports,
-                links: reports.collect(),
+                links: reports.chain(tools(&[Tool::Statistics])).collect(),
             },
             Group {
                 name: w.entries,
-                links: vec![journal],
+                links: std::iter::once(journal)
+                    .chain(tools(&[Tool::Documents, Tool::Events]))
+                    .collect(),
+            },
+            Group {
+                name: w.investments,
+                links: tools(&[Tool::Holdings, Tool::Prices]),
+            },
+            Group {
+                name: w.tools,
+                links: tools(&[Tool::Query, Tool::Options, Tool::Errors]),
             },
         ],
         path: path.clone(),
-        hidden: own.clone(),
-        conversions: conversions(book, &ask.conversion, w),
+        hidden,
+        conversions: if tool.is_some() {
+            Vec::new()
+        } else {
+            conversions(book, &ask.conversion, w)
+        },
         intervals: if over_time {
             intervals(&ask.interval, w)
         } else {
@@ -409,7 +583,9 @@ pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -
         accounts: &book.accounts,
         problem: None,
         unread: &book.ledger.unread,
-        errors: book.ledger.errors.len(),
+        timed: !whole,
+        filtered: by_entry,
+        always: whole,
         time: ask.time.clone(),
         account: ask.account.clone(),
         filter: ask.filter.clone(),
@@ -466,6 +642,17 @@ pub fn render(book: &Book, place: &Place, query: &str, w: &Words, today: Date) -
         }
         Place::Account(name) => account::render(book, name, w, shell, status, seen, &|| before()),
         Place::Journal => journal::render(book, w, shell, status, seen),
+        Place::Tool(tool) => match tool {
+            Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
+            Tool::Documents => lists::documents(book, w, shell, status, seen),
+            Tool::Events => lists::events(w, shell, status, f.as_ref()),
+            Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
+            Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
+            Tool::Query => queries::query(book, w, shell, status, seen, &ask),
+            Tool::Options => lists::options(book, w, shell),
+            Tool::Errors => lists::errors(book, w, shell, &ask, lang),
+        },
+        Place::Download { .. } | Place::Document => Response::text(404, "Not found"),
     }
 }
 
@@ -776,7 +963,19 @@ fn place(n: Decimal) -> f64 {
     n.to_string().parse().unwrap_or(0.0)
 }
 
-impl Rows<'_> {
+impl<'a> Rows<'a> {
+    /// For links and amounts alone, each amount with its currency.
+    pub fn plain(book: &'a Book, w: &'a Words, ask: &'a Ask) -> Self {
+        Self {
+            book,
+            end: None,
+            w,
+            ask,
+            main: Vec::new(),
+            sorted: false,
+        }
+    }
+
     pub fn section(&self, root: &TreeNode) -> Option<Section> {
         let mut rows = Vec::new();
         for c in self.ordered(root) {

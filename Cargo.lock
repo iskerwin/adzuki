@@ -23,9 +23,9 @@ dependencies = [
  "adzuki-rava",
  "adzuki-report",
  "adzuki-syntax",
+ "adzuki-xlsx",
  "clap",
  "jiff",
- "rust_xlsxwriter",
  "serde_json",
 ]
 
@@ -148,10 +148,12 @@ version = "0.6.0-m2"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
+ "adzuki-edit",
  "adzuki-engine",
  "adzuki-query",
  "adzuki-report",
  "adzuki-syntax",
+ "adzuki-xlsx",
  "askama",
  "tiny_http",
 ]
@@ -174,6 +176,16 @@ dependencies = [
  "adzuki-core",
  "proptest",
  "unicode-general-category",
+]
+
+[[package]]
+name = "adzuki-xlsx"
+version = "0.6.0-m2"
+dependencies = [
+ "adzuki-core",
+ "adzuki-edit",
+ "adzuki-query",
+ "rust_xlsxwriter",
 ]
 
 [[package]]
