@@ -5,6 +5,7 @@
 use adzuki_core::data::Directive;
 use adzuki_edit::apply;
 use adzuki_edit::intent::insert_dated;
+use adzuki_engine::write::{self, Write};
 use adzuki_engine::{FsSource, Stage, load};
 use adzuki_import::{Config, deduplicate, print, rules};
 use std::process::ExitCode;
@@ -181,19 +182,27 @@ fn import(a: Args) -> Result<ExitCode, String> {
         eprintln!("import: nothing to write");
         return Ok(code);
     }
-    let target = crate::ledger_write::target(root, file);
-    let mut new = crate::ledger_write::read(&target)?;
+    let target = write::target(root, file);
+    let was = write::read(&target)?;
+    let mut now = was.clone().unwrap_or_default();
     for e in &accepted {
-        new = apply(
-            &new,
+        now = apply(
+            &now,
             &[insert_dated(
-                &new,
+                &now,
                 e.date,
                 &adzuki_edit::print::entry(e, false),
             )],
         );
     }
-    let change = crate::ledger_write::prepare(root, &target, new)?;
+    let change = write::prepare(
+        root,
+        vec![Write {
+            path: target.clone(),
+            was,
+            now,
+        }],
+    )?;
     for e in &change.added {
         eprintln!("{}:{}: {}", e.file, e.line, e.message);
     }
@@ -204,7 +213,7 @@ fn import(a: Args) -> Result<ExitCode, String> {
         );
         return Ok(ExitCode::FAILURE);
     }
-    change.commit()?;
+    change.commit().map_err(|e| e.to_string())?;
     eprintln!("import: {} entries written to {target}", accepted.len());
     Ok(code)
 }

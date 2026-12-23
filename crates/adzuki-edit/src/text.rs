@@ -75,6 +75,15 @@ pub fn shift(span: Range<usize>, edits: &[TextEdit]) -> Option<Range<usize>> {
     Some(move_by(span.start)..move_by(span.end))
 }
 
+/// `text` with the line endings `src` has: those of its first line, `\n` without one.
+pub fn in_endings_of(src: &str, text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    match src.find('\n') {
+        Some(i) if src[..i].ends_with('\r') => text.replace('\n', "\r\n"),
+        _ => text,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

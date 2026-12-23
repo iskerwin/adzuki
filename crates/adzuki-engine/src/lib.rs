@@ -17,6 +17,8 @@ pub mod ops;
 mod overlay;
 pub use adzuki_core::path;
 mod source;
+#[cfg(feature = "fs")]
+pub mod write;
 
 #[cfg(feature = "fs")]
 pub use db::{Db, EntryId, Loaded};

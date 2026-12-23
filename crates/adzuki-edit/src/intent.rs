@@ -5,7 +5,7 @@ use adzuki_core::{Date, Decimal, FileId};
 use adzuki_syntax::{TokenKind as K, lex, parse};
 
 use crate::format::{Style, format};
-use crate::text::TextEdit;
+use crate::text::{TextEdit, in_endings_of};
 
 /// A transaction to write.
 #[derive(Clone, Debug)]
@@ -158,6 +158,13 @@ pub fn insert_dated(src: &str, date: Date, text: &str) -> TextEdit {
 
 /// [`insert_dated`], and where `text` starts within the edit's text.
 fn placed_dated(src: &str, date: Date, text: &str) -> (TextEdit, usize) {
+    let (mut edit, lead) = placed(src, date, text);
+    let start = in_endings_of(src, &edit.text[..lead]).len();
+    edit.text = in_endings_of(src, &edit.text);
+    (edit, start)
+}
+
+fn placed(src: &str, date: Date, text: &str) -> (TextEdit, usize) {
     let parsed = parse(FileId(0), "", src);
     let mut spans: Vec<(Date, usize, usize)> = parsed
         .directives
@@ -180,7 +187,7 @@ fn placed_dated(src: &str, date: Date, text: &str) -> (TextEdit, usize) {
     }
     let lead = match src.trim_end_matches([' ', '\t', '\n', '\r']) {
         "" => "",
-        _ if src.ends_with("\n\n") => "",
+        _ if src.ends_with("\n\n") || src.ends_with("\n\r\n") => "",
         _ if src.ends_with('\n') => "\n",
         _ => "\n\n",
     };
@@ -240,20 +247,53 @@ pub fn move_to_date(src: &str, span: std::ops::Range<usize>, date: Date) -> Plac
 /// Removes the entry spanning `span` (its whole lines), and one blank line around it so no double gap is left.
 pub fn delete(src: &str, span: std::ops::Range<usize>) -> TextEdit {
     let mut r = lines_of(src, span.start, span.end);
-    let blank_before = r.start == 0 || src[..r.start].ends_with("\n\n");
+    let gap = |s: &str| s.ends_with("\n\n") || s.ends_with("\n\r\n");
+    let blank_before = r.start == 0 || gap(&src[..r.start]);
     let after = &src[r.end..];
     let blank_after = after.starts_with('\n') || after.starts_with("\r\n");
     if blank_before && blank_after {
         r.end += if after.starts_with('\n') { 1 } else { 2 };
-    } else if r.end == src.len() && src[..r.start].ends_with("\n\n") {
-        r.start -= 1;
+    } else if r.end == src.len() && gap(&src[..r.start]) {
+        r.start -= if src[..r.start].ends_with("\r\n") {
+            2
+        } else {
+            1
+        };
     }
     TextEdit::replace(r, "")
 }
 
 /// Replaces the entry spanning `span` (its whole lines) with `text`, which ends with a newline.
 pub fn change(src: &str, span: std::ops::Range<usize>, text: &str) -> TextEdit {
-    TextEdit::replace(lines_of(src, span.start, span.end), text)
+    TextEdit::replace(
+        lines_of(src, span.start, span.end),
+        in_endings_of(src, text),
+    )
+}
+
+/// Adds the metadata `key: "value"` to the entry spanning `span`, first under its head; a key it has already gets a
+/// number (`document-2`).
+pub fn add_metadata(src: &str, span: std::ops::Range<usize>, key: &str, value: &str) -> TextEdit {
+    let entry = &src[span.clone()];
+    let tokens = lex(FileId(0), entry);
+    let has = |k: &str| {
+        let named =
+            |t: &adzuki_syntax::Token| t.kind == K::Key && t.text(entry).trim_end_matches(':') == k;
+        tokens.iter().any(named)
+    };
+    let free = (2..).map(|i| format!("{key}-{i}")).find(|k| !has(k));
+    let key = if has(key) {
+        free.expect("one of them is free")
+    } else {
+        key.to_owned()
+    };
+    // a string in the head may go over several lines
+    let head = tokens.iter().find(|t| t.kind == K::Eol);
+    let at = head.map_or(entry.trim_end().len(), |t| t.span.start as usize) + span.start;
+    let at = lines_of(src, at, at).end;
+    let lead = if src[..at].ends_with('\n') { "" } else { "\n" };
+    let line = format!("{lead}  {key}: {}\n", quoted(value));
+    TextEdit::insert(at, in_endings_of(src, &line))
 }
 
 /// Renames `old` and every account under it to `new` everywhere in `src`. Postings and directives it renames are
@@ -501,6 +541,50 @@ mod tests {
         let out = apply(src, &rename_payee(src, "Shop", "Store \"1\""));
         assert!(out.starts_with("2024-01-02 * \"Store \\\"1\\\"\" \"Shop\"\n"));
         assert!(out.contains("2024-01-03 * \"Shop\"\n"));
+    }
+
+    fn span_of(src: &str, i: usize) -> std::ops::Range<usize> {
+        parse(FileId(0), "", src).directives[i].span.range()
+    }
+
+    #[test]
+    fn edits_keep_a_files_line_endings() {
+        let lf = "2021-01-01 open Assets:A\n\n2021-01-02 * \"a\"\n  Assets:A  1 EUR\n  Assets:A\n\n2021-01-05 close Assets:A\n";
+        let crlf = lf.replace('\n', "\r\n");
+        let day = date("2021-01-03");
+        let entry = "2021-01-03 note Assets:A \"x\"\n";
+        type Edit = fn(&str, Date, &str) -> TextEdit;
+        let all: [Edit; 5] = [
+            |s, d, t| insert_dated(s, d, t),
+            |s, _, _| delete(s, span_of(s, 1)),
+            |s, _, _| delete(s, span_of(s, 2)),
+            |s, _, t| change(s, span_of(s, 1), t),
+            |s, _, _| add_metadata(s, span_of(s, 1), "document", "x.pdf"),
+        ];
+        for (i, f) in all.iter().enumerate() {
+            let a = apply(lf, &[f(lf, day, entry)]);
+            let b = apply(&crlf, &[f(&crlf, day, entry)]);
+            assert_eq!(a.replace('\n', "\r\n"), b, "edit {i}");
+        }
+        let moved = move_to_date(&crlf, span_of(&crlf, 1), date("2021-02-01"));
+        let out = apply(&crlf, &moved.edits);
+        assert!(out[moved.start..].starts_with("2021-01-02 *"), "{out:?}");
+        assert!(!out.replace("\r\n", "").contains(['\r', '\n']));
+    }
+
+    #[test]
+    fn metadata_goes_under_the_head_with_a_key_of_its_own() {
+        let src = "2021-01-02 * \"two\nlines\"\n  document: \"a\"\n  Assets:A  1 EUR\n  Assets:B";
+        let once = apply(
+            src,
+            &[add_metadata(src, span_of(src, 0), "document", "b \"c\"")],
+        );
+        let head =
+            "2021-01-02 * \"two\nlines\"\n  document-2: \"b \\\"c\\\"\"\n  document: \"a\"\n";
+        assert!(once.starts_with(head), "{once}");
+        let src = "2021-01-02 open Assets:A";
+        let once = apply(src, &[add_metadata(src, span_of(src, 0), "document", "a")]);
+        assert_eq!(once, "2021-01-02 open Assets:A\n  document: \"a\"\n");
     }
 }
 
