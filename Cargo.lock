@@ -150,11 +150,17 @@ dependencies = [
  "adzuki-diag",
  "adzuki-edit",
  "adzuki-engine",
+ "adzuki-lsp",
  "adzuki-query",
  "adzuki-report",
  "adzuki-syntax",
  "adzuki-xlsx",
  "askama",
+ "getrandom 0.4.3",
+ "lsp-server",
+ "lsp-types",
+ "regex",
+ "serde_json",
  "tiny_http",
 ]
 

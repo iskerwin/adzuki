@@ -1,6 +1,6 @@
 //! The HTTP side: a loopback socket, a few threads, and the headers every answer carries.
 
-use std::io;
+use std::io::{self, Read};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -9,6 +9,8 @@ use tiny_http::{Header, Method, Request};
 use crate::{Rava, Response};
 
 const THREADS: usize = 4;
+/// The most bytes a request may bring: a document, or a file's source.
+const LARGEST: u64 = 64 << 20;
 
 pub struct Server {
     http: tiny_http::Server,
@@ -47,20 +49,39 @@ impl Server {
         }
     }
 
-    fn answer(&self, rava: &Rava, request: Request) {
+    fn answer(&self, rava: &Rava, mut request: Request) {
         let header = |name: &'static str| {
-            request
-                .headers()
-                .iter()
-                .find(|h| h.field.equiv(name))
-                .map_or("", |h| h.value.as_str())
+            let found = request.headers().iter().find(|h| h.field.equiv(name));
+            found.map_or(String::new(), |h| h.value.to_string())
         };
-        let response = if !self.is_own_host(header("Host")) {
+        let (host, language) = (header("Host"), header("Accept-Language"));
+        let response = if !self.is_own_host(&host) {
             Response::text(403, "Open Rava at the address it printed")
-        } else if !matches!(request.method(), Method::Get | Method::Head) {
-            Response::text(405, "Method not allowed")
         } else {
-            rava.respond(request.url(), header("Accept-Language"))
+            match request.method() {
+                Method::Get | Method::Head => rava.respond(request.url(), &language),
+                // another site's page can send this server a request, but not from this address
+                Method::Post if header("Origin") != format!("http://{host}") => {
+                    Response::text(403, "Not from a page of Rava")
+                }
+                Method::Post => {
+                    let (token, target) = (header("X-Rava-Token"), request.url().to_owned());
+                    if token != rava.token() {
+                        rava.post(&target, &token, &[], &language)
+                    } else {
+                        let mut body = Vec::new();
+                        let read = request.as_reader().take(LARGEST + 1).read_to_end(&mut body);
+                        match read {
+                            Ok(n) if n as u64 <= LARGEST => {
+                                rava.post(&target, &token, &body, &language)
+                            }
+                            Ok(_) => Response::text(413, "Too large"),
+                            Err(_) => return,
+                        }
+                    }
+                }
+                _ => Response::text(405, "Method not allowed"),
+            }
         };
         let mut out =
             tiny_http::Response::from_data(response.body).with_status_code(response.status);

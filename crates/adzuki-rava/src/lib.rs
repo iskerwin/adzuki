@@ -3,6 +3,9 @@
 
 mod account;
 mod book;
+mod edit;
+mod editor;
+mod forms;
 mod grid;
 mod journal;
 mod links;
@@ -20,7 +23,12 @@ use std::sync::{Arc, Mutex};
 use adzuki_core::Date;
 use adzuki_diag::Lang;
 
-use crate::book::{Shelf, lock};
+use adzuki_engine::EntryId;
+use serde_json::json;
+
+use crate::book::{Book, Shelf, lock};
+use crate::edit::Desk;
+use crate::editor::Editor;
 pub use crate::server::{Server, bind};
 
 pub struct Rava {
@@ -29,6 +37,8 @@ pub struct Rava {
     lang: Option<Lang>,
     /// The day relative periods (`month-1`) are taken around.
     today: Box<dyn Fn() -> Date + Send + Sync>,
+    /// What a request that writes has to bring: only a page of this server has it.
+    token: String,
 }
 
 struct Ledger {
@@ -37,6 +47,7 @@ struct Ledger {
     /// What its pages' addresses begin with: nothing when it is the only one.
     base: String,
     shelf: Mutex<Shelf>,
+    editor: Editor,
 }
 
 pub struct Response {
@@ -105,6 +116,13 @@ impl Response {
     }
 }
 
+/// Unguessable: from the system's random source, which this can't do without.
+fn token() -> String {
+    let mut bytes = [0_u8; 16];
+    getrandom::fill(&mut bytes).expect("the system gives random bytes");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 impl Rava {
     /// `ledgers` are absolute paths, one or more.
     pub fn new(
@@ -137,12 +155,14 @@ impl Rava {
                 },
                 name,
                 shelf: Mutex::new(Shelf::new(path)),
+                editor: Editor::default(),
             });
         }
         Self {
             ledgers: all,
             lang,
             today: Box::new(today),
+            token: token(),
         }
     }
 
@@ -164,12 +184,16 @@ impl Rava {
                     include_str!("../static/rava.js"),
                 );
             }
+            "/static/edit.js" => {
+                return Response::new(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    include_str!("../static/edit.js"),
+                );
+            }
             _ => {}
         }
-        let found = self.ledgers.iter().find_map(|l| {
-            let rest = path.strip_prefix(&*l.base)?;
-            rest.starts_with('/').then_some((l, rest))
-        });
+        let found = self.ledger_at(path);
         let (ledger, path) = match (found, self.ledgers.first()) {
             (Some(f), _) => f,
             (None, Some(first)) if path == "/" => (first, path),
@@ -178,6 +202,70 @@ impl Rava {
         // a bug in one page mustn't take the server down with it
         std::panic::catch_unwind(AssertUnwindSafe(|| {
             self.answer(ledger, path, query, accept_language)
+        }))
+        .unwrap_or_else(|_| Response::text(500, "Internal error"))
+    }
+
+    /// The ledger an address is of, and the rest of it.
+    fn ledger_at<'a>(&self, path: &'a str) -> Option<(&Ledger, &'a str)> {
+        self.ledgers.iter().find_map(|l| {
+            let rest = path.strip_prefix(&*l.base)?;
+            rest.starts_with('/').then_some((l, rest))
+        })
+    }
+
+    fn lang_of(&self, book: &Book, accept_language: &str) -> Lang {
+        let said = book.fava.language.as_deref().and_then(words::named);
+        let lang = self.lang.or(said);
+        lang.unwrap_or_else(|| words::accepted(accept_language))
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// The answer to a POST: the only requests that write, each with the server's token.
+    pub fn post(&self, target: &str, token: &str, body: &[u8], accept_language: &str) -> Response {
+        if token != self.token {
+            return Response::text(403, "This page is of another run of Rava: load it again");
+        }
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let Some((ledger, path)) = self.ledger_at(path) else {
+            return Response::text(404, "Not found");
+        };
+        std::panic::catch_unwind(AssertUnwindSafe(|| {
+            let (book, version, root) = {
+                let mut shelf = lock(&ledger.shelf);
+                let book = Arc::clone(shelf.current());
+                (book, shelf.version(), shelf.root().to_owned())
+            };
+            let lang = self.lang_of(&book, accept_language);
+            let desk = Desk {
+                ledger,
+                lang,
+                today: (self.today)(),
+            };
+            let w = words::of(lang);
+            if path == "/edit/document" {
+                return edit::reply(desk.upload(query, body), w);
+            }
+            let Ok(v) = serde_json::from_slice(body) else {
+                return Response::text(400, "Not JSON");
+            };
+            let done = match path {
+                "/edit/entry" => desk.change_entry(&v),
+                "/edit/delete" => desk.delete_entry(&v),
+                "/edit/add" => desk.add(&v),
+                "/edit/source" => desk.save_source(&v),
+                "/edit/others" => desk.save_others(&v),
+                "/edit/move" => desk.move_document(&v),
+                "/edit/ask" => {
+                    let answer = ledger.editor.ask(&book, &root, version, lang, &v);
+                    answer.ok_or(edit::No::NotThere)
+                }
+                _ => return Response::text(404, "Not found"),
+            };
+            edit::reply(done, w)
         }))
         .unwrap_or_else(|_| Response::text(500, "Internal error"))
     }
@@ -198,12 +286,33 @@ impl Rava {
                 ..Response::text(302, "")
             };
         }
+        let desk = |lang| Desk {
+            ledger,
+            lang,
+            today: (self.today)(),
+        };
+        let w = |lang| words::of(lang);
+        let lang = self.lang_of(&book, accept_language);
+        match path {
+            "/source" => {
+                let file = url::get(query, "file");
+                return edit::reply(desk(lang).read_source(&file), w(lang));
+            }
+            "/last" => {
+                let last = desk(lang).last_of(&url::get(query, "payee"));
+                return edit::reply(Ok(last), w(lang));
+            }
+            "/was" => {
+                let id = url::get(query, "id").parse().ok().map(EntryId);
+                let found = id.and_then(|id| edit::entry_source(&book, id));
+                let was = found.map(|(_, _, _, text)| json!({"was": edit::mark(&text)}));
+                return edit::reply(was.ok_or(edit::No::NotThere), w(lang));
+            }
+            _ => {}
+        }
         let Some(place) = page::Place::at(path) else {
             return Response::text(404, "Not found");
         };
-        let said = book.fava.language.as_deref().and_then(words::named);
-        let lang = self.lang.or(said);
-        let lang = lang.unwrap_or_else(|| words::accepted(accept_language));
         let others = self.ledgers.iter().filter(|l| l.base != ledger.base);
         let site = page::Site {
             base: &ledger.base,
@@ -211,6 +320,7 @@ impl Rava {
                 .map(|l| (l.name.clone(), format!("{}/", l.base)))
                 .collect(),
             version,
+            token: &self.token,
         };
         page::render(&book, &place, query, lang, (self.today)(), site)
     }

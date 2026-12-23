@@ -6,9 +6,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use adzuki_core::Date;
-use adzuki_core::data::Kind;
+use adzuki_core::data::{Directive, Kind};
 use adzuki_core::path;
-use adzuki_engine::{Db, FileSource, FsSource, Parsed, SourceError, Stage, WalkDir};
+use adzuki_engine::{
+    Db, EntryId, FileSource, FsSource, Loaded, Parsed, SourceError, Stage, WalkDir,
+};
 use adzuki_report::options::FavaOptions;
 use adzuki_report::stats::{Standing, account_states};
 use adzuki_syntax::options::OptValue;
@@ -18,6 +20,8 @@ use crate::money::Precisions;
 
 pub struct Book {
     pub ledger: Parsed,
+    /// Which entry each directive is; `None` for one a plugin made.
+    pub ids: Vec<Option<EntryId>>,
     pub fava: FavaOptions,
     pub precisions: Precisions,
     /// Every account opened or closed.
@@ -34,6 +38,8 @@ pub struct Book {
     pub title: String,
     /// The documents: each one's account and its file's whole path. Only these files are served.
     pub documents: Vec<(String, String)>,
+    /// The ids again, by where a directive is in memory: a filter keeps the ledger's own.
+    numbers: HashMap<usize, EntryId>,
     /// The sidebar's own links.
     pub links: Vec<(String, String)>,
     /// How the accounts that ask for it stand (`fava-uptodate-indication`), and the day of each one's last entry.
@@ -41,7 +47,7 @@ pub struct Book {
 }
 
 impl Book {
-    fn new(ledger: Parsed) -> Self {
+    fn new(Loaded { ledger, ids }: Loaded) -> Self {
         let mut accounts = BTreeSet::new();
         let mut closed = HashMap::new();
         for d in &ledger.directives {
@@ -95,8 +101,15 @@ impl Book {
             operating_currencies,
             categories: categories(&ledger, 4),
             sources: categories(&ledger, 3),
+            numbers: numbered(&ledger, &ids),
+            ids,
             ledger,
         }
+    }
+
+    /// Which entry a directive of a filtered ledger is, if it is one of the files' own.
+    pub fn id(&self, d: &Directive) -> Option<EntryId> {
+        self.numbers.get(&std::ptr::from_ref(d).addr()).copied()
     }
 
     /// The document an entry in `file` names in its metadata, as Fava finds it: by its path from there, or by its name
@@ -122,6 +135,12 @@ impl Book {
             .collect();
         years.into_iter().rev().collect()
     }
+}
+
+fn numbered(ledger: &Parsed, ids: &[Option<EntryId>]) -> HashMap<usize, EntryId> {
+    let all = ledger.directives.iter().zip(ids);
+    all.filter_map(|(d, id)| Some((Arc::as_ptr(d).addr(), (*id)?)))
+        .collect()
 }
 
 fn known(ledger: &Parsed, accounts: &BTreeSet<String>) -> HashSet<String> {
@@ -245,9 +264,10 @@ impl Shelf {
             let started = SystemTime::now();
             lock(&self.includes).clear();
             self.db.refresh_all();
-            let ledger = self.db.load(Stage::Full).ledger;
+            let loaded = self.db.load(Stage::Full);
+            let ledger = &loaded.ledger;
             self.stale = false;
-            let seen: Vec<_> = watched(&ledger, self.db.root())
+            let seen: Vec<_> = watched(ledger, self.db.root())
                 .into_iter()
                 .map(|p| {
                     let s = stamp(&p);
@@ -259,9 +279,13 @@ impl Shelf {
             // read again only because it was so new, it is still the same
             self.version += usize::from(seen != self.seen);
             self.seen = seen;
-            self.book = Some(Arc::new(Book::new(ledger)));
+            self.book = Some(Arc::new(Book::new(loaded)));
         }
         self.book.as_ref().expect("just loaded")
+    }
+
+    pub fn root(&self) -> &str {
+        self.db.root()
     }
 
     /// A number that changes when the ledger does.

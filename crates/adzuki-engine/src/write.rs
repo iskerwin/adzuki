@@ -12,7 +12,7 @@ use adzuki_core::data::Error;
 use adzuki_core::path;
 use adzuki_edit::{TextEdit, apply};
 
-use crate::{FsSource, Overlay, Stage, load, load_parsed};
+use crate::{FsSource, Overlay, Parsed, Stage, load, load_parsed};
 
 /// One file's new text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub struct Write {
 pub struct Change {
     pub writes: Vec<Write>,
     pub added: Vec<Error>,
+    /// The ledger as it is with the change.
+    pub ledger: Parsed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,9 +105,10 @@ pub fn prepare(root: &str, mut writes: Vec<Write>) -> Result<Change, String> {
         overlay.set(root.to_owned(), writes[i].now.clone());
     }
     let mut seen = messages(&load(root, &FsSource, Stage::Full).errors);
-    let added = load(root, &overlay, Stage::Full)
+    let ledger = load(root, &overlay, Stage::Full);
+    let added = ledger
         .errors
-        .into_iter()
+        .iter()
         .filter(|e| match seen.get_mut(&e.message) {
             Some(n) if *n > 0 => {
                 *n -= 1;
@@ -113,8 +116,13 @@ pub fn prepare(root: &str, mut writes: Vec<Write>) -> Result<Change, String> {
             }
             _ => true,
         })
+        .cloned()
         .collect();
-    Ok(Change { writes, added })
+    Ok(Change {
+        writes,
+        added,
+        ledger,
+    })
 }
 
 /// One writer at a time in this process, whichever ledger it writes: two may share a file.
@@ -124,21 +132,25 @@ impl Change {
     /// Writes every file, or none: nothing when one isn't as it was read, and those written are put back when a later
     /// one can't be.
     pub fn commit(self) -> Result<(), WriteError> {
-        let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-        for w in &self.writes {
-            check(w)?;
-        }
-        for (i, w) in self.writes.iter().enumerate() {
-            // again just before: writing the others took time
-            if let Err(e) = check(w).and_then(|()| replace(w)) {
-                for done in self.writes[..i].iter().rev() {
-                    undo(done);
-                }
-                return Err(e);
-            }
-        }
-        Ok(())
+        commit(&self.writes)
     }
+}
+
+fn commit(writes: &[Write]) -> Result<(), WriteError> {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    for w in writes {
+        check(w)?;
+    }
+    for (i, w) in writes.iter().enumerate() {
+        // again just before: writing the others took time
+        if let Err(e) = check(w).and_then(|()| replace(w)) {
+            for done in writes[..i].iter().rev() {
+                undo(done);
+            }
+            return Err(e);
+        }
+    }
+    Ok(())
 }
 
 fn check(w: &Write) -> Result<(), WriteError> {
@@ -263,13 +275,6 @@ mod tests {
             now: now.to_owned(),
         }
     }
-    fn commit(writes: Vec<Write>) -> Result<(), WriteError> {
-        Change {
-            writes,
-            added: Vec::new(),
-        }
-        .commit()
-    }
 
     #[test]
     fn a_file_changed_meanwhile_stays_and_so_do_the_others() {
@@ -278,9 +283,9 @@ mod tests {
         std::fs::write(&a, "a").unwrap();
         std::fs::write(&b, "theirs").unwrap();
         let both = vec![write(&a, Some("a"), "A"), write(&b, Some("b"), "B")];
-        assert_eq!(commit(both), Err(WriteError::Changed(b.clone())));
+        assert_eq!(commit(&both), Err(WriteError::Changed(b.clone())));
         let there = vec![write(&b, None, "B")];
-        assert_eq!(commit(there), Err(WriteError::Changed(b.clone())));
+        assert_eq!(commit(&there), Err(WriteError::Changed(b.clone())));
         assert_eq!(read(&a).unwrap().unwrap(), "a");
         assert_eq!(read(&b).unwrap().unwrap(), "theirs");
         assert_eq!(d.names(), ["a", "b"]);
@@ -301,7 +306,7 @@ mod tests {
             write(&new, None, "N"),
             write(&d.file("shut/in"), None, "X"),
         ];
-        assert!(commit(all).is_err());
+        assert!(commit(&all).is_err());
         assert_eq!(read(&a).unwrap().unwrap(), "a");
         assert_eq!(d.names(), ["a", "shut"]);
     }
@@ -315,7 +320,7 @@ mod tests {
         std::fs::write(&a, "a").unwrap();
         std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o600)).unwrap();
         std::os::unix::fs::symlink(&a, &l).unwrap();
-        commit(vec![write(&l, Some("a"), "b")]).unwrap();
+        commit(&[write(&l, Some("a"), "b")]).unwrap();
         assert!(std::fs::symlink_metadata(&l).unwrap().is_symlink());
         assert_eq!(read(&a).unwrap().unwrap(), "b");
         let mode = std::fs::metadata(&a).unwrap().permissions().mode();

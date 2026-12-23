@@ -13,6 +13,7 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::forms::editor_href;
 use crate::grid::{Cell, Grid, Line, head};
 use crate::journal::{Text, value};
 use crate::money::brief;
@@ -407,7 +408,15 @@ pub fn errors(book: &Book, w: &Words, shell: Shell, ask: &Ask, lang: Lang) -> Re
         }
         line(
             &d.error.message,
-            vec![Cell::text(place), said, Cell::text(d.code)],
+            vec![
+                if place.is_empty() {
+                    Cell::text(place)
+                } else {
+                    Cell::link(place, Some(editor_href(book, ask, file, d.error.line)))
+                },
+                said,
+                Cell::text(d.code),
+            ],
         )
     });
     let grid = Grid {

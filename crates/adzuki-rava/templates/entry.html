@@ -1,0 +1,22 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid">
+<form class="card beside entry-source" data-id="{{ id }}" data-was="{{ was }}" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-sure="{{ w.sure_delete }}" data-back="{{ journal }}">
+<div class="tools"><h2><a href="{{ editor }}">{{ place }}</a></h2></div>
+<textarea name="text" rows="{{ rows }}" spellcheck="false" aria-label="{{ w.source }}">
+{{ text }}</textarea>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" type="submit">{{ w.save }}</button><button type="button" class="attach" hidden>{{ w.attach }}</button><button type="button" class="delete">{{ w.delete }}</button></div>
+</form>
+{%- if context.len() > 0 %}
+<div class="card below">
+<table class="context">
+<thead><tr><th scope="col">{{ w.account }}</th><th scope="col">{{ w.before }}</th><th scope="col">{{ w.after }}</th></tr></thead>
+{%- for (t, before, after) in context %}
+<tr data-context="{{ t.text }}"><th scope="row">{% include "text.html" %}</th><td>{{ before }}</td><td>{{ after }}</td></tr>
+{%- endfor %}
+</table>
+</div>
+{%- endif %}
+</div>
+{% endblock %}

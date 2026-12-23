@@ -43,7 +43,7 @@ form.addEventListener("change", () => form.requestSubmit());
 // Fava's keys: `g` and a letter goes to a page, `f` and a letter to a filter
 const PAGES = {
   "income-statement": "i", "balance-sheet": "b", "trial-balance": "t", journal: "j", query: "q", holdings: "h",
-  prices: "c", documents: "d", events: "e", statistics: "s", options: "o", errors: "x",
+  prices: "c", documents: "d", events: "e", statistics: "s", options: "o", errors: "x", editor: "E",
 };
 const FIELDS = { t: "time", a: "account", f: "filter" };
 const places = new Map();
@@ -61,7 +61,8 @@ document.addEventListener("keydown", (e) => {
   const first = before;
   before = "";
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
-  if (first === "g") places.get(e.key)?.click();
+  if (e.key === "n" && !first) document.querySelector(".add")?.click();
+  else if (first === "g") places.get(e.key)?.click();
   else if (first === "f" && form.elements[FIELDS[e.key]]) {
     e.preventDefault();
     form.elements[FIELDS[e.key]].focus();
@@ -69,13 +70,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 // a ledger changed on disk is shown when asked, or by itself if it says so
-const { base, version, changed } = document.body.dataset;
+const { base, changed } = document.body.dataset;
+// the version this page shows, or the one its own changes made (edit.js), and how many of those are under way
+let { version } = document.body.dataset, busy = 0;
+const unsaved = () => document.querySelector("[data-dirty]") !== null;
 const look = setInterval(async () => {
-  if (document.hidden) return;
+  if (document.hidden || busy) return;
   const now = await fetch(`${base}/version`).then((r) => (r.ok ? r.text() : version), () => version);
-  if (now === version) return;
+  if (now === version || busy) return;
   clearInterval(look);
-  if ("reload" in document.body.dataset) return location.reload();
+  // what is typed and not saved isn't lost to it
+  if ("reload" in document.body.dataset && !unsaved()) return location.reload();
   const button = html("button", "changed", changed);
   button.type = "button";
   button.addEventListener("click", () => location.reload());

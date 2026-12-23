@@ -1,6 +1,7 @@
 //! Fava's options (`custom "fava-option" "NAME" "VALUE"`, `fava.core.fava_options`): the ones reports read.
 
 use adzuki_core::data::{Directive, Kind, MetaValue};
+use adzuki_core::{Date, path};
 
 use crate::period::{END_OF_YEAR, FiscalYearEnd};
 
@@ -31,6 +32,24 @@ pub struct FavaOptions {
     pub upcoming_events: i32,
     /// `uptodate-indicator-grey-lookback-days`: after how many days without an entry an account is out of date.
     pub lookback_days: i32,
+    /// `insert-entry`, each: where new entries of an account go.
+    pub insert_entry: Vec<InsertEntry>,
+    /// `default-file`: where the others go, and what the editor opens; a whole path.
+    pub default_file: Option<String>,
+    /// `currency-column`: where an amount's currency starts (from 1).
+    pub currency_column: Option<usize>,
+    /// `use-external-editor`: links to the source open in the system's editor (`beancount://`).
+    pub external_editor: bool,
+}
+
+/// `insert-entry`: an entry later than `date` whose account starts as `pattern` (a regular expression) says goes before
+/// this option's own line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InsertEntry {
+    pub date: Date,
+    pub pattern: String,
+    pub file: String,
+    pub line: u32,
 }
 
 impl Default for FavaOptions {
@@ -48,6 +67,10 @@ impl Default for FavaOptions {
             auto_reload: false,
             upcoming_events: 7,
             lookback_days: 60,
+            insert_entry: Vec::new(),
+            default_file: None,
+            currency_column: None,
+            external_editor: false,
         }
     }
 }
@@ -103,6 +126,21 @@ impl FavaOptions {
                 "uptodate_indicator_grey_lookback_days" => {
                     o.lookback_days = value.trim().parse().unwrap_or(o.lookback_days);
                 }
+                "insert_entry" => o.insert_entry.push(InsertEntry {
+                    date: d.date,
+                    pattern: value.to_owned(),
+                    file: d.meta.file.to_string(),
+                    line: d.meta.line,
+                }),
+                "default_file" => {
+                    o.default_file = Some(if value.is_empty() {
+                        d.meta.file.to_string()
+                    } else {
+                        path::normalize(&path::join(path::dirname(&d.meta.file), value))
+                    });
+                }
+                "currency_column" => o.currency_column = value.trim().parse().ok(),
+                "use_external_editor" => o.external_editor = on,
                 "conversion_currencies" => {
                     o.conversion_currencies = value
                         .split(' ')

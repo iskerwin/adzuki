@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use adzuki_core::Date;
 use adzuki_diag::Lang;
 use adzuki_rava::{Rava, Response};
+use serde_json::json;
 
 struct Ledger(PathBuf);
 
@@ -675,4 +676,339 @@ fn income_is_split_by_source() {
             .unwrap();
         assert!(sums.contains(&format!("data-n=\"{total}\"")), "{sums}");
     }
+}
+
+// ── what the pages write ──
+
+const WRITTEN: &str = "option \"documents\" \"papers\"\r\n2021-01-01 open Assets:Bank\r\n2021-01-01 open Expenses:Food\r\n\r\n\
+    2021-01-05 * \"Shop\" \"first\"\r\n  Assets:Bank  -5 EUR\r\n  Expenses:Food\r\n\r\n\
+    2021-01-09 balance Assets:Bank  -5 EUR\r\n";
+
+fn post(r: &Rava, path: &str, body: &serde_json::Value) -> (u16, serde_json::Value) {
+    let x = r.post(path, r.token(), body.to_string().as_bytes(), "");
+    let v = serde_json::from_slice(&x.body).unwrap_or_default();
+    (x.status, v)
+}
+
+/// The page of the entry that `text` is in: its id and what its text is known by.
+fn entry_of(r: &Rava, text: &str) -> (String, String) {
+    let (_, html) = get(r, "/journal/?order=asc");
+    let ids = html
+        .split("data-id=\"")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap());
+    for id in ids {
+        let (status, page) = get(r, &format!("/entry/{id}/"));
+        assert_eq!(status, 200);
+        if page.split("<textarea").nth(1).unwrap().contains(text) {
+            let was = page
+                .split("data-was=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap();
+            return (id.to_owned(), was.to_owned());
+        }
+    }
+    panic!("no entry with {text}");
+}
+
+impl Ledger {
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.0.join(name)).unwrap()
+    }
+}
+
+#[test]
+fn an_entry_is_changed_and_nothing_else() {
+    let l = Ledger::new("change", WRITTEN);
+    let r = l.rava();
+    let (id, was) = entry_of(&r, "first");
+    let new = "2021-01-05 * \"Shop\" \"second\"\n  Assets:Bank  -5 EUR\n  Expenses:Food";
+    let body = json!({"id": id, "was": was, "text": new});
+    assert_eq!(post(&r, "/edit/entry", &body).0, 200);
+    assert_eq!(l.read("main.bean"), WRITTEN.replace("first", "second"));
+    // the page's text is no longer what is there
+    let (status, v) = post(&r, "/edit/entry", &body);
+    assert!(status == 409 || status == 404, "{v}");
+    assert_eq!(l.read("main.bean"), WRITTEN.replace("first", "second"));
+}
+
+#[test]
+fn a_change_that_adds_errors_waits_for_a_yes() {
+    let l = Ledger::new("errors-added", WRITTEN);
+    let r = l.rava();
+    let (id, was) = entry_of(&r, "first");
+    let mut body = json!({"id": id, "was": was});
+    let (status, v) = post(&r, "/edit/delete", &body);
+    assert_eq!(status, 422);
+    assert_eq!(v["errors"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(l.read("main.bean"), WRITTEN);
+    body["force"] = true.into();
+    assert_eq!(post(&r, "/edit/delete", &body).0, 200);
+    let left = l.read("main.bean");
+    assert!(!left.contains("Shop") && left.contains("balance"));
+    assert!(!left.contains("\r\n\r\n\r\n"), "{left:?}");
+}
+
+#[test]
+fn a_file_changed_meanwhile_is_left_alone() {
+    let l = Ledger::new("meanwhile", WRITTEN);
+    let r = l.rava();
+    let (id, was) = entry_of(&r, "first");
+    let file = l.0.join("main.bean").to_str().unwrap().to_owned();
+    let (_, source) = get(&r, &format!("/source?file={file}"));
+    let source: serde_json::Value = serde_json::from_str(&source).unwrap();
+    let theirs = WRITTEN.replace("first", "theirs, longer");
+    l.write("main.bean", &theirs);
+    let entry = json!({"id": id, "was": was, "text": "2021-01-05 * \"mine\"", "force": true});
+    let whole = json!({"file": file, "was": source["was"], "text": "mine"});
+    for (path, body) in [
+        ("/edit/entry", &entry),
+        ("/edit/delete", &entry),
+        ("/edit/source", &whole),
+    ] {
+        let status = post(&r, path, body).0;
+        assert!(status == 409 || status == 404, "{path}: {status}");
+        assert_eq!(l.read("main.bean"), theirs);
+    }
+}
+
+#[test]
+fn a_source_saved_as_it_was_keeps_its_bytes() {
+    let mixed = "\r\n; a\n2021-01-01 open Assets:Bank\r\n; no end";
+    let l = Ledger::new("bytes", mixed);
+    let r = l.rava();
+    let file = l.0.join("main.bean").to_str().unwrap().to_owned();
+    let read = || -> serde_json::Value {
+        serde_json::from_str(&get(&r, &format!("/source?file={file}")).1).unwrap()
+    };
+    let v = read();
+    let (status, saved) = post(
+        &r,
+        "/edit/source",
+        &json!({"file": file, "was": v["was"], "text": v["text"]}),
+    );
+    assert_eq!((status, l.read("main.bean")), (200, mixed.to_owned()));
+    let text = v["text"].as_str().unwrap().replace("; a", "; b");
+    let (status, _) = post(
+        &r,
+        "/edit/source",
+        &json!({"file": file, "was": saved["was"], "text": text}),
+    );
+    assert_eq!(
+        (status, l.read("main.bean")),
+        (200, mixed.replace("; a\n", "; b\r\n"))
+    );
+    let other = json!({"file": "/etc/hosts", "was": "", "text": ""});
+    assert_eq!(post(&r, "/edit/source", &other).0, 404);
+    assert_eq!(get(&r, "/source?file=/etc/hosts").0, 404);
+}
+
+fn shop(narration: &str) -> serde_json::Value {
+    json!({"kind": "transaction", "date": "2021-01-07", "flag": "*", "payee": "Shop", "narration": narration, "marks": "#a ^b",
+        "postings": [{"account": "Assets:Bank", "amount": "-2 EUR"}, {"account": "Expenses:Food", "amount": ""}, {"account": "", "amount": ""}]})
+}
+
+#[test]
+fn a_new_entry_goes_where_it_belongs() {
+    let l = Ledger::new("new", WRITTEN);
+    let r = l.rava();
+    let mut look = shop("say \"hi\"");
+    look["look"] = true.into();
+    let (status, v) = post(&r, "/edit/add", &look);
+    assert_eq!((status, l.read("main.bean")), (200, WRITTEN.to_owned()));
+    assert_eq!(
+        v["errors"].as_array().unwrap().len(),
+        1,
+        "the balance after it: {v}"
+    );
+    let mut body = shop("say \"hi\"");
+    assert_eq!(post(&r, "/edit/add", &body).0, 422);
+    body["force"] = true.into();
+    assert_eq!(post(&r, "/edit/add", &body).0, 200);
+    let text = v["text"].as_str().unwrap().replace('\n', "\r\n");
+    assert!(
+        text.starts_with("2021-01-07 * \"Shop\" \"say \\\"hi\\\"\" #a ^b\r\n"),
+        "{text}"
+    );
+    let at = WRITTEN.find("\r\n2021-01-09").unwrap();
+    let want = format!("{}\r\n{text}{}", &WRITTEN[..at], &WRITTEN[at..]);
+    assert_eq!(l.read("main.bean"), want);
+    let note = json!({"kind": "note", "date": "2021-02-01", "account": "Assets:Bank", "comment": "called"});
+    assert_eq!(post(&r, "/edit/add", &note).0, 200);
+    let end = "\r\n\r\n2021-02-01 note Assets:Bank \"called\"\r\n";
+    assert!(l.read("main.bean").ends_with(end));
+}
+
+#[test]
+fn the_form_brings_one_entry_and_nothing_else() {
+    let l = Ledger::new("one-entry", WRITTEN);
+    let r = l.rava();
+    let with = |k: &str, v: serde_json::Value| {
+        let mut b = shop("x");
+        b[k] = v;
+        b["force"] = true.into();
+        b
+    };
+    let two = "x\"\n\noption \"title\" \"y\"\n2021-01-01 open Assets:X";
+    let bad = [
+        with("payee", two.into()),
+        with("narration", "a\rb".into()),
+        with("marks", "#a\n2021-01-01 open Assets:X".into()),
+        with("date", "2021-02-30".into()),
+        with(
+            "postings",
+            json!([{"account": "Assets:Bank 1 EUR\n  Assets:X", "amount": ""}]),
+        ),
+        with(
+            "postings",
+            json!([{"account": "nobody", "amount": "1 EUR"}]),
+        ),
+        with("postings", json!([{"account": "", "amount": "1 EUR"}])),
+        with(
+            "postings",
+            json!([{"account": "Assets:Bank", "amount": "1 EUR 2"}]),
+        ),
+        json!({"kind": "balance", "date": "2021-02-01", "account": "Assets:Bank", "amount": "", "force": true}),
+        json!({"kind": "note", "date": "2021-02-01", "account": "", "comment": "x", "force": true}),
+    ];
+    for b in bad {
+        let (status, v) = post(&r, "/edit/add", &b);
+        assert_eq!(status, 400, "{b}: {v}");
+        assert_eq!(l.read("main.bean"), WRITTEN);
+    }
+}
+
+#[test]
+fn the_ledgers_options_say_where_an_entry_goes() {
+    let main = "include \"2020.bean\"\ninclude \"2021.bean\"\n2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Food\n";
+    let l = Ledger::new("where", main);
+    let years = ["2020", "2021"].map(|y| format!("{y}-01-01 * \"{y}\"\n  Assets:Bank  0 EUR\n"));
+    l.write("2020.bean", &years[0]);
+    l.write("2021.bean", &years[1]);
+    let r = l.rava();
+    let goes = |date: &str| {
+        let mut b = shop("x");
+        b["look"] = true.into();
+        b["date"] = date.into();
+        post(&r, "/edit/add", &b).1["file"].clone()
+    };
+    assert_eq!(
+        (goes("2020-05-01"), goes("2021-05-01")),
+        (json!("2020.bean"), json!("2021.bean"))
+    );
+    let option = |k: &str, v: &str| format!("2020-06-01 custom \"fava-option\" \"{k}\" \"{v}\"\n");
+    l.write(
+        "main.bean",
+        &format!("{main}{}", option("default-file", "2020.bean")),
+    );
+    assert_eq!(goes("2021-05-01"), json!("2020.bean"));
+    let marked = format!("; food\n{}; rest\n", option("insert-entry", ".*:Food"));
+    l.write("2020.bean", &format!("{}{marked}", years[0]));
+    assert_eq!(goes("2020-05-01"), json!("2020.bean"));
+    assert_eq!(post(&r, "/edit/add", &shop("x")).0, 200);
+    let now = l.read("2020.bean");
+    assert!(now.contains("; food\n2021-01-07 * \"Shop\""), "{now}");
+    assert!(now.contains("\n\n2020-06-01 custom"), "{now}");
+}
+
+#[test]
+fn documents_are_put_named_and_moved() {
+    let l = Ledger::new("papers", WRITTEN);
+    let r = l.rava();
+    let up = |q: &str, body: &[u8]| {
+        let x = r.post(&format!("/edit/document?{q}"), r.token(), body, "");
+        (x.status, String::from_utf8(x.body).unwrap())
+    };
+    let bank = "account=Assets:Bank&date=2021-01-05";
+    let (status, v) = up(&format!("{bank}&name=a/../..%2Fb.txt"), b"one");
+    assert_eq!(status, 200, "{v}");
+    let first = "papers/Assets/Bank/2021-01-05 a .. .. b.txt";
+    assert_eq!(l.read(first), "one");
+    assert_eq!(up(&format!("{bank}&name=a .. .. b.txt"), b"two").0, 400);
+    assert_eq!(l.read(first), "one");
+    for q in [
+        "account=Assets:No&name=x",
+        "account=Assets:Bank&name=..",
+        "account=Assets:Bank&name=x&folder=/etc",
+    ] {
+        assert_eq!(up(q, b"x").0, 400, "{q}");
+    }
+    let (id, was) = entry_of(&r, "first");
+    let (status, v) = up(&format!("{bank}&name=c.txt&id={id}&was={was}"), b"c");
+    assert_eq!(status, 200, "{v}");
+    let named = "\"first\"\r\n  document: \"2021-01-05 c.txt\"\r\n  Assets";
+    assert!(l.read("main.bean").contains(named));
+    // it isn't as it was: the document isn't kept either
+    let (status, _) = up(&format!("{bank}&name=d.txt&id={id}&was={was}"), b"d");
+    assert!(status == 409 || status == 404);
+    assert!(!l.0.join("papers/Assets/Bank/2021-01-05 d.txt").exists());
+
+    let path = |p: &str| l.0.join(p).to_str().unwrap().to_owned();
+    let to = |file: &str, name: &str| json!({"file": path(file), "account": "Expenses:Food", "name": name});
+    let second = "papers/Assets/Bank/2021-01-05 c.txt";
+    assert_eq!(
+        post(&r, "/edit/move", &to(second, "2021-01-05 c.txt")).0,
+        400
+    );
+    assert!(l.0.join(second).exists());
+    assert_eq!(post(&r, "/edit/move", &to(first, "b.txt")).0, 200);
+    assert_eq!(l.read("papers/Expenses/Food/2021-01-05 b.txt"), "one");
+    assert!(!l.0.join(first).exists());
+    assert_eq!(post(&r, "/edit/move", &to("main.bean", "b.txt")).0, 404);
+}
+
+#[test]
+fn the_editor_asks_without_leaving_a_trace() {
+    let l = Ledger::new("asks", WRITTEN);
+    std::fs::create_dir_all(l.0.join("papers")).unwrap();
+    let r = l.rava();
+    let file = l.0.join("main.bean").to_str().unwrap().to_owned();
+    let text = WRITTEN.replace("\r\n", "\n");
+    let broken = text.replace("  Expenses:Food\n", "  Expenses:Foo\n");
+    let ask = |what: &str, text: &str, line: u32, character: u32| {
+        let position = json!({"line": line, "character": character});
+        let (status, v) = post(
+            &r,
+            "/edit/ask",
+            &json!({"file": file, "what": what, "text": text, "position": position}),
+        );
+        assert_eq!(status, 200);
+        v
+    };
+    let v = ask("check", &broken, 0, 0);
+    assert_eq!(v["errors"][0]["range"]["start"]["line"], 6, "{v}");
+    assert!(!v["fixes"].as_array().unwrap().is_empty(), "{v}");
+    assert_eq!(
+        ask("check", &text, 0, 0)["errors"]
+            .as_array()
+            .map_or(0, Vec::len),
+        0
+    );
+    let names = ask(
+        "complete",
+        &text.replace("  Expenses:Food\n", "  Ex:F\n"),
+        6,
+        6,
+    );
+    assert_eq!(names[0]["label"], "Expenses:Food", "{names}");
+    assert_eq!(ask("define", &text, 6, 6)["line"], 2);
+    assert_eq!(l.read("main.bean"), WRITTEN);
+}
+
+#[test]
+fn writing_needs_the_servers_token() {
+    let l = Ledger::new("token", WRITTEN);
+    let r = l.rava();
+    let body = shop("x").to_string();
+    for token in ["", "0", &r.token()[1..]] {
+        assert_eq!(r.post("/edit/add", token, body.as_bytes(), "").status, 403);
+    }
+    // a GET never writes
+    for path in ["/edit/add", "/edit/delete", "/edit/source"] {
+        assert_eq!(r.respond(path, "").status, 404);
+    }
+    assert_eq!(l.read("main.bean"), WRITTEN);
 }

@@ -291,7 +291,8 @@ button.quiet:not(:focus-visible) {
 }
 
 .chart:has(+ #side:not([hidden])),
-.chart.beside {
+.chart.beside,
+.entry-source.beside {
   grid-column: span 8;
 }
 
@@ -1344,5 +1345,381 @@ main a:hover {
 
   .card {
     break-inside: avoid;
+  }
+}
+
+/* writing */
+header .add {
+  display: block;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  color: var(--accent);
+  font-weight: 500;
+  text-align: center;
+}
+
+header .add:hover,
+header .add[aria-current] {
+  background: var(--pick);
+}
+
+button.main {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 500;
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.said:empty {
+  display: none;
+}
+
+.said ul {
+  padding: 4px 0 8px 18px;
+}
+
+.entry-form,
+.entry-source {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.entry-form {
+  max-width: 760px;
+}
+
+.entry-form .tabs label {
+  position: relative;
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.entry-form .tabs label:has(:checked) {
+  background: var(--pick);
+  font-weight: 500;
+}
+
+.entry-form .tabs label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+
+.entry-form .tabs input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.fields:has(> [data-for]) {
+  align-items: end;
+}
+
+.fields label,
+.put label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--second);
+}
+
+.fields .wide {
+  grid-column: 1 / -1;
+}
+
+.fields .check {
+  flex-direction: row;
+  align-items: center;
+  height: 32px;
+}
+
+.fields .check input {
+  height: auto;
+}
+
+.fields input,
+.fields select,
+.put input,
+.put select {
+  width: 100%;
+  color: var(--text);
+}
+
+.put [type="file"] {
+  height: auto;
+  padding: 6px 0;
+  border: 0;
+}
+
+.fields .check input {
+  width: auto;
+}
+
+.posting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 180px) 32px;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.posting-row input + input {
+  text-align: right;
+}
+
+.look {
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--back);
+  font: 12px/18px ui-monospace, Menlo, monospace;
+}
+
+.entry-source textarea {
+  width: 100%;
+  height: auto;
+  padding: 10px;
+  white-space: pre;
+  overflow: auto;
+  font: 12px/18px ui-monospace, Menlo, monospace;
+}
+
+.context {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.context th,
+.context td {
+  padding: 6px 0 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.context th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.put {
+  width: min(420px, calc(100vw - 32px));
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--field);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--text);
+}
+
+.put form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.put::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.drop > td,
+.drop > th,
+.drop > tr > * {
+  background: var(--pick);
+}
+
+.documents .move {
+  float: right;
+  height: auto;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 52px);
+  padding: 12px 20px 16px;
+  gap: 10px;
+}
+
+.editor .code {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.editor pre,
+.editor textarea {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0 12px 0 60px;
+  border: 0;
+  font: 13px/20px ui-monospace, Menlo, monospace;
+  tab-size: 8;
+  white-space: pre;
+}
+
+.editor pre {
+  bottom: auto;
+  right: auto;
+}
+
+.editor pre div {
+  position: relative;
+  height: 20px;
+}
+
+.editor pre div::before {
+  content: attr(data-n);
+  position: absolute;
+  left: -60px;
+  width: 44px;
+  text-align: right;
+  color: var(--muted);
+}
+
+.editor .faulty::before {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.editor .faulty {
+  text-decoration: underline wavy var(--bad);
+  text-underline-offset: 3px;
+}
+
+.editor textarea {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  resize: none;
+  background: none;
+  color: transparent;
+  caret-color: var(--text);
+}
+
+.editor textarea:focus-visible {
+  outline: none;
+}
+
+.editor .code:focus-within {
+  border-color: var(--accent);
+}
+
+.t-comment { color: var(--muted); }
+.t-string { color: var(--good); }
+.t-date { color: var(--second); }
+.t-account { color: var(--accent); }
+.t-tag { color: var(--c5); }
+.t-currency { color: var(--second); }
+.t-word { font-weight: 600; }
+.t-key { color: var(--muted); }
+
+.offers {
+  position: absolute;
+  z-index: 3;
+  min-width: 220px;
+  max-height: 200px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--paper);
+  list-style: none;
+}
+
+.offers li {
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.offers .on,
+.offers li:hover {
+  background: var(--pick);
+}
+
+.editor .errors {
+  max-height: 160px;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.editor .errors:empty {
+  display: none;
+}
+
+.editor .errors button {
+  height: auto;
+  padding: 3px 6px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.editor .errors span {
+  margin-left: 10px;
+  color: var(--bad);
+}
+
+.editor .errors .fix {
+  color: var(--accent);
+}
+
+.elsewhere {
+  padding: 3px 6px;
+  color: var(--second);
+}
+
+@media (max-width: 1100px) {
+  .entry-source.beside {
+    grid-column: 1 / -1;
+  }
+
+  .below:has(.context) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 700px) {
+  .posting-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 120px) 32px;
+  }
+
+  .editor {
+    height: 80vh;
+    padding: 12px;
+  }
+
+  .editor .tools {
+    flex-wrap: wrap;
   }
 }

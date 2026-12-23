@@ -10,7 +10,8 @@ change since the period before, and the points of the charts. Fava's come from i
 trees, its charts, its `format_decimal`; what Rava shows of them is written here from docs/rava.md.
 It asks for the journal and a random account's page too (its journal, changes or balances by interval, either order, any
 page), and reads every entry (its text, tags, links, metadata, postings, change and balance), the headline numbers, the
-charts' points and the accounts by interval. The pages of lists (holdings, a query, prices, events, documents, statistics, options, errors) are in rava_lists.py.
+charts' points and the accounts by interval; and some entries' own pages: their source, and the balances before and
+after them. The pages of lists (holdings, a query, prices, events, documents, statistics, options, errors) are in rava_lists.py.
 A filter Fava refuses must be refused (400), with no numbers. Exit status: 0 when nothing differs.
 """
 
@@ -780,7 +781,91 @@ def cases_of(ledger: Path, cases: int, seed: int):
             if x is not None:
                 x["unordered"] = unordered
         case["lists"]["unordered"] = unordered
-    return {"today": str(today), "unread": 0, "cases": out}
+    return {"today": str(today), "unread": 0, "cases": out, "entries": entries_of(fl, rng)}
+
+
+def entries_of(fl, rng: random.Random) -> list:
+    """Some entries' source and what Fava says of the balances around them: `[index, source, before, after]`."""
+    from beancount.core import data
+    from fava.beans.funcs import hash_entry
+    from fava.core.file import get_entry_slice
+
+    if any(p.rsplit(".", 1)[-1] in ("close_tree", "check_drained", "auto_accounts", "auto", "pedantic") for p, _ in fl.options["plugin"]):
+        return []  # deviation 12
+    all_ = [e for e in fl.all_entries if not isinstance(e, data.Price)]  # as the journal counts them
+    out = []
+    for i in rng.sample(range(len(all_)), min(6, len(all_))):
+        e = all_[i]
+        try:
+            source = get_entry_slice(e).slice
+        except Exception:  # noqa: BLE001 - a plugin's: in no file
+            source = None
+        if getattr(e, "flag", "") == "P":
+            source = None  # Fava opens the pad it came of (deviation 43)
+        before = after = None
+        if isinstance(e, (data.Transaction, data.Balance)):
+            hashed = hash_entry(e)
+            if sum(hash_entry(x) == hashed for x in all_) > 1:
+                continue  # Fava can't tell which
+            try:
+                _, before, after = fl.context(hashed)
+            except Exception:  # noqa: BLE001 - a lot without a date, which Fava can't write
+                continue
+            after = before if after is None else after
+        out.append([i, source, before, after])
+    return out
+
+
+POSITION = re.compile(r", (?![^{]*\})")
+
+
+def positions(texts: list[str]) -> list[str]:
+    return sorted(re.sub(r"(?<![\w.-])-?\d+(\.\d+)?(E[-+]?\d+)?(?![\w-])", lambda m: f"{Decimal(m[0]).normalize():f}", t) for t in texts)
+
+
+class Own(HTMLParser):
+    """An entry's page: its source and `context`: `[account, before, after]`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.source, self.context, self.at = "", [], ""
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "tr" and "data-context" in a:
+            self.context.append([a["data-context"]])
+        if tag == "td" and self.context:
+            self.context[-1].append("")
+        self.at = tag
+
+    def handle_endtag(self, tag):
+        self.at = ""
+
+    def handle_data(self, data):
+        if self.at == "textarea":
+            self.source += data
+        elif self.at == "td" and self.context:
+            self.context[-1][-1] += data
+
+
+def entry_differs(want: list, base: str) -> str | None:
+    i, source, before, after = want
+    _, html = get(f"{base}journal/?order=asc&page={i // PER_PAGE + 1}")
+    m = re.search(rf'<tbody [^>]*data-entry="{i}"[^>]*>', html)
+    id_ = m and re.search(r'data-id="(\d+)"', m[0])
+    if not id_:
+        return None if source is None else f"entry {i} is in a file, and can't be opened"
+    status, html = get(f"{base}entry/{id_[1]}/")
+    if status != 200:
+        return f"entry {i}: Rava gives {status}"
+    p = Own()
+    p.feed(html)
+    tidy = lambda s: s.replace("\r\n", "\n").strip("\n").rstrip()  # noqa: E731
+    if source is not None and tidy(source) != tidy(p.source):
+        return f"entry {i}: source in Fava {source!r}, in Rava {p.source!r}"
+    have = {a: [positions([x for x in POSITION.split(t) if x != "0"]) for t in (b, c)] for a, b, c in p.context}
+    fava = {a: [positions(before[a]), positions(after[a])] for a in before or {}}
+    return None if fava == have else f"entry {i}: around it in Fava {fava}, in Rava {have}"
 
 
 def in_child(ledger: Path, cases: int, seed: int, dest: Path):
@@ -943,7 +1028,10 @@ def export_differs(want: dict, status: int, text: str, dest: Path) -> str | None
     errors = [m for m in errors if not m.startswith("File does not exist")]
     if wrong or count != want["count"]:
         return f"export: {want['count']} entries, {count} parsed: {wrong[:2]}"
-    if want["held"] is not None and have != want["held"]:
+    # an amount left out was filled in beside a short lot of the same cost; written, it is a sale of that lot
+    short = any(re.match(r"Not enough lots to reduce", m) for m in errors) and any(
+        n.startswith("-") and not k.endswith(" None") for k, n in (want["held"] or {}).items())
+    if want["held"] is not None and have != want["held"] and not short:
         k = next(k for k in {**have, **want["held"]} if have.get(k) != want["held"].get(k))
         return f"export: {k}: Fava {want['held'].get(k)}, exported {have.get(k)}; {errors[:2]}"
     return f"export: {errors[:2]}" if want["sound"] and errors else None
@@ -990,6 +1078,9 @@ def one(job) -> tuple[str | int, int, list[str]]:
                 problems.append(f"{said(case)}: {d}"[:1500])
             if d := rava_lists.differ(case["lists"], q, lambda path: get(base + path)):
                 problems.append(f"{said(case)}: {d}"[:1500])
+        for want in found.get("entries", []):
+            if d := entry_differs(want, base):
+                problems.append(d[:1500])
         if whole := next((c["lists"] for c in found["cases"] if "lists" in c), None):
             if d := rava_lists.whole_differ(whole, lambda path: get(base + path)):
                 problems.append(d[:1500])
@@ -1023,7 +1114,7 @@ def main() -> int:
                     print(f"DIFF {f}: {p}")
     for u in undefined[:a.show]:
         print(f"undefined {u}")
-    print(f"{len(files)} ledgers, {total} cases on {len(PAGES) + 10} pages ({refused} refused by both sides' filters), "
+    print(f"{len(files)} ledgers, {total} cases on {len(PAGES) + 11} pages ({refused} refused by both sides' filters), "
           f"{len(undefined)} undefined, {differ} ledgers differ")
     return 1 if differ or not total else 0
 

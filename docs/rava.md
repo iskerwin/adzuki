@@ -9,9 +9,9 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 |---|---|
 | Rendering | HTML made in Rust (`askama`, templates checked at build time, ledger text always escaped); small plain scripts add to it, and reading works without them. No JavaScript build |
 | Numbers | Rounded and grouped in Rust from exact decimals. A script never reads a number to show it (JavaScript has only floats); a chart may use floats for where things are drawn. Each number's exact value is in the HTML (`data-n`), which is what the oracle reads |
-| Server | `tiny_http`: synchronous, a few threads, like the language server; no async runtime. A visible page asks every three seconds whether the ledger changed; diagnostics while editing (M5c) go by server-sent events |
-| State | One `Db`, read again when a file it was read from changes, when an include would match other files (each request matches the patterns again), or when a documents folder changes; a page is made from an immutable load of it. The editor (M5c) gets a `Db` of its own, so unsaved text never changes a report |
-| Writes | None yet. From M5c: only `TextEdit`s from the edit API, refused when the file isn't as it was read |
+| Server | `tiny_http`: synchronous, a few threads, like the language server; no async runtime. A visible page asks every three seconds whether the ledger changed. What a page writes, and what the editor asks, are POSTs with a token only this run's pages have and the server's own `Origin` |
+| State | One `Db`, read again when a file it was read from changes, when an include would match other files (each request matches the patterns again), or when a documents folder changes; a page is made from an immutable load of it. The editor's language server has a `Db` of its own, so unsaved text never changes a report |
+| Writes | Only `TextEdit`s from the edit API, through `adzuki_engine::write`: refused when a file isn't as it was read; a file is replaced whole or not at all; several are written or none. A GET never writes |
 | Safety | 127.0.0.1 only; a request naming another host is refused, so another site's name can't be pointed at it; a strict content policy (nothing inline, nothing from elsewhere). Writes will also need a same-origin request with a token. Documents: only those the ledger names |
 | Incomplete ledgers | A ledger with an unread file shows which, and no numbers (deviation 21) |
 | Interface | Its URLs and HTML are Rava's own and may change; the versioned HTTP API is M8's |
@@ -36,23 +36,23 @@ Each has its own Done-when; together they are M5's.
 |---|---|---|
 | Income statement, balance sheet, trial balance | M5a, done | `adzuki-report` |
 | Account: journal, changes, balances | M5a, done, with the budgets beside them | `adzuki-report` |
-| Journal, with paging | M5a, done; its documents open, an entry's context and source in M5c | `adzuki-report` |
+| Journal, with paging | M5a, done; its documents open, each entry of a file has its page | `adzuki-report` |
 | Charts on each | M5b | The three reports and the account pages have theirs, with the budgets on them |
 | Holdings | M5b, done | `adzuki-query`, over the filtered entries |
 | Commodities (prices) | M5b, done | The price map |
 | Documents, events, options | M5b, done; a document opens beside the list | The entries and options |
 | Statistics | M5b, done | `adzuki-report` |
-| Errors | M5b, done; a link to the source in M5c | `adzuki-diag` |
+| Errors | M5b, done; each leads to its line in the editor | `adzuki-diag` |
 | Query, with CSV and Excel downloads | M5b, done but for the shell's other commands (deviation 39) | `adzuki-query`, `adzuki-xlsx` |
-| Editor | M5c | `adzuki-lsp` |
-| Add entries, an entry's context, its source, upload and move a document | M5c | `adzuki-edit` |
+| Editor | M5c, done | `adzuki-lsp` |
+| Add entries, an entry's context, its source, upload and move a document | M5c, done | `adzuki-edit` |
 | Import | M5d | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
 | Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b, done | Trees, interval totals, budgets |
 | Export of the entries shown | M5b, done (deviation 41) | The printer |
 | Several ledgers and switching between them | M5b, done | `serve` takes one or more |
 | Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts, `default-page`, `language`, `auto-reload` | M5b, done but for `collapse-pattern` (deviation 42) | The entries and options |
-| Opening the external editor, `insert-entry`, documents dropped on accounts and transactions | M5c | `adzuki-edit` |
+| Opening the external editor, `insert-entry`, documents dropped on accounts and transactions | M5c, done | `adzuki-edit` |
 | Extensions (Python) | Not planned as they are; WASM plugins in M8 | |
 
 ## Progress
@@ -109,6 +109,24 @@ Each has its own Done-when; together they are M5's.
   - *Fava's keys* `g` and a letter for the pages, `f` and a letter for the filters, named in the tooltips.
   - *A changed ledger* is announced by a button, or shown at once with `auto-reload`.
   - *What a period's expenses or the assets are made of* is drawn as tiles or as rings, one per level of accounts.
+- **Writing** (`src/edit.rs`, `src/forms.rs`, `src/editor.rs`, `static/edit.js`):
+  - *An entry's page* (from its date in the journal): its lines, to change or delete, and the balances of its accounts
+    before and after it. An entry a plugin or a `pad` made has none.
+  - *A new entry* (key `n`): a transaction, a balance check or a note, shown as it will be written and in which file,
+    with the errors it would add. A payee fills the form from its last transaction. The text must read back as the one
+    entry asked for. It goes before the latest `insert-entry` option that fits, else by date in `default-file`, else in
+    the file of the transaction before it; the person can pick another of the ledger's files.
+  - *Errors a change would add* are shown, and it is written only when the person says so. A file saved in the editor is
+    written with them.
+  - *The editor*: the language server in the same process answers completion, errors with their fixes, formatting and
+    going to a definition; each request brings the text and leaves nothing behind. The lines that weren't changed keep
+    their bytes, line endings included.
+  - *Documents*: added, dropped on an account or an entry (which then names it), renamed or moved; never over another
+    file, and not when an entry names the one to be moved.
+  - *What was typed stays* when a change is refused, and a changed ledger doesn't reload a page with unsaved text.
+  - Tests: `tests/pages.rs` compares the bytes on disk after each kind of write and each refusal. In a browser, at three
+    widths, on a fictional ledger with CRLF line endings: an entry added, changed, deleted; documents added, dropped and
+    moved; completion, a fix, formatting, saving; a file changed meanwhile, in the entry's page and in the editor.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example

@@ -7,13 +7,17 @@
 <title>{% for l in shell.above %}{{ l.name }}:{% endfor %}{{ shell.heading }} · {{ shell.title }}</title>
 <link rel="stylesheet" href="/static/rava.css">
 <script src="/static/rava.js" defer></script>
+<script src="/static/edit.js" defer></script>
 </head>
-<body data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}"{% if shell.reload %} data-reload{% endif %}>
+<body data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}" data-token="{{ shell.token }}" data-folders="{{ shell.folders }}" data-attach="{{ w.attach }}" data-move="{{ w.move_document }}" data-words="{{ w.file }}|{{ w.file_name }}|{{ w.date }}|{{ w.account }}|{{ w.folder }}|{{ w.save }}|{{ w.close }}"{% if shell.reload %} data-reload{% endif %}>
 <header>
 {%- if shell.others.is_empty() %}
 <p class="ledger">{{ shell.title }}</p>
 {%- else %}
 <details class="ledger"><summary>{{ shell.title }}</summary>{% for (name, href) in shell.others %}<a href="{{ href }}">{{ name }}</a>{% endfor %}</details>
+{%- endif %}
+{%- if let Some(l) = shell.add %}
+<a class="add" href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}</a>
 {%- endif %}
 {%- for g in shell.nav %}
 <nav aria-label="{{ g.name }}">

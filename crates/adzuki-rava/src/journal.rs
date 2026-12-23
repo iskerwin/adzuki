@@ -14,7 +14,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::lists::document_href;
 use crate::money::exact;
-use crate::page::{Amount, Asked, Rows, Shell, html};
+use crate::page::{Amount, Asked, Rows, Shell, entry_path, html};
 use crate::words::Words;
 
 /// How many entries a page has.
@@ -29,6 +29,8 @@ pub struct Text {
 
 pub struct Entry {
     pub index: usize,
+    /// Which one of the files' own it is, and its page.
+    pub id: Option<(u64, String)>,
     pub date: String,
     /// What the buttons over the list show and hide it by.
     pub group: &'static str,
@@ -260,8 +262,10 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
         | Kind::Document { account, .. } => vec![account],
         _ => Vec::new(),
     };
+    let id = rows.book.id(d);
     let mut e = Entry {
         index,
+        id: id.map(|id| (id.0, rows.ask.link(&entry_path(id), &[]))),
         date: d.date.to_string(),
         group: "other",
         kind: d.type_name().to_lowercase(),
@@ -402,7 +406,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
     e
 }
 
-fn parts(a: &Units) -> Option<(Decimal, &str)> {
+pub fn parts(a: &Units) -> Option<(Decimal, &str)> {
     match (&a.number, &a.currency) {
         (Maybe::Some(n), Maybe::Some(c)) => Some((*n, c)),
         _ => None,

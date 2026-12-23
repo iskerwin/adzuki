@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
+use adzuki_engine::EntryId;
 use adzuki_report::budgets::Sums;
 use adzuki_report::charts::{interval_points, net_worth_points};
 use adzuki_report::filter::{FilterError, Filters};
@@ -19,7 +20,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::url;
 use crate::words::{self, Words};
-use crate::{account, journal, links, lists, queries};
+use crate::{account, forms, journal, links, lists, queries};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -190,6 +191,12 @@ pub struct Shell<'a> {
     /// Whether a changed ledger is shown without asking.
     pub reload: bool,
     pub dot: Option<Dot>,
+    /// Where a new entry is written.
+    pub add: Option<Link>,
+    /// What a request that writes has to bring.
+    pub token: &'a str,
+    /// The folders documents go in, a line each.
+    pub folders: String,
     pub heading: String,
     /// The accounts above the page's own.
     pub above: Vec<Link>,
@@ -260,6 +267,8 @@ pub enum Place {
     Document,
     /// The entries shown, as a ledger.
     Export,
+    /// One entry: its source, and what it did.
+    Entry(EntryId),
 }
 
 /// The pages that aren't a report or a journal.
@@ -273,10 +282,12 @@ pub enum Tool {
     Query,
     Options,
     Errors,
+    Add,
+    Editor,
 }
 
 impl Tool {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 10] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -285,6 +296,8 @@ impl Tool {
         Self::Query,
         Self::Options,
         Self::Errors,
+        Self::Add,
+        Self::Editor,
     ];
 
     fn path(self) -> &'static str {
@@ -297,6 +310,8 @@ impl Tool {
             Self::Query => "/query/",
             Self::Options => "/options/",
             Self::Errors => "/errors/",
+            Self::Add => "/add/",
+            Self::Editor => "/editor/",
         }
     }
 
@@ -310,6 +325,8 @@ impl Tool {
             Self::Query => w.query,
             Self::Options => w.options,
             Self::Errors => w.errors_page,
+            Self::Add => w.add,
+            Self::Editor => w.editor,
         }
     }
 }
@@ -331,6 +348,9 @@ impl Place {
             let name = url::path_part(name.strip_suffix('/')?);
             return (!name.is_empty()).then_some(Self::Account(name));
         }
+        if let Some(id) = path.strip_prefix("/entry/") {
+            return Some(Self::Entry(EntryId(id.strip_suffix('/')?.parse().ok()?)));
+        }
         Report::at(path).map(Self::Report)
     }
 
@@ -340,12 +360,17 @@ impl Place {
             Self::Account(a) => account_path(a),
             Self::Journal => JOURNAL.to_owned(),
             Self::Tool(t) => t.path().to_owned(),
+            Self::Entry(id) => entry_path(*id),
             Self::Download { .. } | Self::Document | Self::Export => String::new(),
         }
     }
 }
 
 const JOURNAL: &str = "/journal/";
+
+pub fn entry_path(id: EntryId) -> String {
+    format!("/entry/{}/", id.0)
+}
 
 pub fn account_path(name: &str) -> String {
     format!("/account/{}/", url::encode(name))
@@ -501,6 +526,7 @@ pub struct Site<'a> {
     pub others: Vec<(String, String)>,
     /// Changes when the ledger does.
     pub version: usize,
+    pub token: &'a str,
 }
 
 pub fn render(
@@ -577,10 +603,11 @@ pub fn render(
         };
         all.iter().map(link).collect()
     };
-    let whole = matches!(tool, Some(Tool::Errors | Tool::Options));
+    let writes = matches!(tool, Some(Tool::Add | Tool::Editor)) || matches!(place, Place::Entry(_));
+    let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options));
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
-    if tool.is_some() {
+    if tool.is_some() || writes {
         // these pages show amounts as they are, but the next one may not
         let kept = [
             ("conversion", ask.conversion_asked()),
@@ -598,6 +625,7 @@ pub fn render(
             Place::Report(r) => r.name(w).to_owned(),
             Place::Account(a) => a.rsplit(':').next().unwrap_or(a).to_owned(),
             Place::Journal => w.journal.to_owned(),
+            Place::Entry(_) => w.entry.to_owned(),
             _ => tool.map_or("", |t| t.name(w)).to_owned(),
         },
         above: match place {
@@ -630,7 +658,7 @@ pub fn render(
             },
             Group {
                 name: w.tools,
-                links: tools(&[Tool::Query, Tool::Options, Tool::Errors]),
+                links: tools(&[Tool::Editor, Tool::Query, Tool::Options, Tool::Errors]),
             },
         ],
         path: format!("{}{path}", ask.base),
@@ -639,8 +667,11 @@ pub fn render(
         version: site.version,
         reload: book.fava.auto_reload,
         dot: None,
+        add: tools(&[Tool::Add]).pop(),
+        token: site.token,
+        folders: crate::edit::document_folders(book).join("\n"),
         hidden,
-        conversions: if tool.is_some() {
+        conversions: if tool.is_some() || writes {
             Vec::new()
         } else {
             conversions(book, &ask.conversion, w)
@@ -726,6 +757,7 @@ pub fn render(
         }
         Place::Account(name) => account::render(book, name, w, shell, status, seen, &|| before()),
         Place::Journal => journal::render(book, w, shell, status, seen),
+        Place::Entry(id) => forms::entry(book, *id, w, shell, &ask),
         Place::Tool(tool) => match tool {
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
             Tool::Documents => lists::documents(book, w, shell, status, seen),
@@ -735,6 +767,8 @@ pub fn render(
             Tool::Query => queries::query(book, w, shell, status, seen, &ask),
             Tool::Options => lists::options(book, w, shell),
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
+            Tool::Add => forms::add(book, w, shell, today),
+            Tool::Editor => forms::editor(book, w, shell, query),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")
