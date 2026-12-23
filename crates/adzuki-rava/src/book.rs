@@ -21,6 +21,9 @@ pub struct Book {
     pub accounts: BTreeSet<String>,
     pub closed: HashMap<String, Date>,
     pub operating_currencies: Vec<String>,
+    /// The accounts one level under Expenses, those with the most postings first: a category keeps its place, and so
+    /// its color, whatever a page's filters.
+    pub categories: Vec<String>,
     pub title: String,
 }
 
@@ -61,6 +64,7 @@ impl Book {
             accounts,
             closed,
             operating_currencies,
+            categories: categories(&ledger),
             ledger,
         }
     }
@@ -76,6 +80,36 @@ impl Book {
             .collect();
         years.into_iter().rev().collect()
     }
+}
+
+fn categories(ledger: &Parsed) -> Vec<String> {
+    let root = ledger.options.root_names()[4];
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut level = 1;
+    let mut used: Vec<&str> = Vec::new();
+    for d in &ledger.directives {
+        if let Kind::Transaction { postings, .. } = &d.kind {
+            let accounts = postings.iter().map(|p| &*p.account);
+            used.extend(accounts.filter(|a| a.split(':').next() == Some(root)));
+        }
+    }
+    // a level that only holds everything else (`Expenses:US`) isn't a category
+    let at = |a: &str, level: usize| a.match_indices(':').nth(level).map_or(a.len(), |(i, _)| i);
+    let first = used.first().map(|a| &a[..at(a, 1)]);
+    if first.is_some_and(|f| {
+        used.iter()
+            .all(|a| &a[..at(a, 1)] == f && a.len() > f.len())
+    }) {
+        level = 2;
+    }
+    for a in used {
+        if a.contains(':') {
+            *counts.entry(&a[..at(a, level)]).or_default() += 1;
+        }
+    }
+    let mut all: Vec<(&str, usize)> = counts.into_iter().collect();
+    all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    all.into_iter().map(|(a, _)| a.to_owned()).collect()
 }
 
 /// When a path last changed and its size; `None` when it isn't there, or may have changed while it was read.

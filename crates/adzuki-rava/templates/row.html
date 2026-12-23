@@ -1,5 +1,3 @@
-<tr class="d{{ r.depth }}{% if r.own %} own{% endif %}" data-account="{{ r.account }}" data-depth="{{ r.depth }}"{% if r.parent %} data-parent{% endif %}{% if r.total %} data-total{% endif %}{% if r.own %} data-own{% endif %}><th scope="row" title="{{ r.account }}"><span>{{ r.name }}</span></th>
-{%- for cell in r.cells %}{% if !loop.last || other %}<td>
-{%- for a in cell %}<span class="n" data-n="{{ a.exact }}" data-currency="{{ a.currency }}">{{ a.text }}{% if a.named %} <i>{{ a.currency }}</i>{% endif %}</span>
-{%- if let Some(g) = a.gain %}<span class="gain {% if g.good %}good{% else %}bad{% endif %}" data-n="{{ g.exact }}" data-currency="{{ a.currency }}">{{ g.text }}</span>{% endif %}
-{%- endfor %}</td>{% endif %}{% endfor %}</tr>
+<tr class="d{{ r.depth }}{% if r.own %} own{% endif %}" data-account="{{ r.account }}" data-depth="{{ r.depth }}"{% if r.parent %} data-parent{% endif %}{% if r.own %} data-own{% endif %}><th scope="row" title="{{ r.account }}"><span>{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}</span></th><td class="meter"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="c{{ r.color }}" width="{{ r.share }}" height="6"/></svg></td>
+{%- for cell in r.cells %}<td>{% if let Some(a) = cell %}{% include "amount.html" %}{% endif %}</td>{% endfor %}
+{%- if s.gains %}<td>{% for cell in r.cells %}{% if let Some(a) = cell %}{% include "gain.html" %}{% endif %}{% endfor %}</td>{% endif %}</tr>

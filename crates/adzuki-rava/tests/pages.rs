@@ -139,7 +139,10 @@ fn a_change_on_disk_is_seen() {
 fn a_closed_account_is_shown_up_to_its_last_day() {
     let l = Ledger::new(
         "closed",
-        &format!("{TEXT}2020-01-01 open Assets:Old\n2020-06-02 close Assets:Old\n"),
+        &format!(
+            "{TEXT}2020-01-01 open Assets:Old\n2020-06-02 close Assets:Old\n\
+         2020-01-01 custom \"fava-option\" \"show-accounts-with-zero-balance\" \"true\"\n"
+        ),
     );
     let r = l.rava();
     let shown = |t: &str| {
@@ -176,11 +179,60 @@ fn a_profit_is_positive() {
     let l = Ledger::new("signs", TEXT);
     let shown = |r: &Rava| {
         let (_, html) = get(r, "/income-statement/?time=2020");
-        ["Income:Pay", "Net Profit"].map(|a| number(&html, a, false).unwrap())
+        let net = html.split("data-stat=\"net\"").nth(1).unwrap();
+        let net = net.split("data-n=\"").nth(1).unwrap().split('"').next();
+        let pay = number(&html, "Income:Pay", false).unwrap();
+        [pay, net.unwrap().to_owned()]
     };
     assert_eq!(shown(&l.rava()), ["1500", "1500"]);
     let option =
         "2020-01-01 custom \"fava-option\" \"invert-income-liabilities-equity\" \"false\"\n";
     let l = Ledger::new("signs-booked", &format!("{TEXT}{option}"));
     assert_eq!(shown(&l.rava()), ["-1500", "-1500"]);
+}
+
+/// An account that only holds one other is on its row; one with postings of its own isn't, and an empty one is hidden.
+#[test]
+fn an_account_holding_one_other_is_joined_to_it() {
+    let extra = "2020-01-01 open Assets:Shop:Till\n2020-01-01 open Assets:Empty\n\
+                 2020-02-02 * \"till\"\n  Assets:Shop:Till  5 EUR\n  Assets:Bank\n";
+    let l = Ledger::new("joined", &format!("{TEXT}{extra}"));
+    let (_, html) = get(&l.rava(), "/balance-sheet/");
+    assert!(html.contains("Shop:<wbr>Till"));
+    assert_eq!(number(&html, "Assets:Shop", false), None);
+    assert!(number(&html, "Assets:Bank", false).is_some());
+    assert!(!html.contains("title=\"Assets:Empty\""));
+}
+
+/// Each number of a chart is in the page's table for it, with a link to that interval alone.
+#[test]
+fn a_chart_has_its_figures() {
+    let l = Ledger::new("figures", TEXT);
+    let (_, html) = get(&l.rava(), "/income-statement/?time=2021&interval=month");
+    let row = html.split("data-point=\"2021-02\"").nth(1).unwrap();
+    let row = row.split("</tr>").next().unwrap();
+    assert!(row.contains("?time=2021-02&#38;interval=month"), "{row}");
+    assert!(row.contains("data-n=\"14.845\""));
+    // the change since the year before
+    assert!(html.contains("data-n=\"-1514.845\""));
+}
+
+/// A currency without a column is under its own heading, with the accounts that have it.
+#[test]
+fn other_currencies_are_apart() {
+    let extra = "2020-01-01 open Assets:Hours\n2020-01-01 open Income:Hours\n\
+                 2020-02-02 * \"leave\"\n  Assets:Hours  8 VACHR\n  Income:Hours\n";
+    let l = Ledger::new("others", &format!("{TEXT}{extra}"));
+    let (_, html) = get(&l.rava(), "/balance-sheet/");
+    assert_eq!(number(&html, "Assets:Hours", false), None);
+    let held = html.split("data-holder=\"Assets:Hours\"").nth(1).unwrap();
+    assert!(held.split("</tr>").next().unwrap().contains("data-n=\"8\""));
+}
+
+/// The interval is chosen by the transactions, not by an account opened long before them.
+#[test]
+fn a_ledger_of_a_year_is_shown_by_month() {
+    let l = Ledger::new("interval", &format!("1980-01-01 open Assets:Old\n{TEXT}"));
+    let (_, html) = get(&l.rava(), "/income-statement/");
+    assert!(html.contains("data-interval=\"month\""));
 }

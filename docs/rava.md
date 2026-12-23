@@ -37,7 +37,7 @@ Each has its own Done-when; together they are M5's.
 | Income statement, balance sheet, trial balance | M5a, done | `adzuki-report` |
 | Account: journal, changes, balances | M5a | The journal's numbers; the balances by interval are to do |
 | Journal, with paging | M5a | To do |
-| Charts on each | M5b | Net worth, interval totals; an account's balance over time is to do |
+| Charts on each | M5b | The three reports have theirs; an account's balance over time is to do |
 | Holdings | M5b | The numbers, but the queries read the whole ledger: the filters are to do |
 | Commodities (prices) | M5b | The price map |
 | Documents, events, options | M5b | The entries and options |
@@ -48,24 +48,40 @@ Each has its own Done-when; together they are M5's.
 | Add entries, an entry's context, its source, upload and move a document | M5c | `adzuki-edit` |
 | Import | M5d | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
+| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b | Trees, interval totals, budgets |
+| Export of the entries shown; several ledgers and switching between them | M5b | The printer; `serve` takes one ledger |
+| Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts | M5b | The entries and options; the rest is to do |
+| Opening the external editor, `insert-entry`, documents dropped on accounts and transactions | M5c | `adzuki-edit` |
 | Extensions (Python) | Not planned as they are; WASM plugins in M8 | |
 
 ## Progress
 
 - **The first pages** (`crates/adzuki-rava`, `adzuki serve`; `crates/adzuki-report/src/filter.rs`): the income
-  statement, balance sheet and trial balance, with all filters and conversions. Accounts fold (remembered in the
-  browser). An account with subaccounts and postings of its own shows those on a row of their own, so what is under an
-  account adds up to it. At market value each number has its gain over the cost. Income, liabilities, equity and
-  the net profit are shown with their signs turned, so a profit is positive (Kerwin, 2026-12-23), unless the ledger
-  sets Fava's `invert-income-liabilities-equity` to `false`. Fava's options for hiding closed or empty accounts apply. `adzuki report` takes the filters too (`--filter`, `--account-filter`),
-  except on the reports made by queries over the whole ledger, which refuse them.
-- `oracle/rava_diff.py` starts the server, asks for the three pages with random filters and reads the HTML: which
-  accounts are shown, each number exactly and as rounded, its currency, the gain. The example ledgers, the
-  corpus and the oracle's ledgers: 502 ledgers, 4,370 cases, equal, 1,162 of them filters Fava refuses too; the
-  generated ones: 413 ledgers, 2,060 cases, equal. 3 are undefined (Beancount or Fava fails on them). Mutations
-  caught: the account filter minding case, a comma read as "and", an amount's sign kept, `all` read as `any`, the
-  period cut before the filters, closed or empty accounts shown, an account's own row showing its subtree, the net
-  profit's sign not turned, the cost of a worthless lot left out, a commodity's `precision` ignored; the day an
-  account closes, by a unit test.
-- The real ledger (timing only): 5 to 7 ms a page, 69 ms for the first, which loads the ledger.
-- Not tested by a browser yet: folding and the conversion's menu (the pages' only script).
+  statement, balance sheet and trial balance, with all filters and conversions. Their look is the workbench Kerwin chose
+  from three mockups (2026-12-23): the pages on the left, the filters in a bar above, then the headline numbers, a
+  chart, and the accounts in cards. `adzuki report` takes the filters too (`--filter`, `--account-filter`), except on
+  the reports made by queries over the whole ledger, which refuse them.
+  - *Headline numbers*: the income statement's compare with the year, quarter or month before when the time is one.
+  - *Charts*: income, expenses and net profit; the expenses by category; what the expenses went on; the net worth; what
+    the assets are in. Picking an interval shows its categories beside the chart, with a link to that interval's page.
+    The script draws from the tables under "Figures", so every number is there without it. The interval is Fava's, or
+    chosen by how long the period is. The seven categories with the most postings in the ledger have a color, the same
+    on every page; the rest are grey.
+  - *Accounts*: the largest first, except on the trial balance. All are folded at first; what is opened is remembered
+    in the browser. An account with subaccounts and postings of its own has a row for those. At market value a column
+    shows each balance's gain over its cost. Deviation 35 says which accounts have rows.
+  - *Signs*: income, liabilities, equity and the net profit are turned, so a profit is positive (Kerwin, 2026-12-23),
+    unless the ledger sets Fava's `invert-income-liabilities-equity` to `false`.
+  - *Currencies*: the operating ones have columns and charts; without any, the one most accounts have. The others are
+    in a card of their own, each with its totals and the accounts that have it.
+- `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
+  reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
+  currencies, the headline numbers and their changes, every point of the charts. The example
+  ledgers, the corpus and the oracle's ledgers: 502 ledgers, 2,622 cases, equal, 651 of them filters Fava refuses too;
+  the generated ones: 413 ledgers, 1,648 cases, equal. 3 are undefined (Beancount or Fava fails on them). Planted bugs
+  caught: accounts not sorted, a change since the wrong quarter or with its sign not turned, transactions flagged `U` in
+  the net worth, the categories without a color added to the last with one, an account's own amounts missing from the
+  other currencies.
+- The real ledger (timing only): 5 to 14 ms a page, 78 ms for the first, which loads the ledger.
+- In a browser (by hand with Playwright, not in CI): folding, picking an interval with the mouse and the keyboard, its
+  link, the period before, the conversion's menu, and no sideways scrolling at 1440, 1000 and 390 pixels.

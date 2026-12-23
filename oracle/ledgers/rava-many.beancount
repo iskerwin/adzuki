@@ -1,0 +1,219 @@
+; Rava, more categories than colors, and a currency without a column on an account and on one under it
+option "title" "Many"
+option "operating_currency" "EUR"
+2020-01-01 open Assets:Bank
+2020-01-01 open Assets:Time
+2020-01-01 open Assets:Time:Old
+2020-01-01 open Income:Work
+2020-01-01 open Expenses:Fees
+2020-01-01 open Expenses:Food
+2020-01-01 open Expenses:Rent
+2020-01-01 open Expenses:Travel
+2020-01-01 open Expenses:Books
+2020-01-01 open Expenses:Health
+2020-01-01 open Expenses:Gifts
+2020-01-01 open Expenses:Tax
+2020-01-01 open Expenses:Pets
+2020-01-01 open Expenses:Tools
+2020-01-01 open Expenses:Food:Out
+
+2020-01-15 * "pay"
+  Assets:Bank  3000.00 EUR
+  Income:Work
+
+2020-01-20 * "leave"
+  Assets:Time  5 HOURS
+  Assets:Time:Old  3 HOURS
+  Income:Work
+
+2020-01-02 * "food"
+  Expenses:Food  10.00 EUR
+  Assets:Bank
+
+2020-02-02 * "food"
+  Expenses:Food  11.01 EUR
+  Assets:Bank
+
+2020-03-02 * "food"
+  Expenses:Food  12.02 EUR
+  Assets:Bank
+
+2020-04-02 * "food"
+  Expenses:Food  13.03 EUR
+  Assets:Bank
+
+2020-05-02 * "food"
+  Expenses:Food  14.04 EUR
+  Assets:Bank
+
+2020-06-02 * "food"
+  Expenses:Food  15.05 EUR
+  Assets:Bank
+
+2020-01-02 * "food"
+  Expenses:Food  16.06 EUR
+  Assets:Bank
+
+2020-02-02 * "food"
+  Expenses:Food  17.07 EUR
+  Assets:Bank
+
+2020-03-02 * "food"
+  Expenses:Food  18.08 EUR
+  Assets:Bank
+
+2020-01-03 * "rent"
+  Expenses:Rent  20.10 EUR
+  Assets:Bank
+
+2020-02-03 * "rent"
+  Expenses:Rent  21.11 EUR
+  Assets:Bank
+
+2020-03-03 * "rent"
+  Expenses:Rent  22.12 EUR
+  Assets:Bank
+
+2020-04-03 * "rent"
+  Expenses:Rent  23.13 EUR
+  Assets:Bank
+
+2020-05-03 * "rent"
+  Expenses:Rent  24.14 EUR
+  Assets:Bank
+
+2020-06-03 * "rent"
+  Expenses:Rent  25.15 EUR
+  Assets:Bank
+
+2020-01-03 * "rent"
+  Expenses:Rent  26.16 EUR
+  Assets:Bank
+
+2020-02-03 * "rent"
+  Expenses:Rent  27.17 EUR
+  Assets:Bank
+
+2020-01-04 * "travel"
+  Expenses:Travel  30.20 EUR
+  Assets:Bank
+
+2020-02-04 * "travel"
+  Expenses:Travel  31.21 EUR
+  Assets:Bank
+
+2020-03-04 * "travel"
+  Expenses:Travel  32.22 EUR
+  Assets:Bank
+
+2020-04-04 * "travel"
+  Expenses:Travel  33.23 EUR
+  Assets:Bank
+
+2020-05-04 * "travel"
+  Expenses:Travel  34.24 EUR
+  Assets:Bank
+
+2020-06-04 * "travel"
+  Expenses:Travel  35.25 EUR
+  Assets:Bank
+
+2020-01-04 * "travel"
+  Expenses:Travel  36.26 EUR
+  Assets:Bank
+
+2020-01-05 * "books"
+  Expenses:Books  40.30 EUR
+  Assets:Bank
+
+2020-02-05 * "books"
+  Expenses:Books  41.31 EUR
+  Assets:Bank
+
+2020-03-05 * "books"
+  Expenses:Books  42.32 EUR
+  Assets:Bank
+
+2020-04-05 * "books"
+  Expenses:Books  43.33 EUR
+  Assets:Bank
+
+2020-05-05 * "books"
+  Expenses:Books  44.34 EUR
+  Assets:Bank
+
+2020-06-05 * "books"
+  Expenses:Books  45.35 EUR
+  Assets:Bank
+
+2020-01-06 * "health"
+  Expenses:Health  50.40 EUR
+  Assets:Bank
+
+2020-02-06 * "health"
+  Expenses:Health  51.41 EUR
+  Assets:Bank
+
+2020-03-06 * "health"
+  Expenses:Health  52.42 EUR
+  Assets:Bank
+
+2020-04-06 * "health"
+  Expenses:Health  53.43 EUR
+  Assets:Bank
+
+2020-05-06 * "health"
+  Expenses:Health  54.44 EUR
+  Assets:Bank
+
+2020-01-07 * "gifts"
+  Expenses:Gifts  60.50 EUR
+  Assets:Bank
+
+2020-02-07 * "gifts"
+  Expenses:Gifts  61.51 EUR
+  Assets:Bank
+
+2020-03-07 * "gifts"
+  Expenses:Gifts  62.52 EUR
+  Assets:Bank
+
+2020-04-07 * "gifts"
+  Expenses:Gifts  63.53 EUR
+  Assets:Bank
+
+2020-01-08 * "tax"
+  Expenses:Tax  70.60 EUR
+  Assets:Bank
+
+2020-02-08 * "tax"
+  Expenses:Tax  71.61 EUR
+  Assets:Bank
+
+2020-03-08 * "tax"
+  Expenses:Tax  72.62 EUR
+  Assets:Bank
+
+2020-01-09 * "pets"
+  Expenses:Pets  80.70 EUR
+  Assets:Bank
+
+2020-02-09 * "pets"
+  Expenses:Pets  81.71 EUR
+  Assets:Bank
+
+2020-01-10 * "tools"
+  Expenses:Tools  90.80 EUR
+  Assets:Bank
+
+2020-03-20 * "out"
+  Expenses:Food:Out  12.30 EUR
+  Assets:Bank
+
+2020-04-01 * "given back"
+  Expenses:Tools  -40.00 EUR
+  Assets:Bank
+
+2020-05-05 * "time off"
+  Assets:Time  -2 HOURS
+  Expenses:Fees  2 HOURS

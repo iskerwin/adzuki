@@ -1,0 +1,1 @@
+{% if let Some(g) = a.gain %}<span class="gain {% if g.good %}good{% else %}bad{% endif %}" data-n="{{ g.exact }}" data-currency="{{ a.currency }}">{{ g.text }}{% if a.named %} <i>{{ a.currency }}</i>{% endif %}</span>{% endif %}

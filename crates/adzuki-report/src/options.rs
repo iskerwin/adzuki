@@ -16,7 +16,8 @@ pub struct FavaOptions {
     /// `show-closed-accounts`, `show-accounts-with-zero-balance`, `show-accounts-with-zero-transactions`: which
     /// accounts with nothing in them a tree shows.
     pub show_closed: bool,
-    pub show_zero_balance: bool,
+    /// `None` when the ledger doesn't say; Fava then shows those without a balance.
+    pub show_zero_balance: Option<bool>,
     pub show_zero_transactions: bool,
     /// `conversion-currencies`: the currencies to offer; empty without one.
     pub conversion_currencies: Vec<String>,
@@ -29,7 +30,7 @@ impl Default for FavaOptions {
             journal_children: true,
             invert: None,
             show_closed: false,
-            show_zero_balance: true,
+            show_zero_balance: None,
             show_zero_transactions: true,
             conversion_currencies: Vec::new(),
         }
@@ -76,7 +77,7 @@ impl FavaOptions {
                 "account_journal_include_children" => o.journal_children = on,
                 "invert_income_liabilities_equity" => o.invert = Some(on),
                 "show_closed_accounts" => o.show_closed = on,
-                "show_accounts_with_zero_balance" => o.show_zero_balance = on,
+                "show_accounts_with_zero_balance" => o.show_zero_balance = Some(on),
                 "show_accounts_with_zero_transactions" => o.show_zero_transactions = on,
                 "conversion_currencies" => {
                     o.conversion_currencies = value

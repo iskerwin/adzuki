@@ -1,5 +1,5 @@
 ; Fictional. What Rava's pages decide themselves: closed and empty accounts, digits, an account's own postings.
-option "title" "Rava, empty ones hidden"
+option "title" "Rava, empty ones shown"
 option "operating_currency" "EUR"
 option "operating_currency" "JPY"
 
@@ -61,4 +61,4 @@ option "operating_currency" "JPY"
 
 2021-03-01 close Assets:Bank:Never
 
-2020-01-01 custom "fava-option" "show-accounts-with-zero-balance" "false"
+2020-01-01 custom "fava-option" "show-accounts-with-zero-balance" "true"

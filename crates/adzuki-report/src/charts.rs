@@ -1,11 +1,13 @@
 //! Reports over time, as Fava's charts compute them (`fava.core.charts`): the net worth at the end of each interval,
 //! and each interval's totals of some accounts.
 
+use std::collections::HashMap;
+
 use adzuki_core::Date;
 use adzuki_core::data::{Kind, Maybe, Posting, PostingCost};
 
 use crate::Filtered;
-use crate::inventory::{Balance, Conversion};
+use crate::inventory::{Balance, Conversion, Totals};
 use crate::period::{DateRange, END_OF_YEAR, FiscalYearEnd, Interval};
 use crate::tree::totals_json;
 
@@ -69,6 +71,9 @@ pub(crate) fn ranges(f: &Filtered, interval: Interval) -> Option<Vec<DateRange>>
     )
 }
 
+/// How many intervals Fava's bars show.
+const LAST: usize = 100;
+
 fn add_posting(b: &mut Balance, p: &Posting) {
     if let Some(u) = &p.units
         && let (Maybe::Some(n), Maybe::Some(c)) = (&u.number, &u.currency)
@@ -91,12 +96,13 @@ fn date_json(d: Date) -> String {
     format!("\"{d}\"")
 }
 
-/// `net_worth`: Assets and Liabilities (transactions not flagged unrealized) at the end of each interval, as a JSON
-/// array of `{date, balance}`; `null` where Fava raises.
-pub fn net_worth(f: &Filtered, interval: Interval, conversion: &Conversion) -> String {
-    let Some(ranges) = ranges(f, interval) else {
-        return "null".to_owned();
-    };
+/// Assets and Liabilities (transactions not flagged unrealized) on the last day of each interval; `None` where Fava
+/// raises.
+pub fn net_worth_points(
+    f: &Filtered,
+    interval: Interval,
+    conversion: &Conversion,
+) -> Option<Vec<(DateRange, Totals)>> {
     let [assets, liabilities, ..] = f.ledger.options.root_names();
     let roots = [assets, liabilities];
     let mut txns = f.entries.iter().filter_map(|d| match &d.kind {
@@ -105,8 +111,8 @@ pub fn net_worth(f: &Filtered, interval: Interval, conversion: &Conversion) -> S
     });
     let mut next = txns.next();
     let mut inventory = Balance::default();
-    let mut rows = Vec::new();
-    for r in ranges {
+    let mut points = Vec::new();
+    for r in ranges(f, interval)? {
         while let Some((date, postings)) = next
             && date < r.end
         {
@@ -115,14 +121,66 @@ pub fn net_worth(f: &Filtered, interval: Interval, conversion: &Conversion) -> S
             }
             next = txns.next();
         }
-        let day = r.end_inclusive();
-        rows.push(format!(
-            "{{\"date\":{},\"balance\":{}}}",
-            date_json(day),
-            totals_json(&conversion.apply(&inventory, &f.prices, Some(day)))
-        ));
+        let day = Some(r.end_inclusive());
+        points.push((r, conversion.apply(&inventory, &f.prices, day)));
     }
+    Some(points)
+}
+
+/// `net_worth`: [`net_worth_points`] as a JSON array of `{date, balance}`; `null` where Fava raises.
+pub fn net_worth(f: &Filtered, interval: Interval, conversion: &Conversion) -> String {
+    let Some(points) = net_worth_points(f, interval, conversion) else {
+        return "null".to_owned();
+    };
+    let rows: Vec<String> = points
+        .iter()
+        .map(|(r, balance)| {
+            format!(
+                "{{\"date\":{},\"balance\":{}}}",
+                date_json(r.end_inclusive()),
+                totals_json(balance)
+            )
+        })
+        .collect();
     format!("[{}]", rows.join(","))
+}
+
+/// The change of each of `groups` groups of accounts in each of the last 100 intervals: `interval_totals`' balance for
+/// each. `member` adds the groups an account is in to the list it is given. `None` where Fava raises.
+pub fn interval_points(
+    f: &Filtered,
+    interval: Interval,
+    groups: usize,
+    member: impl Fn(&str, &mut Vec<usize>),
+    conversion: &Conversion,
+) -> Option<Vec<(DateRange, Vec<Totals>)>> {
+    let mut ranges = ranges(f, interval)?;
+    ranges.drain(..ranges.len().saturating_sub(LAST));
+    let mut of: HashMap<&str, Vec<usize>> = HashMap::new();
+    let points = ranges.into_iter().map(|r| {
+        let lo = f.entries.partition_point(|d| d.date < r.begin);
+        let hi = f.entries.partition_point(|d| d.date < r.end);
+        let mut sums = vec![Balance::default(); groups];
+        for d in &f.entries[lo..hi] {
+            let Kind::Transaction { postings, .. } = &d.kind else {
+                continue;
+            };
+            for p in postings {
+                let into = of.entry(&p.account).or_insert_with(|| {
+                    let mut v = Vec::new();
+                    member(&p.account, &mut v);
+                    v
+                });
+                for i in into {
+                    add_posting(&mut sums[*i], p);
+                }
+            }
+        }
+        let day = Some(r.end_inclusive());
+        let sums = sums.iter().map(|b| conversion.apply(b, &f.prices, day));
+        (r, sums.collect())
+    });
+    Some(points.collect())
 }
 
 /// `interval_totals`: for each of the last 100 intervals, the change of `accounts` (with their subaccounts) in it,
@@ -137,7 +195,7 @@ pub fn interval_totals(
     let Some(ranges) = ranges(f, interval) else {
         return "null".to_owned();
     };
-    let skip = ranges.len().saturating_sub(100);
+    let skip = ranges.len().saturating_sub(LAST);
     let mut rows = Vec::new();
     for r in &ranges[skip..] {
         let lo = f.entries.partition_point(|d| d.date < r.begin);

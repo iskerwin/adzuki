@@ -1,0 +1,10 @@
+<table class="tree" data-root="{{ s.account }}">
+<thead><tr data-account="{{ s.account }}" data-total><th scope="col" title="{{ s.account }}"><h2>{{ s.title }}</h2></th><td class="meter"></td>
+{%- for cell in s.total %}<td>{% if let Some(a) = cell %}{% include "amount.html" %}{% endif %}</td>{% endfor %}
+{%- if s.gains %}<td>{% for cell in s.total %}{% if let Some(a) = cell %}{% include "gain.html" %}{% endif %}{% endfor %}</td>{% endif %}</tr></thead>
+<tbody>
+{%- for r in s.rows %}
+{% include "row.html" %}
+{%- endfor %}
+</tbody>
+</table>

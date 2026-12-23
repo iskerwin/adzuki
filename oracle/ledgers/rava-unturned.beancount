@@ -63,4 +63,5 @@ option "operating_currency" "JPY"
 
 2020-01-01 custom "fava-option" "invert-income-liabilities-equity" "false"
 2020-01-01 custom "fava-option" "show-closed-accounts" "True"
+2020-01-01 custom "fava-option" "show-accounts-with-zero-balance" "true"
 2020-01-01 custom "fava-option" "show-accounts-with-zero-transactions" "false"

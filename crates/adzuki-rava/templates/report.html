@@ -12,6 +12,7 @@
 <header>
 <p class="ledger">{{ title }}</p>
 <nav aria-label="{{ w.reports }}">
+<p>{{ w.reports }}</p>
 {%- for l in nav %}
 <a href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}</a>
 {%- endfor %}
@@ -21,25 +22,31 @@
 {%- endif %}
 </header>
 <main>
-<div class="top">
-<h1>{{ heading }}</h1>
-{%- if let Some(r) = range %}
-<p class="range">{{ r }}</p>
-{%- endif %}
 <form action="{{ path }}" method="get">
-<input name="time" value="{{ time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}" list="times" autocomplete="off" spellcheck="false">
-<input name="account" value="{{ account }}" placeholder="{{ w.account }}" aria-label="{{ w.account }}" list="accounts" autocomplete="off" spellcheck="false">
-<input name="filter" value="{{ filter }}" placeholder="{{ w.filter }}" aria-label="{{ w.filter }}" autocomplete="off" spellcheck="false">
+<h1>{{ heading }}</h1>
+<div class="when">
+{%- if let Some(h) = before %}<a href="{{ h }}" aria-label="{{ w.previous }}">‹</a>{% endif -%}
+<input name="time" value="{{ time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}"{% if let Some(r) = range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
+{%- if let Some(h) = after %}<a href="{{ h }}" aria-label="{{ w.next }}">›</a>{% endif -%}
+</div>
 <select name="conversion" aria-label="{{ w.conversion }}">
 {%- for c in conversions %}
 <option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
 {%- endfor %}
 </select>
+<input name="account" value="{{ account }}" placeholder="{{ w.account }}" aria-label="{{ w.account }}" list="accounts" autocomplete="off" spellcheck="false">
+<input name="filter" value="{{ filter }}" placeholder="{{ w.filter }}" aria-label="{{ w.filter }}" autocomplete="off" spellcheck="false">
+{%- if intervals.len() > 0 %}
+<select name="interval" aria-label="{{ w.interval }}">
+{%- for c in intervals %}
+<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
+{%- endfor %}
+</select>
+{%- endif %}
 <button>{{ w.apply }}</button>
 <datalist id="times">{% for y in years %}<option value="{{ y }}"></option>{% endfor %}</datalist>
 <datalist id="accounts">{% for a in accounts %}<option value="{{ a }}"></option>{% endfor %}</datalist>
 </form>
-</div>
 {%- if unread.len() > 0 %}
 <div class="problem" role="alert">
 <p>{{ w.incomplete }}</p>
@@ -51,24 +58,57 @@
 </div>
 {%- else if let Some(p) = problem %}
 <p class="problem" role="alert">{{ p }}</p>
-{%- else if columns.is_empty() %}
+{%- else if sections.is_empty() && others.is_none() %}
 <p class="nothing">{{ w.nothing }}</p>
 {%- else %}
-<div class="sheet{% if columns.len() > 1 %} two{% endif %}">
-{%- for column in columns %}
-<div class="column">
-<table>
-<thead><tr><td></td>{% for c in currencies %}<th scope="col">{{ c }}</th>{% endfor %}{% if other %}<th scope="col">{{ w.other }}</th>{% endif %}</tr></thead>
-{%- for t in column %}
+<div class="grid{% if path == "/income-statement/" %} flow{% endif %}">
+{%- if stats.len() > 0 %}
+<div class="card stats">
+{%- for s in stats %}
+<div data-stat="{{ s.key }}"><p>{{ s.name }}</p>
+{%- for a in s.amounts %}<b>{% include "amount.html" %}</b>{% endfor %}
+{%- if s.change.len() > 0 %}<small>{{ w.since }} {{ since.as_deref().unwrap_or("") }}{% for a in s.change %} {% include "amount.html" %}{% endfor %}</small>{% endif %}</div>
+{%- endfor %}
+</div>
+{%- endif %}
+{%- if points.len() > 0 %}
+<div class="card chart" id="chart" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
+{%- for t in points %}
+<details class="figures"><summary>{{ w.figures }}{% if points.len() > 1 %} {{ t.currency }}{% endif %}</summary>
+<table class="points" data-kind="{{ t.kind }}" data-currency="{{ t.currency }}" data-interval="{{ t.interval }}"{% if t.booked %} data-booked{% endif %}>
+<thead><tr><td></td>{% for c in t.columns %}<th scope="col" class="c{{ c.color }}" data-key="{{ c.key }}" data-group="{{ c.account }}">{{ c.name }}</th>{% endfor %}</tr></thead>
 <tbody>
-{%- for r in t.rows %}
-{% include "row.html" %}
+{%- for p in t.rows %}
+<tr data-point="{{ p.name }}"><th scope="row"><a href="{{ p.href }}">{{ p.name }}</a></th>{% for a in p.cells %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr>
 {%- endfor %}
 </tbody>
-{%- endfor %}
+{%- if t.sums.len() > 0 %}
+<tfoot><tr><th scope="row">{{ w.total }}</th><td></td><td></td><td></td>{% for a in t.sums %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr></tfoot>
+{%- endif %}
 </table>
+</details>
+{%- endfor %}
+</div>
+<div class="card" id="side" data-whole="{{ w.whole }}" data-expenses="{{ w.expenses }}" data-makeup="{{ w.assets_makeup }}" data-open="{{ w.open }}" hidden></div>
+{%- endif %}
+{%- for s in sections %}
+<div class="card section">
+{% include "section.html" %}
 </div>
 {%- endfor %}
+{%- if let Some(o) = others %}
+<div class="card others">
+<table>
+<thead><tr><th scope="col"><h2>{{ w.other_currencies }}</h2></th>{% for c in o.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for r in o.rows %}
+<tr class="d{% if r.parent %}0{% else %}1{% endif %}" data-other="{{ r.currency }}" data-holder="{{ r.account }}" data-depth="{% if r.parent %}0{% else %}1{% endif %}"{% if r.parent %} data-parent{% endif %}><th scope="row"{% if !r.parent %} title="{{ r.account }}"{% endif %}><span>{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}</span></th>
+{%- for cell in r.cells %}<td>{% if let Some(a) = cell %}<span class="n" data-n="{{ a.exact }}" data-currency="{{ a.currency }}">{{ a.text }}</span>{% endif %}</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
 </div>
 {%- endif %}
 </main>
