@@ -2,6 +2,7 @@
 //! file is `TextEdit`s put through [`adzuki_engine::write`]: checked first, and refused when the file isn't as the
 //! page read it.
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 
@@ -148,6 +149,13 @@ fn id_of(v: &Value) -> Option<EntryId> {
     text(v, "id").parse().ok().map(EntryId)
 }
 
+/// A file with entries put in it.
+pub struct Put {
+    pub file: String,
+    pub now: String,
+    pub entries: usize,
+}
+
 pub struct Desk<'a> {
     pub ledger: &'a Ledger,
     pub lang: Lang,
@@ -161,6 +169,10 @@ impl Desk<'_> {
 
     pub fn book(&self) -> std::sync::Arc<Book> {
         std::sync::Arc::clone(lock(&self.ledger.shelf).current())
+    }
+
+    pub fn version(&self) -> String {
+        lock(&self.ledger.shelf).version().to_string()
     }
 
     fn root(&self) -> String {
@@ -202,7 +214,7 @@ impl Desk<'_> {
             WriteError::Changed(p) => No::Changed(short(book, &p)),
             WriteError::Io(e) => No::Wrong(e),
         })?;
-        Ok(json!({"version": lock(&self.ledger.shelf).version().to_string()}))
+        Ok(json!({"version": self.version()}))
     }
 
     /// The entry a page names, as it still is.
@@ -259,7 +271,8 @@ impl Desk<'_> {
         let new = New::read(v, style(&book), w).map_err(No::Wrong)?;
         let one = [(new.date, new.text.clone(), new.accounts)];
         let written = self.put(&book, text(v, "file"), &one)?;
-        let file = written[0].0.clone();
+        let file = written[0].file.clone();
+        let written = written.into_iter().map(|p| (p.file, p.now)).collect();
         let look = v["look"] == true;
         let force = (!look).then_some(v["force"] == true);
         let mut done = self.write(&book, written, force)?;
@@ -274,10 +287,11 @@ impl Desk<'_> {
         book: &Book,
         file: &str,
         entries: &[(Date, String, Vec<String>)],
-    ) -> Result<Vec<(String, String)>, No> {
+    ) -> Result<Vec<Put>, No> {
         /// The edits before a line, and the entries that go in by their date.
         type Into<'a> = (Vec<TextEdit>, Vec<(Date, &'a str)>);
         let mut files: Vec<(String, Into)> = Vec::new();
+        let mut counts: HashMap<String, usize> = HashMap::new();
         let root = self.root();
         for (date, text, accounts) in entries {
             let (file, line) = if file.is_empty() {
@@ -293,6 +307,7 @@ impl Desk<'_> {
                     files.push((file, Into::default()));
                     files.len() - 1
                 });
+            *counts.entry(files[i].0.clone()).or_default() += 1;
             let (_, (before, dated)) = &mut files[i];
             match line {
                 Some(line) => {
@@ -309,9 +324,10 @@ impl Desk<'_> {
         }
         let each = files.into_iter().map(|(file, (mut before, dated))| {
             let src = source(book, &file).ok_or(No::NotThere)?;
+            let entries = counts[&file];
             before.sort_by_key(|e| e.range.start);
             let now = adzuki_import::run::insert(&apply(src, &before), dated);
-            Ok((file, now))
+            Ok(Put { file, now, entries })
         });
         each.collect()
     }
@@ -412,7 +428,7 @@ impl Desk<'_> {
             let _ = std::fs::remove_file(to);
             return Err(e);
         }
-        let version = lock(&self.ledger.shelf).version().to_string();
+        let version = self.version();
         Ok(json!({"version": version, "file": short(book, to)}))
     }
 
@@ -488,7 +504,7 @@ impl Desk<'_> {
             done => done.map_err(|e| self.taken(&book, &to, &e))?,
         }
         std::fs::remove_file(from).map_err(io)?;
-        let version = lock(&self.ledger.shelf).version().to_string();
+        let version = self.version();
         Ok(json!({"version": version, "file": short(&book, &to)}))
     }
 

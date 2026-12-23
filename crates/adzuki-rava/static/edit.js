@@ -24,6 +24,16 @@ async function send(path, body, raw) {
 }
 const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
 
+// `work`, but not again while it is under way: a double click writes once
+function once(work) {
+  let under = false;
+  return async (...args) => {
+    if (under) return;
+    under = true;
+    try { await work(...args); } finally { under = false; }
+  };
+}
+
 // what a request came to; errors it would add can be accepted
 function say(box, r, words, again) {
   box.classList.toggle("bad", r.status !== 200);
@@ -96,7 +106,7 @@ if (adding) {
       look.replaceChildren(r.text ? `${r.file}\n\n${r.text}` : "", ...(r.errors ?? []).map((x) => html("span", "bad", `\n${x}`)));
     }, 300);
   };
-  const save = async (force) => {
+  const save = once(async (force) => {
     const r = await send("/edit/add", { ...entry(), force });
     say(said, r, adding.dataset, () => save(true));
     if (r.status !== 200) return;
@@ -109,7 +119,7 @@ if (adding) {
     look.hidden = true;
     adding.removeAttribute("data-dirty");
     (kind() === "transaction" ? f.payee : f.account).focus();
-  };
+  });
   adding.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
   adding.addEventListener("input", (e) => { if (e.target.name === "kind") kinds(); more(); said.replaceChildren(); preview(); });
   // the last transaction with the payee fills what is still empty
@@ -133,20 +143,20 @@ const source = document.querySelector(".entry-source");
 if (source) {
   const attach = source.querySelector(".attach"), field = source.elements.text, said = source.querySelector(".said"), was = field.value;
   const me = () => ({ id: source.dataset.id, was: source.dataset.was });
-  const save = async (force) => {
+  const save = once(async (force) => {
     const r = await send("/edit/entry", { ...me(), text: field.value, force });
     if (r.status !== 200) return say(said, r, source.dataset, () => save(true));
     source.removeAttribute("data-dirty");
     // changed, it is another entry to the ledger: back to where it was opened from
     leave();
-  };
+  });
   const leave = () => (history.length > 1 ? history.back() : location.assign(source.dataset.back));
-  const remove = async (force) => {
+  const remove = once(async (force) => {
     const r = await send("/edit/delete", { ...me(), force });
     if (r.status !== 200) return say(said, r, source.dataset, () => remove(true));
     source.removeAttribute("data-dirty");
     leave();
-  };
+  });
   // a document named by the entry changes it: not while there is other text to save
   field.addEventListener("input", () => { attach.disabled = source.toggleAttribute("data-dirty", field.value !== was); });
   field.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
@@ -189,8 +199,7 @@ function document_dialog({ file, from, entry, account, date, dated, then }) {
   close.addEventListener("click", () => d.close());
   d.addEventListener("close", () => d.remove());
   f.append(said, html("div", "tools", save, close));
-  f.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  const put = once(async () => {
     const to = { name: name.value, account: of.value, folder: folders.length > 1 ? folder.value : folders[0] };
     let r;
     if (from) r = await send("/edit/move", { ...to, file: from, date: undated ? day.value : "" });
@@ -206,6 +215,7 @@ function document_dialog({ file, from, entry, account, date, dated, then }) {
     if (then) then(r);
     else if (!unsaved()) location.reload();
   });
+  f.addEventListener("submit", (e) => { e.preventDefault(); put(); });
   d.append(f);
   document.body.append(d);
   d.showModal();
@@ -371,7 +381,7 @@ if (editor) {
     changed();
     go(line ?? 0);
   }
-  async function keep() {
+  const keep = once(async () => {
     if (save.disabled) return;
     const text = area.value;
     save.disabled = true;
@@ -379,7 +389,7 @@ if (editor) {
     if (r.status === 200) { was = r.was; saved = text; }
     changed();
     if (r.status !== 200 || !save.disabled) { if (r.status !== 200) say(said, r, words); } else said.replaceChildren(words.saved);
-  }
+  });
 
   // the names that fit what is being typed
   let items = [], chosen = 0, wanted = 0, fits = "";
@@ -477,6 +487,13 @@ if (editor) {
 
 const statements = document.querySelector(".statements");
 if (statements) {
+  let written = null;
+  try { written = sessionStorage.getItem("rava-written"); sessionStorage.removeItem("rava-written"); } catch { /* not kept */ }
+  if (written) {
+    const p = html("p", "card whole", `${statements.dataset.written} ${written}`);
+    p.setAttribute("role", "status");
+    statements.before(p);
+  }
   if (statements.dataset.upload) {
     const pick = html("input"), b = html("button", "", statements.dataset.upload), said = html("div", "said");
     pick.type = "file";
@@ -539,6 +556,14 @@ if (review) {
     });
     b.querySelector(".take input").addEventListener("change", () => { b.dataset.touched = "1"; count(); });
     area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
+    // Enter goes to the next account to be named, and never writes
+    other?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      other.dispatchEvent(new Event("change"));
+      const left = all.filter((x) => x.querySelector(".take input").checked).map((x) => x.querySelector(".other input"));
+      (left.find((o) => o && o !== other && !o.value) ?? main).focus();
+    });
     other?.addEventListener("change", () => {
       const account = other.value.trim();
       name(b, account);
@@ -550,17 +575,19 @@ if (review) {
       count();
     });
   }
-  const save = async (force) => {
+  const save = once(async (force) => {
     main.disabled = true;
-    const r = await send("/edit/import", { entries: taken().map((b) => b.querySelector("textarea").value), file: review.elements.file.value, force });
-    count();
+    const r = await send("/edit/import", { entries: taken().map((b) => b.querySelector("textarea").value), file: review.elements.file.value, version: site.version, force });
+    if (r.status !== 200) count();
     say(said, r, review.dataset, () => save(true));
     // what most errors come of
     for (const b of all) b.classList.toggle("missing", r.status === 422 && b.querySelector(".take input").checked && b.querySelector(".other input")?.value === "");
     if (r.status !== 200) return;
     review.removeAttribute("data-dirty");
+    try { sessionStorage.setItem("rava-written", r.written.map(([f, n]) => `${f} ${n}`).join(", ")); } catch { /* not kept */ }
     location.assign(review.dataset.back);
-  };
+    await new Promise(() => {}); // the page is leaving: nothing more is written from it
+  });
   review.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
   review.addEventListener("input", () => said.replaceChildren());
   count();

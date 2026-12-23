@@ -57,6 +57,9 @@ fn config(book: &Book, w: &Words) -> Result<Config, String> {
         Some(stem) => format!("{stem}.toml"),
         None => named,
     };
+    if !std::path::Path::new(&toml).is_file() {
+        return Err(format!("{} {}", w.no_toml, short(book, &toml)));
+    }
     run::config(&toml)
 }
 
@@ -274,8 +277,21 @@ impl Desk<'_> {
         if all.is_empty() {
             return Err(No::Wrong(self.w().nothing_chosen.to_owned()));
         }
-        let new = self.put(&book, text(v, "file"), &all)?;
-        self.write(&book, new, Some(v["force"] == true))
+        let force = v["force"] == true;
+        // what was a duplicate is as the ledger was then
+        let seen = v["version"].as_str();
+        if !force && seen.is_some_and(|s| s != self.version()) {
+            return Err(No::Errors(vec![self.w().since_review.to_owned()]));
+        }
+        let put = self.put(&book, text(v, "file"), &all)?;
+        let written: Vec<_> = put
+            .iter()
+            .map(|p| (short(&book, &p.file), p.entries))
+            .collect();
+        let new = put.into_iter().map(|p| (p.file, p.now)).collect();
+        let mut done = self.write(&book, new, Some(force))?;
+        done["written"] = serde_json::json!(written);
+        Ok(done)
     }
 
     /// A statement put in the first of the import folders.

@@ -1144,6 +1144,15 @@ fn statements_are_listed_and_reviewed() {
 }
 
 #[test]
+fn a_ledger_with_favas_importers_alone_is_told_what_is_missing() {
+    let l = statements("no-toml", "");
+    std::fs::remove_file(l.0.join("import.toml")).unwrap();
+    let (status, html) = get(&l.rava(), "/import/");
+    assert_eq!(status, 200);
+    assert!(html.contains("docs/import.md): import.toml</p>"));
+}
+
+#[test]
 fn accepted_entries_go_where_new_ones_do() {
     let l = statements("accepted", "include \"feb.bean\"\n");
     l.write(
@@ -1164,9 +1173,16 @@ fn accepted_entries_go_where_new_ones_do() {
         (main.clone(), 42)
     );
     let whole = format!("{lunch}  Expenses:Food\n");
+    let (status, v) = post(
+        &r,
+        "/edit/import",
+        &json!({"entries": [whole], "version": "0"}),
+    );
+    assert_eq!((status, v["errors"].as_array().unwrap().len()), (422, 1));
+    let (status, v) = post(&r, "/edit/import", &json!({"entries": [whole, rent]}));
     assert_eq!(
-        post(&r, "/edit/import", &json!({"entries": [whole, rent]})).0,
-        200
+        (status, &v["written"]),
+        (200, &json!([["feb.bean", 1], ["main.bean", 1]]))
     );
     assert!(l.read("feb.bean").ends_with(
         "0 EUR\r\n\r\n2021-01-20 * \"lunch\"\r\n  Assets:Bank  -7 EUR\r\n  Expenses:Food\r\n"

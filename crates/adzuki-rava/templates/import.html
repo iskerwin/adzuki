@@ -27,7 +27,7 @@
 </div>
 </form>
 {%- else %}
-<section class="card whole statements"{% if upload.clone() %} data-upload="{{ w.upload }}"{% endif %}>
+<section class="card whole statements" data-written="{{ w.written }}"{% if upload.clone() %} data-upload="{{ w.upload }}"{% endif %}>
 {%- if statements.len() > 1 %}
 <div class="tools"><a class="go" href="{{ all }}">{{ w.review_all }}</a></div>
 {%- endif %}
