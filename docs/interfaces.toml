@@ -14,9 +14,9 @@ pattern = 'EntryId|fn locate'
 hash = "0e4f892db4119c07"
 
 [interface.edit]
-version = "0.3.0"
+version = "0.4.0"
 files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs", "crates/adzuki-edit/src/print.rs"]
-hash = "6f5786ccb3ce6084"
+hash = "dcc3e49602da5b76"
 
 [interface.diagnostics]
 version = "0.3.0"
@@ -34,6 +34,6 @@ files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "
 hash = "527fe1209731670c"
 
 [interface.report]
-version = "0.10.0"
+version = "0.11.0"
 files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/cashflow.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/filter.rs", "crates/adzuki-report/src/gains.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/returns.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
-hash = "7e8f7211b188980f"
+hash = "6aae39811855b59f"

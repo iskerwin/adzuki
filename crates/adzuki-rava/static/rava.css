@@ -460,6 +460,71 @@ path.fill {
   fill: var(--c);
 }
 
+/* budgets */
+path.limit {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.limit {
+  --c: var(--muted);
+  color: var(--muted);
+}
+
+.swatch.limit {
+  height: 2px;
+}
+
+.wide .limit {
+  display: block;
+  font-size: 12px;
+}
+
+.limit.over,
+.over [data-left] {
+  color: var(--bad);
+}
+
+.budgets {
+  grid-column: 1 / -1;
+}
+
+.budgets table {
+  width: 100%;
+}
+
+.budgets thead th:last-child {
+  color: var(--second);
+  font-weight: 400;
+}
+
+.budgets th:first-child {
+  width: 24%;
+  text-align: left;
+}
+
+.budgets td,
+.budgets th:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.budgets .meter {
+  width: 44%;
+  padding: 0 16px;
+}
+
+.budgets .meter svg {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+.budgets .meter rect { --c: var(--accent); }
+.budgets .meter .all { --c: var(--line); }
+.budgets .over .meter rect:last-child { --c: var(--bad); }
+
 /* the figures behind a chart */
 .figures {
   margin-top: 8px;

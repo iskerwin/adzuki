@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use adzuki_core::Decimal;
 use adzuki_report::Filtered;
+use adzuki_report::budgets::Sums;
 use adzuki_report::charts::{balance_points, interval_points, interval_trees};
 use adzuki_report::inventory::{Balance, Totals};
 use adzuki_report::journal::walk;
@@ -23,6 +24,8 @@ use crate::words::Words;
 struct Track {
     kind: &'static str,
     interval: &'static str,
+    /// The currencies with a budget.
+    budgeted: Vec<String>,
     rows: Vec<Step>,
 }
 
@@ -31,6 +34,8 @@ struct Step {
     href: String,
     /// By currency; none where the account has none.
     cells: Vec<Option<Amount>>,
+    /// What the budgets allow, by the currencies that have one.
+    budgets: Vec<Amount>,
 }
 
 /// The accounts by interval, the last first.
@@ -46,7 +51,15 @@ struct WideRow {
     depth: usize,
     own: bool,
     parent: bool,
-    cells: Vec<Vec<Amount>>,
+    cells: Vec<Vec<Cell>>,
+}
+
+/// An amount and the budget for it.
+struct Cell {
+    amount: Option<Amount>,
+    budget: Option<Amount>,
+    /// Whether more was spent than that.
+    over: bool,
 }
 
 #[derive(Template)]
@@ -152,6 +165,15 @@ fn fill<'b>(
         View::Journal => None,
         v => interval_trees(f, asked.interval, name, v == View::Balances, conversion),
     };
+    // a budget is for a kind of account that has one, and shown as its amounts are
+    let ranges: Vec<DateRange> = changes.iter().map(|(r, _)| *r).collect();
+    let budgets = f.budgets.over(name, &ranges, false);
+    let mut budgeted: Vec<String> = Vec::new();
+    for (c, n) in budgets.iter().flat_map(|[_, all]| all) {
+        if !n.is_zero() && !budgeted.contains(c) {
+            budgeted.push(c.clone());
+        }
+    }
     let (mut list, range) = List::page(asked, &crate::page::account_path(name), total, true);
     let mut found = Vec::new();
     if ask.view == View::Journal {
@@ -184,6 +206,7 @@ fn fill<'b>(
     totals.extend(changes.iter().map(|(_, t)| &t[0]));
     totals.extend(found.iter().flat_map(|(_, _, c, b)| [c, b]));
     all.extend(totals.iter().flat_map(|t| t.iter().map(|(c, _)| c)));
+    all.extend(&budgeted);
     // the operating currencies first
     let operating = book.operating_currencies.iter().filter(|c| all.contains(c));
     for c in operating.chain(all.iter().copied()) {
@@ -223,6 +246,18 @@ fn fill<'b>(
         }
     }
     page.stats.retain(|s| !s.amounts.is_empty());
+    if let Some(r) = f.range.filter(|_| !budgeted.is_empty()) {
+        let budget = f.budgets.calculate_children(name, r.begin, r.end);
+        let (mut allowed, mut left) = (Vec::new(), Vec::new());
+        for c in rows.main.iter().filter(|c| budgeted.contains(c)) {
+            let n = budgeted_for(&budget, c).unwrap_or(Decimal::ZERO);
+            let used = find(&node.balance_children, c).unwrap_or(Decimal::ZERO);
+            allowed.push(rows.amount(sign(n), c));
+            left.push(rows.amount(sign(n - used), c));
+        }
+        page.stats.push(stat("budget", w.budget, allowed));
+        page.stats.push(stat("left", w.left, left));
+    }
 
     let cells = |t: &Totals| {
         let cell = |c: &String| find(t, c).map(|n| rows.amount(sign(n), c));
@@ -234,24 +269,31 @@ fn fill<'b>(
             name: d.to_string(),
             href: String::new(),
             cells: cells(t),
+            budgets: Vec::new(),
         };
         page.tracks.push(Track {
             kind: "balance",
             interval,
+            budgeted: Vec::new(),
             rows: balances.iter().map(step).collect(),
         });
-        let step = |(r, t): &(DateRange, Vec<Totals>)| {
+        let step = |((r, t), [_, all]): (&(DateRange, Vec<Totals>), &[Sums; 2])| {
+            let budget = |c: &String| budgeted_for(all, c).unwrap_or(Decimal::ZERO);
             let name = time_of(*r, asked.interval);
             Step {
                 href: (asked.href)(&name),
                 name,
                 cells: cells(&t[0]),
+                budgets: (budgeted.iter())
+                    .map(|c| rows.amount(sign(budget(c)), c))
+                    .collect(),
             }
         };
         page.tracks.push(Track {
             kind: "change",
             interval,
-            rows: changes.iter().map(step).collect(),
+            rows: changes.iter().zip(&budgets).map(step).collect(),
+            budgeted: budgeted.clone(),
         });
     }
     page.below = rows
@@ -289,7 +331,7 @@ fn fill<'b>(
         }
         page.list = (total > 0).then_some(list);
     } else {
-        page.wide = trees.and_then(|t| wide(&rows, name, t, asked));
+        page.wide = trees.and_then(|t| wide(&rows, f, name, t, asked));
     }
     page.currencies = rows.main;
 }
@@ -311,12 +353,23 @@ fn some(mut v: Vec<Amount>) -> Vec<Amount> {
     v
 }
 
+fn budgeted_for(budget: &Sums, currency: &str) -> Option<Decimal> {
+    budget.iter().find(|(c, _)| c == currency).map(|(_, n)| *n)
+}
+
 fn wide(
     rows: &Rows,
+    f: &Filtered,
     name: &str,
     mut trees: Vec<(DateRange, TreeNode)>,
     asked: &Asked,
 ) -> Option<Wide> {
+    let ranges: Vec<DateRange> = trees.iter().map(|(r, _)| *r).collect();
+    let budgets = |account: &str| {
+        let mut b = (f.budgets).over(account, &ranges, asked.ask.view == View::Balances);
+        b.reverse();
+        b
+    };
     trees.reverse();
     let columns = trees.iter().map(|(r, _)| {
         let name = time_of(*r, asked.interval);
@@ -325,27 +378,38 @@ fn wide(
     let columns = columns.collect();
     let nodes: Vec<Option<&TreeNode>> = trees.iter().map(|(_, n)| Some(n)).collect();
     let mut out = Vec::new();
-    add(rows, name, &nodes, 0, &mut out);
+    add(rows, &budgets, name, &nodes, 0, &mut out);
     (!out.is_empty()).then_some(Wide { columns, rows: out })
 }
 
 /// The rows of an account in every column, and whether there are any.
 fn add(
     rows: &Rows,
+    budgets: &dyn Fn(&str) -> Vec<[Sums; 2]>,
     account: &str,
     nodes: &[Option<&TreeNode>],
     depth: usize,
     out: &mut Vec<WideRow>,
 ) -> bool {
-    let cells = |own: bool| -> Vec<Vec<Amount>> {
+    let allowed = budgets(account);
+    let cells = |own: bool| -> Vec<Vec<Cell>> {
         let turned = rows.turned(rows.credit(account));
-        let cell = |n: &Option<&TreeNode>| {
-            let Some(n) = n else { return Vec::new() };
-            let t = if own { &n.balance } else { &n.balance_children };
-            let of = |c: &String| find(t, c).map(|n| rows.amount(if turned { -n } else { n }, c));
+        let sign = |n: Decimal| if turned { -n } else { n };
+        let cell = |(n, [ours, all]): (&Option<&TreeNode>, &[Sums; 2])| -> Vec<Cell> {
+            let t = n.map(|n| if own { &n.balance } else { &n.balance_children });
+            let budget = if own { ours } else { all };
+            let of = |c: &String| {
+                let (n, b) = (t.and_then(|t| find(t, c)), budgeted_for(budget, c));
+                let b = b.filter(|b| !b.is_zero());
+                (n.is_some() || b.is_some()).then(|| Cell {
+                    amount: n.map(|n| rows.amount(sign(n), c)),
+                    over: b.is_some_and(|b| n.unwrap_or(Decimal::ZERO) > b),
+                    budget: b.map(|b| rows.amount(sign(b), c)),
+                })
+            };
             rows.main.iter().filter_map(of).collect()
         };
-        nodes.iter().map(cell).collect()
+        nodes.iter().zip(&allowed).map(cell).collect()
     };
     let row = |own: bool, depth: usize| WideRow {
         account: account.to_owned(),
@@ -392,9 +456,9 @@ fn add(
     }
     let mut any = false;
     for (a, v) in &below {
-        any |= add(rows, a, v, depth + 1, out);
+        any |= add(rows, budgets, a, v, depth + 1, out);
     }
-    let has = |r: &WideRow| r.cells.iter().any(|c| !c.is_empty());
+    let has = |r: &WideRow| r.cells.iter().flatten().any(|c| c.amount.is_some());
     if any {
         out[at].parent = true;
         let own = row(true, depth + 1);

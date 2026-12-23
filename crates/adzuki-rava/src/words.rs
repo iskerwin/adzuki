@@ -143,6 +143,9 @@ pub struct Words {
     pub no_errors: &'static str,
     pub k_transaction: &'static str,
     pub k_price: &'static str,
+    pub budget: &'static str,
+    pub left: &'static str,
+    pub export: &'static str,
 }
 
 impl Words {
@@ -305,6 +308,9 @@ static EN: Words = Words {
     no_errors: "No errors",
     k_transaction: "Transaction",
     k_price: "Price",
+    budget: "Budget",
+    left: "Left",
+    export: "Export",
 };
 
 static ZH: Words = Words {
@@ -447,6 +453,9 @@ static ZH: Words = Words {
     no_errors: "没有错误",
     k_transaction: "交易",
     k_price: "价格",
+    budget: "预算",
+    left: "剩余",
+    export: "导出",
 };
 
 pub fn of(lang: Lang) -> &'static Words {

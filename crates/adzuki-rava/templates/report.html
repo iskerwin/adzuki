@@ -25,6 +25,21 @@
 </div>
 <div class="card" id="side" data-whole="{{ w.whole }}" data-expenses="{{ w.expenses }}" data-makeup="{{ w.assets_makeup }}" data-open="{{ w.open }}" hidden></div>
 {%- endif %}
+{%- if budgets.len() > 0 %}
+<div class="card budgets">
+<table>
+<thead><tr><th scope="col"><h2>{{ w.budget }}</h2></th><td></td><td></td><th scope="col">{{ w.left }}</th></tr></thead>
+<tbody>
+{%- for b in budgets %}
+<tr data-budgeted="{{ b.account }}"{% if b.over %} class="over"{% endif %}><th scope="row" title="{{ b.account }}">{% if let Some(h) = b.href %}<a href="{{ h }}">{% endif %}{% for p in b.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}{% if b.href.is_some() %}</a>{% endif %}</th>
+<td class="meter"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="8"/><rect width="{{ b.share }}" height="8"/></svg></td>
+<td>{% let a = &b.spent %}<span data-spent="{{ a.exact }}">{{ a.text }}</span> <span class="limit">/ {{ b.budget.text }} {{ b.budget.currency }}</span></td>
+<td><span data-left="{{ b.left.exact }}" data-currency="{{ b.left.currency }}">{{ b.left.text }}</span></td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
 {%- for s in sections %}
 <div class="card section">
 {% include "section.html" %}

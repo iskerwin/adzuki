@@ -35,9 +35,9 @@ Each has its own Done-when; together they are M5's.
 | Fava | Rava | In adzuki today |
 |---|---|---|
 | Income statement, balance sheet, trial balance | M5a, done | `adzuki-report` |
-| Account: journal, changes, balances | M5a, done; the budgets beside them in M5b | `adzuki-report` |
+| Account: journal, changes, balances | M5a, done, with the budgets beside them | `adzuki-report` |
 | Journal, with paging | M5a, done; its documents open, an entry's context and source in M5c | `adzuki-report` |
-| Charts on each | M5b | The three reports and the account pages have theirs; budgets are to do |
+| Charts on each | M5b | The three reports and the account pages have theirs, with the budgets on them |
 | Holdings | M5b, done | `adzuki-query`, over the filtered entries |
 | Commodities (prices) | M5b, done | The price map |
 | Documents, events, options | M5b, done; a document's preview beside the list is to do | The entries and options |
@@ -48,8 +48,9 @@ Each has its own Done-when; together they are M5's.
 | Add entries, an entry's context, its source, upload and move a document | M5c | `adzuki-edit` |
 | Import | M5d | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
-| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b; treemaps and the charts of prices, events, holdings and query results are done, sunbursts and budgets to do | Trees, interval totals, budgets |
-| Export of the entries shown; several ledgers and switching between them | M5b | The printer; `serve` takes one ledger |
+| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b; treemaps and the charts of prices, events, holdings and query results and budgets are done, sunbursts to do | Trees, interval totals, budgets |
+| Export of the entries shown | M5b, done (deviation 41) | The printer |
+| Several ledgers and switching between them | M5b | `serve` takes one ledger |
 | Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts | M5b | The entries and options; the rest is to do |
 | Opening the external editor, `insert-entry`, documents dropped on accounts and transactions | M5c | `adzuki-edit` |
 | Extensions (Python) | Not planned as they are; WASM plugins in M8 | |
@@ -96,6 +97,9 @@ Each has its own Done-when; together they are M5's.
   - *Statistics*: entries by type; each asset's and liability's last entry and balance, and for those with
     `fava-uptodate-indication` whether it is checked, with the `balance` directives still to write. *Errors* say what
     `adzuki check` does, also for a ledger too incomplete for numbers. *Options*: Beancount's and Fava's.
+- **Budgets** are Fava's, spread by day. The income statement of a period lists each account with one: spent, allowed and
+  left, those over it in red. The charts of expenses and of an account's changes have a line across each interval at what
+  its budget allows, and the tables by interval have it under each amount.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example

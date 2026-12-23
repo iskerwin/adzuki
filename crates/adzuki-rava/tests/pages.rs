@@ -427,3 +427,91 @@ fn an_incomplete_ledger_still_lists_its_errors() {
     assert!(status == 200 && html.contains("main.bean:2"), "{html}");
     assert!(!get(&r, "/statistics/").1.contains("data-n"));
 }
+
+const BUDGETS: &str = "option \"operating_currency\" \"EUR\"\n\
+    2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Food\n2020-01-01 open Expenses:Food:Out\n2020-01-01 open Expenses:Fun\n\
+    2020-01-01 custom \"budget\" Expenses:Food \"monthly\" 300 EUR\n\
+    2020-01-01 custom \"budget\" Expenses:Food:Out \"daily\" 1 EUR\n\
+    2020-01-01 custom \"budget\" Expenses:Fun \"yearly\" 366 EUR\n\
+    2020-01-05 * \"shop\"\n  Expenses:Food  100 EUR\n  Assets:Bank\n\
+    2020-01-06 * \"dinner\"\n  Expenses:Food:Out  50 EUR\n  Assets:Bank\n";
+
+#[test]
+fn budgets_are_set_against_what_was_spent() {
+    let l = Ledger::new("budgets", BUDGETS);
+    let r = l.rava();
+    let (_, html) = get(&r, "/income-statement/?time=2020-01");
+    // the food with what is under it: 300 and 31 days at 1; dinners went over; nothing was spent on fun
+    for (account, spent, left) in [
+        ("Expenses:Food", "150", "181"),
+        ("Expenses:Food:Out", "50", "-19"),
+        ("Expenses:Fun", "0", "31"),
+    ] {
+        let row = html
+            .split(&format!("data-budgeted=\"{account}\""))
+            .nth(1)
+            .unwrap();
+        let row = row.split("</tr>").next().unwrap();
+        let n = |key: &str| {
+            row.split(&format!("{key}=\""))
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .parse::<f64>()
+                .unwrap()
+                .round()
+        };
+        assert_eq!(
+            (n("data-spent"), n("data-left")),
+            (spent.parse().unwrap(), left.parse().unwrap()),
+            "{account}: {row}"
+        );
+        assert_eq!(
+            row.contains("class=\"over\""),
+            left.starts_with('-'),
+            "{account}"
+        );
+    }
+    // without a period there is nothing to hold them to
+    assert!(!get(&r, "/income-statement/").1.contains("data-budgeted"));
+    let (_, html) = get(
+        &r,
+        "/account/Expenses:Food/?time=2020-01&view=changes&interval=month",
+    );
+    assert!(
+        html.contains("data-stat=\"left\"") && html.contains("limit over"),
+        "{html}"
+    );
+}
+
+#[test]
+fn the_journal_is_exported_as_a_ledger() {
+    let l = Ledger::new(
+        "export",
+        "option \"title\" \"My \\\"own\\\" book\"\n2020-01-01 open Assets:Bank\n2020-01-01 open Equity:Open\n\
+        2020-01-01 pad Assets:Bank Equity:Open\n2020-01-02 event \"home\" \"the \\\"old\\\" one\"\n2020-02-01 balance Assets:Bank  5 EUR\n",
+    );
+    let r = l.rava();
+    let file = r.respond("/journal/journal.beancount", "");
+    assert_eq!(file.status, 200);
+    assert!(file.disposition.unwrap().starts_with("attachment"));
+    let text = String::from_utf8(file.body).unwrap();
+    assert!(
+        text.contains("\"the \\\"old\\\" one\"")
+            && text.contains("Padding inserted")
+            && !text.contains(" pad "),
+        "{text}"
+    );
+    // it loads to the same balance, without an error
+    let back = Ledger::new("exported", &text);
+    let again = back.rava();
+    assert!(get(&again, "/balance-sheet/").1.contains("data-n=\"5\""));
+    assert!(!get(&again, "/errors/").1.contains("main.bean:"));
+    assert_eq!(
+        r.respond("/journal/journal.beancount?time=nonsense", "")
+            .status,
+        400
+    );
+}

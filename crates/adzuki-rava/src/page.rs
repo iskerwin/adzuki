@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use adzuki_core::data::Kind;
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
+use adzuki_report::budgets::Sums;
 use adzuki_report::charts::{interval_points, net_worth_points};
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
@@ -214,6 +215,20 @@ struct Page<'a> {
     points: Vec<Points>,
     sections: Vec<Section>,
     others: Option<Others>,
+    budgets: Vec<Budgeted>,
+}
+
+/// An account with a budget in the period, and what was spent of it.
+struct Budgeted {
+    account: String,
+    name: String,
+    href: Option<String>,
+    spent: Amount,
+    budget: Amount,
+    left: Amount,
+    /// How much of the bar is full, of 100.
+    share: String,
+    over: bool,
 }
 
 /// What a path shows.
@@ -228,6 +243,8 @@ pub enum Place {
     },
     /// A document's file.
     Document,
+    /// The entries shown, as a ledger.
+    Export,
 }
 
 /// The pages that aren't a report or a journal.
@@ -289,6 +306,7 @@ impl Place {
             queries::CSV => return Some(Self::Download { xlsx: false }),
             queries::XLSX => return Some(Self::Download { xlsx: true }),
             "/document/" => return Some(Self::Document),
+            journal::EXPORT => return Some(Self::Export),
             _ => {}
         }
         if let Some(t) = Tool::ALL.into_iter().find(|t| t.path() == path) {
@@ -307,7 +325,7 @@ impl Place {
             Self::Account(a) => account_path(a),
             Self::Journal => JOURNAL.to_owned(),
             Self::Tool(t) => t.path().to_owned(),
-            Self::Download { .. } | Self::Document => String::new(),
+            Self::Download { .. } | Self::Document | Self::Export => String::new(),
         }
     }
 }
@@ -459,12 +477,15 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
                 Response::text(404, "Not found")
             };
         }
-        Place::Download { xlsx } => {
+        Place::Download { .. } | Place::Export => {
             if !book.ledger.unread.is_empty() {
                 return Response::text(400, w.incomplete);
             }
             return match filtered(book, &ask.time, &ask.account, &ask.filter, w, today) {
-                Ok(f) => queries::download(book, w, &f, &ask, *xlsx),
+                Ok(f) => match place {
+                    Place::Download { xlsx } => queries::download(book, w, &f, &ask, *xlsx),
+                    _ => journal::export(book, &f),
+                },
                 Err(e) => Response::text(400, &e),
             };
         }
@@ -633,6 +654,7 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
                 points: Vec::new(),
                 sections: Vec::new(),
                 others: None,
+                budgets: Vec::new(),
             };
             if let Some((f, asked)) = seen {
                 let before = before().filter(|_| *report == Report::IncomeStatement);
@@ -652,7 +674,9 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
             Tool::Options => lists::options(book, w, shell),
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
         },
-        Place::Download { .. } | Place::Document => Response::text(404, "Not found"),
+        Place::Download { .. } | Place::Document | Place::Export => {
+            Response::text(404, "Not found")
+        }
     }
 }
 
@@ -876,6 +900,7 @@ fn fill(
                 rows.stat("expenses", w.expenses, expenses, old(2)),
             ];
             page.points = rows.flow(f, asked, expenses);
+            page.budgets = rows.budgets(f, expenses);
         }
         (Report::BalanceSheet, [assets, liabilities, _], _) => {
             let mut net = assets.balance_children.clone();
@@ -1365,6 +1390,8 @@ impl<'a> Rows<'a> {
         else {
             return Vec::new();
         };
+        let ranges: Vec<DateRange> = points.iter().map(|(r, _)| *r).collect();
+        let budgets = f.budgets.over(expense_root, &ranges, false);
         let mut sums: Vec<Totals> = self.book.categories[..named]
             .iter()
             .map(|c| node(expenses, c).map_or_else(Totals::default, |n| n.balance_children.clone()))
@@ -1403,6 +1430,14 @@ impl<'a> Rows<'a> {
                 },
                 _ => plain("rest", self.w.other),
             }));
+            let allowed = |[_, all]: &[Sums; 2]| {
+                let found = all.iter().find(|(c, _)| c == currency);
+                found.map_or(Decimal::ZERO, |(_, n)| *n)
+            };
+            let budgeted = budgets.iter().any(|b| !allowed(b).is_zero());
+            if budgeted {
+                columns.push(plain("budget", self.w.budget));
+            }
             let show = |n: Decimal, credit: bool| {
                 let n = if self.turned(credit) { -n } else { n };
                 self.amount(n, currency)
@@ -1414,13 +1449,17 @@ impl<'a> Rows<'a> {
                 booked: !self.turned(true),
                 rows: points
                     .iter()
-                    .map(|(r, g)| {
+                    .zip(&budgets)
+                    .map(|((r, g), b)| {
                         let mut cells = vec![
                             show(number(&g[0]), true),
                             show(number(&g[1]), false),
                             show(number(&g[2]), true),
                         ];
                         cells.extend(used.iter().map(|i| show(number(&g[3 + i]), false)));
+                        if budgeted {
+                            cells.push(show(allowed(b), false));
+                        }
                         let name = time_of(*r, asked.interval);
                         Point {
                             href: (asked.href)(&name),
@@ -1437,6 +1476,54 @@ impl<'a> Rows<'a> {
             }
         };
         self.main.iter().map(make).collect()
+    }
+
+    /// The expenses with a budget over the period asked for, the largest first by currency.
+    fn budgets(&self, f: &Filtered, expenses: &TreeNode) -> Vec<Budgeted> {
+        let Some(r) = f.range else { return Vec::new() };
+        let mut out = Vec::new();
+        for account in f.budgets.accounts() {
+            if !is_under(account, &expenses.account) {
+                continue;
+            }
+            let spent = node(expenses, account).map(|n| &n.balance_children);
+            for (c, budget) in f.budgets.calculate_children(account, r.begin, r.end) {
+                if budget.is_zero() || budget.is_sign_negative() {
+                    continue;
+                }
+                let spent = spent.and_then(|t| find(t, &c)).unwrap_or(Decimal::ZERO);
+                let name = account.strip_prefix(&*expenses.account).unwrap_or("");
+                let name = name.trim_start_matches(':');
+                out.push(Budgeted {
+                    account: account.to_owned(),
+                    name: if name.is_empty() {
+                        self.w.expenses
+                    } else {
+                        name
+                    }
+                    .to_owned(),
+                    href: self.href(account),
+                    share: format!(
+                        "{:.1}",
+                        (place(spent) / place(budget)).clamp(0.0, 1.0) * 100.0
+                    ),
+                    over: spent > budget,
+                    spent: self.amount(spent, &c),
+                    left: self.amount(budget - spent, &c),
+                    budget: self.named(budget, &c),
+                });
+            }
+        }
+        let main = |a: &Amount| self.main.iter().position(|c| *c == a.currency);
+        out.sort_by(|a, b| {
+            let at = |x: &Budgeted| main(&x.budget).unwrap_or(usize::MAX);
+            (at(a), &a.budget.currency, b.budget.exact).cmp(&(
+                at(b),
+                &b.budget.currency,
+                a.budget.exact,
+            ))
+        });
+        out
     }
 
     /// The net worth at the end of each interval.

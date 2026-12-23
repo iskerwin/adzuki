@@ -282,6 +282,9 @@ class Fava:
             under = [a for a in self.known | set(self.filtered.root_tree) if a.startswith(f"{self.roots[4]}:")]
             groups |= {a: a for a in under if a.count(":") <= 2}
             out = {}
+            of = charts.interval_totals(self.filtered, interval, self.roots[4], self.c)
+            out["budget"] = [[str(p.date), {c: [p.budgets.get(c, Decimal(0)), self.shown(p.budgets.get(c, Decimal(0)), c)] for c in main}]
+                             for p in of]
             for key, accounts in groups.items():
                 account = self.roots[3] if key in ("income", "net") else ""
                 out[key] = [[str(p.date), {c: self.amount(p.balance, c, account) for c in main}]
@@ -311,6 +314,9 @@ class Listed(HTMLParser):
         self.currencies: list[str] = []
         self.columns: list[str] = []
         self.wide: list = []
+        self.budgeted: list[str] = []  # the currencies of `limits`, the budgets of each interval
+        self.limits: list = []
+        self.within: dict = {}  # the budgets in the table by interval
         self.table = ""
         self.amounts: list = []
         self.into = None  # called with the text that follows
@@ -325,7 +331,7 @@ class Listed(HTMLParser):
                 self.total = int(a["data-total"])
             elif cls == "points":
                 self.rows = self.points.setdefault(a["data-kind"], [])
-                self.interval, self.currencies = a["data-interval"], []
+                self.interval, self.currencies, self.budgeted, self.limits = a["data-interval"], [], [], []
         elif tag == "div" and "data-stat" in a:
             self.table, self.amounts = "stats", self.stats.setdefault(a["data-stat"], [])
         elif tag == "small":
@@ -333,10 +339,17 @@ class Listed(HTMLParser):
         elif self.table == "journal":
             self.entry(tag, a, cls)
         elif self.table == "points":
-            if tag == "th" and a["scope"] == "col":
+            if "data-budget" in a:
+                if tag == "td":
+                    self.limits[-1].append([a["data-budget"], ""])
+                    self.into = self.adder(self.limits[-1][-1], 1)
+                else:
+                    self.budgeted.append(a["data-budget"])
+            elif tag == "th" and a["scope"] == "col":
                 self.into = self.currencies.append
             elif tag == "tr" and "data-point" in a:
                 self.rows.append([a["data-point"], []])
+                self.limits.append([])
             elif tag == "td" and self.rows:
                 self.rows[-1][1].append([a["data-n"], ""] if "data-n" in a else None)
                 if "data-n" in a:
@@ -350,6 +363,10 @@ class Listed(HTMLParser):
             elif tag == "td" and self.wide:
                 self.amounts = []
                 self.wide[-1][2].append(self.amounts)
+        if "data-limit" in a:
+            row = self.wide[-1]
+            self.within[f"{row[0]} {row[1]} {len(row[2]) - 1} {a['data-currency']}"] = [a["data-limit"], ""]
+            self.into = self.adder(self.within[f"{row[0]} {row[1]} {len(row[2]) - 1} {a['data-currency']}"], 1)
         if tag == "span" and "data-n" in a and self.table in ("stats", "wide", "journal"):
             self.amounts.append([a["data-currency"], a["data-n"], ""])
             self.into = self.adder(self.amounts[-1], 2)
@@ -529,13 +546,20 @@ class Entries:
                                    for x in {*node.balance_children.keys(), *t.keys()}}
         else:
             stats = {"balance": balance, "up": up, "down": down} | ({"change": net} if begin else {})
+        r = self.filtered.date_range
+        if r:
+            limits = {x: self.fava.turn(n, name) for x, n in fl.budgets.calculate_children(name, r.begin, r.end).items()}
+            stats |= {"budget": limits, "left": {x: n - balance.get(x, Decimal(0)) for x, n in limits.items()}}
         out["stats"] = {k: [[x, str(n), self.fava.shown(n, x)] for x, n in v.items() if n] for k, v in stats.items()}
         charts = fl.charts
         point = lambda p: [str(p.date), {x: [str(n), self.fava.shown(n, x)] for x, v in p.balance.items()  # noqa: E731
                                          for n in [-v if turned else v]}]
         out["balances"] = [point(p) for p in charts.linechart(self.filtered, name, c)]
         interval = get_interval(self.fava.wanted, self.fava.f.fiscal_year_end)
+        budget = lambda b: {x: [str(n), self.fava.shown(n, x)] for x, v in b.items() for n in [-v if turned else v]}  # noqa: E731
+        out["limits"], out["within"] = [], {}
         try:
+            out["limits"] = [budget(p.budgets) for p in charts.interval_totals(self.filtered, interval, name, c)]
             out["changes"] = [point(p) for p in charts.interval_totals(self.filtered, interval, name, c)]
             trees, ranges = fl.interval_balances(self.filtered, interval, name, accumulate=view == "balances")
         except Exception:  # noqa: BLE001 - Fava raises (deviation 20): Rava has none
@@ -559,6 +583,14 @@ class Entries:
                     a = a.rsplit(":", 1)[0]
                     cells.setdefault((a, False), [[] for _ in nodes])
             shown = {a for a, _ in cells}
+            for a, own in cells:
+                if own and not any(x.startswith(a + ":") for x in shown):
+                    continue
+                spread = fl.budgets.calculate if own else fl.budgets.calculate_children
+                for i, r in enumerate(ranges):
+                    for x, n in spread(a, (ranges[-1] if view == "balances" else r).begin, r.end).items():
+                        if n:
+                            out["within"][f"{a} {own} {i} {x}"] = [str(-n if turned else n), self.fava.shown(-n if turned else n, x)]
             out["wide"] = [[a, own, v] for (a, own), v in cells.items()
                            if not own or any(x.startswith(a + ":") for x in shown)]
         else:
@@ -618,6 +650,13 @@ def listed_differ(want: dict | None, status: int, html: str) -> str | None:
             fava, have = ([[c, str(Decimal(n).normalize()), t] for c, n, t in x] for x in (fava, have))
         if fava != have:
             return f"stat {k}: Fava {fava}, Rava {have}"
+    for i, (f, r) in enumerate(zip(want["limits"], p.limits)):
+        r = {c: [n, number(t)] for c, (n, t) in zip(p.budgeted, r)}
+        if {c: x for c, x in f.items() if Decimal(x[0])} != {c: x for c, x in r.items() if Decimal(x[0])}:
+            return f"budget of interval {i}: Fava {f}, Rava {r}"
+    if want["within"] != (have := {k: [n, number(t).lstrip("/ ")] for k, (n, t) in p.within.items()}):
+        k = next(k for k in {**want["within"], **have} if want["within"].get(k) != have.get(k))
+        return f"budget {k}: Fava {want['within'].get(k)}, Rava {have.get(k)}"
     if extra := {k for k, v in p.stats.items() if any(Decimal(a[1]) for a in v)} - want["stats"].keys():
         return f"stats {extra} Fava has no numbers for"
     for kind, fava in (("balance", want["balances"]), ("change", want["changes"] if want["balances"] else [])):
@@ -718,6 +757,21 @@ def cases_of(ledger: Path, cases: int, seed: int):
         case |= {"name": name, "view": view, "order": "asc" if oldest else "", "page": page,
                  "lists": rava_lists.of_case(fl, filtered, rng),
                  "journal": entries.journal(page, oldest), "of": entries.account(name, view, page, oldest, before)}
+        case["limits"] = []
+        if r := filtered.date_range:
+            tree = fava.node(filtered.root_tree.get(fava.roots[4]))
+
+            def spent(n, a: str):
+                return n.balance_children if n.account == a else next(
+                    (x for k in n.children if (x := spent(k, a)) is not None), None)
+            for a in fl.budgets._budget_entries:  # noqa: SLF001
+                if (a + ":").startswith(fava.roots[4] + ":"):
+                    for c, n in fl.budgets.calculate_children(a, r.begin, r.end).items():
+                        if n > 0:
+                            s = (spent(tree, a) or {}).get(c, Decimal(0))
+                            case["limits"].append([a, s, n - s, c])
+        case["export"] = export_of(filtered, not account and not advanced, not fl.load_errors,
+                                   o["plugin_processing_mode"] == "raw")
         for x in (case["journal"], case["of"]):
             if x is not None:
                 x["unordered"] = unordered
@@ -803,16 +857,93 @@ def charts_differ(want: dict, have: list[dict]) -> str | None:
                     return f"{group or key} until {day}: Fava {amounts[c]}, Rava {row[i]}"
                 if t["kind"] == "worth" and row[0] != day:
                     return f"a point on {row[0]}, not {day}"
+        if t["kind"] == "flow" and any(Decimal(a[c][0]) for _, a in want["budget"]) != any(k == "budget" for k, _ in t["columns"]):
+            return f"a budget in {c} on one side only"
         if t["kind"] == "flow":  # the categories, with the rest, are all the expenses
             for row in rows:
-                parts = sum(Decimal(x[0]) for x in row[4:])
+                parts = sum(Decimal(x[0]) for x, (k, _) in zip(row[4:], t["columns"][3:]) if k != "budget")
                 if abs(parts - Decimal(row[2][0])) > Decimal("1e-9") * max(1, abs(parts)):
                     return f"{row[0]}: categories of {parts}, expenses of {row[2][0]}{'' if rest else ', nothing else'}"
     return None
 
 
+class Limits(HTMLParser):
+    """The income statement's budgets: `[account, currency, left, spent]`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if "data-budgeted" in a:
+            self.rows.append([a["data-budgeted"]])
+        elif "data-spent" in a:
+            self.rows[-1].append(a["data-spent"])
+        elif "data-left" in a:
+            self.rows[-1] += [a["data-left"], a["data-currency"]]
+
+
+def limits_differ(want: list, html: str) -> str | None:
+    p = Limits()
+    p.feed(html)
+    tidy = lambda rows: sorted([a, c, Decimal(s), Decimal(n)] for a, s, n, c in rows)  # noqa: E731
+    fava, rava = tidy(want), tidy(p.rows)
+    return None if fava == rava else f"budgets: Fava {fava}, Rava {rava}"
+
+
+def held(entries) -> dict[str, str]:
+    """Every account's lots, the empty ones left out."""
+    lots: dict[tuple, Decimal] = {}
+    for e in entries:
+        for p in getattr(e, "postings", ()):
+            c = p.cost and (p.cost.number, p.cost.currency, p.cost.date or e.date, p.cost.label)
+            key = (p.account, p.units.currency, str(c and (c[0].normalize(), *map(str, c[1:]))))
+            lots[key] = lots.get(key, Decimal(0)) + p.units.number
+    return {" ".join(k): str(n.normalize()) for k, n in sorted(lots.items()) if n}
+
+
+def export_of(filtered, whole: bool, sound: bool, raw: bool) -> dict:
+    """What the exported journal must load to: the same lots when no transaction was left out, else that it parses."""
+    from beancount.core import data
+
+    return {"held": held(filtered.entries) if whole else None, "sound": whole and sound and not filtered.date_range,
+            "count": sum(raw or not isinstance(e, data.Pad) for e in filtered.entries)}
+
+
+def export_differs(want: dict, status: int, text: str, dest: Path) -> str | None:
+    if status != 200:
+        return f"export: Rava gives {status}"
+    pid = os.fork()
+    if pid == 0:  # Beancount may crash
+        try:
+            from beancount import loader
+            from beancount.parser import parser
+
+            parsed, wrong, _ = parser.parse_string(text)
+            entries, errors, _ = loader.load_string(text)
+            dest.write_text(json.dumps([len(parsed), [str(e.message) for e in wrong], held(entries), [str(e.message) for e in errors]]))
+            os._exit(0)
+        except BaseException as e:  # noqa: BLE001
+            dest.write_text(f"{type(e).__name__}: {e}")
+            os._exit(3)
+    _, status = os.waitpid(pid, 0)
+    if status:
+        return f"export: Beancount fails to load it: {dest.read_text()[:200]}"
+    count, wrong, have, errors = json.loads(dest.read_text())
+    # an account written before the option that renames its root, which only the whole file's options find wrong
+    wrong = [m for m in wrong if not m.startswith("Invalid account name")]
+    errors = [m for m in errors if not m.startswith("File does not exist")]
+    if wrong or count != want["count"]:
+        return f"export: {want['count']} entries, {count} parsed: {wrong[:2]}"
+    if want["held"] is not None and have != want["held"]:
+        k = next(k for k in {**have, **want["held"]} if have.get(k) != want["held"].get(k))
+        return f"export: {k}: Fava {want['held'].get(k)}, exported {have.get(k)}; {errors[:2]}"
+    return f"export: {errors[:2]}" if want["sound"] and errors else None
+
+
 def said(case: dict) -> dict:
-    return {k: v for k, v in case.items() if k not in ("pages", "journal", "of", "lists")}
+    return {k: v for k, v in case.items() if k not in ("pages", "journal", "of", "lists", "limits", "export")}
 
 
 def one(job) -> tuple[str | int, int, list[str]]:
@@ -838,6 +969,8 @@ def one(job) -> tuple[str | int, int, list[str]]:
                     d = None if status == 400 and "data-n" not in html else f"Fava refuses the filter, Rava gives {status}"
                 else:
                     d = differences(case["pages"][page], html) if status == 200 else f"Rava gives {status}"
+                if not d and case["pages"] and page == "income-statement" and "data-stat" in html:
+                    d = limits_differ(case["limits"], html)
                 if d:
                     problems.append(f"{page} {said(case)}: {d}"[:1500])
             if case["pages"] is None:
@@ -846,6 +979,8 @@ def one(job) -> tuple[str | int, int, list[str]]:
             for page, want in (("journal", case["journal"]), (f"account/{urllib.parse.quote(case['name'])}", case["of"])):
                 if d := listed_differ(want, *get(f"{base}{page}/?{q}")):
                     problems.append(f"{page} {said(case)}: {d}"[:1500])
+            if d := export_differs(case["export"], *get(f"{base}journal/journal.beancount?{q}"), dest):
+                problems.append(f"{said(case)}: {d}"[:1500])
             if d := rava_lists.differ(case["lists"], q, lambda path: get(base + path)):
                 problems.append(f"{said(case)}: {d}"[:1500])
         if whole := next((c["lists"] for c in found["cases"] if "lists" in c), None):

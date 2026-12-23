@@ -191,11 +191,16 @@ function bar(x, w, from, to) {
 
 const cell = (td) => ({ n: Number(td.dataset.n), text: td.textContent });
 function read(table) {
-  const columns = [...table.tHead.rows[0].cells].slice(1).map((th) => ({
+  const heads = [...table.tHead.rows[0].cells].slice(1);
+  const plain = (th) => th.dataset.key !== "budget" && !("budget" in th.dataset);
+  const columns = heads.filter(plain).map((th) => ({
     key: th.dataset.key, name: th.textContent, cls: th.dataset.key === "category" ? th.className : th.dataset.key,
   }));
   const points = [...table.tBodies[0].rows].map((tr) => ({
-    name: tr.dataset.point, href: tr.querySelector("a")?.href, cells: [...tr.cells].slice(1).map(cell),
+    name: tr.dataset.point, href: tr.querySelector("a")?.href, cells: [...tr.cells].slice(1).filter((_, i) => plain(heads[i])).map(cell),
+    // by currency on an account's page, of all the expenses on the income statement
+    budgets: new Map([...tr.cells].slice(1).flatMap((td, i) => (plain(heads[i]) ? []
+      : [[heads[i].dataset.budget ?? "", { n: Number(td.dataset.budget ?? td.dataset.n), text: td.textContent, name: heads[i].textContent }]]))),
   }));
   const sums = table.tFoot ? [...table.tFoot.rows[0].cells].slice(4).map(cell) : [];
   // income as a positive number, whichever way the ledger shows it
@@ -205,10 +210,14 @@ function read(table) {
 const label = (name) => (name.length > 10 ? name.slice(5, 10) : name);
 const lineOf = (points, f, at) => points.map((p, i) => `${i ? "L" : "M"}${f.x(i)},${f.y(at(p))}`).join("");
 
+// what the budget allows, across the bar it is for
+const limit = (f, i, width, v) => svg("path", { d: `M${f.x(i) - width / 2 - 4},${f.y(v)}h${width + 8}`, class: "limit" });
+const budgetLine = (b) => (b ? [["limit", b.name, b.text]] : []);
+
 // income above the line, expenses below it, the net profit across
 function drawFlow(d, w, h, picked, pick) {
   const [income, expenses, net] = [0, 1, 2].map((k) => (p) => p.cells[k].n * (k === 1 ? 1 : d.up));
-  const all = d.points.flatMap((p) => [income(p), -expenses(p), net(p), 0]);
+  const all = d.points.flatMap((p) => [income(p), -expenses(p), net(p), -(p.budgets.get("")?.n ?? 0), 0]);
   const f = frame(w, h, Math.min(...all) * 1.05, Math.max(...all) * 1.05, d.points.map((p) => label(p.name)));
   const width = Math.min(28, f.band * 0.5);
   d.points.forEach((p, i) => {
@@ -216,10 +225,12 @@ function drawFlow(d, w, h, picked, pick) {
     for (const [v, cls] of [[income(p), "income"], [-expenses(p), "expenses"]]) {
       if (v) f.root.append(svg("path", { d: bar(f.x(i) - width / 2, width, f.y(0) - Math.sign(v), f.y(v)), class: `fill ${cls}${faint}` }));
     }
+    const b = p.budgets.get("");
+    if (b?.n) f.root.append(limit(f, i, width, -b.n));
   });
   f.root.append(svg("path", { d: lineOf(d.points, f, net), class: "line net" }));
   if (d.points.length <= 40) d.points.forEach((p, i) => f.root.append(svg("circle", { cx: f.x(i), cy: f.y(net(p)), r: 4, class: "dot net" })));
-  targets(f, d.points, (p) => [p.name, d.columns.slice(0, 3).map((c, k) => [c.cls, c.name, p.cells[k].text])], { pick });
+  targets(f, d.points, (p) => [p.name, [...d.columns.slice(0, 3).map((c, k) => [c.cls, c.name, p.cells[k].text]), ...budgetLine(p.budgets.get(""))]], { pick });
   return f.root;
 }
 
@@ -227,7 +238,7 @@ function drawFlow(d, w, h, picked, pick) {
 function drawStack(d, w, h, picked, pick) {
   const cats = d.columns.slice(3);
   const sum = (p, s) => p.cells.slice(3).reduce((a, c) => a + Math.max(0, c.n * s), 0);
-  const lo = -Math.max(0, ...d.points.map((p) => sum(p, -1))), hi = Math.max(0, ...d.points.map((p) => sum(p, 1)));
+  const lo = -Math.max(0, ...d.points.map((p) => sum(p, -1))), hi = Math.max(0, ...d.points.map((p) => Math.max(sum(p, 1), p.budgets.get("")?.n ?? 0)));
   const f = frame(w, h, lo * 1.05, hi * 1.05, d.points.map((p) => label(p.name)));
   const width = Math.min(36, f.band * 0.56);
   d.points.forEach((p, i) => {
@@ -242,8 +253,10 @@ function drawStack(d, w, h, picked, pick) {
       const left = f.x(i) - width / 2;
       f.root.append(svg("path", { d: last ? bar(left, width, from, to) : `M${left},${from}V${to}h${width}V${from}Z`, class: `fill ${c.cls}${faint}` }));
     });
+    const b = p.budgets.get("");
+    if (b?.n) f.root.append(limit(f, i, width, b.n));
   });
-  targets(f, d.points, (p) => [p.name, [...cats.map((c, k) => [c.cls, c.name, p.cells[3 + k]]).filter((l) => l[2].n).reverse().map(([a, b, c]) => [a, b, c.text]), ["", d.columns[1].name, p.cells[1].text]]], { pick });
+  targets(f, d.points, (p) => [p.name, [...cats.map((c, k) => [c.cls, c.name, p.cells[3 + k]]).filter((l) => l[2].n).reverse().map(([a, b, c]) => [a, b, c.text]), ["", d.columns[1].name, p.cells[1].text], ...budgetLine(p.budgets.get(""))]], { pick });
   return f.root;
 }
 
@@ -495,7 +508,7 @@ function track([balance, change]) {
   let c = 0, view = 0;
   const tools = html("div", "tools");
   // the points there is a number at
-  const of = (d) => d.points.map((p) => ({ ...p, cells: [p.cells[c]] }));
+  const of = (d) => d.points.map((p) => ({ ...p, cells: [p.cells[c]], budget: p.budgets.get(d.columns[c].name) }));
   const chart = plot((w, h) => (view ? drawBars(of(change), change.columns[c].name, w, h)
     : drawSteps(of(balance).filter((p) => p.cells[0].text), balance.columns[c].name, w, h)));
   tools.append(tabs([card.dataset.balance, card.dataset.change], 0, (i) => { view = i; chart.again(); }));
@@ -570,12 +583,14 @@ function drawSteps(points, name, w, h, near = false) {
 // a bar for each interval; one leads to that interval's page
 function drawBars(points, name, w, h) {
   const v = points.map((p) => p.cells[0].n || 0);
-  const f = frame(w, h, Math.min(0, ...v) * 1.05, Math.max(0, ...v) * 1.05, points.map((p) => label(p.name)));
+  const all = [0, ...v, ...points.map((p) => p.budget?.n ?? 0)];
+  const f = frame(w, h, Math.min(...all) * 1.05, Math.max(...all) * 1.05, points.map((p) => label(p.name)));
   const width = Math.min(36, f.band * 0.56);
   v.forEach((n, i) => {
     if (n) f.root.append(svg("path", { d: bar(f.x(i) - width / 2, width, f.y(0) - Math.sign(n), f.y(n)), class: `fill ${n > 0 ? "income" : "expenses"}` }));
+    if (points[i].budget?.n) f.root.append(limit(f, i, width, points[i].budget.n));
   });
-  targets(f, points, (p) => [p.name, [["", name, p.cells[0].text || "0"]]], { pick: (i) => { location.href = points[i].href; } });
+  targets(f, points, (p) => [p.name, [["", name, p.cells[0].text || "0"], ...budgetLine(p.budget)]], { pick: (i) => { location.href = points[i].href; } });
   return f.root;
 }
 
@@ -592,7 +607,8 @@ function start(all) {
   const makeup = plot((w, h) => drawTiles(leaves(document.querySelector(".tree").dataset.root, d.currency), w, h));
 
   function again() {
-    legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : d.columns.slice(3)).map((c) => html("span", "", swatch(c.cls), c.name)) : []));
+    legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : d.columns.slice(3)).map((c) => html("span", "", swatch(c.cls), c.name)) : []),
+      ...(flow && view < 2 && d.points.some((p) => p.budgets.get("")?.n) ? [html("span", "", swatch("limit"), d.points[0].budgets.get("").name)] : []));
     chart.again();
     if (flow) rank();
     else makeup.again();

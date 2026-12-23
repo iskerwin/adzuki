@@ -7,6 +7,7 @@ use adzuki_core::data::{
 use adzuki_report::Filtered;
 use adzuki_report::inventory::{Balance, Totals};
 use adzuki_report::journal::listed;
+use adzuki_syntax::options::OptValue;
 use askama::Template;
 
 use crate::Response;
@@ -18,6 +19,7 @@ use crate::words::Words;
 
 /// How many entries a page has.
 pub const PAGE: usize = 500;
+pub const EXPORT: &str = "/journal/journal.beancount";
 
 /// Text that may lead somewhere.
 pub struct Text {
@@ -65,6 +67,8 @@ pub struct List {
     pub oldest: bool,
     /// The same list from its other end.
     pub turn: String,
+    /// Its entries as a file.
+    pub export: Option<String>,
     pub newer: Option<String>,
     pub older: Option<String>,
     pub first: usize,
@@ -102,6 +106,7 @@ impl List {
             account,
             oldest: ask.oldest,
             turn: ask.link(path, &[("order", if ask.oldest { "" } else { "asc" })]),
+            export: (!account).then(|| ask.link(EXPORT, &[])),
             newer,
             older,
             first: (first + 1).min(total),
@@ -150,6 +155,45 @@ pub fn render(
         (list.total > 0).then_some(list)
     });
     html(status, &Page { w, shell, list })
+}
+
+/// The entries shown as a ledger that loads by itself, to the same balances: with the transactions that sum up what
+/// was before the period, and with what each `pad` came to in its place (deviation 41).
+pub fn export(book: &Book, f: &Filtered) -> Response {
+    let options = &book.ledger.options;
+    let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut out = format!("option \"title\" \"{}\"\n", quote(&book.title));
+    for c in &book.operating_currencies {
+        out += &format!("option \"operating_currency\" \"{}\"\n", quote(c));
+    }
+    let roots = ["assets", "liabilities", "equity", "income", "expenses"];
+    for (key, name) in roots.into_iter().zip(options.root_names()) {
+        out += &format!("option \"name_{key}\" \"{}\"\n", quote(name));
+    }
+    // what decides whether a transaction balances
+    if let Some(OptValue::Dict(all)) = options.get("inferred_tolerance_default") {
+        for (c, n) in all {
+            out += &format!("option \"inferred_tolerance_default\" \"{c}:{n}\"\n");
+        }
+    }
+    if let Some(OptValue::Decimal(n)) = options.get("tolerance_multiplier") {
+        out += &format!("option \"tolerance_multiplier\" \"{n}\"\n");
+    }
+    if options.truthy("infer_tolerance_from_cost") {
+        out += "option \"infer_tolerance_from_cost\" \"TRUE\"\n";
+    }
+    let booking = options.booking_method().name();
+    out += &format!("option \"booking_method\" \"{booking}\"\n");
+    // where nothing pads or checks, a `pad` came to nothing
+    let raw = options.str("plugin_processing_mode") == Some("raw");
+    if raw {
+        out += "option \"plugin_processing_mode\" \"raw\"\n";
+    }
+    out += "plugin \"beancount.plugins.auto_accounts\"\n";
+    let entries = f.entries.iter();
+    let entries = entries.filter(|d| raw || !matches!(d.kind, Kind::Pad { .. }));
+    out += &adzuki_edit::print::ledger(entries.map(|d| &**d));
+    Response::new(200, "text/plain; charset=utf-8", out).named("journal.beancount")
 }
 
 /// What a transaction moved: its postings that add to an account, each converted on its day.
