@@ -71,11 +71,18 @@ impl Server {
             ("Referrer-Policy", "no-referrer"),
             (
                 "Content-Security-Policy",
-                "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; \
-                 base-uri 'none'; frame-ancestors 'none'",
+                if response.framed {
+                    // a document, which a page of ours shows beside its list
+                    "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
+                     base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+                } else {
+                    "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; \
+                 base-uri 'none'; frame-ancestors 'none'"
+                },
             ),
         ];
-        let location = response.location.map(|l| ("Location", l));
+        let location = response.location.as_deref();
+        let location = location.map(|l| ("Location", l));
         let disposition = response.disposition.as_deref();
         let disposition = disposition.map(|d| ("Content-Disposition", d));
         for (name, value) in headers.into_iter().chain(location).chain(disposition) {

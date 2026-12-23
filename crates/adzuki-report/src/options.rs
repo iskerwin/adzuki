@@ -21,6 +21,16 @@ pub struct FavaOptions {
     pub show_zero_transactions: bool,
     /// `conversion-currencies`: the currencies to offer; empty without one.
     pub conversion_currencies: Vec<String>,
+    /// `language`: every page's, when the ledger says.
+    pub language: Option<String>,
+    /// `default-page`: the first page shown, as Fava writes its address.
+    pub default_page: Option<String>,
+    /// `auto-reload`: show a changed ledger by itself.
+    pub auto_reload: bool,
+    /// `upcoming-events`: how many days ahead events are announced.
+    pub upcoming_events: i32,
+    /// `uptodate-indicator-grey-lookback-days`: after how many days without an entry an account is out of date.
+    pub lookback_days: i32,
 }
 
 impl Default for FavaOptions {
@@ -33,6 +43,11 @@ impl Default for FavaOptions {
             show_zero_balance: None,
             show_zero_transactions: true,
             conversion_currencies: Vec::new(),
+            language: None,
+            default_page: None,
+            auto_reload: false,
+            upcoming_events: 7,
+            lookback_days: 60,
         }
     }
 }
@@ -79,6 +94,15 @@ impl FavaOptions {
                 "show_closed_accounts" => o.show_closed = on,
                 "show_accounts_with_zero_balance" => o.show_zero_balance = Some(on),
                 "show_accounts_with_zero_transactions" => o.show_zero_transactions = on,
+                "language" => o.language = Some(value.to_owned()),
+                "default_page" => o.default_page = Some(value.to_owned()),
+                "auto_reload" => o.auto_reload = on,
+                "upcoming_events" => {
+                    o.upcoming_events = value.trim().parse().unwrap_or(o.upcoming_events)
+                }
+                "uptodate_indicator_grey_lookback_days" => {
+                    o.lookback_days = value.trim().parse().unwrap_or(o.lookback_days);
+                }
                 "conversion_currencies" => {
                     o.conversion_currencies = value
                         .split(' ')

@@ -5,6 +5,7 @@ mod account;
 mod book;
 mod grid;
 mod journal;
+mod links;
 mod lists;
 mod money;
 mod page;
@@ -23,11 +24,19 @@ use crate::book::{Shelf, lock};
 pub use crate::server::{Server, bind};
 
 pub struct Rava {
-    shelf: Mutex<Shelf>,
+    ledgers: Vec<Ledger>,
     /// The language of every page; without one, each request's `Accept-Language` decides.
     lang: Option<Lang>,
     /// The day relative periods (`month-1`) are taken around.
     today: Box<dyn Fn() -> Date + Send + Sync>,
+}
+
+struct Ledger {
+    /// Its file's name.
+    name: String,
+    /// What its pages' addresses begin with: nothing when it is the only one.
+    base: String,
+    shelf: Mutex<Shelf>,
 }
 
 pub struct Response {
@@ -35,9 +44,11 @@ pub struct Response {
     pub content_type: &'static str,
     pub body: Vec<u8>,
     /// Where a redirect goes.
-    pub location: Option<&'static str>,
+    pub location: Option<String>,
     /// How the browser takes it: a file to keep or to show, with its name.
     pub disposition: Option<String>,
+    /// Whether a page of ours may show it in a frame.
+    pub framed: bool,
 }
 
 impl Response {
@@ -48,6 +59,7 @@ impl Response {
             body: body.into(),
             location: None,
             disposition: None,
+            framed: false,
         }
     }
 
@@ -80,6 +92,7 @@ impl Response {
         };
         let out = Self::new(200, content_type, body).named(name);
         Self {
+            framed: true,
             disposition: out
                 .disposition
                 .map(|d| d.replacen("attachment", "inline", 1)),
@@ -93,14 +106,41 @@ impl Response {
 }
 
 impl Rava {
-    /// `ledger` is an absolute path.
+    /// `ledgers` are absolute paths, one or more.
     pub fn new(
-        ledger: &str,
+        ledgers: &[String],
         lang: Option<Lang>,
         today: impl Fn() -> Date + Send + Sync + 'static,
     ) -> Self {
+        let mut all: Vec<Ledger> = Vec::new();
+        for path in ledgers {
+            let file = path.rsplit('/').next().unwrap_or("");
+            let name = file.rsplit_once('.').map_or(file, |(n, _)| n);
+            // two files of one name are told apart by their folders, or else by a number
+            let folder = path.rsplit('/').nth(1).unwrap_or("");
+            let taken = |n: &str| all.iter().any(|l| l.name == n);
+            let mut name = name.to_owned();
+            if taken(&name) {
+                name = format!("{folder}/{name}");
+            }
+            let first = name.clone();
+            let mut i = 2;
+            while taken(&name) {
+                name = format!("{first} {i}");
+                i += 1;
+            }
+            all.push(Ledger {
+                base: if ledgers.len() > 1 {
+                    format!("/@{}", url::encode(&name))
+                } else {
+                    String::new()
+                },
+                name,
+                shelf: Mutex::new(Shelf::new(path)),
+            });
+        }
         Self {
-            shelf: Mutex::new(Shelf::new(ledger)),
+            ledgers: all,
             lang,
             today: Box::new(today),
         }
@@ -110,12 +150,6 @@ impl Rava {
     pub fn respond(&self, target: &str, accept_language: &str) -> Response {
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         match path {
-            "/" => {
-                return Response {
-                    location: Some("/income-statement/"),
-                    ..Response::text(302, "")
-                };
-            }
             "/static/rava.css" => {
                 return Response::new(
                     200,
@@ -132,17 +166,52 @@ impl Rava {
             }
             _ => {}
         }
+        let found = self.ledgers.iter().find_map(|l| {
+            let rest = path.strip_prefix(&*l.base)?;
+            rest.starts_with('/').then_some((l, rest))
+        });
+        let (ledger, path) = match (found, self.ledgers.first()) {
+            (Some(f), _) => f,
+            (None, Some(first)) if path == "/" => (first, path),
+            _ => return Response::text(404, "Not found"),
+        };
+        // a bug in one page mustn't take the server down with it
+        std::panic::catch_unwind(AssertUnwindSafe(|| {
+            self.answer(ledger, path, query, accept_language)
+        }))
+        .unwrap_or_else(|_| Response::text(500, "Internal error"))
+    }
+
+    fn answer(&self, ledger: &Ledger, path: &str, query: &str, accept_language: &str) -> Response {
+        if path == "/version" {
+            return Response::text(200, &lock(&ledger.shelf).version().to_string());
+        }
+        let (book, version) = {
+            let mut shelf = lock(&ledger.shelf);
+            (Arc::clone(shelf.current()), shelf.version())
+        };
+        if path == "/" {
+            let page = book.fava.default_page.as_deref().and_then(links::page);
+            let page = page.unwrap_or_else(|| "/income-statement/".to_owned());
+            return Response {
+                location: Some(format!("{}{page}", ledger.base)),
+                ..Response::text(302, "")
+            };
+        }
         let Some(place) = page::Place::at(path) else {
             return Response::text(404, "Not found");
         };
-        let lang = self
-            .lang
-            .unwrap_or_else(|| words::accepted(accept_language));
-        // a bug in one page mustn't take the server down with it
-        std::panic::catch_unwind(AssertUnwindSafe(|| {
-            let book = Arc::clone(lock(&self.shelf).current());
-            page::render(&book, &place, query, lang, (self.today)())
-        }))
-        .unwrap_or_else(|_| Response::text(500, "Internal error"))
+        let said = book.fava.language.as_deref().and_then(words::named);
+        let lang = self.lang.or(said);
+        let lang = lang.unwrap_or_else(|| words::accepted(accept_language));
+        let others = self.ledgers.iter().filter(|l| l.base != ledger.base);
+        let site = page::Site {
+            base: &ledger.base,
+            others: others
+                .map(|l| (l.name.clone(), format!("{}/", l.base)))
+                .collect(),
+            version,
+        };
+        page::render(&book, &place, query, lang, (self.today)(), site)
     }
 }

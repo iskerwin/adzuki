@@ -24,7 +24,11 @@ impl Ledger {
     fn rava(&self) -> Rava {
         let today = Date::new(2021, 6, 15).unwrap();
         let main = self.0.join("main.bean");
-        Rava::new(main.to_str().unwrap(), Some(Lang::En), move || today)
+        Rava::new(
+            &[main.to_str().unwrap().to_owned()],
+            Some(Lang::En),
+            move || today,
+        )
     }
 }
 
@@ -514,4 +518,137 @@ fn the_journal_is_exported_as_a_ledger() {
             .status,
         400
     );
+}
+
+const EXTRAS: &str = "2021-01-01 open Assets:Bank\n  fava-uptodate-indication: TRUE\n2021-01-01 open Assets:Old\n  fava-uptodate-indication: TRUE\n\
+    2021-01-01 open Assets:Off\n  fava-uptodate-indication: TRUE\n2021-01-01 open Income:Pay\n\
+    2021-01-02 * \"a\"\n  Assets:Bank  1 EUR\n  Assets:Old  1 EUR\n  Assets:Off  1 EUR\n  Income:Pay\n\
+    2021-06-10 balance Assets:Bank  1 EUR\n2021-06-11 balance Assets:Off  2 EUR\n\
+    2021-06-15 event \"trip\" \"today\"\n2021-06-21 event \"trip\" \"in six days\"\n2021-06-22 event \"trip\" \"later\"\n\
+    2021-01-01 custom \"fava-sidebar-link\" \"Then\" \"../income_statement?time=2014\"\n\
+    2021-01-01 custom \"fava-sidebar-link\" \"Month\" \"/jump?time=month\"\n\
+    2021-01-01 custom \"fava-sidebar-link\" \"No tag\" \"/toggle?filter=-%23a\"\n\
+    2021-01-01 custom \"fava-sidebar-link\" \"Bad\" \"javascript:alert(1)\"\n\
+    2021-01-01 custom \"fava-option\" \"default-page\" \"balance_sheet/?time=year\"\n\
+    2021-01-01 custom \"fava-option\" \"auto-reload\" \"true\"\n";
+
+/// Where the link called `name` leads.
+fn leads(html: &str, name: &str) -> Option<String> {
+    let a = html
+        .split("<a ")
+        .find(|a| a.contains(&format!(">{name}<")))?;
+    Some(
+        a.split("href=\"")
+            .nth(1)?
+            .split('"')
+            .next()?
+            .replace("&#38;", "&")
+            .replace("&amp;", "&"),
+    )
+}
+
+#[test]
+fn the_sidebar_has_the_ledgers_links_and_the_events_to_come() {
+    let l = Ledger::new("extras", EXTRAS);
+    let r = l.rava();
+    let (_, html) = get(&r, "/journal/?time=2021&filter=%23b");
+    assert_eq!(
+        leads(&html, "Then").as_deref(),
+        Some("/income-statement/?time=2014")
+    );
+    assert_eq!(
+        leads(&html, "Month").as_deref(),
+        Some("/journal/?filter=%23b&time=month")
+    );
+    assert_eq!(
+        leads(&html, "No tag").as_deref(),
+        Some("/journal/?time=2021&filter=%23b%20-%23a")
+    );
+    assert!(!html.contains("javascript:"));
+    let (_, html) = get(&r, "/journal/?filter=%23b+-%23a");
+    assert_eq!(
+        leads(&html, "No tag").as_deref(),
+        Some("/journal/?filter=%23b")
+    );
+    // today and in six days, of the week ahead
+    assert!(html.contains("Events<b>2</b>"), "{html}");
+    assert_eq!(
+        r.respond("/", "").location.as_deref(),
+        Some("/balance-sheet/?time=year")
+    );
+    assert!(html.contains("data-reload"));
+}
+
+#[test]
+fn an_account_shows_how_it_stands() {
+    let l = Ledger::new("standing", EXTRAS);
+    let r = l.rava();
+    let (_, html) = get(&r, "/balance-sheet/");
+    for (account, class) in [
+        ("Assets:Bank", "good"),
+        ("Assets:Off", "bad"),
+        ("Assets:Old", "late"),
+    ] {
+        let row = html
+            .split("<tr ")
+            .find(|t| t.contains(&format!("data-account=\"{account}\"")))
+            .unwrap();
+        assert!(row.contains(&format!("dot-{class}")), "{account}: {row}");
+    }
+    assert!(get(&r, "/account/Assets:Off/").1.contains("dot-bad"));
+}
+
+#[test]
+fn several_ledgers_are_apart() {
+    let one = Ledger::new("one", TEXT);
+    let two = Ledger::new("two", EXTRAS);
+    let path = |l: &Ledger| l.0.join("main.bean").to_str().unwrap().to_owned();
+    let today = Date::new(2021, 6, 15).unwrap();
+    let r = Rava::new(&[path(&one), path(&two)], Some(Lang::En), move || today);
+    assert_eq!(
+        r.respond("/", "").location.as_deref(),
+        Some("/@main/income-statement/")
+    );
+    let (status, html) = get(&r, "/@main/income-statement/?time=2021");
+    assert!(status == 200 && html.contains("Expenses:Food"));
+    // every link of its own begins with its address
+    let hrefs = html
+        .split("href=\"/")
+        .skip(1)
+        .filter(|h| !h.starts_with("static/"));
+    let other: Vec<&str> = hrefs
+        .map(|h| h.split('"').next().unwrap())
+        .filter(|h| !h.starts_with("@main/"))
+        .collect();
+    assert_eq!(other.len(), 1, "{other:?}");
+    let second = format!("/{}", other[0]);
+    assert_eq!(
+        r.respond(&second, "").location.unwrap(),
+        format!("{}balance-sheet/?time=year", second)
+    );
+    let (_, html) = get(&r, &format!("{second}journal/"));
+    assert!(html.contains("in six days") && !html.contains("lunch"));
+    for no in [
+        "/income-statement/",
+        "/@main",
+        "/@mainx/journal/",
+        "/@none/journal/",
+    ] {
+        assert_eq!(r.respond(no, "").status, 404, "{no}");
+    }
+}
+
+#[test]
+fn a_changed_ledger_has_another_version() {
+    let l = Ledger::new("version", TEXT);
+    let r = l.rava();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    get(&r, "/version");
+    let first = get(&r, "/version");
+    assert_eq!(first, get(&r, "/version"));
+    l.write(
+        "main.bean",
+        &format!("{TEXT}2021-03-01 note Assets:Bank \"x\"\n"),
+    );
+    assert_ne!(first, get(&r, "/version"));
 }

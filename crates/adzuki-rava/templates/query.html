@@ -2,7 +2,7 @@
 {% block content %}
 <div class="grid">
 <div class="card whole">
-<form class="ask" action="/query/" method="get" data-recent="{{ w.recent }}">
+<form class="ask" action="{{ shell.path }}" method="get" data-recent="{{ w.recent }}">
 {%- for (k, v) in kept %}
 <input type="hidden" name="{{ k }}" value="{{ v }}">
 {%- endfor %}

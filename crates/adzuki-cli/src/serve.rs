@@ -8,8 +8,9 @@ use adzuki_rava::{Rava, bind};
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// The ledger.
-    ledger: String,
+    /// The ledger, or several to switch between.
+    #[arg(required = true)]
+    ledgers: Vec<String>,
     /// The port on 127.0.0.1; 0 takes a free one.
     #[arg(long, default_value_t = 5080)]
     port: u16,
@@ -32,10 +33,12 @@ pub fn run(args: &Args) -> ExitCode {
             }
         },
     };
-    let ledger = crate::absolute(&args.ledger);
-    if !std::path::Path::new(&ledger).is_file() {
-        eprintln!("adzuki serve: {} is not a file", args.ledger);
-        return ExitCode::from(2);
+    let ledgers: Vec<String> = args.ledgers.iter().map(|l| crate::absolute(l)).collect();
+    for (path, named) in ledgers.iter().zip(&args.ledgers) {
+        if !std::path::Path::new(path).is_file() {
+            eprintln!("adzuki serve: {named} is not a file");
+            return ExitCode::from(2);
+        }
     }
     let lang = args
         .lang
@@ -49,7 +52,7 @@ pub fn run(args: &Args) -> ExitCode {
         }
     };
     println!("http://127.0.0.1:{}/", server.port());
-    server.run(Rava::new(&ledger, lang, move || {
+    server.run(Rava::new(&ledgers, lang, move || {
         today.unwrap_or_else(local_today)
     }));
     ExitCode::SUCCESS

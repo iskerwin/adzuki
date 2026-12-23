@@ -8,9 +8,13 @@
 <link rel="stylesheet" href="/static/rava.css">
 <script src="/static/rava.js" defer></script>
 </head>
-<body>
+<body data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}"{% if shell.reload %} data-reload{% endif %}>
 <header>
+{%- if shell.others.is_empty() %}
 <p class="ledger">{{ shell.title }}</p>
+{%- else %}
+<details class="ledger"><summary>{{ shell.title }}</summary>{% for (name, href) in shell.others %}<a href="{{ href }}">{{ name }}</a>{% endfor %}</details>
+{%- endif %}
 {%- for g in shell.nav %}
 <nav aria-label="{{ g.name }}">
 <p>{{ g.name }}</p>
@@ -22,7 +26,7 @@
 </header>
 <main>
 <form class="bar" action="{{ shell.path }}" method="get">
-<h1>{% for l in shell.above %}<a href="{{ l.href }}">{{ l.name }}</a>:<wbr>{% endfor %}{{ shell.heading }}</h1>
+<h1>{% for l in shell.above %}<a href="{{ l.href }}">{{ l.name }}</a>:<wbr>{% endfor %}{{ shell.heading }}{% if let Some(d) = shell.dot %} {% include "dot.html" %}{% endif %}</h1>
 {%- for (k, v) in shell.hidden %}
 <input type="hidden" name="{{ k }}" value="{{ v }}">
 {%- endfor %}

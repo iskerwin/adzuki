@@ -1,6 +1,6 @@
 # Rava (M5)
 
-Rava is adzuki's web interface, in place of Fava: `adzuki serve LEDGER` prints an address on this machine to open in a
+Rava is adzuki's web interface, in place of Fava: `adzuki serve LEDGER...` prints an address on this machine to open in a
 browser. It is its own design, not a copy of Fava's pages; the numbers on the pages they share are Fava's.
 
 ## Decisions
@@ -9,13 +9,13 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 |---|---|
 | Rendering | HTML made in Rust (`askama`, templates checked at build time, ledger text always escaped); small plain scripts add to it, and reading works without them. No JavaScript build |
 | Numbers | Rounded and grouped in Rust from exact decimals. A script never reads a number to show it (JavaScript has only floats); a chart may use floats for where things are drawn. Each number's exact value is in the HTML (`data-n`), which is what the oracle reads |
-| Server | `tiny_http`: synchronous, a few threads, like the language server; no async runtime. What the server must push (diagnostics while editing, the ledger changed) goes by server-sent events, what the browser sends by requests |
+| Server | `tiny_http`: synchronous, a few threads, like the language server; no async runtime. A visible page asks every three seconds whether the ledger changed; diagnostics while editing (M5c) go by server-sent events |
 | State | One `Db`, read again when a file it was read from changes, when an include would match other files (each request matches the patterns again), or when a documents folder changes; a page is made from an immutable load of it. The editor (M5c) gets a `Db` of its own, so unsaved text never changes a report |
 | Writes | None yet. From M5c: only `TextEdit`s from the edit API, refused when the file isn't as it was read |
 | Safety | 127.0.0.1 only; a request naming another host is refused, so another site's name can't be pointed at it; a strict content policy (nothing inline, nothing from elsewhere). Writes will also need a same-origin request with a token. Documents: only those the ledger names |
 | Incomplete ledgers | A ledger with an unread file shows which, and no numbers (deviation 21) |
 | Interface | Its URLs and HTML are Rava's own and may change; the versioned HTTP API is M8's |
-| Words | English and Chinese, from the browser's language or `--lang` |
+| Words | English and Chinese, from `--lang`, the ledger's `language` option or the browser's language |
 
 ## Steps
 
@@ -40,7 +40,7 @@ Each has its own Done-when; together they are M5's.
 | Charts on each | M5b | The three reports and the account pages have theirs, with the budgets on them |
 | Holdings | M5b, done | `adzuki-query`, over the filtered entries |
 | Commodities (prices) | M5b, done | The price map |
-| Documents, events, options | M5b, done; a document's preview beside the list is to do | The entries and options |
+| Documents, events, options | M5b, done; a document opens beside the list | The entries and options |
 | Statistics | M5b, done | `adzuki-report` |
 | Errors | M5b, done; a link to the source in M5c | `adzuki-diag` |
 | Query, with CSV and Excel downloads | M5b, done but for the shell's other commands (deviation 39) | `adzuki-query`, `adzuki-xlsx` |
@@ -48,10 +48,10 @@ Each has its own Done-when; together they are M5's.
 | Add entries, an entry's context, its source, upload and move a document | M5c | `adzuki-edit` |
 | Import | M5d | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
-| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b; treemaps and the charts of prices, events, holdings and query results and budgets are done, sunbursts to do | Trees, interval totals, budgets |
+| Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b; done but for income stacked by account | Trees, interval totals, budgets |
 | Export of the entries shown | M5b, done (deviation 41) | The printer |
-| Several ledgers and switching between them | M5b | `serve` takes one ledger |
-| Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts | M5b | The entries and options; the rest is to do |
+| Several ledgers and switching between them | M5b, done | `serve` takes one or more |
+| Up-to-date indicators, `collapse-pattern`, custom sidebar links with `/jump` and `/toggle`, upcoming events, keyboard shortcuts, `default-page`, `language`, `auto-reload` | M5b, done but for `collapse-pattern` (deviation 42) | The entries and options |
 | Opening the external editor, `insert-entry`, documents dropped on accounts and transactions | M5c | `adzuki-edit` |
 | Extensions (Python) | Not planned as they are; WASM plugins in M8 | |
 
@@ -100,6 +100,15 @@ Each has its own Done-when; together they are M5's.
 - **Budgets** are Fava's, spread by day. The income statement of a period lists each account with one: spent, allowed and
   left, those over it in red. The charts of expenses and of an account's changes have a line across each interval at what
   its budget allows, and the tables by interval have it under each amount.
+- **Around the pages** (`src/links.rs`, `static/rava.js`):
+  - *Several ledgers*: each under an address of its own (`/@NAME/`), the others in a menu under the title.
+  - *The sidebar's own links*, written for Fava's addresses, lead to the pages here; `/jump` and `/toggle` keep the
+    other filters. A link to an extension, or with a scheme other than HTTP, is left out.
+  - *A dot* beside an account with `fava-uptodate-indication` says whether its last check passed, or that it has had no
+    entry for `uptodate-indicator-grey-lookback-days`. The events link counts those within `upcoming-events` days.
+  - *Fava's keys* `g` and a letter for the pages, `f` and a letter for the filters, named in the tooltips.
+  - *A changed ledger* is announced by a button, or shown at once with `auto-reload`.
+  - *What a period's expenses or the assets are made of* is drawn as tiles or as rings, one per level of accounts.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example
@@ -115,5 +124,5 @@ Each has its own Done-when; together they are M5's.
   refused by both; altering any one kind of number it expects is noticed in every case that has one.
 - The real ledger (timing only): the lists 2 to 30 ms, the others 4 to 27 ms a page, 67 to 78 ms for the first, which loads the ledger.
 - In a browser (by hand with Playwright, not in CI): from a report to an account and on to its entries, the balance line
-  by pointer and by keys, the lists' buttons and pages, folding, picking an interval with the mouse and the keyboard, its
+  by pointer and by keys, the lists' buttons and pages, the keys, a ledger changed on disk, switching ledgers, tiles and rings, a text document beside the list (not a PDF), folding, picking an interval with the mouse and the keyboard, its
   link, the period before, the conversion's menu, and no sideways scrolling at 1440, 1000 and 390 pixels.

@@ -6,7 +6,7 @@
 <div class="grid{% if flow %} flow{% endif %}">
 {% include "stats.html" %}
 {%- if points.len() > 0 %}
-<div class="card chart" id="chart" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
+<div class="card chart" id="chart" data-tiles="{{ w.tiles }}" data-rings="{{ w.rings }}" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
 {%- for t in points %}
 <details class="figures"><summary>{{ w.figures }}{% if points.len() > 1 %} {{ t.currency }}{% endif %}</summary>
 <table class="points" data-kind="{{ t.kind }}" data-currency="{{ t.currency }}" data-interval="{{ t.interval }}"{% if t.booked %} data-booked{% endif %}>

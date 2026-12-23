@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use adzuki_core::data::Kind;
+use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
 use adzuki_report::budgets::Sums;
@@ -10,6 +10,7 @@ use adzuki_report::charts::{interval_points, net_worth_points};
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
 use adzuki_report::period::{DateRange, Interval};
+use adzuki_report::stats::Standing;
 use adzuki_report::tree::{TreeNode, is_under};
 use adzuki_report::{Filtered, NET_PROFIT, balance_sheet, income_statement, period, trial_balance};
 use askama::Template;
@@ -18,7 +19,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::url;
 use crate::words::{self, Words};
-use crate::{account, journal, lists, queries};
+use crate::{account, journal, links, lists, queries};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -88,6 +89,13 @@ pub struct Row {
     pub share: f64,
     /// The color of its bar: a category's place from 1, the accent (0) or grey.
     pub color: usize,
+    pub dot: Option<Dot>,
+}
+
+/// How an account that asks for it stands: a colored dot, and in words.
+pub struct Dot {
+    pub class: &'static str,
+    pub name: &'static str,
 }
 
 /// A root account: its name and total, and the accounts under it.
@@ -175,6 +183,13 @@ pub struct Choice {
 /// What is around every page: the navigation and the filters.
 pub struct Shell<'a> {
     pub title: &'a str,
+    /// The other ledgers served.
+    pub others: Vec<(String, String)>,
+    pub base: &'a str,
+    pub version: usize,
+    /// Whether a changed ledger is shown without asking.
+    pub reload: bool,
+    pub dot: Option<Dot>,
     pub heading: String,
     /// The accounts above the page's own.
     pub above: Vec<Link>,
@@ -319,7 +334,7 @@ impl Place {
         Report::at(path).map(Self::Report)
     }
 
-    fn path(&self) -> String {
+    pub fn path(&self) -> String {
         match self {
             Self::Report(r) => r.path().to_owned(),
             Self::Account(a) => account_path(a),
@@ -338,6 +353,9 @@ pub fn account_path(name: &str) -> String {
 
 /// What a request asks for: the filters every page keeps, and what one page shows of its own.
 pub struct Ask {
+    /// What the ledger's addresses begin with.
+    pub base: String,
+    pub today: Date,
     pub time: String,
     pub account: String,
     pub filter: String,
@@ -374,10 +392,12 @@ impl View {
 }
 
 impl Ask {
-    fn new(query: &str) -> Self {
+    fn new(query: &str, base: &str, today: Date) -> Self {
         let get = |k| url::get(query, k);
         let conversion = get("conversion");
         Self {
+            base: base.to_owned(),
+            today,
             time: get("time"),
             account: get("account"),
             filter: get("filter"),
@@ -414,7 +434,18 @@ impl Ask {
             ("interval", &self.interval),
         ];
         all.extend(own);
-        format!("{path}{}", url::query(&all))
+        format!("{}{path}{}", self.base, url::query(&all))
+    }
+
+    /// The filters every page keeps.
+    pub fn params(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("time", self.time.clone()),
+            ("account", self.account.clone()),
+            ("filter", self.filter.clone()),
+            ("conversion", self.conversion_asked().to_owned()),
+            ("interval", self.interval.clone()),
+        ]
     }
 
     /// The conversion, unless it is the usual one.
@@ -463,9 +494,25 @@ pub fn html(status: u16, page: &impl Template) -> Response {
     }
 }
 
-pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) -> Response {
+/// Where a ledger's pages are among the server's.
+pub struct Site<'a> {
+    pub base: &'a str,
+    /// The other ledgers' names and first pages.
+    pub others: Vec<(String, String)>,
+    /// Changes when the ledger does.
+    pub version: usize,
+}
+
+pub fn render(
+    book: &Book,
+    place: &Place,
+    query: &str,
+    lang: Lang,
+    today: Date,
+    site: Site,
+) -> Response {
     let w = words::of(lang);
-    let ask = Ask::new(query);
+    let ask = Ask::new(query, site.base, today);
     match place {
         Place::Document => {
             let name = url::get(query, "name");
@@ -522,10 +569,10 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
             name: t.name(w).to_owned(),
             href: ask.link(t.path(), &[]),
             current: tool == Some(*t),
-            count: if *t == Tool::Errors {
-                book.ledger.errors.len()
-            } else {
-                0
+            count: match t {
+                Tool::Errors => book.ledger.errors.len(),
+                Tool::Events => upcoming(book, today),
+                _ => 0,
             },
         };
         all.iter().map(link).collect()
@@ -586,7 +633,12 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
                 links: tools(&[Tool::Query, Tool::Options, Tool::Errors]),
             },
         ],
-        path: path.clone(),
+        path: format!("{}{path}", ask.base),
+        others: site.others,
+        base: site.base,
+        version: site.version,
+        reload: book.fava.auto_reload,
+        dot: None,
         hidden,
         conversions: if tool.is_some() {
             Vec::new()
@@ -611,6 +663,16 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
         account: ask.account.clone(),
         filter: ask.filter.clone(),
     };
+    let own_links = links::sidebar(&book.links, &ask, place);
+    if !own_links.is_empty() {
+        shell.nav.push(Group {
+            name: w.links,
+            links: own_links,
+        });
+    }
+    if let Place::Account(a) = place {
+        shell.dot = Rows::plain(book, w, &ask).dot(a);
+    }
     let filtered_at = |time: &str| filtered(book, time, &ask.account, &ask.filter, w, today);
     let mut status = 200;
     // an incomplete ledger's totals are wrong: none is shown (deviation 21)
@@ -678,6 +740,16 @@ pub fn render(book: &Book, place: &Place, query: &str, lang: Lang, today: Date) 
             Response::text(404, "Not found")
         }
     }
+}
+
+/// How many events the next days have.
+fn upcoming(book: &Book, today: Date) -> usize {
+    let days = |d: Date| d.ordinal() - today.ordinal();
+    let soon = |d: &&std::sync::Arc<Directive>| {
+        matches!(d.kind, Kind::Event { .. })
+            && (0..i64::from(book.fava.upcoming_events)).contains(&days(d.date))
+    };
+    book.ledger.directives.iter().filter(soon).count()
 }
 
 /// The entries the page is about, or what is wrong with what was asked.
@@ -1076,6 +1148,22 @@ impl<'a> Rows<'a> {
         known.then(|| self.ask.to_account(account))
     }
 
+    pub fn dot(&self, account: &str) -> Option<Dot> {
+        let (standing, last) = self.book.standing.get(account)?;
+        let days = last.map(|d| self.ask.today.ordinal() - d.ordinal());
+        let w = self.w;
+        let (class, name) = if days.is_some_and(|n| n > self.book.fava.lookback_days.into()) {
+            ("late", w.out_of_date)
+        } else {
+            match standing {
+                Standing::Passed => ("good", w.passed),
+                Standing::Failed => ("bad", w.failed),
+                Standing::Unchecked => ("open", w.unchecked),
+            }
+        };
+        Some(Dot { class, name })
+    }
+
     fn root_name(&self, account: &str) -> String {
         let names = self.book.ledger.options.root_names();
         let w = self.w;
@@ -1180,6 +1268,7 @@ impl<'a> Rows<'a> {
             cells,
             share: 0.0,
             color: 0,
+            dot: self.dot(&n.account).filter(|_| !own),
             account: n.account.clone(),
         }
     }

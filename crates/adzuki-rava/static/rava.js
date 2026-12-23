@@ -40,6 +40,48 @@ const form = document.querySelector(".bar");
 form.querySelector("button").classList.add("quiet");
 form.addEventListener("change", () => form.requestSubmit());
 
+// Fava's keys: `g` and a letter goes to a page, `f` and a letter to a filter
+const PAGES = {
+  "income-statement": "i", "balance-sheet": "b", "trial-balance": "t", journal: "j", query: "q", holdings: "h",
+  prices: "c", documents: "d", events: "e", statistics: "s", options: "o", errors: "x",
+};
+const FIELDS = { t: "time", a: "account", f: "filter" };
+const places = new Map();
+for (const a of document.querySelectorAll("nav a")) {
+  const key = PAGES[a.pathname.split("/").at(-2)];
+  if (!key || places.has(key) || a.origin !== location.origin) continue;
+  places.set(key, a);
+  a.title = `g ${key}`;
+}
+for (const [key, name] of Object.entries(FIELDS)) {
+  if (form.elements[name]?.type === "text") form.elements[name].title ||= `f ${key}`;
+}
+let before = "";
+document.addEventListener("keydown", (e) => {
+  const first = before;
+  before = "";
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
+  if (first === "g") places.get(e.key)?.click();
+  else if (first === "f" && form.elements[FIELDS[e.key]]) {
+    e.preventDefault();
+    form.elements[FIELDS[e.key]].focus();
+  } else before = e.key;
+});
+
+// a ledger changed on disk is shown when asked, or by itself if it says so
+const { base, version, changed } = document.body.dataset;
+const look = setInterval(async () => {
+  if (document.hidden) return;
+  const now = await fetch(`${base}/version`).then((r) => (r.ok ? r.text() : version), () => version);
+  if (now === version) return;
+  clearInterval(look);
+  if ("reload" in document.body.dataset) return location.reload();
+  const button = html("button", "changed", changed);
+  button.type = "button";
+  button.addEventListener("click", () => location.reload());
+  document.body.append(button);
+}, 3000);
+
 // ── the journal ──
 
 const html = (tag, cls = "", ...kids) => {
@@ -316,6 +358,46 @@ function leaves(root, currency) {
     top.n += item.n;
   }
   return tops;
+}
+// the same accounts as rings, those at the top innermost, each arc as long as what it holds
+function drawRings(root, currency, w, h) {
+  const top = { n: 0, kids: [], account: root }, path = [top];
+  for (const row of document.querySelectorAll(`.tree[data-root="${CSS.escape(root)}"] tbody tr`)) {
+    const depth = Number(row.dataset.depth), n = [...row.querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
+    const parent = "parent" in row.dataset;
+    const held = !parent && n ? Math.max(0, Number(n.dataset.n)) : 0;
+    const node = { n: held, kids: [], account: row.dataset.account, text: n?.textContent ?? "", cls: row.querySelector("rect").getAttribute("class"), href: row.querySelector("a")?.href };
+    path.length = depth + 1;
+    path[depth]?.kids.push(node);
+    path.forEach((p) => { p.n += held; });
+    path.push(node);
+  }
+  const out = svg("svg", { width: w, height: h, viewBox: `${-w / 2} ${-h / 2} ${w} ${h}` });
+  const deep = (n) => 1 + Math.max(0, ...n.kids.filter((k) => k.n > 0).map(deep));
+  const rings = deep(top) - 1, size = Math.min(w, h) / 2 - 2, hole = size * 0.32, thick = (size - hole) / Math.max(1, rings);
+  const at = (r, a) => `${r * Math.sin(a)},${-r * Math.cos(a)}`;
+  const draw = (node, from, to, ring) => {
+    let a = from;
+    for (const k of node.kids.filter((x) => x.n > 0).sort((x, y) => y.n - x.n)) {
+      // a whole circle has no two ends to draw an arc between
+      const b = a + Math.min((k.n / node.n) * (to - from), Math.PI * 2 - 1e-4), big = b - a > Math.PI ? 1 : 0;
+      const r = hole + ring * thick, s = r + thick - 1;
+      const arc = svg("path", { d: `M${at(r, a)}L${at(s, a)}A${s},${s} 0 ${big} 1 ${at(s, b)}L${at(r, b)}A${r},${r} 0 ${big} 0 ${at(r, a)}Z`, class: `tile ring ${k.cls}`, role: "img", "aria-label": `${k.account} ${k.text}` });
+      arc.addEventListener("pointermove", (e) => showTip(k.account, [["", "", k.text]], e.clientX, e.clientY));
+      arc.addEventListener("pointerleave", hideTip);
+      if (k.href) arc.addEventListener("click", () => { location.href = k.href; });
+      out.append(arc);
+      const name = k.account.split(":").at(-1), middle = (a + b) / 2, c = r + thick / 2;
+      if ((b - a) * c > 16 && thick > name.length * 7 + 6) {
+        const turn = (middle * 180) / Math.PI - 90;
+        out.append(svg("text", { transform: `rotate(${turn}) translate(${c},0)${turn > 90 ? " rotate(180)" : ""}`, y: 4, "text-anchor": "middle", class: "on-tile" }, name));
+      }
+      draw(k, a, b, ring + 1);
+      a = b;
+    }
+  };
+  draw(top, 0, Math.PI * 2, 0);
+  return out;
 }
 function drawTiles(tops, w, h) {
   const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
@@ -601,14 +683,23 @@ function start(all) {
   const pick = (i) => { picked = picked === i ? null : i; again(); };
   const chart = plot((w, h) => {
     if (!flow) return drawLine(d, w, h);
-    if (view === 2) return drawTiles(leaves(expensesRoot(), d.currency), w, h);
+    if (view === 2) return shape(w, h);
     return (view ? drawStack : drawFlow)(d, w, h, picked, pick);
   });
-  const makeup = plot((w, h) => drawTiles(leaves(document.querySelector(".tree").dataset.root, d.currency), w, h));
+  // the makeup of the first section, as tiles or as rings, whichever was chosen last
+  let rings = localStorage.getItem("rava-makeup") === "rings";
+  const shape = (w, h) => (rings ? drawRings(expensesRoot(), d.currency, w, h) : drawTiles(leaves(expensesRoot(), d.currency), w, h));
+  const shapes = tabs([text.tiles, text.rings], Number(rings), (i) => {
+    rings = i === 1;
+    localStorage.setItem("rava-makeup", rings ? "rings" : "tiles");
+    again();
+  });
+  const makeup = plot(shape);
 
   function again() {
     legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : d.columns.slice(3)).map((c) => html("span", "", swatch(c.cls), c.name)) : []),
       ...(flow && view < 2 && d.points.some((p) => p.budgets.get("")?.n) ? [html("span", "", swatch("limit"), d.points[0].budgets.get("").name)] : []));
+    if (flow) shapes.hidden = view !== 2;
     chart.again();
     if (flow) rank();
     else makeup.again();
@@ -638,9 +729,10 @@ function start(all) {
   if (flow) tools.append(tabs([text.flow, text.category, text.makeup], 0, (i) => { view = i; if (i === 2) picked = null; again(); }));
   else tools.append(html("h2", "", text.worth));
   if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
+  if (flow) tools.append(shapes);
   tools.append(legend);
   if (!flow) {
-    side.append(html("div", "tools", html("h2", "", side.dataset.makeup)), makeup.box);
+    side.append(html("div", "tools", html("h2", "", side.dataset.makeup), shapes), makeup.box);
     side.hidden = !leaves(document.querySelector(".tree")?.dataset.root ?? "", d.currency).some((t) => t.n);
   }
   card.prepend(tools, chart.box);
@@ -648,6 +740,25 @@ function start(all) {
 }
 function expensesRoot() {
   return document.querySelector(".tree").dataset.root;
+}
+
+// a document opens beside the list
+const list = document.querySelector("[data-preview]");
+if (list) {
+  const pane = html("div", "card preview"), title = html("h2"), frame = html("iframe"), close = html("button", "", list.dataset.preview);
+  close.type = "button";
+  close.addEventListener("click", () => { pane.remove(); list.classList.add("whole"); });
+  pane.append(html("div", "tools", title, close), frame);
+  list.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href*="/document/"]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(a.textContent) || innerWidth < 900) return;
+    e.preventDefault();
+    title.textContent = a.textContent;
+    frame.title = a.textContent;
+    frame.src = a.href;
+    list.classList.remove("whole");
+    list.after(pane);
+  });
 }
 
 if (card?.dataset.draw) {

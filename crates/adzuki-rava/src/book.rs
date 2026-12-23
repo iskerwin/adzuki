@@ -10,8 +10,10 @@ use adzuki_core::data::Kind;
 use adzuki_core::path;
 use adzuki_engine::{Db, FileSource, FsSource, Parsed, SourceError, Stage, WalkDir};
 use adzuki_report::options::FavaOptions;
+use adzuki_report::stats::{Standing, account_states};
 use adzuki_syntax::options::OptValue;
 
+use crate::links;
 use crate::money::Precisions;
 
 pub struct Book {
@@ -30,6 +32,10 @@ pub struct Book {
     pub title: String,
     /// The documents: each one's account and its file's whole path. Only these files are served.
     pub documents: Vec<(String, String)>,
+    /// The sidebar's own links.
+    pub links: Vec<(String, String)>,
+    /// How the accounts that ask for it stand (`fava-uptodate-indication`), and the day of each one's last entry.
+    pub standing: HashMap<String, (Standing, Option<Date>)>,
 }
 
 impl Book {
@@ -75,6 +81,11 @@ impl Book {
                     } => Some((account.clone(), filename.clone())),
                     _ => None,
                 })
+                .collect(),
+            links: links::given(ledger.directives.iter().map(|d| &**d)),
+            standing: account_states(&ledger, Date::today_utc())
+                .into_iter()
+                .filter_map(|s| Some((s.account, (s.standing?, s.last))))
                 .collect(),
             known: known(&ledger, &accounts),
             accounts,
@@ -199,6 +210,8 @@ pub struct Shelf {
     includes: Matches,
     seen: Vec<(PathBuf, Stamp)>,
     stale: bool,
+    /// How many times it was read.
+    version: usize,
 }
 
 impl Shelf {
@@ -210,6 +223,7 @@ impl Shelf {
             includes,
             seen: Vec::new(),
             stale: true,
+            version: 0,
         }
     }
 
@@ -230,7 +244,7 @@ impl Shelf {
             self.db.refresh_all();
             let ledger = self.db.load(Stage::Full).ledger;
             self.stale = false;
-            self.seen = watched(&ledger, self.db.root())
+            let seen: Vec<_> = watched(&ledger, self.db.root())
                 .into_iter()
                 .map(|p| {
                     let s = stamp(&p);
@@ -239,9 +253,18 @@ impl Shelf {
                     (p, s)
                 })
                 .collect();
+            // read again only because it was so new, it is still the same
+            self.version += usize::from(seen != self.seen);
+            self.seen = seen;
             self.book = Some(Arc::new(Book::new(ledger)));
         }
         self.book.as_ref().expect("just loaded")
+    }
+
+    /// A number that changes when the ledger does.
+    pub fn version(&mut self) -> usize {
+        self.current();
+        self.version
     }
 }
 

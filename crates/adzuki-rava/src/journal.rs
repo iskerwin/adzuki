@@ -367,7 +367,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
             marks(tags, links);
             (e.flag, e.group) = (w.k_document.to_owned(), "documents");
             e.accounts = vec![to(account)];
-            e.file = Some(document_href(filename));
+            e.file = Some(document_href(&rows.ask.base, filename));
             filename
                 .rsplit('/')
                 .next()
@@ -462,7 +462,7 @@ fn metadata(rows: &Rows, m: &Meta, file: &str, accounts: &[&str]) -> Vec<(String
                     Some(text.clone())
                 } else if matches!(v, MetaValue::Str(_)) && k.starts_with("document") {
                     let found = rows.book.document(&text, file, accounts);
-                    found.map(document_href)
+                    found.map(|f| document_href(&rows.ask.base, f))
                 } else {
                     None
                 },

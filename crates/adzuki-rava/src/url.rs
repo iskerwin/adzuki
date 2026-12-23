@@ -46,6 +46,13 @@ pub fn get(query: &str, name: &str) -> String {
         .map_or(String::new(), |(_, v)| decode(v))
 }
 
+/// Every parameter, in order.
+pub fn all(query: &str) -> Vec<(String, String)> {
+    let parts = query.split('&').filter(|p| !p.is_empty());
+    let parts = parts.map(|p| p.split_once('=').unwrap_or((p, "")));
+    parts.map(|(k, v)| (decode(k), decode(v))).collect()
+}
+
 /// `?a=1&b=2` of the parameters with a value; nothing without any.
 pub fn query(params: &[(&str, &str)]) -> String {
     let v: Vec<String> = params

@@ -146,6 +146,12 @@ pub struct Words {
     pub budget: &'static str,
     pub left: &'static str,
     pub export: &'static str,
+    pub links: &'static str,
+    pub tiles: &'static str,
+    pub rings: &'static str,
+    pub close: &'static str,
+    pub changed: &'static str,
+    pub out_of_date: &'static str,
 }
 
 impl Words {
@@ -311,6 +317,12 @@ static EN: Words = Words {
     budget: "Budget",
     left: "Left",
     export: "Export",
+    links: "Links",
+    tiles: "Tiles",
+    rings: "Rings",
+    close: "Close",
+    changed: "The ledger has changed: show it",
+    out_of_date: "No entry for a while",
 };
 
 static ZH: Words = Words {
@@ -456,12 +468,27 @@ static ZH: Words = Words {
     budget: "预算",
     left: "剩余",
     export: "导出",
+    links: "链接",
+    tiles: "方块",
+    rings: "圆环",
+    close: "关闭",
+    changed: "账本有改动，点此刷新",
+    out_of_date: "很久没有记账",
 };
 
 pub fn of(lang: Lang) -> &'static Words {
     match lang {
         Lang::En => &EN,
         Lang::Zh => &ZH,
+    }
+}
+
+/// The language a ledger's `language` option names, if it is one of ours.
+pub fn named(option: &str) -> Option<Lang> {
+    match option.get(..2)? {
+        "zh" => Some(Lang::Zh),
+        "en" => Some(Lang::En),
+        _ => None,
     }
 }
 

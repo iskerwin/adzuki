@@ -108,6 +108,48 @@ nav a:hover {
   background: var(--hover);
 }
 
+details.ledger summary {
+  font-size: inherit;
+}
+
+details.ledger a {
+  display: block;
+  padding: 6px 0 0 14px;
+  font-weight: 400;
+}
+
+/* events to come are no error */
+nav a[href*="/events/"] b {
+  color: var(--muted);
+}
+
+/* how an account stands */
+[class^="dot-"] {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--other);
+}
+
+.dot-good { background: var(--good); }
+.dot-bad { background: var(--bad); }
+.dot-open { background: var(--c4); }
+
+.changed {
+  position: fixed;
+  z-index: 9;
+  right: 20px;
+  bottom: 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--accent);
+}
+
 nav b {
   float: right;
   margin-left: 6px;
@@ -995,6 +1037,31 @@ main a:hover {
 
 .plot .tile {
   fill: color-mix(in srgb, var(--c) 26%, var(--paper));
+}
+
+.plot .ring {
+  stroke: var(--paper);
+  cursor: pointer;
+}
+
+[data-preview]:not(.whole),
+.preview {
+  grid-column: span 6;
+}
+
+.preview {
+  position: sticky;
+  top: 64px;
+  height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+}
+
+.preview iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
 }
 
 .plot text.on-tile {

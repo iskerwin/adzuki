@@ -151,8 +151,8 @@ struct Tables<'a> {
     to_check: String,
 }
 
-pub fn document_href(filename: &str) -> String {
-    format!("/document/{}", url::query(&[("name", filename)]))
+pub fn document_href(base: &str, filename: &str) -> String {
+    format!("{base}/document/{}", url::query(&[("name", filename)]))
 }
 
 pub fn documents(
@@ -182,7 +182,7 @@ pub fn documents(
                 filename,
                 vec![
                     Cell::text(d.date.to_string()),
-                    Cell::link(name, Some(document_href(filename))),
+                    Cell::link(name, Some(document_href(&asked.ask.base, filename))),
                     Cell::link(account, links.href(account)),
                     Cell::text(marks.join(" ")),
                 ],
