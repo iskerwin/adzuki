@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="{{ w.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ heading }} · {{ title }}</title>
+<link rel="stylesheet" href="/static/rava.css">
+<script src="/static/rava.js" defer></script>
+</head>
+<body>
+<header>
+<p class="ledger">{{ title }}</p>
+<nav aria-label="{{ w.reports }}">
+{%- for l in nav %}
+<a href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}</a>
+{%- endfor %}
+</nav>
+{%- if errors > 0 %}
+<p class="errors">{{ errors }} {{ w.errors }}</p>
+{%- endif %}
+</header>
+<main>
+<div class="top">
+<h1>{{ heading }}</h1>
+{%- if let Some(r) = range %}
+<p class="range">{{ r }}</p>
+{%- endif %}
+<form action="{{ path }}" method="get">
+<input name="time" value="{{ time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}" list="times" autocomplete="off" spellcheck="false">
+<input name="account" value="{{ account }}" placeholder="{{ w.account }}" aria-label="{{ w.account }}" list="accounts" autocomplete="off" spellcheck="false">
+<input name="filter" value="{{ filter }}" placeholder="{{ w.filter }}" aria-label="{{ w.filter }}" autocomplete="off" spellcheck="false">
+<select name="conversion" aria-label="{{ w.conversion }}">
+{%- for c in conversions %}
+<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
+{%- endfor %}
+</select>
+<button>{{ w.apply }}</button>
+<datalist id="times">{% for y in years %}<option value="{{ y }}"></option>{% endfor %}</datalist>
+<datalist id="accounts">{% for a in accounts %}<option value="{{ a }}"></option>{% endfor %}</datalist>
+</form>
+</div>
+{%- if unread.len() > 0 %}
+<div class="problem" role="alert">
+<p>{{ w.incomplete }}</p>
+<ul>
+{%- for p in unread %}
+<li>{{ p }}</li>
+{%- endfor %}
+</ul>
+</div>
+{%- else if let Some(p) = problem %}
+<p class="problem" role="alert">{{ p }}</p>
+{%- else if columns.is_empty() %}
+<p class="nothing">{{ w.nothing }}</p>
+{%- else %}
+<div class="sheet{% if columns.len() > 1 %} two{% endif %}">
+{%- for column in columns %}
+<div class="column">
+<table>
+<thead><tr><td></td>{% for c in currencies %}<th scope="col">{{ c }}</th>{% endfor %}{% if other %}<th scope="col">{{ w.other }}</th>{% endif %}</tr></thead>
+{%- for t in column %}
+<tbody>
+{%- for r in t.rows %}
+{% include "row.html" %}
+{%- endfor %}
+</tbody>
+{%- endfor %}
+</table>
+</div>
+{%- endfor %}
+</div>
+{%- endif %}
+</main>
+</body>
+</html>

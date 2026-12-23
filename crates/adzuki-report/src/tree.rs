@@ -102,13 +102,22 @@ impl Tree {
         self.nodes.get(name).unwrap_or(&EMPTY)
     }
 
-    /// The account's subtree as JSON (`serialise`): its balances converted, its children sorted by name.
-    pub fn json(&self, name: &str, view: &View) -> String {
+    /// The account's subtree as shown (`serialise`): its balances converted, its children sorted by name.
+    pub fn subtree(&self, name: &str, view: &View) -> TreeNode {
         let n = self.node(name);
         let mut children: Vec<&String> = n.children.iter().collect();
         children.sort();
-        let children: Vec<String> = children.iter().map(|c| self.json(c, view)).collect();
-        view.node_json(name, n, &children)
+        let at_cost = |b: &Balance| Conversion::AtCost.apply(b, view.prices, None);
+        TreeNode {
+            account: name.to_owned(),
+            balance: view.totals(&n.balance),
+            balance_children: view.totals(&n.balance_children),
+            cost: view
+                .with_cost
+                .then(|| (at_cost(&n.balance), at_cost(&n.balance_children))),
+            children: children.iter().map(|c| self.subtree(c, view)).collect(),
+            has_txns: n.has_txns,
+        }
     }
 
     /// `cap`: the period closed into Equity, as Fava's balance sheet shows it. Conversions are booked to the current
@@ -134,8 +143,8 @@ impl Tree {
         self.insert(&earnings, &b);
     }
 
-    /// `net_profit`: Income and Expenses summed into one account of its own, as JSON.
-    pub fn net_profit(&self, options: &Options, name: &str, view: &View) -> String {
+    /// `net_profit`: Income and Expenses summed into one account of its own.
+    pub fn net_profit(&self, options: &Options, name: &str, view: &View) -> TreeNode {
         let [_, _, _, income, expenses] = options.root_names();
         let mut sum = self.node(income).balance_children.clone();
         sum.add_counter(&self.node(expenses).balance_children);
@@ -144,7 +153,7 @@ impl Tree {
         };
         t.make("");
         t.insert(name, &sum);
-        t.json(name, view)
+        t.subtree(name, view)
     }
 
     /// The account's own balance in units, in Fava's order.
@@ -157,7 +166,13 @@ impl Tree {
         let sorted: BTreeMap<&String, &Node> = self.nodes.iter().collect();
         let items: Vec<String> = sorted
             .iter()
-            .map(|(a, n)| format!("{}:{}", json_string(a), view.totals(&n.balance)))
+            .map(|(a, n)| {
+                format!(
+                    "{}:{}",
+                    json_string(a),
+                    totals_json(&view.totals(&n.balance))
+                )
+            })
             .collect();
         format!("{{{}}}", items.join(","))
     }
@@ -173,29 +188,43 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
-    fn totals(&self, b: &Balance) -> String {
-        totals_json(&self.conversion.apply(b, self.prices, self.date))
+    fn totals(&self, b: &Balance) -> Totals {
+        self.conversion.apply(b, self.prices, self.date)
     }
+}
 
-    fn node_json(&self, name: &str, n: &Node, children: &[String]) -> String {
-        let cost = if self.with_cost {
-            let at_cost =
-                |b: &Balance| totals_json(&Conversion::AtCost.apply(b, self.prices, None));
+/// An account as a tree report shows it.
+#[derive(Clone, Debug)]
+pub struct TreeNode {
+    pub account: String,
+    /// The account's own balance.
+    pub balance: Totals,
+    /// Its balance with its subaccounts'.
+    pub balance_children: Totals,
+    /// Both at cost, when the view asks for it.
+    pub cost: Option<(Totals, Totals)>,
+    /// Sorted by name.
+    pub children: Vec<TreeNode>,
+    pub has_txns: bool,
+}
+
+impl TreeNode {
+    pub fn json(&self) -> String {
+        let cost = self.cost.as_ref().map_or(String::new(), |(own, all)| {
             format!(
                 ",\"cost\":{},\"cost_children\":{}",
-                at_cost(&n.balance),
-                at_cost(&n.balance_children)
+                totals_json(own),
+                totals_json(all)
             )
-        } else {
-            String::new()
-        };
+        });
+        let children: Vec<String> = self.children.iter().map(Self::json).collect();
         format!(
             "{{\"account\":{},\"balance\":{},\"balance_children\":{},\"children\":[{}],\"has_txns\":{}{cost}}}",
-            json_string(name),
-            self.totals(&n.balance),
-            self.totals(&n.balance_children),
+            json_string(&self.account),
+            totals_json(&self.balance),
+            totals_json(&self.balance_children),
             children.join(","),
-            n.has_txns
+            self.has_txns
         )
     }
 }

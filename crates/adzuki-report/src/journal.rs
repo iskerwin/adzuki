@@ -9,7 +9,7 @@ use crate::inventory::{Balance, Conversion};
 use crate::tree::totals_json;
 
 /// The accounts an entry names when it has no postings (`get_entry_accounts`).
-fn accounts(d: &Directive) -> Vec<&str> {
+pub(crate) fn accounts(d: &Directive) -> Vec<&str> {
     match &d.kind {
         Kind::Custom { values, .. } => values
             .iter()

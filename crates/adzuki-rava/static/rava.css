@@ -1,0 +1,416 @@
+:root {
+  color-scheme: light dark;
+  --back: #f6f6f5;
+  --paper: #ffffff;
+  --text: #1f1e1c;
+  --second: #5f5d59;
+  --muted: #75726d;
+  --line: rgb(31 30 28 / 0.1);
+  --field: rgb(31 30 28 / 0.32);
+  --hover: #f3f2f0;
+  --bean: #8a2f3b;
+  --on-bean: #ffffff;
+  --good: #2c6b45;
+  --bad: #a4372f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #161615;
+    --paper: #1e1e1c;
+    --text: #eceae6;
+    --second: #aeaba5;
+    --muted: #918e88;
+    --line: rgb(236 234 230 / 0.1);
+    --field: rgb(236 234 230 / 0.34);
+    --hover: #272725;
+    --bean: #e39aa3;
+    --on-bean: #2a1216;
+    --good: #86c49c;
+    --bad: #ec9a92;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  background: var(--back);
+  color: var(--text);
+  font: 14px/20px -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--bean);
+  outline-offset: 1px;
+}
+
+header {
+  padding: 24px 12px;
+  border-right: 1px solid var(--line);
+}
+
+.ledger {
+  padding: 0 12px 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+nav a {
+  display: block;
+  margin-bottom: 2px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--second);
+  text-decoration: none;
+}
+
+nav a:hover {
+  background: var(--hover);
+}
+
+nav a[aria-current] {
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.errors {
+  padding: 20px 12px 0;
+  color: var(--bad);
+  font-size: 13px;
+}
+
+main {
+  width: 100%;
+  max-width: 1440px;
+  padding: 24px 32px 48px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+}
+
+h1 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.range {
+  color: var(--second);
+  font-variant-numeric: tabular-nums;
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+input,
+select,
+button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+
+input {
+  width: 152px;
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+button {
+  border-color: transparent;
+  background: var(--bean);
+  color: var(--on-bean);
+  cursor: pointer;
+}
+
+.problem,
+.nothing {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.problem {
+  color: var(--bad);
+}
+
+.problem ul {
+  padding: 8px 0 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.sheet {
+  display: grid;
+  gap: 0 40px;
+  padding: 12px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.sheet.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.column {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+thead th,
+thead td {
+  height: 32px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+tbody + tbody::before {
+  content: "";
+  display: block;
+  height: 16px;
+}
+
+th[scope="col"],
+tbody td {
+  width: 128px;
+  padding: 0 0 0 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+tbody th {
+  padding: 4px 0;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+tbody tr:hover {
+  background: var(--hover);
+}
+
+tbody th,
+tbody td {
+  vertical-align: top;
+}
+
+tbody td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.n,
+.gain {
+  display: block;
+}
+
+.n i {
+  color: var(--muted);
+  font-style: normal;
+}
+
+.gain {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.d0 {
+  font-weight: 600;
+}
+
+.d0 th {
+  font-weight: 600;
+}
+
+/* 20px of the first column are the fold button's */
+tbody th {
+  position: relative;
+  padding-left: 20px;
+}
+
+.d1 th { padding-left: 36px; }
+.d2 th { padding-left: 52px; }
+.d3 th { padding-left: 68px; }
+.d4 th { padding-left: 84px; }
+.d5 th { padding-left: 100px; }
+.d6 th { padding-left: 116px; }
+.d7 th { padding-left: 132px; }
+.d8 th { padding-left: 148px; }
+
+.own th {
+  color: var(--muted);
+}
+
+th button {
+  position: absolute;
+  top: 2px;
+  width: 24px;
+  height: 24px;
+  margin-left: -24px;
+  padding: 0;
+  background: none;
+}
+
+th button::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 8px auto;
+  border: solid var(--second);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+th button[aria-expanded="false"]::before {
+  transform: translateX(-1px) rotate(-45deg);
+}
+
+/* the accountant's rules: one above a total, two below it */
+tr[data-total] > * {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-top: 1px solid var(--text);
+  border-bottom: 3px double var(--text);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+tr[data-total]:hover {
+  background: none;
+}
+
+@media (max-width: 1100px) {
+  .sheet.two {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+
+  form {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  body {
+    display: block;
+  }
+
+  header {
+    padding: 16px 16px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ledger {
+    padding: 0 0 8px;
+  }
+
+  nav {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  nav a {
+    flex: none;
+  }
+
+  .errors {
+    padding: 8px 0;
+  }
+
+  main {
+    padding: 16px;
+  }
+
+  form {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  input,
+  select {
+    width: 100%;
+  }
+
+  form button {
+    grid-column: 1 / -1;
+    height: 40px;
+  }
+
+  /* smaller text makes iOS zoom in on a field */
+  input,
+  select {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .sheet {
+    padding: 8px 12px 16px;
+  }
+
+  th[scope="col"],
+  tbody td {
+    width: auto;
+    padding-left: 12px;
+  }
+}
+
+@media print {
+  header,
+  form,
+  th button {
+    display: none;
+  }
+
+  body {
+    display: block;
+    background: none;
+  }
+
+  .sheet {
+    border: 0;
+    padding: 0;
+  }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "adzuki-rava"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Rava: the web interface (`adzuki serve`), its pages rendered over the engine and the reports (docs/rava.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-engine.workspace = true
+adzuki-diag.workspace = true
+adzuki-query.workspace = true
+adzuki-report.workspace = true
+adzuki-syntax.workspace = true
+askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
+tiny_http = { version = "0.12.0", default-features = false }

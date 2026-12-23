@@ -1,0 +1,185 @@
+//! The ledger as the pages read it, loaded again when a file it reads changes on disk.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
+
+use adzuki_core::Date;
+use adzuki_core::data::Kind;
+use adzuki_engine::{Db, FileSource, FsSource, Parsed, SourceError, Stage, WalkDir};
+use adzuki_report::options::FavaOptions;
+use adzuki_syntax::options::OptValue;
+
+use crate::money::Precisions;
+
+pub struct Book {
+    pub ledger: Parsed,
+    pub fava: FavaOptions,
+    pub precisions: Precisions,
+    /// Every account opened or closed.
+    pub accounts: BTreeSet<String>,
+    pub closed: HashMap<String, Date>,
+    pub operating_currencies: Vec<String>,
+    pub title: String,
+}
+
+impl Book {
+    fn new(ledger: Parsed) -> Self {
+        let mut accounts = BTreeSet::new();
+        let mut closed = HashMap::new();
+        for d in &ledger.directives {
+            match &d.kind {
+                Kind::Open { account, .. } => {
+                    accounts.insert(account.clone());
+                }
+                Kind::Close { account } => {
+                    accounts.insert(account.clone());
+                    closed.insert(account.clone(), d.date);
+                }
+                _ => {}
+            }
+        }
+        let operating_currencies = match ledger.options.get("operating_currency") {
+            Some(OptValue::List(v)) => v
+                .iter()
+                .filter_map(|c| match c {
+                    OptValue::Str(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        Self {
+            fava: FavaOptions::new(ledger.directives.iter().map(|d| &**d)),
+            precisions: Precisions::new(&ledger),
+            title: ledger
+                .options
+                .str("title")
+                .unwrap_or("Beancount")
+                .to_owned(),
+            accounts,
+            closed,
+            operating_currencies,
+            ledger,
+        }
+    }
+
+    /// The years with a transaction, the last first.
+    pub fn years(&self) -> Vec<u16> {
+        let years: BTreeSet<u16> = self
+            .ledger
+            .directives
+            .iter()
+            .filter(|d| matches!(d.kind, Kind::Transaction { .. }))
+            .map(|d| d.date.year)
+            .collect();
+        years.into_iter().rev().collect()
+    }
+}
+
+/// When a path last changed and its size; `None` when it isn't there, or may have changed while it was read.
+type Stamp = Option<(SystemTime, u64)>;
+
+fn stamp(p: &Path) -> Stamp {
+    let m = std::fs::metadata(p).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+/// What each include pattern matched at the last load.
+type Matches = Arc<Mutex<BTreeMap<String, Vec<String>>>>;
+
+/// The local disk, noting the patterns the engine asks for.
+struct Noted(Matches);
+
+impl FileSource for Noted {
+    fn read(&self, path: &str) -> Result<String, SourceError> {
+        FsSource.read(path)
+    }
+    fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
+        let found = FsSource.glob(pattern);
+        let paths = found.clone().unwrap_or_default();
+        lock(&self.0).insert(pattern.to_owned(), paths);
+        found
+    }
+    fn exists(&self, path: &str) -> bool {
+        FsSource.exists(path)
+    }
+    fn walk(&self, top: &str) -> Result<Vec<WalkDir>, SourceError> {
+        FsSource.walk(top)
+    }
+}
+
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub struct Shelf {
+    db: Db<Noted>,
+    book: Option<Arc<Book>>,
+    includes: Matches,
+    seen: Vec<(PathBuf, Stamp)>,
+    stale: bool,
+}
+
+impl Shelf {
+    pub fn new(root: &str) -> Self {
+        let includes = Matches::default();
+        Self {
+            db: Db::new(root, Noted(Arc::clone(&includes))),
+            book: None,
+            includes,
+            seen: Vec::new(),
+            stale: true,
+        }
+    }
+
+    /// The ledger as the disk has it now: read again when a file it was read from changed, when an include would
+    /// match other files, or when a documents folder changed.
+    pub fn current(&mut self) -> &Arc<Book> {
+        self.stale = self.stale
+            || self.seen.iter().any(|(p, s)| stamp(p) != *s)
+            || lock(&self.includes)
+                .iter()
+                .any(|(p, found)| FsSource.glob(p).unwrap_or_default() != *found);
+        if self.stale {
+            self.book = None;
+        }
+        if self.book.is_none() {
+            let started = SystemTime::now();
+            lock(&self.includes).clear();
+            self.db.refresh_all();
+            let ledger = self.db.load(Stage::Full).ledger;
+            self.stale = false;
+            self.seen = watched(&ledger, self.db.root())
+                .into_iter()
+                .map(|p| {
+                    let s = stamp(&p);
+                    // written since the load began: what was read may be older
+                    self.stale |= s.is_some_and(|(t, _)| t >= started);
+                    (p, s)
+                })
+                .collect();
+            self.book = Some(Arc::new(Book::new(ledger)));
+        }
+        self.book.as_ref().expect("just loaded")
+    }
+}
+
+/// The files a load read or couldn't, and the document folders.
+fn watched(ledger: &Parsed, root: &str) -> BTreeSet<PathBuf> {
+    let paths = ledger.files.iter().map(|f| &f.path).chain(&ledger.unread);
+    let mut out: BTreeSet<PathBuf> = paths.map(PathBuf::from).collect();
+    let base = Path::new(root).parent().unwrap_or(Path::new("/"));
+    if let Some(OptValue::List(v)) = ledger.options.get("documents") {
+        for d in v {
+            if let OptValue::Str(d) = d {
+                let top = base.join(d);
+                let below = FsSource.walk(&top.to_string_lossy()).unwrap_or_default();
+                out.extend(below.into_iter().map(|w| PathBuf::from(w.root)));
+                out.insert(top);
+            }
+        }
+    }
+    out
+}

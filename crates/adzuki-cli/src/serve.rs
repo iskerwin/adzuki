@@ -1,0 +1,61 @@
+//! `adzuki serve`: Rava, the web interface (docs/rava.md).
+
+use std::process::ExitCode;
+
+use adzuki_core::Date;
+use adzuki_diag::Lang;
+use adzuki_rava::{Rava, bind};
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// The ledger.
+    ledger: String,
+    /// The port on 127.0.0.1; 0 takes a free one.
+    #[arg(long, default_value_t = 5080)]
+    port: u16,
+    /// `en` or `zh`; the browser's language if left out.
+    #[arg(long, value_parser = ["en", "zh"])]
+    lang: Option<String>,
+    /// The day relative periods (month-1, ...) are taken around; today (local time) if left out.
+    #[arg(long)]
+    today: Option<String>,
+}
+
+pub fn run(args: &Args) -> ExitCode {
+    let today = match args.today.as_deref() {
+        None => None,
+        Some(s) => match crate::report::date(s) {
+            Some(d) => Some(d),
+            None => {
+                eprintln!("adzuki serve: --today {s} is not a date");
+                return ExitCode::from(2);
+            }
+        },
+    };
+    let ledger = crate::absolute(&args.ledger);
+    if !std::path::Path::new(&ledger).is_file() {
+        eprintln!("adzuki serve: {} is not a file", args.ledger);
+        return ExitCode::from(2);
+    }
+    let lang = args
+        .lang
+        .as_deref()
+        .map(|l| if l == "zh" { Lang::Zh } else { Lang::En });
+    let server = match bind(args.port) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("adzuki serve: port {}: {e}", args.port);
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("http://127.0.0.1:{}/", server.port());
+    server.run(Rava::new(&ledger, lang, move || {
+        today.unwrap_or_else(local_today)
+    }));
+    ExitCode::SUCCESS
+}
+
+fn local_today() -> Date {
+    let d = jiff::ZonedDateTime::now().date();
+    Date::new(d.year().into(), d.month().into(), d.day().into()).unwrap_or_else(Date::today_utc)
+}

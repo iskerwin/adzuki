@@ -1,0 +1,5 @@
+<tr class="d{{ r.depth }}{% if r.own %} own{% endif %}" data-account="{{ r.account }}" data-depth="{{ r.depth }}"{% if r.parent %} data-parent{% endif %}{% if r.total %} data-total{% endif %}{% if r.own %} data-own{% endif %}><th scope="row" title="{{ r.account }}"><span>{{ r.name }}</span></th>
+{%- for cell in r.cells %}{% if !loop.last || other %}<td>
+{%- for a in cell %}<span class="n" data-n="{{ a.exact }}" data-currency="{{ a.currency }}">{{ a.text }}{% if a.named %} <i>{{ a.currency }}</i>{% endif %}</span>
+{%- if let Some(g) = a.gain %}<span class="gain {% if g.good %}good{% else %}bad{% endif %}" data-n="{{ g.exact }}" data-currency="{{ a.currency }}">{{ g.text }}</span>{% endif %}
+{%- endfor %}</td>{% endif %}{% endfor %}</tr>

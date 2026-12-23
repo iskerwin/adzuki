@@ -3,9 +3,9 @@
 Usage: uv run report_diff.py ADZUKI_BIN PATH... [--cases N] [--seed S] [--show N]
 
 Each PATH is a ledger or a directory searched for *.beancount / *.bean. For each ledger, random periods (Fava's time
-filter syntax, the relative forms around the date of an entry picked at random) and conversions; each case compares the period's range with
+filter syntax, the relative forms around the date of an entry picked at random) conversions and, half the time, account and advanced filters; each case compares the period's range with
 Fava's `parse_date`, and the trial balance, balances, balance sheet, income statement a random account's journal, the net worth, some accounts' interval totals and the budgets over a random interval, the statistics with
-Fava's, and (for three periods a round) the holdings, the register, the capital gains, the cash flow and the returns with beanquery's for the same queries, every number as
+Fava's, and (for three periods a round without filters) the holdings, the register, the capital gains, the cash flow and the returns with beanquery's for the same queries, every number as
 text. Python runs in a forked child
 per ledger, so a ledger Beancount or Fava fails on is "undefined". Exit status: 0 when every defined ledger matches.
 """
@@ -26,6 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from diff_corpus import ledgers, refused, unread
+from filter_cases import filters
 from query_dump import answer
 from query_json import table_rows
 
@@ -84,6 +85,7 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
     from beancount.core import data
     from fava.core import FavaLedger, FilteredLedger, accounts as fava_accounts
     from fava.core.conversion import UNITS
+    from fava.core.filters import FilterError
     from fava.core.group_entries import group_entries_by_type
     from fava.core.conversion import conversion_from_str
     from fava.util import date_parser
@@ -113,7 +115,14 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 out.append({"period": period, "today": str(today), "range": "error"})
                 continue
             out.append({"period": period, "today": str(today), "range": r and [str(r.begin), str(r.end)]})
-            filtered = FilteredLedger(fl, time=period) if period.strip() else FilteredLedger(fl)
+            by_account, advanced = filters(rng, fl.all_entries) if rng.random() < 0.5 else ("", "")
+            time = period if period.strip() else None
+            try:
+                re.compile(by_account)
+                filtered = FilteredLedger(fl, account=by_account, filter=advanced, time=time)
+            except (FilterError, re.error):  # that adzuki refuses it too is rava_diff.py's
+                by_account = advanced = ""
+                filtered = FilteredLedger(fl, time=time)
             # beanquery is slow: the holdings and the register of three periods a round
             holdings = None
             # deviation 12: an index within a run of same-date, same-type entries depends on the hash seed
@@ -123,7 +132,7 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                 for i, e in enumerate(plain):
                     tie = i and plain[i - 1].date == e.date and type(plain[i - 1]) is type(e)
                     starts.append(starts[-1] if tie else i)
-            if held < 3:
+            if held < 3 and not by_account and not advanced:  # these reports refuse the filters
                 held += 1
                 holdings = {k: answer(fl.all_entries, fl.options, q) for k, q in holdings_queries(fl.options, r)}
             opts = fl.options
@@ -197,6 +206,7 @@ def fava_cases(ledger: Path, cases: int, seed: int) -> list[dict]:
                     reports["returns"] = {"conversion": x, "accounts": ",".join(portfolio),
                                           "want": returns(fl, portfolio, x, r) if r is not None else REFUSED}
                 out.append({"period": period, "today": str(today), "conversion": conv, "account": account,
+                            "account_filter": by_account, "filter": advanced,
                             "unordered": unordered, "starts": starts,
                             "interval": interval_name, "accounts": ",".join(accounts), "reports": reports})
     return out
@@ -338,6 +348,7 @@ def adzuki(binary: Path, ledger: Path, name: str, case: dict):
         args += ["--period", period]
     if "account" in case:
         args += ["--account", case["account"], "--accounts", case["accounts"], "--interval", case["interval"]]
+        args += [f"--account-filter={case['account_filter']}", f"--filter={case['filter']}"]
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
         return "error"
@@ -373,7 +384,7 @@ def check(binary: Path, ledger: Path, case: dict) -> str | None:
         return None
     got = adzuki(binary, ledger, ",".join(n for n in case["reports"] if n != "returns"), case)
     where = (f"{case['period']!r} {case['conversion']} (today {case['today']}, account {case['account']!r}, "
-             f"{case['interval']} of {case['accounts']!r})")
+             f"{case['interval']} of {case['accounts']!r}, only {case['account_filter']!r} {case['filter']!r})")
     if got == "error":
         return f"{where}: adzuki failed"
     for name, want in case["reports"].items():
