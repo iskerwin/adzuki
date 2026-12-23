@@ -150,6 +150,7 @@ dependencies = [
  "adzuki-diag",
  "adzuki-edit",
  "adzuki-engine",
+ "adzuki-import",
  "adzuki-lsp",
  "adzuki-query",
  "adzuki-report",

@@ -3,15 +3,11 @@
 //! `--write` the entries that aren't duplicates go into a file of the ledger, checked as `add` checks.
 
 use adzuki_core::data::Directive;
-use adzuki_edit::apply;
-use adzuki_edit::intent::insert_dated;
 use adzuki_engine::write::{self, Write};
 use adzuki_engine::{FsSource, Stage, load};
-use adzuki_import::{Config, deduplicate, print, rules};
+use adzuki_import::print;
+use adzuki_import::run::{self, Proposal};
 use std::process::ExitCode;
-
-/// beangulp skips a file larger than this.
-const TOO_LARGE: u64 = 8 * 1024 * 1024;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -36,35 +32,6 @@ pub struct Args {
     review: bool,
 }
 
-/// Files under each path: a folder walked with its names sorted, a file as given.
-fn walk(paths: &[String]) -> Vec<String> {
-    fn folder(dir: &std::path::Path, out: &mut Vec<String>) {
-        let Ok(read) = std::fs::read_dir(dir) else {
-            return;
-        };
-        let mut items: Vec<_> = read.flatten().map(|e| e.path()).collect();
-        items.sort();
-        let (dirs, files): (Vec<_>, Vec<_>) = items.into_iter().partition(|p| p.is_dir());
-        out.extend(files.iter().map(|f| f.to_string_lossy().into_owned()));
-        for d in dirs {
-            folder(&d, out);
-        }
-    }
-    let mut out = Vec::new();
-    for p in paths {
-        // click's `resolve_path`: the real path, symbolic links followed
-        let real = std::fs::canonicalize(p)
-            .map_or_else(|_| p.clone(), |r| r.to_string_lossy().into_owned());
-        let path = std::path::Path::new(&real);
-        if path.is_dir() {
-            folder(path, &mut out);
-        } else {
-            out.push(real);
-        }
-    }
-    out
-}
-
 pub fn run(a: Args) -> ExitCode {
     match import(a) {
         Ok(code) => code,
@@ -83,11 +50,7 @@ fn import(a: Args) -> Result<ExitCode, String> {
             return Ok(ExitCode::from(2));
         }
     }
-    let text = std::fs::read_to_string(&a.config).map_err(|e| format!("{}: {e}", a.config))?;
-    let config = Config::parse(&text).map_err(|e| format!("{}: {e}", a.config))?;
-    let names: Vec<String> = config.importers.iter().map(|i| i.name.clone()).collect();
-    let compiled =
-        rules::compile(&config.rules, &names).map_err(|e| format!("{}: {e}", a.config))?;
+    let config = run::config(&a.config)?;
     let root = a
         .existing
         .as_ref()
@@ -106,47 +69,18 @@ fn import(a: Args) -> Result<ExitCode, String> {
         }
         None => Vec::new(),
     };
-    let mut failed = 0;
-    let mut statements = Vec::new();
-    for path in walk(&a.files) {
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > TOO_LARGE) {
-            continue;
-        }
-        let found = config.identify(&path).and_then(|i| match i {
-            None => Ok(None),
-            Some(i) => {
-                let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
-                let entries =
-                    adzuki_import::extract(i, &path, &bytes).map_err(|e| format!("{path}: {e}"))?;
-                Ok(Some((path.clone(), i.account.clone(), entries)))
-            }
-        });
-        match found {
-            Ok(Some(s)) => statements.push(s),
-            Ok(None) => {}
-            Err(e) => {
-                eprintln!("import: {e}");
-                failed += 1;
-            }
-        }
+    let Proposal {
+        statements: extracted,
+        failed,
+        joined,
+    } = run::propose(&config, &run::walk(&a.files), &ledger)?;
+    for e in &failed {
+        eprintln!("import: {e}");
     }
-    let mut extracted = deduplicate(statements, &ledger);
-    // one payment on two statements made one entry, before rules give either side another account
-    if let Some(t) = &config.transfers {
-        let joined = adzuki_import::transfers::join(t, &mut extracted, &ledger);
-        if joined > 0 {
-            eprintln!("import: {joined} transfer(s) between the statements joined");
-        }
+    let failed = failed.len();
+    if joined > 0 {
+        eprintln!("import: {joined} transfer(s) between the statements joined");
     }
-    // rules after the marking, as a beangulp hook runs (see `rules`)
-    rules::apply(&compiled, &mut extracted, |path| {
-        config
-            .identify(path)
-            .ok()
-            .flatten()
-            .map(|i| i.name.clone())
-            .unwrap_or_default()
-    });
     print!("{}", print(&extracted));
     let code = if failed > 0 {
         ExitCode::FAILURE
@@ -184,17 +118,12 @@ fn import(a: Args) -> Result<ExitCode, String> {
     }
     let target = write::target(root, file);
     let was = write::read(&target)?;
-    let mut now = was.clone().unwrap_or_default();
-    for e in &accepted {
-        now = apply(
-            &now,
-            &[insert_dated(
-                &now,
-                e.date,
-                &adzuki_edit::print::entry(e, false),
-            )],
-        );
-    }
+    let texts: Vec<String> = accepted
+        .iter()
+        .map(|e| adzuki_edit::print::entry(e, false))
+        .collect();
+    let dated = accepted.iter().zip(&texts).map(|(e, t)| (e.date, &**t));
+    let now = run::insert(was.as_deref().unwrap_or(""), dated);
     let change = write::prepare(
         root,
         vec![Write {

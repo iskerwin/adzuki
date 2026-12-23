@@ -43,7 +43,7 @@ form.addEventListener("change", () => form.requestSubmit());
 // Fava's keys: `g` and a letter goes to a page, `f` and a letter to a filter
 const PAGES = {
   "income-statement": "i", "balance-sheet": "b", "trial-balance": "t", journal: "j", query: "q", holdings: "h",
-  prices: "c", documents: "d", events: "e", statistics: "s", options: "o", errors: "x", editor: "E",
+  prices: "c", documents: "d", events: "e", statistics: "s", options: "o", errors: "x", editor: "E", import: "n",
 };
 const FIELDS = { t: "time", a: "account", f: "filter" };
 const places = new Map();

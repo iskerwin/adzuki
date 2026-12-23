@@ -1045,3 +1045,174 @@ fn writing_needs_the_servers_token() {
     }
     assert_eq!(l.read("main.bean"), WRITTEN);
 }
+
+// ── statements ──
+
+const IMPORTERS: &str = "[[importer]]\nname = \"bank\"\nfiles = \"bank*.csv\"\naccount = \"Assets:Bank\"\ncurrency = \"EUR\"\n\
+    [importer.columns]\ndate = { column = \"D\" }\namount = { column = \"A\" }\nnarration = \"N\"\n\
+    [[rule]]\nwhen = { narration = \"rent\" }\nset = { account = \"Expenses:Rent\" }\n";
+
+fn statements(name: &str, option: &str) -> Ledger {
+    let l = Ledger::new(
+        name,
+        &format!(
+            "{option}option \"documents\" \"papers\"\n\
+        2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n2021-01-01 open Expenses:Rent\n\
+        2021-01-01 custom \"fava-option\" \"import-config\" \"import.py\"\n\
+        2021-01-01 custom \"fava-option\" \"import-dirs\" \"in\"\n\n\
+        2021-01-05 * \"known\"\n  Assets:Bank  -5 EUR\n  Expenses:Food\n"
+        ),
+    );
+    std::fs::create_dir_all(l.0.join("in")).unwrap();
+    std::fs::create_dir_all(l.0.join("papers")).unwrap();
+    l.write("import.toml", IMPORTERS);
+    l.write(
+        "in/bank1.csv",
+        "D,A,N\n2021-01-05,-5,known\n2021-01-20,-7,<b>lunch\n2021-01-03,-300,rent\n",
+    );
+    l.write("in/notes.txt", "x");
+    l
+}
+
+fn real(l: &Ledger, name: &str) -> String {
+    std::fs::canonicalize(l.0.join(name))
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The texts on a review page, and whether each is a duplicate.
+fn proposals(html: &str) -> Vec<(String, bool)> {
+    let text = |t: &str| {
+        let t = t
+            .split("<textarea")
+            .nth(1)
+            .unwrap()
+            .split_once('>')
+            .unwrap()
+            .1;
+        let t = t.split("</textarea>").next().unwrap();
+        ["&#34;\"", "&#60;<", "&#62;>"]
+            .iter()
+            .fold(t.to_owned(), |t, r| t.replace(&r[..5], &r[5..]))
+    };
+    let each = html.split("<tbody class=\"").skip(1);
+    each.map(|t| (text(t), t.starts_with("duplicate")))
+        .collect()
+}
+
+#[test]
+fn statements_are_listed_and_reviewed() {
+    let l = statements("review", "");
+    let r = l.rava();
+    let (status, html) = get(&r, "/import/");
+    assert_eq!(status, 200);
+    assert!(
+        html.contains("in/bank1.csv</a>")
+            && html.contains("<li><a")
+            && html.contains("in/notes.txt")
+    );
+    let (_, html) = get(&r, &format!("/import/?file={}", real(&l, "in/bank1.csv")));
+    let all = proposals(&html);
+    let want = [
+        ("2021-01-05 * \"known\"\n  Assets:Bank  -5 EUR\n", true),
+        ("2021-01-20 * \"<b>lunch\"\n  Assets:Bank  -7 EUR\n", false),
+        (
+            "2021-01-03 * \"rent\"\n  Assets:Bank    -300 EUR\n  Expenses:Rent\n",
+            false,
+        ),
+    ];
+    let mut have: Vec<_> = all.iter().map(|(t, d)| (&**t, *d)).collect();
+    let mut want = want.to_vec();
+    have.sort_unstable();
+    want.sort_unstable();
+    assert_eq!(have, want);
+    assert!(!html.contains("<b>lunch"));
+    // no other file is read
+    l.write("bank2.csv", "D,A,N\n2021-01-05,-5,secret\n");
+    let (_, html) = get(&r, &format!("/import/?file={}", real(&l, "bank2.csv")));
+    assert!(!html.contains("secret"));
+    assert_eq!(
+        get(&r, &format!("/document/?name={}", real(&l, "bank2.csv"))).0,
+        404
+    );
+    assert_eq!(
+        get(&r, &format!("/document/?name={}", real(&l, "in/bank1.csv"))).0,
+        200
+    );
+}
+
+#[test]
+fn accepted_entries_go_where_new_ones_do() {
+    let l = statements("accepted", "include \"feb.bean\"\n");
+    l.write(
+        "feb.bean",
+        "2021-01-15 * \"mid\"\r\n  Assets:Bank  0 EUR\r\n",
+    );
+    let r = l.rava();
+    let lunch = "2021-01-20 * \"lunch\"\n  Assets:Bank  -7 EUR\n";
+    let rent = "2021-01-03 * \"rent\"\n  Assets:Bank  -300 EUR\n  Expenses:Rent\n";
+    let main = l.read("main.bean");
+    // unbalanced: said first
+    assert_eq!(
+        post(&r, "/edit/import", &json!({"entries": [lunch, rent]})).0,
+        422
+    );
+    assert_eq!(
+        (l.read("main.bean"), l.read("feb.bean").len()),
+        (main.clone(), 42)
+    );
+    let whole = format!("{lunch}  Expenses:Food\n");
+    assert_eq!(
+        post(&r, "/edit/import", &json!({"entries": [whole, rent]})).0,
+        200
+    );
+    assert!(l.read("feb.bean").ends_with(
+        "0 EUR\r\n\r\n2021-01-20 * \"lunch\"\r\n  Assets:Bank  -7 EUR\r\n  Expenses:Food\r\n"
+    ));
+    assert!(l.read("main.bean").contains(rent));
+    for bad in [
+        "",
+        "; x",
+        "option \"title\" \"x\"",
+        "2021-01-01 open Assets:A\n2021-01-01 open Assets:B",
+        "2021-01-01 * \"x",
+    ] {
+        let (status, v) = post(
+            &r,
+            "/edit/import",
+            &json!({"entries": [bad], "force": true}),
+        );
+        assert_eq!(status, 400, "{bad}: {v}");
+    }
+    assert_eq!(post(&r, "/edit/import", &json!({"entries": []})).0, 400);
+}
+
+#[test]
+fn a_statement_is_put_in_and_moved_to_the_documents() {
+    let l = statements("filed", "");
+    let r = l.rava();
+    let up = |name: &str| {
+        r.post(
+            &format!("/edit/statement?name={name}"),
+            r.token(),
+            b"D,A,N\n",
+            "",
+        )
+        .status
+    };
+    assert_eq!((up("../bank3.csv"), up("bank1.csv")), (200, 400));
+    assert!(
+        l.0.join("in/ bank3.csv").exists()
+            || l.0.join("in/bank3.csv").exists()
+            || l.0.join("in/. bank3.csv").exists()
+    );
+    assert!(!l.0.join("bank3.csv").exists());
+    let body = json!({"file": real(&l, "in/bank1.csv"), "account": "Assets:Bank", "name": "bank1.csv", "date": "2021-01-31"});
+    assert_eq!(post(&r, "/edit/move", &body).0, 200);
+    assert!(
+        l.0.join("papers/Assets/Bank/2021-01-31 bank1.csv").exists()
+            && !l.0.join("in/bank1.csv").exists()
+    );
+}

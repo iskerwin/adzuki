@@ -14,6 +14,7 @@ adzuki-core.workspace = true
 adzuki-engine.workspace = true
 adzuki-diag.workspace = true
 adzuki-edit.workspace = true
+adzuki-import.workspace = true
 adzuki-lsp.workspace = true
 adzuki-query.workspace = true
 adzuki-report.workspace = true

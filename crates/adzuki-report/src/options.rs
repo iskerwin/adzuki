@@ -40,6 +40,10 @@ pub struct FavaOptions {
     pub currency_column: Option<usize>,
     /// `use-external-editor`: links to the source open in the system's editor (`beancount://`).
     pub external_editor: bool,
+    /// `import-config`: the importers, as written.
+    pub import_config: Option<String>,
+    /// `import-dirs`, each: a folder of statements, as written.
+    pub import_dirs: Vec<String>,
 }
 
 /// `insert-entry`: an entry later than `date` whose account starts as `pattern` (a regular expression) says goes before
@@ -71,6 +75,8 @@ impl Default for FavaOptions {
             default_file: None,
             currency_column: None,
             external_editor: false,
+            import_config: None,
+            import_dirs: Vec::new(),
         }
     }
 }
@@ -141,6 +147,8 @@ impl FavaOptions {
                 }
                 "currency_column" => o.currency_column = value.trim().parse().ok(),
                 "use_external_editor" => o.external_editor = on,
+                "import_config" => o.import_config = Some(value.to_owned()),
+                "import_dirs" => o.import_dirs.push(value.to_owned()),
                 "conversion_currencies" => {
                     o.conversion_currencies = value
                         .split(' ')

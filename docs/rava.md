@@ -46,7 +46,7 @@ Each has its own Done-when; together they are M5's.
 | Query, with CSV and Excel downloads | M5b, done but for the shell's other commands (deviation 39) | `adzuki-query`, `adzuki-xlsx` |
 | Editor | M5c, done | `adzuki-lsp` |
 | Add entries, an entry's context, its source, upload and move a document | M5c, done | `adzuki-edit` |
-| Import | M5d | `adzuki-import` |
+| Import | M5d, done | `adzuki-import` |
 | Help | Rava's own, once there is something to explain | |
 | Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b, done | Trees, interval totals, budgets |
 | Export of the entries shown | M5b, done (deviation 41) | The printer |
@@ -127,6 +127,17 @@ Each has its own Done-when; together they are M5's.
   - Tests: `tests/pages.rs` compares the bytes on disk after each kind of write and each refusal. In a browser, at three
     widths, on a fictional ledger with CRLF line endings: an entry added, changed, deleted; documents added, dropped and
     moved; completion, a fix, formatting, saving; a file changed meanwhile, in the entry's page and in the editor.
+- **Import** (`src/import.rs`, `adzuki_import::run`, shared with `adzuki import`): the statements in the folders of
+  `import-dirs`, each with the importer that takes it; new ones are added or dropped there, and an imported one is
+  moved to the documents. Reviewing one, several or all of them shows each entry with its amount, the account a rule
+  gave it or a field for one (the same account goes to the others of the same description), and its source to edit.
+  Duplicates are left unchosen, with a link to the entry the ledger has. What is chosen goes into the file picked, as
+  `--write` puts it there, or each entry where a new one goes. Importers are adzuki's TOML file (docs/import.md): the
+  one `import-config` names, or beside the Python file it names for Fava, `import.toml` for `import.py`. With a
+  statement that can't be read nothing is proposed.
+  - `oracle/import_diff.py` sends what the page proposes for its random statements and compares the ledger with the one
+    `adzuki import --write` leaves, byte for byte; an entry left out is noticed. In a browser, at three widths: adding,
+    reviewing, naming accounts, editing, leaving out, writing, moving.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example

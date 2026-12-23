@@ -7,6 +7,7 @@ mod edit;
 mod editor;
 mod forms;
 mod grid;
+mod import;
 mod journal;
 mod links;
 mod lists;
@@ -246,8 +247,10 @@ impl Rava {
                 today: (self.today)(),
             };
             let w = words::of(lang);
-            if path == "/edit/document" {
-                return edit::reply(desk.upload(query, body), w);
+            match path {
+                "/edit/document" => return edit::reply(desk.upload(query, body), w),
+                "/edit/statement" => return edit::reply(desk.upload_statement(query, body), w),
+                _ => {}
             }
             let Ok(v) = serde_json::from_slice(body) else {
                 return Response::text(400, "Not JSON");
@@ -256,6 +259,7 @@ impl Rava {
                 "/edit/entry" => desk.change_entry(&v),
                 "/edit/delete" => desk.delete_entry(&v),
                 "/edit/add" => desk.add(&v),
+                "/edit/import" => desk.import(&v),
                 "/edit/source" => desk.save_source(&v),
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),

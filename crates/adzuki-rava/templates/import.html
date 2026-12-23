@@ -1,0 +1,49 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid">
+{%- for p in problems %}
+<p class="card whole bad" role="alert">{{ p }}</p>
+{%- endfor %}
+{%- if let Some(all) = reviewed %}
+<form class="whole review" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-write="{{ w.write_entries }}" data-back="{{ shell.path }}" autocomplete="off">
+{%- for s in all %}
+<section class="card">
+<h2>{{ s.name }}</h2>
+{%- if s.entries.is_empty() %}<p class="nothing">{{ w.nothing_here }}</p>{% endif %}
+<table class="proposals">
+{%- for e in s.entries %}
+<tbody class="{% if e.duplicate.is_some() %}duplicate{% endif %}" data-what="{{ e.what }}">
+<tr><td class="take"><input type="checkbox" aria-label="{{ e.what }}"{% if e.duplicate.is_none() %} checked{% endif %}></td><td class="date">{{ e.date }}</td><th scope="row"><button type="button" class="what" aria-expanded="false">{% if e.what.is_empty() %}{{ w.source }}{% else %}{{ e.what }}{% endif %}</button>
+{%- if let Some(t) = e.duplicate %} <span class="same">{{ w.duplicate_of }} {% include "text.html" %}</span>{% endif %}</th><td class="other">{% if e.open %}<input list="accounts" placeholder="{{ w.account }}" aria-label="{{ w.account }}" spellcheck="false">{% else %}{{ e.others }}{% endif %}</td><td class="amount">{{ e.amount }}</td></tr>
+<tr class="raw" hidden><td></td><td colspan="4"><textarea rows="{{ e.rows }}" spellcheck="false" aria-label="{{ w.source }}">{{ e.text }}</textarea></td></tr>
+</tbody>
+{%- endfor %}
+</table>
+</section>
+{%- endfor %}
+<div class="card foot">
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" type="submit"></button><label>{{ w.goes_in }} <select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label>{% if joined.clone() > 0 %}<span>{{ joined }} {{ w.transfers_joined }}</span>{% endif %}</div>
+</div>
+</form>
+{%- else %}
+<section class="card whole statements"{% if upload.clone() %} data-upload="{{ w.upload }}"{% endif %}>
+{%- if statements.len() > 1 %}
+<div class="tools"><a class="go" href="{{ all }}">{{ w.review_all }}</a></div>
+{%- endif %}
+{%- if statements.is_empty() && unread.is_empty() && problems.is_empty() %}<p class="nothing">{{ w.no_statements }}</p>{% endif %}
+{%- if statements.len() > 0 %}
+<table class="inbox">
+{%- for s in statements %}
+<tr data-name="{{ s.path }}" data-of="{{ s.account }}"><th scope="row"><a href="{{ s.href }}" target="_blank" rel="noopener">{{ s.name }}</a></th><td>{{ s.importer }}</td><td>{{ s.account }}</td><td class="do"><a class="go" href="{{ s.review }}">{{ w.review }}</a></td></tr>
+{%- endfor %}
+</table>
+{%- endif %}
+{%- if unread.len() > 0 %}
+<details{% if statements.is_empty() %} open{% endif %}><summary>{{ w.no_importer_for }} ({{ unread.len() }})</summary>
+<ul>{% for (name, href) in unread %}<li><a href="{{ href }}" target="_blank" rel="noopener">{{ name }}</a></li>{% endfor %}</ul></details>
+{%- endif %}
+</section>
+{%- endif %}
+</div>
+{% endblock %}

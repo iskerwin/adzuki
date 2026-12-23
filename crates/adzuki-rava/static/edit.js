@@ -162,7 +162,7 @@ if (source) {
 // ── documents ──
 
 // asks where a document goes: a new one, or `from`, one there already
-function document_dialog({ file, from, entry, account, date, then }) {
+function document_dialog({ file, from, entry, account, date, dated, then }) {
   const d = html("dialog", "put"), f = html("form"), said = html("div", "said");
   const field = (name, input) => { const l = html("label", "", name, input); f.append(l); return input; };
   const input = (type, value) => { const i = html("input"); i.type = type; i.value = value ?? ""; return i; };
@@ -174,7 +174,9 @@ function document_dialog({ file, from, entry, account, date, then }) {
   }
   field(W_NAME, name);
   const day = input("date", date ?? new Date().toLocaleDateString("sv"));
-  if (!from) field(W_DATE, day);
+  // a statement moved to the documents is dated by its name, or here
+  const undated = dated && !/^\d{4}-\d\d-\d\d/.test(name.value);
+  if (!from || undated) field(W_DATE, day);
   const of = field(W_ACCOUNT, input("text", account));
   of.setAttribute("list", "accounts");
   const folders = site.folders.split("\n"), folder = html("select", "", ...folders.map((x) => html("option", "", x)));
@@ -191,7 +193,7 @@ function document_dialog({ file, from, entry, account, date, then }) {
     e.preventDefault();
     const to = { name: name.value, account: of.value, folder: folders.length > 1 ? folder.value : folders[0] };
     let r;
-    if (from) r = await send("/edit/move", { ...to, file: from });
+    if (from) r = await send("/edit/move", { ...to, file: from, date: undated ? day.value : "" });
     else {
       const body = file ?? pick.files[0];
       if (!body) return pick.focus();
@@ -469,4 +471,97 @@ if (editor) {
     open(pick.value);
   });
   open(file, words.line ? Number(words.line) - 1 : undefined);
+}
+
+// ── statements ──
+
+const statements = document.querySelector(".statements");
+if (statements) {
+  if (statements.dataset.upload) {
+    const pick = html("input"), b = html("button", "", statements.dataset.upload), said = html("div", "said");
+    pick.type = "file";
+    pick.multiple = true;
+    pick.hidden = true;
+    b.type = "button";
+    b.addEventListener("click", () => pick.click());
+    const put = async (files) => {
+      for (const f of files) {
+        const r = await send(`/edit/statement?${new URLSearchParams({ name: f.name })}`, f, true);
+        if (r.status !== 200) return say(said, r, {});
+      }
+      location.reload();
+    };
+    pick.addEventListener("change", () => put([...pick.files]));
+    const bar = statements.querySelector(".tools") ?? html("div", "tools");
+    bar.append(b);
+    statements.prepend(bar, said, pick);
+    const files = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+    statements.addEventListener("dragover", (e) => { if (files(e)) e.preventDefault(); });
+    statements.addEventListener("drop", (e) => { if (files(e)) { e.preventDefault(); e.stopPropagation(); put([...e.dataTransfer.files]); } });
+  }
+  // a statement that was imported goes to the documents
+  if (site.folders) {
+    for (const row of statements.querySelectorAll("tr[data-name]")) {
+      const b = html("button", "", site.move);
+      b.type = "button";
+      b.addEventListener("click", () => document_dialog({ from: row.dataset.name, account: row.dataset.of, dated: true }));
+      row.querySelector(".do").append(b);
+    }
+  }
+}
+
+const review = document.querySelector(".review");
+if (review) {
+  const all = [...review.querySelectorAll("tbody")], said = review.querySelector(".said"), main = review.querySelector("button.main");
+  const taken = () => all.filter((b) => b.querySelector(".take input").checked);
+  const count = () => {
+    const n = taken().length;
+    main.textContent = review.dataset.write.replace("{}", n);
+    main.disabled = n === 0;
+    review.toggleAttribute("data-dirty", all.some((b) => b.dataset.touched));
+  };
+  // the account named goes under the entry's text; another takes its place
+  const name = (b, account) => {
+    const area = b.querySelector("textarea"), old = b.dataset.account ? `  ${b.dataset.account}\n` : "";
+    let text = `${area.value.replace(/\n+$/, "")}\n`;
+    if (old && text.endsWith(old)) text = text.slice(0, -old.length);
+    area.value = account ? `${text}  ${account}\n` : text;
+    b.dataset.account = account;
+    if (account) b.classList.remove("missing");
+    b.dataset.touched = "1";
+  };
+  for (const b of all) {
+    const area = b.querySelector("textarea"), what = b.querySelector(".what"), other = b.querySelector(".other input");
+    what.addEventListener("click", () => {
+      const row = b.querySelector(".raw");
+      row.hidden = !row.hidden;
+      what.setAttribute("aria-expanded", String(!row.hidden));
+    });
+    b.querySelector(".take input").addEventListener("change", () => { b.dataset.touched = "1"; count(); });
+    area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
+    other?.addEventListener("change", () => {
+      const account = other.value.trim();
+      name(b, account);
+      // the others of the same description, where none is named yet
+      for (const x of all) {
+        const o = x.querySelector(".other input");
+        if (account && o && !o.value && b.dataset.what && x.dataset.what === b.dataset.what) { o.value = account; name(x, account); }
+      }
+      count();
+    });
+  }
+  const save = async (force) => {
+    main.disabled = true;
+    const r = await send("/edit/import", { entries: taken().map((b) => b.querySelector("textarea").value), file: review.elements.file.value, force });
+    count();
+    say(said, r, review.dataset, () => save(true));
+    // what most errors come of
+    for (const b of all) b.classList.toggle("missing", r.status === 422 && b.querySelector(".take input").checked && b.querySelector(".other input")?.value === "");
+    if (r.status !== 200) return;
+    review.removeAttribute("data-dirty");
+    location.assign(review.dataset.back);
+  };
+  review.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+  review.addEventListener("input", () => said.replaceChildren());
+  count();
 }

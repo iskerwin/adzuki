@@ -284,10 +284,11 @@ pub enum Tool {
     Errors,
     Add,
     Editor,
+    Import,
 }
 
 impl Tool {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -298,6 +299,7 @@ impl Tool {
         Self::Errors,
         Self::Add,
         Self::Editor,
+        Self::Import,
     ];
 
     fn path(self) -> &'static str {
@@ -312,6 +314,7 @@ impl Tool {
             Self::Errors => "/errors/",
             Self::Add => "/add/",
             Self::Editor => "/editor/",
+            Self::Import => "/import/",
         }
     }
 
@@ -327,6 +330,7 @@ impl Tool {
             Self::Errors => w.errors_page,
             Self::Add => w.add,
             Self::Editor => w.editor,
+            Self::Import => w.import,
         }
     }
 }
@@ -543,7 +547,8 @@ pub fn render(
         Place::Document => {
             let name = url::get(query, "name");
             // the ledger's own documents, by the whole path it has for them: no other path is ever read
-            let known = book.documents.iter().any(|(_, f)| *f == name);
+            let known = book.documents.iter().any(|(_, f)| *f == name)
+                || crate::import::files(book).contains(&name);
             return if known {
                 Response::document(&name)
             } else {
@@ -603,7 +608,14 @@ pub fn render(
         };
         all.iter().map(link).collect()
     };
-    let writes = matches!(tool, Some(Tool::Add | Tool::Editor)) || matches!(place, Place::Entry(_));
+    let imports: &[Tool] = if book.fava.import_dirs.is_empty() && book.fava.import_config.is_none()
+    {
+        &[]
+    } else {
+        &[Tool::Import]
+    };
+    let writes = matches!(tool, Some(Tool::Add | Tool::Editor | Tool::Import))
+        || matches!(place, Place::Entry(_));
     let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options));
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
@@ -650,6 +662,7 @@ pub fn render(
                 name: w.entries,
                 links: std::iter::once(journal)
                     .chain(tools(&[Tool::Documents, Tool::Events]))
+                    .chain(tools(imports))
                     .collect(),
             },
             Group {
@@ -769,6 +782,7 @@ pub fn render(
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
             Tool::Add => forms::add(book, w, shell, today),
             Tool::Editor => forms::editor(book, w, shell, query),
+            Tool::Import => crate::import::render(book, w, shell, &ask, query),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")

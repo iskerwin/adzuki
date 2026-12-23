@@ -13,7 +13,8 @@ Half the cases add rules (`[[rule]]`): beangulp has none, so here they are a bea
 description in `crates/adzuki-import/src/rules.rs`, run where beangulp runs hooks, after duplicates are marked.
 
 beangulp's printed output and exit status must equal adzuki's. With `--write --force`, the entries adzuki writes
-must be the ones beangulp's output doesn't comment out.
+must be the ones beangulp's output doesn't comment out. Rava's import page (docs/rava.md), given the same statements on
+a copy of the ledger, must write the same bytes.
 
     uv run import_diff.py BINARY [CASES]
 """
@@ -194,6 +195,8 @@ def existing(rng: random.Random, data: list[tuple[dt.date, str, str, str]]) -> s
     out = ['option "operating_currency" "EUR"\n']
     for a in ACCOUNTS + ["Expenses:Misc", "Income:Misc"]:
         out.append(f"2023-12-01 open {a}\n")
+    # for Rava's import page
+    out += [f'2023-12-01 custom "fava-option" "{k}" "{v}"\n' for k, v in (("import-config", "import.toml"), ("import-dirs", "."))]
     for day, amount, ccy, account in data:
         if rng.random() > 0.5:
             continue
@@ -455,6 +458,7 @@ def one(binary: str, seed: int, base: Path) -> tuple[int, list[str], int, int, i
         target = root / ("main.bean" if seed % 2 else "imported.bean")
         before_files = {p: p.read_text() for p in (root / "main.bean", target) if p.exists()}
         before = entries_text(path=ledger)
+        reviewed = by_rava(binary, root, args, seed) if target.name == "main.bean" else None
         w = subprocess.run(
             [binary, "import", "-c", config, "-e", ledger, "--write", target.name, "--force", *args],
             capture_output=True,
@@ -473,9 +477,49 @@ def one(binary: str, seed: int, base: Path) -> tuple[int, list[str], int, int, i
             problems.append(f"case {seed}: --write with nothing to write made {target.name}")
         if not want and (root / "main.bean").read_text() != before_files[root / "main.bean"]:
             problems.append(f"case {seed}: --write with nothing to write changed main.bean")
+        if reviewed is not None and reviewed != (root / "main.bean").read_bytes():
+            problems.append(f"case {seed}: Rava's import page and --write leave different ledgers\n{reviewed.decode()}")
         written = len(want)
     ruled = sum(bean.stdout.count(f"  {a}\n") for a in RULE_ACCOUNTS)
     return int(bad), problems, written, bean.stdout.count("; duplicate of "), ruled
+
+
+def by_rava(binary: str, root: Path, args: list[str], seed: int) -> bytes:
+    """The main file after the entries Rava proposes, the duplicates left out, are sent as its page sends them."""
+    import html
+    import json
+    import re
+    import shutil
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    copy = root.parent.resolve() / f"rava{seed}"
+    shutil.copytree(root, copy)
+    main = copy / "main.bean"
+    server = subprocess.Popen([binary, "serve", str(main), "--port", "0"], stdout=subprocess.PIPE, text=True)
+    try:
+        base = server.stdout.readline().strip().rstrip("/")
+        at = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        files = sorted(copy.rglob("*.csv")) if args == [str(root)] else [copy / Path(a).name for a in args]
+        page = at.open(f"{base}/import/?" + urllib.parse.urlencode([("file", str(f)) for f in files])).read().decode()
+        entries = [
+            html.unescape(re.search(r"<textarea[^>]*>(.*?)</textarea>", b, re.S)[1])
+            for b in re.findall(r'<tbody class="".*?</tbody>', page, re.S)
+        ]
+        if entries:
+            body = json.dumps({"entries": entries, "file": str(main), "force": True}).encode()
+            token = re.search(r'data-token="(\w+)"', page)[1]
+            headers = {"X-Rava-Token": token, "Origin": base}
+            try:
+                at.open(urllib.request.Request(f"{base}/edit/import", body, headers))
+            except urllib.error.HTTPError as e:
+                return f"{e.code}: {e.read().decode()}".encode()
+        return main.read_bytes()
+    finally:
+        server.kill()
+        server.wait()
+        shutil.rmtree(copy)
 
 
 def codec(binary: str, base: Path, encoding: str) -> list[str]:

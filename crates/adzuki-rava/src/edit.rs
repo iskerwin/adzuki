@@ -8,7 +8,7 @@ use std::ops::Range;
 use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal, FileId, path};
 use adzuki_diag::{Lang, diagnose};
-use adzuki_edit::intent::{self, NewPosting, NewTxn, insert_dated, quoted};
+use adzuki_edit::intent::{self, NewPosting, NewTxn, quoted};
 use adzuki_edit::text::in_endings_of;
 use adzuki_edit::{Style, TextEdit, apply};
 use adzuki_engine::EntryId;
@@ -33,7 +33,7 @@ pub enum No {
     Errors(Vec<String>),
 }
 
-type Done = Result<Value, No>;
+pub type Done = Result<Value, No>;
 
 pub fn reply(done: Done, w: &Words) -> Response {
     let (status, v) = match done {
@@ -108,7 +108,7 @@ pub fn edit_to(src: &str, new: &str) -> Option<TextEdit> {
     Some(TextEdit::replace(skip..src.len(), new_text))
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
 
@@ -155,7 +155,7 @@ pub struct Desk<'a> {
 }
 
 impl Desk<'_> {
-    fn w(&self) -> &'static Words {
+    pub fn w(&self) -> &'static Words {
         words::of(self.lang)
     }
 
@@ -169,7 +169,7 @@ impl Desk<'_> {
 
     /// Writes `now` over what the ledger read of each file. Errors it would add stop it unless `force`; `None` only
     /// says what would come of it.
-    fn write(&self, book: &Book, new: Vec<(String, String)>, force: Option<bool>) -> Done {
+    pub fn write(&self, book: &Book, new: Vec<(String, String)>, force: Option<bool>) -> Done {
         let writes = new
             .into_iter()
             .map(|(file, now)| Write {
@@ -257,28 +257,63 @@ impl Desk<'_> {
         let book = self.book();
         let w = self.w();
         let new = New::read(v, style(&book), w).map_err(No::Wrong)?;
-        let asked = text(v, "file");
-        let (file, at) = if asked.is_empty() {
-            place(&book, &self.root(), new.date, &new.accounts)
-        } else {
-            (asked.to_owned(), None)
-        };
-        let src = source(&book, &file).ok_or(No::NotThere)?;
-        let edit = match at {
-            Some(line) => {
-                let at = src.match_indices('\n').nth(line.saturating_sub(2));
-                let at = at.filter(|_| line > 1).map_or(0, |(i, _)| i + 1);
-                TextEdit::insert(at, in_endings_of(src, &format!("{}\n", new.text)))
-            }
-            None => insert_dated(src, new.date, &new.text),
-        };
-        let now = apply(src, &[edit]);
+        let one = [(new.date, new.text.clone(), new.accounts)];
+        let written = self.put(&book, text(v, "file"), &one)?;
+        let file = written[0].0.clone();
         let look = v["look"] == true;
         let force = (!look).then_some(v["force"] == true);
-        let mut done = self.write(&book, vec![(file.clone(), now)], force)?;
+        let mut done = self.write(&book, written, force)?;
         done["text"] = new.text.into();
         done["file"] = short(&book, &file).into();
         Ok(done)
+    }
+
+    /// The ledger's files with new entries in them, in the order given: in `file`, or without one each where it goes.
+    pub fn put(
+        &self,
+        book: &Book,
+        file: &str,
+        entries: &[(Date, String, Vec<String>)],
+    ) -> Result<Vec<(String, String)>, No> {
+        /// The edits before a line, and the entries that go in by their date.
+        type Into<'a> = (Vec<TextEdit>, Vec<(Date, &'a str)>);
+        let mut files: Vec<(String, Into)> = Vec::new();
+        let root = self.root();
+        for (date, text, accounts) in entries {
+            let (file, line) = if file.is_empty() {
+                place(book, &root, *date, accounts)
+            } else {
+                (file.to_owned(), None)
+            };
+            let src = source(book, &file).ok_or(No::NotThere)?;
+            let i = files
+                .iter()
+                .position(|(f, _)| *f == file)
+                .unwrap_or_else(|| {
+                    files.push((file, Into::default()));
+                    files.len() - 1
+                });
+            let (_, (before, dated)) = &mut files[i];
+            match line {
+                Some(line) => {
+                    let at = src.match_indices('\n').nth(line.saturating_sub(2));
+                    let at = at.filter(|_| line > 1).map_or(0, |(i, _)| i + 1);
+                    let text = in_endings_of(src, &format!("{text}\n"));
+                    match before.iter_mut().find(|e| e.range.start == at) {
+                        Some(e) => e.text.push_str(&text),
+                        None => before.push(TextEdit::insert(at, text)),
+                    }
+                }
+                None => dated.push((*date, text)),
+            }
+        }
+        let each = files.into_iter().map(|(file, (mut before, dated))| {
+            let src = source(book, &file).ok_or(No::NotThere)?;
+            before.sort_by_key(|e| e.range.start);
+            let now = adzuki_import::run::insert(&apply(src, &before), dated);
+            Ok((file, now))
+        });
+        each.collect()
     }
 
     /// One of the ledger's files as the editor has it.
@@ -353,25 +388,32 @@ impl Desk<'_> {
         if with_entry {
             self.entry(&book, &entry)?;
         }
-        let io = |e: std::io::Error| No::Wrong(format!("{}: {e}", short(&book, &to)));
-        std::fs::create_dir_all(path::dirname(&to)).map_err(io)?;
-        let mut f = std::fs::File::create_new(&to).map_err(|e| self.taken(&book, &to, &e))?;
-        let written = std::io::Write::write_all(&mut f, body).map_err(io);
-        drop(f);
-        let done = written.and_then(|()| {
-            if with_entry {
-                self.name_document(&entry, &to)
-            } else {
-                Ok(json!({"version": lock(&self.ledger.shelf).version().to_string()}))
+        let mut done = self.create(&book, &to, body);
+        if done.is_ok() && with_entry {
+            done = self.name_document(&entry, &to);
+            if done.is_err() {
+                // it is this upload's own file: nothing else had the name
+                let _ = std::fs::remove_file(&to);
             }
-        });
-        if done.is_err() {
-            // it is this upload's own file: nothing else had the name
-            let _ = std::fs::remove_file(&to);
         }
         let mut done = done?;
         done["file"] = short(&book, &to).into();
         Ok(done)
+    }
+
+    /// A new file; one that is there already is never written over.
+    pub fn create(&self, book: &Book, to: &str, body: &[u8]) -> Done {
+        let io = |e: std::io::Error| No::Wrong(format!("{}: {e}", short(book, to)));
+        std::fs::create_dir_all(path::dirname(to)).map_err(io)?;
+        let mut f = std::fs::File::create_new(to).map_err(|e| self.taken(book, to, &e))?;
+        let written = std::io::Write::write_all(&mut f, body).map_err(io);
+        drop(f);
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(to);
+            return Err(e);
+        }
+        let version = lock(&self.ledger.shelf).version().to_string();
+        Ok(json!({"version": version, "file": short(book, to)}))
     }
 
     fn taken(&self, book: &Book, to: &str, e: &std::io::Error) -> No {
@@ -415,7 +457,8 @@ impl Desk<'_> {
     pub fn move_document(&self, v: &Value) -> Done {
         let book = self.book();
         let from = text(v, "file");
-        if !book.documents.iter().any(|(_, f)| f == from) {
+        let known = book.documents.iter().any(|(_, f)| f == from);
+        if !known && !crate::import::files(&book).iter().any(|f| f == from) {
             return Err(No::NotThere);
         }
         if let Some(d) = named_by(&book, from) {
@@ -423,7 +466,9 @@ impl Desk<'_> {
             return Err(No::Wrong(format!("{} {place}", self.w().named_by)));
         }
         let old = from.rsplit('/').next().unwrap_or("");
-        let date = old.get(..10).unwrap_or("");
+        let asked = Some(text(v, "date")).filter(|d| parse_date(d).is_some());
+        let today = self.today.to_string();
+        let date = crate::import::dated(old).or(asked).unwrap_or(&today);
         let to = self.document_path(
             &book,
             text(v, "folder"),
@@ -434,10 +479,34 @@ impl Desk<'_> {
         let io = |e: std::io::Error| No::Wrong(format!("{}: {e}", short(&book, &to)));
         std::fs::create_dir_all(path::dirname(&to)).map_err(io)?;
         // unlike a rename, a link is never made over another file
-        std::fs::hard_link(from, &to).map_err(|e| self.taken(&book, &to, &e))?;
+        match std::fs::hard_link(from, &to) {
+            // another disk: a copy, then
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+                let body = std::fs::read(from).map_err(io)?;
+                self.create(&book, &to, &body)?;
+            }
+            done => done.map_err(|e| self.taken(&book, &to, &e))?,
+        }
         std::fs::remove_file(from).map_err(io)?;
         let version = lock(&self.ledger.shelf).version().to_string();
         Ok(json!({"version": version, "file": short(&book, &to)}))
+    }
+
+    /// A name for a file, with nothing in it that would lead elsewhere.
+    pub fn file_name(&self, name: &str) -> Result<String, No> {
+        let safe = |c: char| {
+            if c == '/' || c == '\\' || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        };
+        let name: String = name.chars().map(safe).collect();
+        let name = name.trim().trim_start_matches('.');
+        if name.is_empty() {
+            return Err(No::Wrong(self.w().no_name.to_owned()));
+        }
+        Ok(name.to_owned())
     }
 
     fn document_path(
@@ -455,22 +524,11 @@ impl Desk<'_> {
         if !book.accounts.contains(account) {
             return Err(No::Wrong(format!("{} {account}", w.no_account)));
         }
-        let safe = |c: char| {
-            if c == '/' || c == '\\' || c.is_control() {
-                ' '
-            } else {
-                c
-            }
-        };
-        let name: String = name.chars().map(safe).collect();
-        let name = name.trim().trim_start_matches('.');
-        if name.is_empty() {
-            return Err(No::Wrong(w.no_name.to_owned()));
-        }
+        let name = self.file_name(name)?;
         // Beancount finds a document by the date its name starts with
         let dated = name.get(..10).is_some_and(|d| parse_date(d).is_some()) && name.len() > 11;
         let name = if dated {
-            name.to_owned()
+            name
         } else {
             format!("{date} {name}")
         };

@@ -1723,3 +1723,207 @@ button:disabled {
     flex-wrap: wrap;
   }
 }
+
+/* statements */
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.proposals,
+.inbox {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.proposals tr:first-child > *,
+.inbox tr > * {
+  padding: 6px 8px 6px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+
+.proposals tbody:first-child tr:first-child > *,
+.inbox tr:first-child > * {
+  border-top: 0;
+}
+
+.proposals .take {
+  width: 28px;
+}
+
+.proposals .take input {
+  display: block;
+  height: auto;
+}
+
+.proposals .date {
+  width: 96px;
+  white-space: nowrap;
+  color: var(--second);
+  font-variant-numeric: tabular-nums;
+}
+
+.proposals .what {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.proposals .other {
+  width: 32%;
+  color: var(--second);
+  overflow-wrap: anywhere;
+}
+
+.proposals .other input {
+  width: 100%;
+}
+
+.proposals tr:first-child > .amount {
+  width: 130px;
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.proposals .what::before {
+  content: none;
+}
+
+/* one left out needs no account */
+.proposals tbody:not(:has(.take :checked)) .other input {
+  visibility: hidden;
+}
+
+.proposals .missing .other input {
+  border-color: var(--bad);
+}
+
+.statements .go {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.proposals .same {
+  margin-left: 12px;
+  color: var(--muted);
+}
+
+.proposals tbody:not(:has(.take :checked)) :is(.what, .amount) {
+  color: var(--muted);
+}
+
+.proposals textarea {
+  width: 100%;
+  height: auto;
+  margin: 0 0 8px;
+  padding: 10px;
+  white-space: pre;
+  font: 12px/18px ui-monospace, Menlo, monospace;
+}
+
+.review .foot {
+  position: sticky;
+  bottom: 0;
+}
+
+.review .foot .tools {
+  margin: 0;
+  gap: 16px;
+}
+
+.inbox .do {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inbox .do > * + * {
+  margin-left: 8px;
+}
+
+.inbox td:not(.do) {
+  padding-right: 24px;
+}
+
+.inbox td {
+  color: var(--second);
+}
+
+.statements details {
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .proposals,
+  .proposals tbody {
+    display: block;
+  }
+
+  .proposals tbody:not(:has(.take :checked)) .other input {
+    display: none;
+  }
+
+  .proposals tr:first-child {
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    border-top: 1px solid var(--line);
+    padding: 6px 0;
+  }
+
+  .proposals tr:first-child > *,
+  .proposals tr:first-child > .amount {
+    width: auto;
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .proposals tr:first-child th {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .proposals tr:first-child .other {
+    grid-column: 2 / -1;
+    grid-row: 3;
+    width: auto;
+  }
+
+  .proposals tr.raw:not([hidden]),
+  .proposals tr.raw > td {
+    width: 100%;
+    width: 100%;
+    display: block;
+  }
+
+  .proposals tr.raw > td:first-child {
+    display: none;
+  }
+
+  .inbox tr {
+    display: grid;
+    grid-template-columns: 1fr;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .inbox tr > * {
+    padding: 2px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .inbox .do {
+    text-align: left;
+  }
+}
