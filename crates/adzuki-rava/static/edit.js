@@ -36,6 +36,8 @@ function say(box, r, words, again) {
     box.append(b);
   }
 }
+// back to a page the browser kept: it may be older than what was just written
+addEventListener("pageshow", (e) => { if (e.persisted && !unsaved()) location.reload(); });
 addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
 
 // ── a new entry ──
@@ -129,7 +131,7 @@ if (adding) {
 
 const source = document.querySelector(".entry-source");
 if (source) {
-  const field = source.elements.text, said = source.querySelector(".said"), was = field.value;
+  const attach = source.querySelector(".attach"), field = source.elements.text, said = source.querySelector(".said"), was = field.value;
   const me = () => ({ id: source.dataset.id, was: source.dataset.was });
   const save = async (force) => {
     const r = await send("/edit/entry", { ...me(), text: field.value, force });
@@ -145,19 +147,22 @@ if (source) {
     source.removeAttribute("data-dirty");
     leave();
   };
-  field.addEventListener("input", () => source.toggleAttribute("data-dirty", field.value !== was));
+  // a document named by the entry changes it: not while there is other text to save
+  field.addEventListener("input", () => { attach.disabled = source.toggleAttribute("data-dirty", field.value !== was); });
   field.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
   source.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
   source.querySelector(".delete").addEventListener("click", () => { if (confirm(source.dataset.sure)) remove(false); });
-  const attach = source.querySelector(".attach");
   attach.hidden = !site.folders;
-  attach.addEventListener("click", () => document_dialog({ entry: me(), account: document.querySelector("[data-context]")?.dataset.context }));
+  attach.addEventListener("click", () => document_dialog({
+    entry: me(), account: document.querySelector("[data-context]")?.dataset.context, date: was.slice(0, 10).replaceAll("/", "-"),
+    then: (r) => (r.id ? location.replace(`${base}/entry/${r.id}/`) : leave()),
+  }));
 }
 
 // ── documents ──
 
 // asks where a document goes: a new one, or `from`, one there already
-function document_dialog({ file, from, entry, account, date }) {
+function document_dialog({ file, from, entry, account, date, then }) {
   const d = html("dialog", "put"), f = html("form"), said = html("div", "said");
   const field = (name, input) => { const l = html("label", "", name, input); f.append(l); return input; };
   const input = (type, value) => { const i = html("input"); i.type = type; i.value = value ?? ""; return i; };
@@ -174,6 +179,9 @@ function document_dialog({ file, from, entry, account, date }) {
   of.setAttribute("list", "accounts");
   const folders = site.folders.split("\n"), folder = html("select", "", ...folders.map((x) => html("option", "", x)));
   if (folders.length > 1) field(W_FOLDER, folder);
+  // where it is already, so that a new name alone doesn't move it
+  const here = (x) => from?.includes(`/${x.replace(/^(\.?\/)+|\/+$/g, "")}/${account.replaceAll(":", "/")}/`);
+  folder.value = folders.find(here) ?? folders[0];
   const save = html("button", "main", W_SAVE), close = html("button", "", W_CLOSE);
   close.type = "button";
   close.addEventListener("click", () => d.close());
@@ -193,7 +201,8 @@ function document_dialog({ file, from, entry, account, date }) {
     }
     if (r.status !== 200) return say(said, r, {});
     d.close();
-    if (!unsaved()) location.reload();
+    if (then) then(r);
+    else if (!unsaved()) location.reload();
   });
   d.append(f);
   document.body.append(d);
@@ -224,13 +233,20 @@ if (site.folders) {
   document.addEventListener("drop", async (e) => {
     if (!files(e)) return;
     e.preventDefault();
-    const t = target(e), file = e.dataTransfer.files[0];
+    const t = target(e), [file, ...rest] = e.dataTransfer.files;
     mark(null);
     if (!t || !file) return;
-    if (t.dataset.account) return document_dialog({ file, account: t.dataset.account });
+    // of several, each is asked about in turn
+    const next = (put) => (r) => (rest.length ? put(rest.shift(), r) : unsaved() || location.reload());
+    if (t.dataset.account) {
+      const put = (f) => document_dialog({ file: f, account: t.dataset.account, then: next(put) });
+      return put(file);
+    }
     const { was } = await load(`/was?id=${t.dataset.id}`);
     const account = t.querySelector(".posting a, .of a")?.textContent.trim();
-    document_dialog({ file, account, date: t.querySelector(".date").textContent.trim(), entry: { id: t.dataset.id, was } });
+    const date = t.querySelector(".date").textContent.trim();
+    const put = (f, entry) => document_dialog({ file: f, account, date, entry: { id: entry.id, was: entry.was }, then: next(put) });
+    put(file, { id: t.dataset.id, was });
   });
 }
 

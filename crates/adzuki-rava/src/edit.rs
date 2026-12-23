@@ -396,11 +396,19 @@ impl Desk<'_> {
         };
         let src = source(&book, file).ok_or(No::NotThere)?;
         let edit = intent::add_metadata(src, span, "document", &name);
-        self.write(
-            &book,
-            vec![(file.to_owned(), apply(src, &[edit]))],
-            Some(false),
-        )
+        let now = apply(src, &[edit]);
+        let mut done = self.write(&book, vec![(file.to_owned(), now)], Some(false))?;
+        // it is another entry now: its page is at another address
+        let new = self.book();
+        let mut written = new.ledger.directives.iter().zip(&new.ids);
+        let id = written.find_map(|(x, id)| {
+            let here = x.meta.file == d.meta.file && x.meta.line == d.meta.line;
+            id.filter(|_| here)
+        });
+        let was = id.and_then(|id| Some(mark(&entry_source(&new, id)?.3)));
+        done["id"] = id.map(|id| id.0.to_string()).into();
+        done["was"] = was.into();
+        Ok(done)
     }
 
     /// A document under another name or in another account's folder. One an entry names stays: the entry would lose it.

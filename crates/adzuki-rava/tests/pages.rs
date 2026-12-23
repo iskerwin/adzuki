@@ -941,6 +941,12 @@ fn documents_are_put_named_and_moved() {
     assert_eq!(status, 200, "{v}");
     let named = "\"first\"\r\n  document: \"2021-01-05 c.txt\"\r\n  Assets";
     assert!(l.read("main.bean").contains(named));
+    let v: serde_json::Value = serde_json::from_str(&v).unwrap();
+    let (new, new_was) = entry_of(&r, "first");
+    assert_eq!(
+        (v["id"].as_str(), v["was"].as_str()),
+        (Some(&*new), Some(&*new_was))
+    );
     // it isn't as it was: the document isn't kept either
     let (status, _) = up(&format!("{bank}&name=d.txt&id={id}&was={was}"), b"d");
     assert!(status == 409 || status == 404);
@@ -996,6 +1002,33 @@ fn the_editor_asks_without_leaving_a_trace() {
     assert_eq!(names[0]["label"], "Expenses:Food", "{names}");
     assert_eq!(ask("define", &text, 6, 6)["line"], 2);
     assert_eq!(l.read("main.bean"), WRITTEN);
+}
+
+#[test]
+fn a_fix_in_another_file_changes_only_that() {
+    let main = "include \"b.bean\"\n2021-01-01 open Assets:Bank\n";
+    let l = Ledger::new("others", main);
+    let other = "2021-01-05 * \"咖啡😀\" \"x\"\r\n  Assets:Bank  0 EUR\r\n; end";
+    l.write("b.bean", other);
+    let r = l.rava();
+    let file = l.0.join("b.bean").to_str().unwrap().to_owned();
+    let v: serde_json::Value =
+        serde_json::from_str(&get(&r, &format!("/source?file={file}")).1).unwrap();
+    let at = |line: u32, from: u32, to: u32| json!({"start": {"line": line, "character": from}, "end": {"line": line, "character": to}});
+    // columns are UTF-16's: the emoji is two
+    let edits = json!([
+        {"range": at(1, 0, 0), "newText": "  a: 1\n"},
+        {"range": at(0, 21, 22), "newText": "y"},
+    ]);
+    let body = json!({"files": [{"file": file, "was": v["was"], "edits": edits}]});
+    assert_eq!(post(&r, "/edit/others", &body).0, 200);
+    let want = other.replace("\"x\"\r\n", "\"y\"\r\n  a: 1\r\n");
+    assert_eq!(
+        (l.read("b.bean"), l.read("main.bean")),
+        (want.clone(), main.to_owned())
+    );
+    assert_eq!(post(&r, "/edit/others", &body).0, 409);
+    assert_eq!(l.read("b.bean"), want);
 }
 
 #[test]
