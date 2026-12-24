@@ -45,7 +45,113 @@ const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", 
 // of documents aren't read in a browser
 const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/data-version="[^"]*"/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
-  .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "");
+  .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
+  .replace(/<a href="\/history\/[^"]*">[^<]*<\/a>/, "");
+
+const LEDGER = `option "operating_currency" "EUR"
+option "documents" "papers"
+include "more.beancount"
+2026-01-01 custom "fava-option" "import-config" "import.toml"
+2026-01-01 custom "fava-option" "import-dirs" "statements"
+2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Cash
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Fun
+
+2026-02-01 * "Shop" "Lunch"  ; kept
+  Expenses:Food   7.50 EUR
+  Assets:Cash    -7.50 EUR
+`;
+const MORE = `2026-03-01 * "Streamly" "Music"\r\n  Expenses:Fun  9 EUR\r\n  Assets:Bank\r\n`;
+const CONFIG = `[[importer]]
+name = "bank"
+files = "*.csv"
+account = "Assets:Bank"
+currency = "EUR"
+[importer.columns]
+date = { column = "Date" }
+amount = { column = "Amount" }
+narration = "Text"
+`;
+
+// the same requests to the server and to the module, on copies of one ledger: the same answers and the same files
+async function writes(at) {
+  const { mkdirSync } = await import("node:fs");
+  for (const d of ["papers/Expenses/Food", "statements"]) mkdirSync(join(at, d), { recursive: true });
+  for (const [n, t] of [["main.beancount", LEDGER], ["more.beancount", MORE], ["import.toml", CONFIG],
+    ["papers/Expenses/Food/2026-02-01 lunch.txt", "a"]]) writeFileSync(join(at, n), t);
+  const main = join(at, "main.beancount");
+  const e = await engine(main, 1, "t".repeat(32));
+  const server = spawn(program, ["serve", main, "--port", "0", "--today", today], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const base = await new Promise((done) => server.stdout.once("data", (b) => done(String(b).trim().replace(/\/$/, ""))));
+    const sides = [
+      { get: async (t) => text(e.ask({ do: "get", target: t, ...said }).body),
+        post: async (t, body) => { const r = e.ask({ do: "post", target: t, token: "t".repeat(32), ...said }, body); return [r.status, text(r.body)]; } },
+      { get: async (t) => (await fetch(base + t, { headers: { "Accept-Language": "en" } })).text(),
+        post: async (t, body) => {
+          const token = /data-token="([^"]*)"/.exec(await sides[1].get("/journal/"))[1];
+          const r = await fetch(base + t, { method: "POST", body, headers: { "Accept-Language": "en", "X-Rava-Token": token, Origin: base } });
+          return [r.status, await r.text()];
+        } },
+    ];
+    // an entry's number is each run's own
+    const entry = async (side, payee) => {
+      const id = /\/entry\/(\d+)/.exec(await side.get(`/journal/?filter=${encodeURIComponent(`payee:"${payee}"`)}`))[1];
+      return { id, was: JSON.parse(await side.get(`/was?id=${id}`)).was };
+    };
+    const source = async (side, name) => JSON.parse(await side.get(`/source?file=${encodeURIComponent(join(at, name))}`));
+    const paper = "papers/Expenses/Food/2026-02-01 lunch.txt";
+    const shop = { kind: "transaction", date: "2026-02-10", flag: "*", payee: "Market", narration: "番茄", marks: "#a ^b",
+      postings: [{ account: "Expenses:Food", amount: "3 EUR" }, { account: "Assets:Cash", amount: "" }] };
+    const steps = {
+      "look at a new entry": () => ["/edit/add", { ...shop, look: true }],
+      "add": () => ["/edit/add", shop],
+      "add to another file": () => ["/edit/add", { ...shop, date: "2026-03-02", file: join(at, "more.beancount") }],
+      "add with an error": () => ["/edit/add", { ...shop, postings: [shop.postings[0], { account: "Assets:None", amount: "" }] }],
+      "add a balance": () => ["/edit/add", { kind: "balance", date: "2026-04-01", account: "Assets:Cash", amount: "-13.50 EUR" }],
+      "add a note": () => ["/edit/add", { kind: "note", date: "2026-04-02", account: "Assets:Cash", comment: "counted" }],
+      "change": async (s) => { const x = await entry(s, "Streamly"); return ["/edit/entry", { ...x, text: '2026-03-01 * "Streamly" "Films"\n  Expenses:Fun  9 EUR\n  Assets:Bank\n' }]; },
+      "delete": async (s) => ["/edit/delete", { ...(await entry(s, "Market")), force: true }],
+      "save a source": async (s) => { const x = await source(s, "main.beancount"); return ["/edit/source", { file: join(at, "main.beancount"), was: x.was, text: `${x.text}\n; the end\n` }]; },
+      "ask the editor": async (s) => { const x = await source(s, "main.beancount"); return ["/edit/ask", { file: join(at, "main.beancount"), text: `${x.text}2026-05-01 open Bad\n`, what: "check" }]; },
+      "add a document": () => ["/edit/document?account=Expenses%3AFood&date=2026-02-10&name=bill.txt", "bytes"],
+      "move a document": () => ["/edit/move", { file: join(at, paper), name: "2026-02-02 moved.txt", account: "Expenses:Fun", folder: "papers", date: "" }],
+      // never offered in a browser, as texts aren't read there; the request is the same
+      "link a document": async (s) => ["/edit/link", { file: join(at, "papers/Expenses/Food/2026-02-10 bill.txt"), ...(await entry(s, "Shop")) }],
+      "add a recurring entry": () => ["/edit/import", { entries: ['2026-03-01 custom "recurring" "Music" "monthly" Assets:Bank -9 EUR Expenses:Fun\n'], file: "" }],
+      "put in a statement": () => ["/edit/statement?name=jan.csv", "Date,Text,Amount\n2026-01-20,Tea,-2.50\n"],
+      "import": () => ["/edit/import", { entries: ['2026-01-20 * "Tea"\n  Assets:Bank  -2.50 EUR\n  Expenses:Food\n'], file: "" }],
+      "file the statement": () => ["/edit/move", { file: join(at, "statements/jan.csv"), name: "jan.csv", account: "Assets:Bank", folder: "papers", date: "2026-01-31" }],
+    };
+    let written = 0;
+    for (const [name, step] of Object.entries(steps)) {
+      const answers = [];
+      for (const side of sides) {
+        const [target, v] = await step(side);
+        const [status, body] = await side.post(target, new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)));
+        answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
+      }
+      assert.deepEqual(answers[0], answers[1], name);
+      const want = { "add with an error": 422 }[name] ?? 200;
+      assert.equal(answers[0][0], want, `${name}: ${answers[0][1]}`);
+      const disk = new Map(under(at).map((p) => [p, readFileSync(p).toString("latin1")]));
+      const ours = new Map([...e.files.all.keys()].sort().map((p) => [p, Buffer.from(e.files.bytes(p)).toString("latin1")]));
+      assert.deepEqual([...ours], [...disk].sort(([a], [b]) => (a < b ? -1 : 1)), name);
+      assert.equal(plain(await sides[0].get("/import/")), plain(await sides[1].get("/import/")), name);
+      if (name === "put in a statement") {
+        const review = `/import/?file=${encodeURIComponent(join(at, "statements/jan.csv"))}`;
+        const [a, b] = [await sides[0].get(review), await sides[1].get(review)];
+        assert.ok(a.includes("Tea") && a.includes("<textarea"), a.slice(a.indexOf("<main")));
+        assert.equal(plain(a), plain(b), review);
+      }
+      written += 1;
+    }
+    console.log(`${written} writes, the same files`);
+  } finally {
+    server.kill();
+  }
+}
 
 let same = 0;
 try {
@@ -77,6 +183,8 @@ try {
     }
   }
   console.log(`${ledgers.length} ledgers, ${same} pages the same`);
+
+  await writes(join(folder, "writes"));
 
   // what is written, and what is left after the worker was ended
   const main = join(folder, "main.beancount");

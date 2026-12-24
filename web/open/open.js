@@ -6,16 +6,16 @@ const W = zh ? {
   title: "打开账本", what: "账本只在这个浏览器里打开，不会上传。原来的文件不会改动：在这里改的内容要下载，再放回原来的文件夹。",
   folder: "选文件夹", files: "选文件", example: "试用示例账本", main: "哪个是主文件？", none: "没有找到 .beancount 或 .bean 文件。",
   large: "这个文件夹超过 200 MB，浏览器放不下。选小一点的文件夹，或只选账本文件。",
-  go: "看账", kept: "在这个浏览器里", changed: (n) => `${n} 个文件改过，还没下载。清除浏览器数据会丢掉这些改动。`,
-  same: "没有还没下载的改动。", gone: "已删除", download: "下载改过的文件", close: "从浏览器移除", another: "换一个账本",
+  go: "看账", kept: "在这个浏览器里", changed: (n) => `${n} 个文件改过，还没下载。浏览器清理数据时会丢掉它们，Safari 一周没打开也可能清理。`,
+  same: "没有还没下载的改动。", gone: "已删除", download: "下载改过的文件", again: "再下载一次", saved: "已经存好了", ask: "文件存好后点“已经存好了”，这里才不再提醒。", close: "从浏览器移除", another: "换一个账本",
   sure: "还有没下载的改动，移除后找不回来。确定吗？", opening: "正在打开…", failed: "没有打开：",
   old: "这个浏览器不支持，请换新版的 Safari、Chrome、Edge 或 Firefox（不要用无痕窗口）。",
 } : {
   title: "Open a ledger", what: "The ledger is opened in this browser only and sent nowhere. Your own files aren't touched: download what you change here and put it back in their folder.",
   folder: "Choose a folder", files: "Choose files", example: "Try an example", main: "Which is the main file?", none: "No .beancount or .bean file was found.",
   large: "This folder has more than 200 MB, too much for a browser. Choose a smaller one, or the ledger's files alone.",
-  go: "Show it", kept: "Kept in this browser", changed: (n) => `${n === 1 ? "1 file is" : `${n} files are`} changed and not downloaded. Clearing the browser's data would lose this.`,
-  same: "Nothing is left to download.", gone: "deleted", download: "Download changed files", close: "Remove from this browser", another: "Another ledger",
+  go: "Show it", kept: "Kept in this browser", changed: (n) => `${n === 1 ? "1 file is" : `${n} files are`} changed and not downloaded. A browser that clears its data loses them; Safari may do so after a week without a visit.`,
+  same: "Nothing is left to download.", gone: "deleted", download: "Download changed files", again: "Download again", saved: "I have saved it", ask: "Once the file is saved, say so here: until then the changes count as not downloaded.", close: "Remove from this browser", another: "Another ledger",
   sure: "There are changes you haven't downloaded, and they can't be brought back. Remove them?", opening: "Opening…", failed: "Not opened:",
   old: "This browser can't do it. Use a current Safari, Chrome, Edge or Firefox, not in a private window.",
 };
@@ -131,7 +131,17 @@ async function download() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    await AdzukiStore.save({ ...about, changed: [], removed: [], added: [] }, [], []);
+    // whether it was saved no page can know
+    await AdzukiStore.save({ ...about, given: about.version }, [], []);
+  });
+  show();
+}
+
+// the user has the files: nothing is left of the changes that were in them
+async function saved() {
+  await AdzukiStore.alone(async () => {
+    const about = await AdzukiStore.about();
+    if (about?.given === about?.version) await AdzukiStore.save({ ...about, given: undefined, changed: [], removed: [], added: [] }, [], []);
   });
   show();
 }
@@ -196,13 +206,15 @@ async function show() {
     picker(W.folder, first, true), picker(W.files, "", false), button(W.example, () => attempt(example)));
   if (!about) return main.replaceChildren(make("h1", {}, W.title), make("p", {}, W.what), pick("main"), status);
   const n = about.changed.length + about.removed.length;
+  // changed again since, it has to be downloaded again
+  const given = about.given === about.version;
   const list = [...about.changed.map((p) => p.slice(1)), ...about.removed.map((p) => `${p.slice(1)} (${W.gone})`)];
   main.replaceChildren(
     make("h1", {}, W.kept), make("p", {}, about.main.slice(1)),
-    make("p", {}, n ? W.changed(n) : W.same),
+    make("p", {}, !n ? W.same : given ? W.ask : W.changed(n)),
     ...(n ? [make("ul", { className: "changed-files" }, ...list.map((p) => make("li", {}, p)))] : []),
     make("div", { className: "do" },
-      ...(n ? [button(W.download, download, "main")] : []),
+      ...(n && given ? [button(W.saved, saved, "main"), button(W.again, download)] : n ? [button(W.download, download, "main")] : []),
       make("a", { href: "/", className: n ? "" : "main" }, W.go), button(W.close, close)),
     make("section", {}, make("h2", {}, W.another), make("p", {}, W.what), pick(""), status),
   );

@@ -6,7 +6,7 @@
 <textarea name="text" rows="{{ rows }}" spellcheck="false" aria-label="{{ w.source }}">
 {{ text }}</textarea>
 <div class="said" role="status"></div>
-<div class="tools"><button class="main" type="submit">{{ w.save }}</button><a href="{{ history }}">{{ w.entry_history }}</a><button type="button" class="attach" hidden>{{ w.attach }}</button><button type="button" class="delete">{{ w.delete }}</button></div>
+<div class="tools"><button class="main" type="submit">{{ w.save }}</button>{% if !shell.local %}<a href="{{ history }}">{{ w.entry_history }}</a>{% endif %}<button type="button" class="attach" hidden>{{ w.attach }}</button><button type="button" class="delete">{{ w.delete }}</button></div>
 </form>
 {%- if context.len() > 0 %}
 <div class="card below">

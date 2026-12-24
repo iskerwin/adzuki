@@ -19,10 +19,10 @@ Don't serve it on a port `adzuki serve` uses: the browser would go on answering 
 
 The pages are the server's own, byte for byte, but for what isn't there:
 
-- **The files on disk aren't touched.** A copy is opened; the changed files are downloaded, with their folders, to be put back. The sidebar counts those not downloaded yet, and removing or replacing the ledger asks first. A browser can clear what it keeps, so what isn't downloaded isn't safe.
+- **The files on disk aren't touched.** A copy is opened; the changed files are downloaded, with their folders, to be put back. The sidebar counts those not downloaded yet, until the user says the file was saved, and removing or replacing the ledger asks first. A browser can clear what it keeps, and Safari may after a week without a visit, so what isn't downloaded isn't safe.
 - One ledger at a time, up to 200 MB. Hidden files and folders are left out.
 - No history (there is no git), no reading of documents' text, no PDF statements, no plugins: a ledger that names one says so among its errors. No HTTP API and no MCP.
 
 ## Checks
 
-`oracle/web_check.mjs` runs the module in Node and compares its pages and headers with `adzuki serve` on the oracle's ledgers, then writes, ends it and reads again. In Chromium and WebKit (by hand with Playwright, not in CI): choosing a folder, editing an entry, adding a document, closing the browser, opening it again with the server gone, and downloading.
+`oracle/web_check.mjs` runs the module in Node and compares its pages and headers with `adzuki serve` on the oracle's ledgers, then sends both the same writes and compares the files, ends the module and reads again. In Chromium and WebKit (by hand with Playwright, not in CI): choosing a folder, editing an entry, adding a document, closing the browser, opening it again with the server gone, and downloading.
