@@ -10,6 +10,7 @@ pub mod pdf;
 pub mod qif;
 pub mod reconcile;
 pub mod rules;
+pub mod run;
 pub mod text;
 pub mod transfers;
 

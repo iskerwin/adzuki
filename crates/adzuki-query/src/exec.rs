@@ -11,6 +11,7 @@ use adzuki_core::data::{Directive, Kind, Maybe, MetaValue, Posting, PostingCost}
 use adzuki_core::inventory::{Inventory, Position};
 use adzuki_core::{Date, Decimal};
 use adzuki_engine::Parsed;
+use adzuki_syntax::options::Options;
 use regex::{Regex, RegexBuilder};
 
 use crate::catalog::{FUNCTIONS, OPERATORS, Op};
@@ -52,8 +53,25 @@ struct Ctx<'r, 'a> {
     aggregates: &'r [Value],
 }
 
-/// Runs a plan.
+/// What a query reads: a ledger's entries, or some of them, in order, with the ledger's options.
+#[derive(Clone, Copy)]
+pub struct Scope<'a> {
+    pub directives: &'a [Arc<Directive>],
+    pub options: &'a Options,
+}
+
+/// Runs a plan over the whole ledger.
 pub fn run(ledger: &Parsed, plan: &Plan) -> Table {
+    run_over(
+        Scope {
+            directives: &ledger.directives,
+            options: &ledger.options,
+        },
+        plan,
+    )
+}
+
+pub fn run_over(ledger: Scope, plan: &Plan) -> Table {
     let mut ev = Eval {
         ledger,
         subqueries: HashMap::new(),
@@ -75,7 +93,7 @@ struct Env {
 }
 
 impl Env {
-    fn new(ledger: &Parsed) -> Self {
+    fn new(ledger: Scope) -> Self {
         let mut env = Env {
             prices: PriceMap::new(ledger.directives.iter().map(|d| &**d)),
             opens: HashMap::new(),
@@ -83,7 +101,7 @@ impl Env {
             commodities: HashMap::new(),
             roots: ledger.options.root_names().map(str::to_owned),
         };
-        for d in &ledger.directives {
+        for d in ledger.directives {
             match &d.kind {
                 Kind::Open { account, .. } => {
                     env.opens
@@ -108,7 +126,7 @@ impl Env {
 }
 
 struct Eval<'l> {
-    ledger: &'l Parsed,
+    ledger: Scope<'l>,
     /// Each subquery's value, by its plan, once read.
     subqueries: HashMap<*const Plan, Value>,
     regexes: HashMap<(String, bool), Option<Regex>>,
@@ -476,7 +494,7 @@ impl Row<'_> {
 }
 
 /// The rows of a catalog table.
-fn table_rows<'a>(ledger: &'a Parsed, table: &str, entries: &[&'a Arc<Directive>]) -> Vec<Row<'a>> {
+fn table_rows<'a>(ledger: Scope<'a>, table: &str, entries: &[&'a Arc<Directive>]) -> Vec<Row<'a>> {
     let kind = |want: fn(&Kind) -> bool| -> Vec<Row<'a>> {
         entries
             .iter()
@@ -513,7 +531,7 @@ fn table_rows<'a>(ledger: &'a Parsed, table: &str, entries: &[&'a Arc<Directive>
             let mut order: Vec<&'a str> = Vec::new();
             let mut opens: HashMap<&'a str, &'a Arc<Directive>> = HashMap::new();
             let mut closes: HashMap<&'a str, &'a Arc<Directive>> = HashMap::new();
-            for d in &ledger.directives {
+            for d in ledger.directives {
                 match &d.kind {
                     Kind::Open { account, .. } => {
                         if !opens.contains_key(account.as_str())
@@ -1347,7 +1365,7 @@ impl Eval<'_> {
         }
     }
 
-    fn run(&mut self, ledger: &Parsed, plan: &Plan) -> Table {
+    fn run(&mut self, ledger: Scope, plan: &Plan) -> Table {
         // the source's rows
         let sub;
         // the entries read: the ledger's, summarized when FROM asks for a period
@@ -1360,9 +1378,9 @@ impl Eval<'_> {
             Source::Table(t) => {
                 // the period summarized as FROM's clauses ask (FROM's expression is part of the row filter)
                 let c = &plan.entries;
-                let mut entries: Vec<Arc<Directive>> = ledger.directives.clone();
+                let mut entries: Vec<Arc<Directive>> = ledger.directives.to_vec();
                 if c.open.is_some() || c.close.is_some() || c.clear {
-                    entries = crate::summarize::apply(entries, c, &ledger.options);
+                    entries = crate::summarize::apply(entries, c, ledger.options);
                 }
                 owned = entries;
                 let refs: Vec<&Arc<Directive>> = owned.iter().collect();

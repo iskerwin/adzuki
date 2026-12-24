@@ -1,0 +1,821 @@
+//! What the pages write: an entry changed, deleted or added, a file's source, documents. Every change to a ledger's
+//! file is `TextEdit`s put through [`adzuki_engine::write`]: checked first, and refused when the file isn't as the
+//! page read it.
+
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
+
+use adzuki_core::data::{Directive, Kind};
+use adzuki_core::{Date, Decimal, FileId, path};
+use adzuki_diag::{Lang, diagnose};
+use adzuki_edit::intent::{self, NewPosting, NewTxn, quoted};
+use adzuki_edit::text::in_endings_of;
+use adzuki_edit::{Style, TextEdit, apply};
+use adzuki_engine::EntryId;
+use adzuki_engine::write::{self, Write, WriteError};
+use adzuki_syntax::options::OptValue;
+use adzuki_syntax::{parse, parse_date};
+use regex::Regex;
+use serde_json::{Value, json};
+
+use crate::book::{Book, lock};
+use crate::words::{self, Words};
+use crate::{Ledger, Response, url};
+
+/// Why something isn't written.
+pub enum No {
+    /// Something else changed what the page read.
+    Changed(String),
+    NotThere,
+    /// What was asked can't be done, and why.
+    Wrong(String),
+    /// It would add these errors to the ledger.
+    Errors(Vec<String>),
+}
+
+pub type Done = Result<Value, No>;
+
+pub fn reply(done: Done, w: &Words) -> Response {
+    let (status, v) = match done {
+        Ok(v) => (200, v),
+        Err(No::Changed(file)) => (
+            409,
+            json!({"error": format!("{} {file}", w.changed_meanwhile)}),
+        ),
+        Err(No::NotThere) => (404, json!({"error": w.not_there})),
+        Err(No::Wrong(e)) => (400, json!({"error": e})),
+        Err(No::Errors(all)) => (422, json!({"error": w.adds_errors, "errors": all})),
+    };
+    Response::new(status, "application/json", v.to_string())
+}
+
+/// What a text is known by when it comes back.
+pub fn mark(text: &str) -> String {
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// What the browser makes of a text in a field: one line ending, no mark at the start.
+pub fn plain(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Each line with its ending.
+fn lines(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    let bytes = text.as_bytes();
+    for (i, b) in bytes.iter().enumerate() {
+        if *b == b'\n' || (*b == b'\r' && bytes.get(i + 1) != Some(&b'\n')) {
+            out.push(&text[from..=i]);
+            from = i + 1;
+        }
+    }
+    if from < text.len() {
+        out.push(&text[from..]);
+    }
+    out
+}
+
+/// The edit that makes `src` read as the field's `new` text: the lines that stay keep their bytes, the others get the
+/// file's line endings.
+pub fn edit_to(src: &str, new: &str) -> Option<TextEdit> {
+    let skip = src.len() - src.strip_prefix('\u{feff}').unwrap_or(src).len();
+    let new_text = plain(new);
+    let (old, new) = (lines(&src[skip..]), lines(&new_text));
+    let same = |a: &&str, b: &&str| plain(a) == **b;
+    let head = old.iter().zip(&new).take_while(|(a, b)| same(a, b)).count();
+    let rest = old.len().min(new.len()) - head;
+    let ends = old.iter().rev().zip(new.iter().rev());
+    let tail = ends.take(rest).take_while(|(a, b)| same(a, b)).count();
+    let from = skip + old[..head].iter().map(|l| l.len()).sum::<usize>();
+    let to = src.len()
+        - old[old.len() - tail..]
+            .iter()
+            .map(|l| l.len())
+            .sum::<usize>();
+    let text = in_endings_of(src, &new[head..new.len() - tail].concat());
+    if src[from..to] == text {
+        return None;
+    }
+    let edit = TextEdit::replace(from..to, text);
+    // a lone CR that stays and an LF put after it would be one line ending
+    if plain(&apply(src, std::slice::from_ref(&edit))) == new_text {
+        return Some(edit);
+    }
+    Some(TextEdit::replace(skip..src.len(), new_text))
+}
+
+pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key].as_str().unwrap_or("")
+}
+
+/// How the ledger's entries are written: Fava's `currency-column` is where the currency starts, after a space.
+fn style(book: &Book) -> Style {
+    match book.fava.currency_column {
+        Some(c) if c > 2 => Style {
+            amount_column: c - 2,
+        },
+        _ => Style::default(),
+    }
+}
+
+/// The text the ledger read of one of its files. No other file is ever read or written.
+pub fn source<'a>(book: &'a Book, file: &str) -> Option<&'a str> {
+    let f = book.ledger.files.iter().find(|f| f.path == file)?;
+    Some(&f.text)
+}
+
+/// A file as the pages name it.
+pub fn short(book: &Book, file: &str) -> String {
+    let root = book.ledger.files.first();
+    path::relative(file, root.map_or("", |f| path::dirname(&f.path)))
+}
+
+/// Where the entry `id` is, and its whole lines.
+pub fn entry_source(book: &Book, id: EntryId) -> Option<(usize, &str, Range<usize>, String)> {
+    let i = book.ids.iter().position(|x| *x == Some(id))?;
+    let d = &book.ledger.directives[i];
+    let f = book.ledger.files.iter().find(|f| f.id == d.span.file)?;
+    let span = d.span.range();
+    let text = intent::entry_text(&f.text, span.clone());
+    Some((i, &f.path, span, text))
+}
+
+fn id_of(v: &Value) -> Option<EntryId> {
+    text(v, "id").parse().ok().map(EntryId)
+}
+
+/// A file with entries put in it.
+pub struct Put {
+    pub file: String,
+    pub now: String,
+    pub entries: usize,
+}
+
+pub struct Desk<'a> {
+    pub ledger: &'a Ledger,
+    pub lang: Lang,
+    pub today: Date,
+}
+
+impl Desk<'_> {
+    pub fn w(&self) -> &'static Words {
+        words::of(self.lang)
+    }
+
+    pub fn book(&self) -> std::sync::Arc<Book> {
+        std::sync::Arc::clone(lock(&self.ledger.shelf).current())
+    }
+
+    pub fn version(&self) -> String {
+        lock(&self.ledger.shelf).version().to_string()
+    }
+
+    fn root(&self) -> String {
+        lock(&self.ledger.shelf).root().to_owned()
+    }
+
+    /// Writes `now` over what the ledger read of each file. Errors it would add stop it unless `force`; `None` only
+    /// says what would come of it.
+    pub fn write(&self, book: &Book, new: Vec<(String, String)>, force: Option<bool>) -> Done {
+        let writes = new
+            .into_iter()
+            .map(|(file, now)| Write {
+                was: source(book, &file).map(str::to_owned),
+                path: file,
+                now,
+            })
+            .collect();
+        let change = write::prepare(&self.root(), writes).map_err(No::Wrong)?;
+        let added = |e: &adzuki_core::data::Error| {
+            let same = |a: &adzuki_core::data::Error| {
+                (&a.file, a.line, &a.message) == (&e.file, e.line, &e.message)
+            };
+            change.added.iter().any(same)
+        };
+        let errors: Vec<String> = if change.added.is_empty() {
+            Vec::new()
+        } else {
+            let all = diagnose(&change.ledger).into_iter();
+            let all = all.filter(|d| added(&d.error));
+            all.map(|d| d.message.get(self.lang).to_owned()).collect()
+        };
+        let Some(force) = force else {
+            return Ok(json!({"errors": errors}));
+        };
+        if !errors.is_empty() && !force {
+            return Err(No::Errors(errors));
+        }
+        change.commit().map_err(|e| match e {
+            WriteError::Changed(p) => No::Changed(short(book, &p)),
+            WriteError::Io(e) => No::Wrong(e),
+        })?;
+        Ok(json!({"version": self.version()}))
+    }
+
+    /// The entry a page names, as it still is.
+    fn entry<'b>(&self, book: &'b Book, v: &Value) -> Result<(usize, &'b str, Range<usize>), No> {
+        let found = id_of(v).and_then(|id| entry_source(book, id));
+        let (i, file, span, now) = found.ok_or(No::NotThere)?;
+        if mark(&now) != text(v, "was") {
+            return Err(No::Changed(short(book, file)));
+        }
+        Ok((i, file, span))
+    }
+
+    /// An entry's lines made the text given.
+    pub fn change_entry(&self, v: &Value) -> Done {
+        let book = self.book();
+        let (_, file, span) = self.entry(&book, v)?;
+        let new = plain(text(v, "text"));
+        if new.trim().is_empty() {
+            return Err(No::Wrong(self.w().empty_entry.to_owned()));
+        }
+        let src = source(&book, file).ok_or(No::NotThere)?;
+        let lines = intent::change(src, span, "").range;
+        let new = format!("{}\n", new.trim_end_matches('\n'));
+        let now = match edit_to(&src[lines.clone()], &new) {
+            Some(e) => {
+                let r = lines.start + e.range.start..lines.start + e.range.end;
+                apply(src, &[TextEdit::replace(r, in_endings_of(src, &e.text))])
+            }
+            None => src.to_owned(),
+        };
+        self.write(
+            &book,
+            vec![(file.to_owned(), now)],
+            Some(v["force"] == true),
+        )
+    }
+
+    pub fn delete_entry(&self, v: &Value) -> Done {
+        let book = self.book();
+        let (_, file, span) = self.entry(&book, v)?;
+        let src = source(&book, file).ok_or(No::NotThere)?;
+        let now = apply(src, &[intent::delete(src, span)]);
+        self.write(
+            &book,
+            vec![(file.to_owned(), now)],
+            Some(v["force"] == true),
+        )
+    }
+
+    /// A new transaction, balance check or note; with `look` nothing is written, only said what would be.
+    pub fn add(&self, v: &Value) -> Done {
+        let book = self.book();
+        let w = self.w();
+        let new = New::read(v, style(&book), w).map_err(No::Wrong)?;
+        let one = [(new.date, new.text.clone(), new.accounts)];
+        let written = self.put(&book, text(v, "file"), &one)?;
+        let file = written[0].file.clone();
+        let written = written.into_iter().map(|p| (p.file, p.now)).collect();
+        let look = v["look"] == true;
+        let force = (!look).then_some(v["force"] == true);
+        let mut done = self.write(&book, written, force)?;
+        done["text"] = new.text.into();
+        done["file"] = short(&book, &file).into();
+        Ok(done)
+    }
+
+    /// The ledger's files with new entries in them, in the order given: in `file`, or without one each where it goes.
+    pub fn put(
+        &self,
+        book: &Book,
+        file: &str,
+        entries: &[(Date, String, Vec<String>)],
+    ) -> Result<Vec<Put>, No> {
+        /// The edits before a line, and the entries that go in by their date.
+        type Into<'a> = (Vec<TextEdit>, Vec<(Date, &'a str)>);
+        let mut files: Vec<(String, Into)> = Vec::new();
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        let root = self.root();
+        for (date, text, accounts) in entries {
+            let (file, line) = if file.is_empty() {
+                place(book, &root, *date, accounts)
+            } else {
+                (file.to_owned(), None)
+            };
+            let src = source(book, &file).ok_or(No::NotThere)?;
+            let i = files
+                .iter()
+                .position(|(f, _)| *f == file)
+                .unwrap_or_else(|| {
+                    files.push((file, Into::default()));
+                    files.len() - 1
+                });
+            *counts.entry(files[i].0.clone()).or_default() += 1;
+            let (_, (before, dated)) = &mut files[i];
+            match line {
+                Some(line) => {
+                    let at = src.match_indices('\n').nth(line.saturating_sub(2));
+                    let at = at.filter(|_| line > 1).map_or(0, |(i, _)| i + 1);
+                    let text = in_endings_of(src, &format!("{text}\n"));
+                    match before.iter_mut().find(|e| e.range.start == at) {
+                        Some(e) => e.text.push_str(&text),
+                        None => before.push(TextEdit::insert(at, text)),
+                    }
+                }
+                None => dated.push((*date, text)),
+            }
+        }
+        let each = files.into_iter().map(|(file, (mut before, dated))| {
+            let src = source(book, &file).ok_or(No::NotThere)?;
+            let entries = counts[&file];
+            before.sort_by_key(|e| e.range.start);
+            let now = adzuki_import::run::insert(&apply(src, &before), dated);
+            Ok(Put { file, now, entries })
+        });
+        each.collect()
+    }
+
+    /// One of the ledger's files as the editor has it.
+    pub fn read_source(&self, file: &str) -> Done {
+        let book = self.book();
+        let src = source(&book, file).ok_or(No::NotThere)?;
+        Ok(json!({"text": plain(src), "was": mark(src)}))
+    }
+
+    /// A whole file. Its errors are the writer's to see to: it is saved with them.
+    pub fn save_source(&self, v: &Value) -> Done {
+        let book = self.book();
+        let file = text(v, "file");
+        let src = source(&book, file).ok_or(No::NotThere)?;
+        if mark(src) != text(v, "was") {
+            return Err(No::Changed(short(&book, file)));
+        }
+        let new = v["text"].as_str().ok_or(No::NotThere)?;
+        let now = edit_to(src, new).map_or_else(|| src.to_owned(), |e| apply(src, &[e]));
+        let mut done = self.write(&book, vec![(file.to_owned(), now.clone())], Some(true))?;
+        done["was"] = mark(&now).into();
+        Ok(done)
+    }
+
+    /// Files a fix changes besides the one in the editor: each with its edits, by line and UTF-16 column.
+    pub fn save_others(&self, v: &Value) -> Done {
+        let book = self.book();
+        let mut new = Vec::new();
+        for o in v["files"].as_array().into_iter().flatten() {
+            let file = text(o, "file");
+            let src = source(&book, file).ok_or(No::NotThere)?;
+            if mark(src) != text(o, "was") {
+                return Err(No::Changed(short(&book, file)));
+            }
+            let edits = crate::editor::edits_of(src, &o["edits"]).ok_or(No::NotThere)?;
+            new.push((file.to_owned(), apply(src, &edits)));
+        }
+        self.write(&book, new, Some(true))
+    }
+
+    /// The last transaction with a payee, to fill the form from.
+    pub fn last_of(&self, payee: &str) -> Value {
+        let book = self.book();
+        let found = book.ledger.directives.iter().rev().find(|d| {
+            matches!(&d.kind, Kind::Transaction { payee: Some(p), .. } if p == payee && !payee.is_empty())
+        });
+        let Some(Kind::Transaction {
+            narration,
+            postings,
+            ..
+        }) = found.map(|d| &d.kind)
+        else {
+            return Value::Null;
+        };
+        let written = |p: &adzuki_core::data::Posting| {
+            let amount = p.units.as_ref().and_then(crate::journal::parts);
+            let amount = amount.map_or(String::new(), |(n, c)| format!("{n} {c}"));
+            json!({"account": p.account, "amount": amount})
+        };
+        json!({"narration": narration, "postings": postings.iter().map(written).collect::<Vec<_>>()})
+    }
+
+    /// A document put in an account's folder, and named by an entry's metadata if one is given.
+    pub fn upload(&self, query: &str, body: &[u8]) -> Done {
+        let get = |k| url::get(query, k);
+        let book = self.book();
+        let date = Some(get("date")).filter(|d| parse_date(d).is_some());
+        let date = date.unwrap_or_else(|| self.today.to_string());
+        let to = self.document_path(&book, &get("folder"), &get("account"), &get("name"), &date)?;
+        let entry = json!({"id": get("id"), "was": get("was")});
+        let with_entry = !get("id").is_empty();
+        if with_entry {
+            self.entry(&book, &entry)?;
+        }
+        let mut done = self.create(&book, &to, body);
+        if done.is_ok() && with_entry {
+            done = self.name_document(&entry, &to);
+            if done.is_err() {
+                // it is this upload's own file: nothing else had the name
+                let _ = std::fs::remove_file(&to);
+            }
+        }
+        let mut done = done?;
+        done["file"] = short(&book, &to).into();
+        Ok(done)
+    }
+
+    /// A new file; one that is there already is never written over.
+    pub fn create(&self, book: &Book, to: &str, body: &[u8]) -> Done {
+        let io = |e: std::io::Error| No::Wrong(format!("{}: {e}", short(book, to)));
+        std::fs::create_dir_all(path::dirname(to)).map_err(io)?;
+        let mut f = std::fs::File::create_new(to).map_err(|e| self.taken(book, to, &e))?;
+        let written = std::io::Write::write_all(&mut f, body).map_err(io);
+        drop(f);
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(to);
+            return Err(e);
+        }
+        let version = self.version();
+        Ok(json!({"version": version, "file": short(book, to)}))
+    }
+
+    fn taken(&self, book: &Book, to: &str, e: &std::io::Error) -> No {
+        No::Wrong(if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("{} {}", self.w().file_exists, short(book, to))
+        } else {
+            format!("{}: {e}", short(book, to))
+        })
+    }
+
+    /// `document: "NAME"` on the entry, as short as it is still found by.
+    fn name_document(&self, entry: &Value, document: &str) -> Done {
+        let book = self.book();
+        let (i, file, span) = self.entry(&book, entry)?;
+        let d = &book.ledger.directives[i];
+        let accounts = accounts_of(d);
+        let name = document.rsplit('/').next().unwrap_or("");
+        let name = if book.document(name, file, &accounts) == Some(document) {
+            name.to_owned()
+        } else {
+            path::relative(document, path::dirname(file))
+        };
+        let src = source(&book, file).ok_or(No::NotThere)?;
+        let edit = intent::add_metadata(src, span, "document", &name);
+        let now = apply(src, &[edit]);
+        let mut done = self.write(&book, vec![(file.to_owned(), now)], Some(false))?;
+        // it is another entry now: its page is at another address
+        let new = self.book();
+        let mut written = new.ledger.directives.iter().zip(&new.ids);
+        let id = written.find_map(|(x, id)| {
+            let here = x.meta.file == d.meta.file && x.meta.line == d.meta.line;
+            id.filter(|_| here)
+        });
+        let was = id.and_then(|id| Some(mark(&entry_source(&new, id)?.3)));
+        done["id"] = id.map(|id| id.0.to_string()).into();
+        done["was"] = was.into();
+        Ok(done)
+    }
+
+    /// A document under another name or in another account's folder. One an entry names stays: the entry would lose it.
+    pub fn move_document(&self, v: &Value) -> Done {
+        let book = self.book();
+        let from = text(v, "file");
+        let known = book.documents.iter().any(|(_, f)| f == from);
+        if !known && !crate::import::files(&book).iter().any(|f| f == from) {
+            return Err(No::NotThere);
+        }
+        if let Some(d) = named_by(&book, from) {
+            let place = format!("{}:{}", short(&book, &d.meta.file), d.meta.line);
+            return Err(No::Wrong(format!("{} {place}", self.w().named_by)));
+        }
+        let old = from.rsplit('/').next().unwrap_or("");
+        let asked = Some(text(v, "date")).filter(|d| parse_date(d).is_some());
+        let today = self.today.to_string();
+        let date = crate::import::dated(old).or(asked).unwrap_or(&today);
+        let to = self.document_path(
+            &book,
+            text(v, "folder"),
+            text(v, "account"),
+            text(v, "name"),
+            date,
+        )?;
+        let io = |e: std::io::Error| No::Wrong(format!("{}: {e}", short(&book, &to)));
+        std::fs::create_dir_all(path::dirname(&to)).map_err(io)?;
+        // unlike a rename, a link is never made over another file
+        match std::fs::hard_link(from, &to) {
+            // another disk: a copy, then
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+                let body = std::fs::read(from).map_err(io)?;
+                self.create(&book, &to, &body)?;
+            }
+            done => done.map_err(|e| self.taken(&book, &to, &e))?,
+        }
+        std::fs::remove_file(from).map_err(io)?;
+        let version = self.version();
+        Ok(json!({"version": version, "file": short(&book, &to)}))
+    }
+
+    /// A name for a file, with nothing in it that would lead elsewhere.
+    pub fn file_name(&self, name: &str) -> Result<String, No> {
+        let safe = |c: char| {
+            if c == '/' || c == '\\' || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        };
+        let name: String = name.chars().map(safe).collect();
+        let name = name.trim().trim_start_matches('.');
+        if name.is_empty() {
+            return Err(No::Wrong(self.w().no_name.to_owned()));
+        }
+        Ok(name.to_owned())
+    }
+
+    fn document_path(
+        &self,
+        book: &Book,
+        folder: &str,
+        account: &str,
+        name: &str,
+        date: &str,
+    ) -> Result<String, No> {
+        let w = self.w();
+        let folders = document_folders(book);
+        let folder = folders.iter().find(|f| folder.is_empty() || *f == folder);
+        let folder = folder.ok_or_else(|| No::Wrong(w.no_folder.to_owned()))?;
+        if !book.accounts.contains(account) {
+            return Err(No::Wrong(format!("{} {account}", w.no_account)));
+        }
+        let name = self.file_name(name)?;
+        // Beancount finds a document by the date its name starts with
+        let dated = name.get(..10).is_some_and(|d| parse_date(d).is_some()) && name.len() > 11;
+        let name = if dated {
+            name
+        } else {
+            format!("{date} {name}")
+        };
+        let top = path::join(path::dirname(&self.root()), folder);
+        let below = account.replace(':', "/");
+        Ok(path::normalize(&format!("{top}/{below}/{name}")))
+    }
+}
+
+/// The folders of the `documents` option, as it names them.
+pub fn document_folders(book: &Book) -> Vec<String> {
+    match book.ledger.options.get("documents") {
+        Some(OptValue::List(v)) => v
+            .iter()
+            .filter_map(|d| match d {
+                OptValue::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub fn accounts_of(d: &Directive) -> Vec<&str> {
+    match &d.kind {
+        Kind::Transaction { postings, .. } => postings.iter().map(|p| &*p.account).collect(),
+        Kind::Open { account, .. }
+        | Kind::Close { account }
+        | Kind::Balance { account, .. }
+        | Kind::Pad { account, .. }
+        | Kind::Note { account, .. }
+        | Kind::Document { account, .. } => vec![account],
+        _ => Vec::new(),
+    }
+}
+
+/// The entry written in a file that names a document: a `document` directive, or metadata.
+fn named_by<'a>(book: &'a Book, document: &str) -> Option<&'a Directive> {
+    let written = book.ledger.directives.iter().zip(&book.ids);
+    let written = written.filter(|(_, id)| id.is_some()).map(|(d, _)| &**d);
+    written.into_iter().find(|d| {
+        if matches!(&d.kind, Kind::Document { filename, .. } if filename == document) {
+            return true;
+        }
+        let accounts = accounts_of(d);
+        let names = |m: &adzuki_core::data::Meta| {
+            m.entries.iter().any(|(k, v)| {
+                k.starts_with("document")
+                    && matches!(v, adzuki_core::data::MetaValue::Str(s)
+                        if book.document(s, &d.meta.file, &accounts) == Some(document))
+            })
+        };
+        let of_postings = match &d.kind {
+            Kind::Transaction { postings, .. } => {
+                postings.iter().filter_map(|p| p.meta.as_ref()).any(names)
+            }
+            _ => false,
+        };
+        names(&d.meta) || of_postings
+    })
+}
+
+/// Where an entry goes: before the latest earlier `insert-entry` option matching its last account (else the one before
+/// that…), else in `default-file`, else in the file of the transaction before it.
+fn place(book: &Book, root: &str, date: Date, accounts: &[String]) -> (String, Option<usize>) {
+    let mut options: Vec<_> = book
+        .fava
+        .insert_entry
+        .iter()
+        .filter(|o| o.date < date)
+        .collect();
+    options.sort_by_key(|o| std::cmp::Reverse(o.date));
+    for a in accounts.iter().rev() {
+        let fits = options
+            .iter()
+            .find(|o| Regex::new(&format!("^(?:{})", o.pattern)).is_ok_and(|re| re.is_match(a)));
+        if let Some(o) = fits.filter(|o| source(book, &o.file).is_some()) {
+            return (o.file.clone(), Some(o.line as usize));
+        }
+    }
+    let default = book
+        .fava
+        .default_file
+        .clone()
+        .filter(|f| source(book, f).is_some());
+    let earlier = || {
+        let mut written = book.ledger.directives.iter().zip(&book.ids).rev();
+        let near = written.find(|(d, id)| {
+            id.is_some() && d.date <= date && matches!(d.kind, Kind::Transaction { .. })
+        });
+        near.map(|(d, _)| d.meta.file.to_string())
+    };
+    let file = default
+        .or_else(earlier)
+        .filter(|f| source(book, f).is_some());
+    (file.unwrap_or_else(|| root.to_owned()), None)
+}
+
+/// An entry from the form, as it is written.
+struct New {
+    date: Date,
+    text: String,
+    accounts: Vec<String>,
+}
+
+impl New {
+    fn read(v: &Value, style: Style, w: &Words) -> Result<Self, String> {
+        // one field can't bring another line, and with it another entry or an option
+        fn no_line(v: &Value) -> bool {
+            match v {
+                Value::String(s) => !s.contains(['\n', '\r']),
+                Value::Array(a) => a.iter().all(no_line),
+                Value::Object(o) => o.values().all(no_line),
+                _ => true,
+            }
+        }
+        if !no_line(v) {
+            return Err(w.not_an_entry.to_owned());
+        }
+        let field = |k| text(v, k).trim();
+        let date =
+            parse_date(field("date")).and_then(|(y, m, d)| Date::new(y.into(), m.into(), d.into()));
+        let date = date.ok_or(w.bad_date)?;
+        let account = field("account").to_owned();
+        let (written, accounts) = match field("kind") {
+            "balance" => (
+                format!("{date} balance {account} {}\n", field("amount")),
+                vec![account],
+            ),
+            "note" => (
+                format!("{date} note {account} {}\n", quoted(field("comment"))),
+                vec![account],
+            ),
+            _ => {
+                let mut postings = Vec::new();
+                for p in v["postings"].as_array().into_iter().flatten() {
+                    let (account, amount) = (text(p, "account").trim(), text(p, "amount").trim());
+                    if !account.is_empty() {
+                        postings.push(posting(account, amount));
+                    } else if !amount.is_empty() {
+                        return Err(format!("{} {amount}", w.no_account));
+                    }
+                }
+                let (links, tags): (Vec<&str>, Vec<&str>) = field("marks")
+                    .split_whitespace()
+                    .partition(|m| m.starts_with('^'));
+                let bare = |all: Vec<&str>| {
+                    all.into_iter()
+                        .map(|m| m.trim_start_matches(['^', '#']).to_owned())
+                        .collect()
+                };
+                let accounts = postings
+                    .iter()
+                    .map(|p: &NewPosting| p.account.clone())
+                    .collect();
+                let txn = NewTxn {
+                    flag: if field("flag") == "!" { '!' } else { '*' },
+                    payee: Some(field("payee").to_owned()).filter(|p| !p.is_empty()),
+                    tags: bare(tags),
+                    links: bare(links),
+                    postings,
+                    ..NewTxn::new(date, field("narration"))
+                };
+                (intent::render(&txn, style), accounts)
+            }
+        };
+        let new = Self {
+            date,
+            text: adzuki_edit::format(&written, style),
+            accounts,
+        };
+        new.check(w)?;
+        Ok(new)
+    }
+
+    /// The text must read back as the one entry asked for.
+    fn check(&self, w: &Words) -> Result<(), String> {
+        let read = parse(FileId(0), "", &self.text);
+        // the ledger may name its root accounts otherwise: the load with it tells
+        let mut wrong = read
+            .errors
+            .iter()
+            .filter(|e| !e.message.starts_with("Invalid account name"));
+        if let Some(e) = wrong.next() {
+            return Err(format!("{}: {}", w.not_an_entry, e.message));
+        }
+        let sorted = |mut v: Vec<String>| {
+            v.sort();
+            v
+        };
+        match read.directives.as_slice() {
+            [d] if d.date == self.date
+                && sorted(accounts_of(d).into_iter().map(str::to_owned).collect())
+                    == sorted(self.accounts.clone()) =>
+            {
+                Ok(())
+            }
+            _ => Err(w.not_an_entry.to_owned()),
+        }
+    }
+}
+
+/// A plain amount is a number and a currency, which the order of the postings goes by; anything else is as written.
+fn posting(account: &str, amount: &str) -> NewPosting {
+    let plain = || {
+        let (number, rest) = amount.split_once(char::is_whitespace)?;
+        let (currency, rest) = rest
+            .trim_start()
+            .split_once(' ')
+            .unwrap_or((rest.trim(), ""));
+        let (neg, digits) = number
+            .strip_prefix('-')
+            .map_or((false, number), |d| (true, d));
+        let n = Decimal::from_literal(digits)?;
+        let named = currency.starts_with(|c: char| c.is_ascii_uppercase() || c == '/');
+        named.then(|| {
+            (
+                (if neg { -n } else { n }, currency.to_owned()),
+                rest.to_owned(),
+            )
+        })
+    };
+    let (units, rest) = match plain() {
+        Some((u, rest)) => (Some(u), rest),
+        None => (None, amount.to_owned()),
+    };
+    NewPosting {
+        account: account.to_owned(),
+        units,
+        rest,
+        ..NewPosting::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_saved_as_it_was_keeps_every_byte() {
+        for src in [
+            "",
+            "a\n",
+            "a\nb",
+            "a\r\nb\r\n",
+            "a\r\nb\nc\rd\r\n",
+            "\u{feff}a\n",
+            "\n\n a\n\n",
+            "\r\n\r\na",
+        ] {
+            assert_eq!(edit_to(src, &plain(src)), None, "{src:?}");
+        }
+    }
+
+    #[test]
+    fn a_changed_line_leaves_the_others_bytes() {
+        let to = |src: &str, new: &str| {
+            edit_to(src, new).map_or_else(|| src.to_owned(), |e| apply(src, &[e]))
+        };
+        assert_eq!(to("a\r\nb\nc\r\n", "a\nX\nc\n"), "a\r\nX\r\nc\r\n");
+        assert_eq!(to("\u{feff}a\nb\n", "a\nb\nc\n"), "\u{feff}a\nb\nc\n");
+        assert_eq!(to("a\r\nb", "a\nb\nc"), "a\r\nb\r\nc");
+        assert_eq!(to("a\na\na\n", "a\na\n"), "a\na\n");
+        assert_eq!(to("a\n", ""), "");
+        assert_eq!(to("", "a\n"), "a\n");
+        for (src, new) in [
+            ("a\r\nb\r\nc", "c\na\nb\n"),
+            ("x\ny\n", "\ny\n\n"),
+            ("\r", "\n\n"),
+        ] {
+            assert_eq!(plain(&to(src, new)), new, "{src:?}");
+        }
+    }
+}

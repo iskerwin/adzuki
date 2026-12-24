@@ -25,6 +25,47 @@ pub fn entries<'a>(entries: impl IntoIterator<Item = &'a Directive>, commas: boo
     out
 }
 
+/// The entries as a ledger that reads back as them: Beancount's printer leaves the quotes and backslashes in the text of
+/// notes, events, queries, custom entries, documents and lots as they are, which ends the text early.
+pub fn ledger<'a>(all: impl IntoIterator<Item = &'a Directive>) -> String {
+    let all: Vec<Directive> = all.into_iter().map(quoted).collect();
+    entries(&all, false)
+}
+
+fn quoted(d: &Directive) -> Directive {
+    let mut d = d.clone();
+    let fix = |s: &mut String| {
+        if s.contains(['"', '\\']) {
+            *s = escape(s);
+        }
+    };
+    match &mut d.kind {
+        Kind::Note { comment, .. } => fix(comment),
+        Kind::Document { filename, .. } => fix(filename),
+        Kind::Event { kind, description } => [kind, description].into_iter().for_each(fix),
+        Kind::Query { name, query_string } => [name, query_string].into_iter().for_each(fix),
+        Kind::Custom { kind, values } => {
+            fix(kind);
+            for (v, _) in values.iter_mut().flatten() {
+                if let MetaValue::Str(s) = v {
+                    fix(s);
+                }
+            }
+        }
+        Kind::Transaction { postings, .. } => {
+            for p in postings {
+                match &mut p.cost {
+                    Some(PostingCost::Cost(c)) => c.label.iter_mut().for_each(fix),
+                    Some(PostingCost::Spec(c)) => c.label.iter_mut().for_each(fix),
+                    None => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    d
+}
+
 /// One entry, ending with a newline.
 pub fn entry(d: &Directive, commas: bool) -> String {
     let n = |x: Decimal| number(x, commas);

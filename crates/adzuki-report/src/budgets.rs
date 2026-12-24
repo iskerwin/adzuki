@@ -6,7 +6,8 @@ use adzuki_core::{Date, Decimal};
 use adzuki_query::render::json_string;
 
 use crate::charts::interval;
-use crate::period::{FiscalYearEnd, Interval};
+use crate::period::{DateRange, FiscalYearEnd, Interval};
+use crate::tree::is_under;
 
 struct Budget {
     start: Date,
@@ -19,7 +20,7 @@ struct Budget {
 pub struct Budgets(Vec<(String, Vec<Budget>)>);
 
 /// Numbers by currency in the order they came, zeros kept (Python's `defaultdict(Decimal)` and `Counter`).
-type Sums = Vec<(String, Decimal)>;
+pub type Sums = Vec<(String, Decimal)>;
 
 fn zero() -> Decimal {
     Decimal::new(false, 0, 0)
@@ -30,6 +31,52 @@ fn add(sums: &mut Sums, key: &str, number: Decimal) {
     match sums.iter_mut().find(|(k, _)| k == key) {
         Some((_, n)) => *n = number + *n,
         None => sums.push((key.to_owned(), number + zero())),
+    }
+}
+
+/// `Counter.update`.
+fn join(sums: &mut Sums, more: &Sums) {
+    if sums.is_empty() {
+        sums.clone_from(more);
+    } else {
+        for (k, n) in more {
+            add(sums, k, *n);
+        }
+    }
+}
+
+/// Adds what the budgets of `list` allow on each day of `[from, to)`.
+fn spend(list: &[Budget], from: Date, to: Date, sums: &mut Sums) {
+    let mut day = from;
+    while day < to {
+        // _matching_budgets: the last started of each currency, in entry order, until one starts later
+        let mut active: Vec<&Budget> = Vec::new();
+        for b in list {
+            if b.start > day {
+                break;
+            }
+            match active.iter_mut().find(|a| a.currency == b.currency) {
+                Some(a) => *a = b,
+                None => active.push(b),
+            }
+        }
+        for b in active {
+            let start = b.interval.prev(day);
+            let days = match b.interval {
+                Interval::Week => 7,
+                Interval::Day => 1,
+                i => i.next(start).ordinal() - start.ordinal(),
+            };
+            let share = b
+                .number
+                .checked_div(Decimal::new(false, days.unsigned_abs().into(), 0))
+                .unwrap_or_else(|_| zero());
+            add(sums, &b.currency, share);
+        }
+        match day.add_days(1) {
+            Some(d) => day = d,
+            None => break,
+        }
     }
 }
 
@@ -92,47 +139,40 @@ impl Budgets {
     }
 
     /// `calculate_budget`: the budget of `account` over `[from, to)`, by currency.
-    fn calculate(&self, account: &str, from: Date, to: Date) -> Sums {
+    pub fn calculate(&self, account: &str, from: Date, to: Date) -> Sums {
         let mut sums = Sums::new();
-        let Some((_, list)) = self.0.iter().find(|(a, _)| a == account) else {
-            return sums;
-        };
-        let mut day = from;
-        while day < to {
-            // _matching_budgets: the last started of each currency, in entry order, until one starts later
-            let mut active: Vec<&Budget> = Vec::new();
-            for b in list {
-                if b.start > day {
-                    break;
-                }
-                match active.iter_mut().find(|a| a.currency == b.currency) {
-                    Some(a) => *a = b,
-                    None => active.push(b),
-                }
-            }
-            for b in active {
-                let start = b.interval.prev(day);
-                let days = match b.interval {
-                    Interval::Week => 7,
-                    Interval::Day => 1,
-                    i => i.next(start).ordinal() - start.ordinal(),
-                };
-                let share = b
-                    .number
-                    .checked_div(Decimal::new(false, days.unsigned_abs().into(), 0))
-                    .unwrap_or_else(|_| zero());
-                add(&mut sums, &b.currency, share);
-            }
-            match day.add_days(1) {
-                Some(d) => day = d,
-                None => break,
-            }
+        if let Some((_, list)) = self.0.iter().find(|(a, _)| a == account) {
+            spend(list, from, to, &mut sums);
         }
         sums
     }
 
+    /// The budgets of `account` in each of `ranges`, one after another: its own and its subtree's. With `accumulate`,
+    /// each from the first range's beginning.
+    pub fn over(&self, account: &str, ranges: &[DateRange], accumulate: bool) -> Vec<[Sums; 2]> {
+        let mut each: Vec<(&str, &Vec<Budget>, Sums)> = (self.0.iter())
+            .filter(|(a, _)| is_under(a, account))
+            .map(|(a, list)| (a.as_str(), list, Sums::new()))
+            .collect();
+        let one = |r: &DateRange| {
+            let (mut own, mut all) = (Sums::new(), Sums::new());
+            for (a, list, sums) in &mut each {
+                if !accumulate {
+                    sums.clear();
+                }
+                spend(list, r.begin, r.end, sums);
+                if *a == account {
+                    own.clone_from(sums);
+                }
+                join(&mut all, sums);
+            }
+            [own, all]
+        };
+        ranges.iter().map(one).collect()
+    }
+
     /// `calculate_budget_children`: the budgets of `account` and its subaccounts, summed as `Counter.update`.
-    fn calculate_children(&self, account: &str, from: Date, to: Date) -> Sums {
+    pub fn calculate_children(&self, account: &str, from: Date, to: Date) -> Sums {
         let prefix = format!("{account}:");
         let mut sums = Sums::new();
         for (child, _) in self
@@ -141,13 +181,7 @@ impl Budgets {
             .filter(|(a, _)| a == account || a.starts_with(&prefix))
         {
             let c = self.calculate(child, from, to);
-            if sums.is_empty() {
-                sums = c;
-            } else {
-                for (k, n) in c {
-                    add(&mut sums, &k, n);
-                }
-            }
+            join(&mut sums, &c);
         }
         sums
     }

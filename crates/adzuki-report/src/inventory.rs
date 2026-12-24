@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use adzuki_core::data::Cost;
+use adzuki_core::data::{Cost, Maybe, Posting, PostingCost};
 use adzuki_core::{Date, Decimal};
 
 use crate::prices::Prices;
@@ -95,6 +95,19 @@ impl<K: Hash + Eq + Clone> Counter<K> {
 
 /// `CounterInventory`: by currency and cost.
 pub type Balance = Counter<(String, Option<Cost>)>;
+
+/// Adds a posting's units under its cost, if it has them.
+pub fn add_posting(b: &mut Balance, p: &Posting) {
+    if let Some(u) = &p.units
+        && let (Maybe::Some(n), Maybe::Some(c)) = (&u.number, &u.currency)
+    {
+        let cost = match &p.cost {
+            Some(PostingCost::Cost(c)) => Some(c.clone()),
+            _ => None,
+        };
+        b.add(&(c.clone(), cost), *n);
+    }
+}
 
 /// `SimpleCounterInventory`: by currency.
 pub type Totals = Counter<String>;

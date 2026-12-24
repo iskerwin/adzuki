@@ -1,0 +1,596 @@
+// What writes to the ledger: entries, the source editor, documents. Each change goes to the server, which checks it and
+// refuses when the file isn't as this page read it; what was typed stays on the page then.
+"use strict";
+
+const site = document.body.dataset;
+const [W_FILE, W_NAME, W_DATE, W_ACCOUNT, W_FOLDER, W_SAVE, W_CLOSE] = site.words.split("|");
+
+async function send(path, body, raw) {
+  busy += 1;
+  try {
+    const r = await fetch(`${base}${path}`, {
+      method: "POST", headers: { "X-Rava-Token": site.token }, body: raw ? body : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let v;
+    try { v = JSON.parse(text); } catch { v = { error: text }; }
+    if (v?.version) version = v.version;
+    return { status: r.status, ...(v && !Array.isArray(v) ? v : { value: v }) };
+  } catch (e) {
+    return { status: 0, error: String(e.message ?? e) };
+  } finally {
+    busy -= 1;
+  }
+}
+const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
+
+// `work`, but not again while it is under way: a double click writes once
+function once(work) {
+  let under = false;
+  return async (...args) => {
+    if (under) return;
+    under = true;
+    try { await work(...args); } finally { under = false; }
+  };
+}
+
+// what a request came to; errors it would add can be accepted
+function say(box, r, words, again) {
+  box.classList.toggle("bad", r.status !== 200);
+  if (r.status === 200) return box.replaceChildren(r.file ? `${words.saved} ${r.file}` : words.saved);
+  box.replaceChildren(r.error, ...(r.errors ? [html("ul", "", ...r.errors.map((e) => html("li", "", e)))] : []));
+  if (r.status === 422 && again) {
+    const b = html("button", "", words.anyway);
+    b.type = "button";
+    b.addEventListener("click", again);
+    box.append(b);
+  }
+}
+// back to a page the browser kept: it may be older than what was just written
+addEventListener("pageshow", (e) => { if (e.persisted && !unsaved()) location.reload(); });
+addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
+
+// ── a new entry ──
+
+const adding = document.querySelector(".entry-form");
+if (adding) {
+  const box = adding.querySelector(".postings"), look = adding.querySelector(".look"), said = adding.querySelector(".said");
+  const f = adding.elements;
+  const kind = () => adding.querySelector("[name=kind]:checked").value;
+  const rows = () => [...box.children].map((r) => ({ account: r.children[0].value.trim(), amount: r.children[1].value.trim() }));
+  const row = (account = "", amount = "") => {
+    const a = html("input"), n = html("input"), x = html("button", "", "×"), r = html("div", "posting-row", a, n, x);
+    a.setAttribute("list", "accounts");
+    a.setAttribute("aria-label", box.dataset.account);
+    a.placeholder = box.dataset.account;
+    n.setAttribute("aria-label", box.dataset.amount);
+    n.placeholder = `100.00 ${box.dataset.currency}`;
+    a.spellcheck = n.spellcheck = false;
+    a.value = account;
+    n.value = amount;
+    x.type = "button";
+    x.setAttribute("aria-label", box.dataset.remove);
+    x.addEventListener("click", () => { r.remove(); more(); preview(); });
+    // a number alone is in the usual currency
+    n.addEventListener("change", () => { if (/^-?[\d,]*\.?\d+$/.test(n.value.trim()) && box.dataset.currency) n.value = `${n.value.trim()} ${box.dataset.currency}`; });
+    box.append(r);
+  };
+  // there is always an empty row, and two to begin with
+  const more = () => { while (box.children.length < 2 || (rows().at(-1).account || rows().at(-1).amount)) row(); };
+  const kinds = () => {
+    for (const e of adding.querySelectorAll("[data-for]")) {
+      e.hidden = !e.dataset.for.split(" ").includes(kind());
+      for (const i of e.querySelectorAll("input")) i.disabled = e.hidden;
+    }
+  };
+  const entry = () => ({
+    kind: kind(), date: f.date.value, payee: f.payee.value, narration: f.narration.value, marks: f.marks.value,
+    flag: f.flag.checked ? "!" : "*", account: f.account.value, amount: f.amount.value, comment: f.comment.value,
+    postings: rows(), file: f.file.value,
+  });
+  const filled = () => {
+    const e = entry();
+    return Boolean(e.payee || e.narration || e.account || e.amount || e.comment || e.postings.some((p) => p.account || p.amount));
+  };
+  let timer, asked = 0;
+  const preview = () => {
+    clearTimeout(timer);
+    adding.toggleAttribute("data-dirty", filled());
+    timer = setTimeout(async () => {
+      const mine = (asked += 1);
+      const e = entry();
+      const enough = e.kind === "transaction" ? e.postings.filter((p) => p.account).length > 1 : e.account && (e.amount || e.comment);
+      const r = enough ? await send("/edit/add", { ...e, look: true }) : {};
+      if (mine !== asked) return;
+      look.hidden = !r.text;
+      look.replaceChildren(r.text ? `${r.file}\n\n${r.text}` : "", ...(r.errors ?? []).map((x) => html("span", "bad", `\n${x}`)));
+    }, 300);
+  };
+  const save = once(async (force) => {
+    const r = await send("/edit/add", { ...entry(), force });
+    say(said, r, adding.dataset, () => save(true));
+    if (r.status !== 200) return;
+    clearTimeout(timer);
+    asked += 1;
+    for (const n of ["payee", "narration", "marks", "account", "amount", "comment"]) f[n].value = "";
+    f.flag.checked = false;
+    box.replaceChildren();
+    more();
+    look.hidden = true;
+    adding.removeAttribute("data-dirty");
+    (kind() === "transaction" ? f.payee : f.account).focus();
+  });
+  adding.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+  adding.addEventListener("input", (e) => { if (e.target.name === "kind") kinds(); more(); said.replaceChildren(); preview(); });
+  // the last transaction with the payee fills what is still empty
+  f.payee.addEventListener("change", async () => {
+    if (!f.payee.value || rows().some((p) => p.account || p.amount)) return;
+    const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`);
+    if (!last || rows().some((p) => p.account || p.amount)) return;
+    f.narration.value ||= last.narration;
+    box.replaceChildren();
+    last.postings.forEach((p) => row(p.account, p.amount));
+    more();
+    preview();
+  });
+  more();
+  kinds();
+}
+
+// ── one entry ──
+
+const source = document.querySelector(".entry-source");
+if (source) {
+  const attach = source.querySelector(".attach"), field = source.elements.text, said = source.querySelector(".said"), was = field.value;
+  const me = () => ({ id: source.dataset.id, was: source.dataset.was });
+  const save = once(async (force) => {
+    const r = await send("/edit/entry", { ...me(), text: field.value, force });
+    if (r.status !== 200) return say(said, r, source.dataset, () => save(true));
+    source.removeAttribute("data-dirty");
+    // changed, it is another entry to the ledger: back to where it was opened from
+    leave();
+  });
+  const leave = () => (history.length > 1 ? history.back() : location.assign(source.dataset.back));
+  const remove = once(async (force) => {
+    const r = await send("/edit/delete", { ...me(), force });
+    if (r.status !== 200) return say(said, r, source.dataset, () => remove(true));
+    source.removeAttribute("data-dirty");
+    leave();
+  });
+  // a document named by the entry changes it: not while there is other text to save
+  field.addEventListener("input", () => { attach.disabled = source.toggleAttribute("data-dirty", field.value !== was); });
+  field.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
+  source.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+  source.querySelector(".delete").addEventListener("click", () => { if (confirm(source.dataset.sure)) remove(false); });
+  attach.hidden = !site.folders;
+  attach.addEventListener("click", () => document_dialog({
+    entry: me(), account: document.querySelector("[data-context]")?.dataset.context, date: was.slice(0, 10).replaceAll("/", "-"),
+    then: (r) => (r.id ? location.replace(`${base}/entry/${r.id}/`) : leave()),
+  }));
+}
+
+// ── documents ──
+
+// asks where a document goes: a new one, or `from`, one there already
+function document_dialog({ file, from, entry, account, date, dated, then }) {
+  const d = html("dialog", "put"), f = html("form"), said = html("div", "said");
+  const field = (name, input) => { const l = html("label", "", name, input); f.append(l); return input; };
+  const input = (type, value) => { const i = html("input"); i.type = type; i.value = value ?? ""; return i; };
+  const name = input("text", from?.split("/").at(-1) ?? file?.name);
+  let pick;
+  if (!from && !file) {
+    pick = field(W_FILE, input("file"));
+    pick.addEventListener("change", () => { name.value = pick.files[0]?.name ?? ""; });
+  }
+  field(W_NAME, name);
+  const day = input("date", date ?? new Date().toLocaleDateString("sv"));
+  // a statement moved to the documents is dated by its name, or here
+  const undated = dated && !/^\d{4}-\d\d-\d\d/.test(name.value);
+  if (!from || undated) field(W_DATE, day);
+  const of = field(W_ACCOUNT, input("text", account));
+  of.setAttribute("list", "accounts");
+  const folders = site.folders.split("\n"), folder = html("select", "", ...folders.map((x) => html("option", "", x)));
+  if (folders.length > 1) field(W_FOLDER, folder);
+  // where it is already, so that a new name alone doesn't move it
+  const here = (x) => from?.includes(`/${x.replace(/^(\.?\/)+|\/+$/g, "")}/${account.replaceAll(":", "/")}/`);
+  folder.value = folders.find(here) ?? folders[0];
+  const save = html("button", "main", W_SAVE), close = html("button", "", W_CLOSE);
+  close.type = "button";
+  close.addEventListener("click", () => d.close());
+  d.addEventListener("close", () => d.remove());
+  f.append(said, html("div", "tools", save, close));
+  const put = once(async () => {
+    const to = { name: name.value, account: of.value, folder: folders.length > 1 ? folder.value : folders[0] };
+    let r;
+    if (from) r = await send("/edit/move", { ...to, file: from, date: undated ? day.value : "" });
+    else {
+      const body = file ?? pick.files[0];
+      if (!body) return pick.focus();
+      save.disabled = true;
+      r = await send(`/edit/document?${new URLSearchParams({ ...to, date: day.value, ...entry })}`, body, true);
+      save.disabled = false;
+    }
+    if (r.status !== 200) return say(said, r, {});
+    d.close();
+    if (then) then(r);
+    else if (!unsaved()) location.reload();
+  });
+  f.addEventListener("submit", (e) => { e.preventDefault(); put(); });
+  d.append(f);
+  document.body.append(d);
+  d.showModal();
+}
+
+if (site.folders) {
+  const documents = document.querySelector("[data-preview]") ?? (location.pathname === `${base}/documents/` ? document.querySelector("main") : null);
+  if (location.pathname === `${base}/documents/`) {
+    const b = html("button", "", site.attach);
+    b.type = "button";
+    b.addEventListener("click", () => document_dialog({}));
+    form.append(b);
+  }
+  for (const row of documents?.querySelectorAll?.("table.documents tbody tr") ?? []) {
+    const b = html("button", "move", site.move);
+    b.type = "button";
+    b.addEventListener("click", () => document_dialog({ from: row.dataset.name, account: row.cells[2].textContent.trim() }));
+    row.cells[3].append(b);
+  }
+  // a file dropped on an account goes in its folder, on an entry it is named there too
+  const target = (e) => e.target.closest?.("tr[data-account], tbody[data-id]");
+  const files = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+  let over = null;
+  const mark = (t) => { over?.classList.remove("drop"); over = t; over?.classList.add("drop"); };
+  document.addEventListener("dragover", (e) => { if (files(e)) { e.preventDefault(); mark(target(e)); } });
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) mark(null); });
+  document.addEventListener("drop", async (e) => {
+    if (!files(e)) return;
+    e.preventDefault();
+    const t = target(e), [file, ...rest] = e.dataTransfer.files;
+    mark(null);
+    if (!t || !file) return;
+    // of several, each is asked about in turn
+    const next = (put) => (r) => (rest.length ? put(rest.shift(), r) : unsaved() || location.reload());
+    if (t.dataset.account) {
+      const put = (f) => document_dialog({ file: f, account: t.dataset.account, then: next(put) });
+      return put(file);
+    }
+    const { was } = await load(`/was?id=${t.dataset.id}`);
+    const account = t.querySelector(".posting a, .of a")?.textContent.trim();
+    const date = t.querySelector(".date").textContent.trim();
+    const put = (f, entry) => document_dialog({ file: f, account, date, entry: { id: entry.id, was: entry.was }, then: next(put) });
+    put(file, { id: t.dataset.id, was });
+  });
+}
+
+// ── the source ──
+
+const editor = document.querySelector(".editor");
+if (editor) {
+  const LINE = 20, words = editor.dataset;
+  const area = editor.querySelector("textarea"), under = editor.querySelector("pre"), offers = editor.querySelector(".offers");
+  const pick = editor.querySelector(".file"), save = editor.querySelector(".save"), said = editor.querySelector(".said"), list = editor.querySelector(".errors");
+  let was = "", saved = "", file = pick.value, errors = [], lines = [""], asked = 0, timer;
+
+  const RULE = /("(?:[^"\\]|\\.)*"?)|(;.*)|(\d{4}[-/]\d\d?[-/]\d\d?)|(\p{Lu}[\p{L}\p{N}-]*(?::[\p{L}\p{N}-]+)+|\p{Lo}[\p{L}\p{N}-]*(?::[\p{L}\p{N}-]+)+)|([#^][\w./-]+)|([\d,]*\.?\d+)|([A-Z][A-Z0-9'._-]*[A-Z0-9])|([a-z][\w-]*:(?=\s|$))|\b(option|include|plugin|open|close|balance|pad|note|document|event|price|commodity|custom|query|pushtag|poptag|txn)\b/gu;
+  const KINDS = ["string", "comment", "date", "account", "tag", "number", "currency", "key", "word"];
+  function colored(text, n) {
+    const out = [];
+    let at = 0;
+    if (/^\*/.test(text)) return [html("span", "t-comment", text)];
+    for (const m of text.matchAll(RULE)) {
+      out.push(text.slice(at, m.index), html("span", `t-${KINDS[m.slice(1).findIndex((x) => x !== undefined)]}`, m[0]));
+      at = m.index + m[0].length;
+    }
+    out.push(text.slice(at));
+    const line = html("div", errors.some((e) => e.range.start.line === n) ? "faulty" : "", ...out);
+    line.dataset.n = n + 1;
+    return [line];
+  }
+  // only the lines in sight are drawn
+  function draw() {
+    const first = Math.max(0, Math.floor(area.scrollTop / LINE) - 2), count = Math.ceil(area.clientHeight / LINE) + 4;
+    under.replaceChildren(...lines.slice(first, first + count).flatMap((l, i) => colored(l, first + i)));
+    under.style.transform = `translate(${-area.scrollLeft}px, ${first * LINE - area.scrollTop}px)`;
+  }
+  const at = (offset) => {
+    const before = area.value.slice(0, offset);
+    return { line: before.split("\n").length - 1, character: offset - (before.lastIndexOf("\n") + 1) };
+  };
+  const offset = ({ line, character }) => {
+    if (line >= lines.length) return area.value.length;
+    let o = 0;
+    for (let i = 0; i < line; i += 1) o += lines[i].length + 1;
+    return Math.min(o + character, o + lines[line].length);
+  };
+  // as if typed, so that it can be undone
+  function put(from, to, text) {
+    area.focus();
+    area.setSelectionRange(from, to);
+    const done = text ? document.execCommand("insertText", false, text) : from === to || document.execCommand("delete");
+    if (!done) { area.setRangeText(text, from, to, "end"); area.dispatchEvent(new Event("input")); }
+  }
+  const apply = (edits) => {
+    // at once: a whole file formatted is thousands of them
+    const old = area.value, starts = [0];
+    for (const l of lines) starts.push(starts.at(-1) + l.length + 1);
+    const place = ({ line, character }) => Math.min((starts[line] ?? old.length) + character, old.length);
+    const all = edits.map((e) => [place(e.range.start), place(e.range.end), e.newText]).sort((a, b) => a[0] - b[0]);
+    let now = "", at = 0, head = 0, tail = 0;
+    for (const [from, to, text] of all) { now += old.slice(at, from) + text; at = to; }
+    now += old.slice(at);
+    if (now === old) return;
+    const most = Math.min(old.length, now.length);
+    while (head < most && old[head] === now[head]) head += 1;
+    while (tail < most - head && old[old.length - 1 - tail] === now[now.length - 1 - tail]) tail += 1;
+    put(head, old.length - tail, now.slice(head, now.length - tail));
+  };
+  function go(line, character = 0) {
+    area.focus();
+    const o = offset({ line, character });
+    area.setSelectionRange(o, o);
+    area.scrollTop = Math.max(0, line * LINE - area.clientHeight / 3);
+    draw();
+  }
+  const ask = (what, position) => send("/edit/ask", { file, text: area.value, what, position });
+
+  async function check() {
+    const mine = (asked += 1), r = await ask("check");
+    if (mine !== asked || r.status !== 200) return;
+    errors = r.errors ?? [];
+    list.replaceChildren(...errors.map((e) => {
+      const b = html("button", "", `${e.range.start.line + 1}`, html("span", "", e.message));
+      b.type = "button";
+      b.addEventListener("click", () => go(e.range.start.line, e.range.start.character));
+      const same = (x) => JSON.stringify(x) === JSON.stringify(e.range);
+      const fixes = r.fixes.filter((x) => same(x.range)).map((x) => {
+        const fix = html("button", "fix", x.others.length ? `${x.title} (${x.others.map((o) => o.name).join(", ")})` : x.title);
+        fix.type = "button";
+        fix.addEventListener("click", async () => {
+          if (x.others.length) {
+            const done = await send("/edit/others", { files: x.others });
+            if (done.status !== 200) return say(said, done, words);
+          }
+          apply(x.edits);
+          check();
+        });
+        return fix;
+      });
+      return html("li", "", b, ...fixes);
+    }), ...(r.elsewhere ? [html("li", "elsewhere", `${r.elsewhere} ${words.elsewhere}`)] : []));
+    draw();
+  }
+  function changed() {
+    lines = area.value.split("\n");
+    const dirty = area.value !== saved;
+    editor.toggleAttribute("data-dirty", dirty);
+    save.disabled = !dirty;
+    said.classList.remove("bad");
+    said.replaceChildren(dirty ? words.unsaved : "");
+    draw();
+    clearTimeout(timer);
+    timer = setTimeout(check, 400);
+  }
+  async function open(name, line) {
+    const r = await load(`/source?file=${encodeURIComponent(name)}`);
+    if (r.error) return say(said, { ...r, status: 400 }, words);
+    file = pick.value = name;
+    was = r.was;
+    // set, not written in the page: a field in a page loses its first empty line
+    area.value = saved = r.text;
+    errors = [];
+    changed();
+    go(line ?? 0);
+  }
+  const keep = once(async () => {
+    if (save.disabled) return;
+    const text = area.value;
+    save.disabled = true;
+    const r = await send("/edit/source", { file, was, text });
+    if (r.status === 200) { was = r.was; saved = text; }
+    changed();
+    if (r.status !== 200 || !save.disabled) { if (r.status !== 200) say(said, r, words); } else said.replaceChildren(words.saved);
+  });
+
+  // the names that fit what is being typed
+  let items = [], chosen = 0, wanted = 0, fits = "";
+  const hide = () => { wanted += 1; offers.hidden = true; items = []; };
+  const pen = document.createElement("canvas").getContext("2d");
+  function show() {
+    offers.hidden = !items.length;
+    offers.replaceChildren(...items.map((x, i) => {
+      const li = html("li", i === chosen ? "on" : "", x.label);
+      li.addEventListener("pointerdown", (e) => { e.preventDefault(); chosen = i; take(); });
+      return li;
+    }));
+    if (!items.length) return;
+    const p = items[0].textEdit.range.start;
+    pen.font = getComputedStyle(area).font;
+    const x = parseFloat(getComputedStyle(area).paddingLeft) + pen.measureText(lines[p.line].slice(0, p.character)).width - area.scrollLeft;
+    offers.style.left = `${Math.max(0, Math.min(x, area.clientWidth - 240))}px`;
+    const y = (p.line + 1) * LINE - area.scrollTop;
+    const up = y + offers.offsetHeight > area.clientHeight && y > offers.offsetHeight;
+    offers.style.top = `${up ? y - LINE - offers.offsetHeight : y}px`;
+    const on = offers.children[chosen];
+    offers.scrollTop = Math.min(on.offsetTop - 4, Math.max(offers.scrollTop, on.offsetTop + on.offsetHeight + 4 - offers.clientHeight));
+  }
+  function take() {
+    if (fits !== area.value) return hide();
+    const { range, newText } = items[chosen].textEdit;
+    hide();
+    put(offset(range.start), offset(range.end), newText);
+    hide();
+  }
+  async function offer() {
+    const mine = (wanted += 1), text = area.value, caret = area.selectionStart;
+    const r = await ask("complete", at(caret));
+    if (mine !== wanted || text !== area.value || caret !== area.selectionStart) return;
+    const typed = (x) => text.slice(offset(x.textEdit.range.start), caret) === x.textEdit.newText;
+    items = (r.value ?? []).slice(0, 50);
+    if (items.some(typed)) items = []; // it is there already: Enter is a new line
+    chosen = 0;
+    fits = text;
+    show();
+  }
+
+  // typing scrolls too: the list stays with its line
+  area.addEventListener("scroll", () => { draw(); if (items.length) show(); });
+  new ResizeObserver(draw).observe(area);
+  area.addEventListener("blur", hide);
+  area.addEventListener("click", async (e) => {
+    hide();
+    if (!e.metaKey && !e.ctrlKey) return;
+    const r = await ask("define", at(area.selectionStart));
+    if (!r.file) return;
+    if (r.file === file) go(r.line);
+    else if (!editor.hasAttribute("data-dirty")) open(r.file, r.line);
+  });
+  area.addEventListener("input", (e) => {
+    changed();
+    if (e.inputType === "insertText" && !e.isComposing) offer();
+    else if (e.inputType === "deleteContentBackward" && items.length) offer();
+    else hide();
+  });
+  area.addEventListener("compositionend", offer);
+  area.addEventListener("keydown", (e) => {
+    const command = e.metaKey || e.ctrlKey;
+    // a list that answers what was there before the last letters takes no keys
+    if (items.length && fits === area.value && !composing(e)) {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step) { e.preventDefault(); chosen = (chosen + step + items.length) % items.length; return show(); }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return take(); }
+      if (e.key === "Escape") { e.preventDefault(); return hide(); }
+    }
+    if (command && e.key === "s") { e.preventDefault(); keep(); }
+    if (command && e.key === "/") {
+      e.preventDefault();
+      const a = at(area.selectionStart).line, b = at(area.selectionEnd).line, all = lines.slice(a, b + 1);
+      const on = all.every((l) => !l.trim() || l.startsWith(";"));
+      const from = offset({ line: a, character: 0 }), to = offset({ line: b, character: Infinity });
+      put(from, to, all.map((l) => (on ? l.replace(/^; ?/, "") : l && `; ${l}`)).join("\n"));
+    }
+  });
+  save.addEventListener("click", keep);
+  editor.querySelector(".format").addEventListener("click", async () => {
+    const caret = at(area.selectionStart), r = await ask("format");
+    if (!r.value?.length) return;
+    apply(r.value);
+    go(caret.line, caret.character);
+  });
+  pick.addEventListener("change", () => {
+    if (editor.hasAttribute("data-dirty")) { pick.value = file; say(said, { status: 400, error: words.unsaved }, words); return; }
+    open(pick.value);
+  });
+  open(file, words.line ? Number(words.line) - 1 : undefined);
+}
+
+// ── statements ──
+
+const statements = document.querySelector(".statements");
+if (statements) {
+  let written = null;
+  try { written = sessionStorage.getItem("rava-written"); sessionStorage.removeItem("rava-written"); } catch { /* not kept */ }
+  if (written) {
+    const p = html("p", "card whole", `${statements.dataset.written} ${written}`);
+    p.setAttribute("role", "status");
+    statements.before(p);
+  }
+  if (statements.dataset.upload) {
+    const pick = html("input"), b = html("button", "", statements.dataset.upload), said = html("div", "said");
+    pick.type = "file";
+    pick.multiple = true;
+    pick.hidden = true;
+    b.type = "button";
+    b.addEventListener("click", () => pick.click());
+    const put = async (files) => {
+      for (const f of files) {
+        const r = await send(`/edit/statement?${new URLSearchParams({ name: f.name })}`, f, true);
+        if (r.status !== 200) return say(said, r, {});
+      }
+      location.reload();
+    };
+    pick.addEventListener("change", () => put([...pick.files]));
+    const bar = statements.querySelector(".tools") ?? html("div", "tools");
+    bar.append(b);
+    statements.prepend(bar, said, pick);
+    const files = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+    statements.addEventListener("dragover", (e) => { if (files(e)) e.preventDefault(); });
+    statements.addEventListener("drop", (e) => { if (files(e)) { e.preventDefault(); e.stopPropagation(); put([...e.dataTransfer.files]); } });
+  }
+  // a statement that was imported goes to the documents
+  if (site.folders) {
+    for (const row of statements.querySelectorAll("tr[data-name]")) {
+      const b = html("button", "", site.move);
+      b.type = "button";
+      b.addEventListener("click", () => document_dialog({ from: row.dataset.name, account: row.dataset.of, dated: true }));
+      row.querySelector(".do").append(b);
+    }
+  }
+}
+
+const review = document.querySelector(".review");
+if (review) {
+  const all = [...review.querySelectorAll("tbody")], said = review.querySelector(".said"), main = review.querySelector("button.main");
+  const taken = () => all.filter((b) => b.querySelector(".take input").checked);
+  const count = () => {
+    const n = taken().length;
+    main.textContent = review.dataset.write.replace("{}", n);
+    main.disabled = n === 0;
+    review.toggleAttribute("data-dirty", all.some((b) => b.dataset.touched));
+  };
+  // the account named goes under the entry's text; another takes its place
+  const name = (b, account) => {
+    const area = b.querySelector("textarea"), old = b.dataset.account ? `  ${b.dataset.account}\n` : "";
+    let text = `${area.value.replace(/\n+$/, "")}\n`;
+    if (old && text.endsWith(old)) text = text.slice(0, -old.length);
+    area.value = account ? `${text}  ${account}\n` : text;
+    b.dataset.account = account;
+    if (account) b.classList.remove("missing");
+    b.dataset.touched = "1";
+  };
+  for (const b of all) {
+    const area = b.querySelector("textarea"), what = b.querySelector(".what"), other = b.querySelector(".other input");
+    what.addEventListener("click", () => {
+      const row = b.querySelector(".raw");
+      row.hidden = !row.hidden;
+      what.setAttribute("aria-expanded", String(!row.hidden));
+    });
+    b.querySelector(".take input").addEventListener("change", () => { b.dataset.touched = "1"; count(); });
+    area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
+    // Enter goes to the next account to be named, and never writes
+    other?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || composing(e) || picking) return;
+      e.preventDefault();
+      other.dispatchEvent(new Event("change"));
+      const left = all.filter((x) => x.querySelector(".take input").checked).map((x) => x.querySelector(".other input"));
+      (left.find((o) => o && o !== other && !o.value) ?? main).focus();
+    });
+    other?.addEventListener("change", () => {
+      const account = other.value.trim();
+      name(b, account);
+      // the others of the same description, where none is named yet
+      for (const x of all) {
+        const o = x.querySelector(".other input");
+        if (account && o && !o.value && b.dataset.what && x.dataset.what === b.dataset.what) { o.value = account; name(x, account); }
+      }
+      count();
+    });
+  }
+  const save = once(async (force) => {
+    main.disabled = true;
+    const r = await send("/edit/import", { entries: taken().map((b) => b.querySelector("textarea").value), file: review.elements.file.value, version: site.version, force });
+    if (r.status !== 200) count();
+    say(said, r, review.dataset, () => save(true));
+    // what most errors come of
+    for (const b of all) b.classList.toggle("missing", r.status === 422 && b.querySelector(".take input").checked && b.querySelector(".other input")?.value === "");
+    if (r.status !== 200) return;
+    review.removeAttribute("data-dirty");
+    try { sessionStorage.setItem("rava-written", r.written.map(([f, n]) => `${f} ${n}`).join(", ")); } catch { /* not kept */ }
+    location.assign(review.dataset.back);
+    await new Promise(() => {}); // the page is leaving: nothing more is written from it
+  });
+  // only the button writes, never Enter in a field
+  review.addEventListener("submit", (e) => e.preventDefault());
+  main.addEventListener("click", () => save(false));
+  review.addEventListener("input", () => said.replaceChildren());
+  count();
+}

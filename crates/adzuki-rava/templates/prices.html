@@ -1,0 +1,27 @@
+{% extends "shell.html" %}
+{% block content %}
+{%- if let Some(g) = grid %}
+<div class="grid">
+{%- if let Some(p) = chosen %}
+<div class="card chart beside" id="chart" data-draw="prices" data-pair="{{ p.base }}/{{ p.quote }}">
+<div class="tools"><h2>{{ p.base }} / {{ p.quote }}</h2></div>
+<details class="figures"><summary>{{ w.figures }}</summary>
+<table class="points" data-kind="prices">
+<thead><tr><td></td><th scope="col">{{ p.quote }}</th></tr></thead>
+<tbody>
+{%- for (day, exact, shown) in p.points %}
+<tr data-point="{{ day }}"><th scope="row">{{ day }}</th><td data-n="{{ exact }}">{{ shown }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</details>
+</div>
+{%- endif %}
+<div class="card below">
+{% include "grid.html" %}
+</div>
+</div>
+{%- else %}
+<p class="nothing">{{ w.nothing }}</p>
+{%- endif %}
+{% endblock %}

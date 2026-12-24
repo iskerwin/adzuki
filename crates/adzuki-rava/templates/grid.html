@@ -1,0 +1,12 @@
+<div class="scroll"><table class="list {{ g.class }}">
+<thead><tr>{% for c in g.columns %}<th scope="col"{% if c.number %} class="num"{% endif %} data-key="{{ c.key }}">{{ c.name }}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for r in g.rows %}
+<tr data-name="{{ r.name }}">{% for c in r.cells %}<td class="{% if g.columns[loop.index0].number %}num {% endif %}{{ c.tone }}">
+{%- for a in c.amounts %}{% include "amount.html" %}{% endfor -%}
+{%- if let Some((exact, shown)) = c.number %}<span class="n" data-n="{{ exact }}">{{ shown }}</span>{% endif -%}
+{%- for t in c.text %}{% include "text.html" %}{% endfor -%}
+</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+</table></div>

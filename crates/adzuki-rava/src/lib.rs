@@ -1,0 +1,331 @@
+//! Rava: the web interface (docs/rava.md). [`Rava::respond`] turns a request's path into a page and touches no
+//! socket, so tests read the pages without one; [`serve`] puts it on a loopback port.
+
+mod account;
+mod book;
+mod edit;
+mod editor;
+mod forms;
+mod grid;
+mod import;
+mod journal;
+mod links;
+mod lists;
+mod money;
+mod page;
+mod queries;
+mod server;
+mod url;
+mod words;
+
+use std::panic::AssertUnwindSafe;
+use std::sync::{Arc, Mutex};
+
+use adzuki_core::Date;
+use adzuki_diag::Lang;
+
+use adzuki_engine::EntryId;
+use serde_json::json;
+
+use crate::book::{Book, Shelf, lock};
+use crate::edit::Desk;
+use crate::editor::Editor;
+pub use crate::server::{Server, bind};
+
+pub struct Rava {
+    ledgers: Vec<Ledger>,
+    /// The language of every page; without one, each request's `Accept-Language` decides.
+    lang: Option<Lang>,
+    /// The day relative periods (`month-1`) are taken around.
+    today: Box<dyn Fn() -> Date + Send + Sync>,
+    /// What a request that writes has to bring: only a page of this server has it.
+    token: String,
+}
+
+struct Ledger {
+    /// Its file's name.
+    name: String,
+    /// What its pages' addresses begin with: nothing when it is the only one.
+    base: String,
+    shelf: Mutex<Shelf>,
+    editor: Editor,
+}
+
+pub struct Response {
+    pub status: u16,
+    pub content_type: &'static str,
+    pub body: Vec<u8>,
+    /// Where a redirect goes.
+    pub location: Option<String>,
+    /// How the browser takes it: a file to keep or to show, with its name.
+    pub disposition: Option<String>,
+    /// Whether a page of ours may show it in a frame.
+    pub framed: bool,
+}
+
+impl Response {
+    fn new(status: u16, content_type: &'static str, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            content_type,
+            body: body.into(),
+            location: None,
+            disposition: None,
+            framed: false,
+        }
+    }
+
+    /// A file to keep under `name`.
+    fn named(self, name: &str) -> Self {
+        Self {
+            disposition: Some(format!(
+                "attachment; filename*=UTF-8''{}",
+                url::encode(name).replace(':', "%3A")
+            )),
+            ..self
+        }
+    }
+
+    /// A document. What a browser would run on this address (HTML, SVG) is only given as a file to keep.
+    fn document(path: &str) -> Self {
+        let Ok(body) = std::fs::read(path) else {
+            return Self::text(404, "Not found");
+        };
+        let name = path.rsplit('/').next().unwrap_or("");
+        let kind = name.rsplit_once('.').map_or("", |(_, e)| e);
+        let content_type = match &*kind.to_ascii_lowercase() {
+            "pdf" => "application/pdf",
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "txt" | "csv" | "md" | "bean" | "beancount" => "text/plain; charset=utf-8",
+            _ => return Self::new(200, "application/octet-stream", body).named(name),
+        };
+        let out = Self::new(200, content_type, body).named(name);
+        Self {
+            framed: true,
+            disposition: out
+                .disposition
+                .map(|d| d.replacen("attachment", "inline", 1)),
+            ..out
+        }
+    }
+
+    fn text(status: u16, body: &str) -> Self {
+        Self::new(status, "text/plain; charset=utf-8", body)
+    }
+}
+
+/// Unguessable: from the system's random source, which this can't do without.
+fn token() -> String {
+    let mut bytes = [0_u8; 16];
+    getrandom::fill(&mut bytes).expect("the system gives random bytes");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Rava {
+    /// `ledgers` are absolute paths, one or more.
+    pub fn new(
+        ledgers: &[String],
+        lang: Option<Lang>,
+        today: impl Fn() -> Date + Send + Sync + 'static,
+    ) -> Self {
+        let mut all: Vec<Ledger> = Vec::new();
+        for path in ledgers {
+            let file = path.rsplit('/').next().unwrap_or("");
+            let name = file.rsplit_once('.').map_or(file, |(n, _)| n);
+            // two files of one name are told apart by their folders, or else by a number
+            let folder = path.rsplit('/').nth(1).unwrap_or("");
+            let taken = |n: &str| all.iter().any(|l| l.name == n);
+            let mut name = name.to_owned();
+            if taken(&name) {
+                name = format!("{folder}/{name}");
+            }
+            let first = name.clone();
+            let mut i = 2;
+            while taken(&name) {
+                name = format!("{first} {i}");
+                i += 1;
+            }
+            all.push(Ledger {
+                base: if ledgers.len() > 1 {
+                    format!("/@{}", url::encode(&name))
+                } else {
+                    String::new()
+                },
+                name,
+                shelf: Mutex::new(Shelf::new(path)),
+                editor: Editor::default(),
+            });
+        }
+        Self {
+            ledgers: all,
+            lang,
+            today: Box::new(today),
+            token: token(),
+        }
+    }
+
+    /// The answer to a GET of `target` (a path and its query).
+    pub fn respond(&self, target: &str, accept_language: &str) -> Response {
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        match path {
+            "/static/rava.css" => {
+                return Response::new(
+                    200,
+                    "text/css; charset=utf-8",
+                    include_str!("../static/rava.css"),
+                );
+            }
+            "/static/rava.js" => {
+                return Response::new(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    include_str!("../static/rava.js"),
+                );
+            }
+            "/static/edit.js" => {
+                return Response::new(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    include_str!("../static/edit.js"),
+                );
+            }
+            _ => {}
+        }
+        let found = self.ledger_at(path);
+        let (ledger, path) = match (found, self.ledgers.first()) {
+            (Some(f), _) => f,
+            (None, Some(first)) if path == "/" => (first, path),
+            _ => return Response::text(404, "Not found"),
+        };
+        // a bug in one page mustn't take the server down with it
+        std::panic::catch_unwind(AssertUnwindSafe(|| {
+            self.answer(ledger, path, query, accept_language)
+        }))
+        .unwrap_or_else(|_| Response::text(500, "Internal error"))
+    }
+
+    /// The ledger an address is of, and the rest of it.
+    fn ledger_at<'a>(&self, path: &'a str) -> Option<(&Ledger, &'a str)> {
+        self.ledgers.iter().find_map(|l| {
+            let rest = path.strip_prefix(&*l.base)?;
+            rest.starts_with('/').then_some((l, rest))
+        })
+    }
+
+    fn lang_of(&self, book: &Book, accept_language: &str) -> Lang {
+        let said = book.fava.language.as_deref().and_then(words::named);
+        let lang = self.lang.or(said);
+        lang.unwrap_or_else(|| words::accepted(accept_language))
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// The answer to a POST: the only requests that write, each with the server's token.
+    pub fn post(&self, target: &str, token: &str, body: &[u8], accept_language: &str) -> Response {
+        if token != self.token {
+            return Response::text(403, "This page is of another run of Rava: load it again");
+        }
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let Some((ledger, path)) = self.ledger_at(path) else {
+            return Response::text(404, "Not found");
+        };
+        std::panic::catch_unwind(AssertUnwindSafe(|| {
+            let (book, version, root) = {
+                let mut shelf = lock(&ledger.shelf);
+                let book = Arc::clone(shelf.current());
+                (book, shelf.version(), shelf.root().to_owned())
+            };
+            let lang = self.lang_of(&book, accept_language);
+            let desk = Desk {
+                ledger,
+                lang,
+                today: (self.today)(),
+            };
+            let w = words::of(lang);
+            match path {
+                "/edit/document" => return edit::reply(desk.upload(query, body), w),
+                "/edit/statement" => return edit::reply(desk.upload_statement(query, body), w),
+                _ => {}
+            }
+            let Ok(v) = serde_json::from_slice(body) else {
+                return Response::text(400, "Not JSON");
+            };
+            let done = match path {
+                "/edit/entry" => desk.change_entry(&v),
+                "/edit/delete" => desk.delete_entry(&v),
+                "/edit/add" => desk.add(&v),
+                "/edit/import" => desk.import(&v),
+                "/edit/source" => desk.save_source(&v),
+                "/edit/others" => desk.save_others(&v),
+                "/edit/move" => desk.move_document(&v),
+                "/edit/ask" => {
+                    let answer = ledger.editor.ask(&book, &root, version, lang, &v);
+                    answer.ok_or(edit::No::NotThere)
+                }
+                _ => return Response::text(404, "Not found"),
+            };
+            edit::reply(done, w)
+        }))
+        .unwrap_or_else(|_| Response::text(500, "Internal error"))
+    }
+
+    fn answer(&self, ledger: &Ledger, path: &str, query: &str, accept_language: &str) -> Response {
+        if path == "/version" {
+            return Response::text(200, &lock(&ledger.shelf).version().to_string());
+        }
+        let (book, version) = {
+            let mut shelf = lock(&ledger.shelf);
+            (Arc::clone(shelf.current()), shelf.version())
+        };
+        if path == "/" {
+            let page = book.fava.default_page.as_deref().and_then(links::page);
+            let page = page.unwrap_or_else(|| "/income-statement/".to_owned());
+            return Response {
+                location: Some(format!("{}{page}", ledger.base)),
+                ..Response::text(302, "")
+            };
+        }
+        let desk = |lang| Desk {
+            ledger,
+            lang,
+            today: (self.today)(),
+        };
+        let w = |lang| words::of(lang);
+        let lang = self.lang_of(&book, accept_language);
+        match path {
+            "/source" => {
+                let file = url::get(query, "file");
+                return edit::reply(desk(lang).read_source(&file), w(lang));
+            }
+            "/last" => {
+                let last = desk(lang).last_of(&url::get(query, "payee"));
+                return edit::reply(Ok(last), w(lang));
+            }
+            "/was" => {
+                let id = url::get(query, "id").parse().ok().map(EntryId);
+                let found = id.and_then(|id| edit::entry_source(&book, id));
+                let was = found.map(|(_, _, _, text)| json!({"was": edit::mark(&text)}));
+                return edit::reply(was.ok_or(edit::No::NotThere), w(lang));
+            }
+            _ => {}
+        }
+        let Some(place) = page::Place::at(path) else {
+            return Response::text(404, "Not found");
+        };
+        let others = self.ledgers.iter().filter(|l| l.base != ledger.base);
+        let site = page::Site {
+            base: &ledger.base,
+            others: others
+                .map(|l| (l.name.clone(), format!("{}/", l.base)))
+                .collect(),
+            version,
+            token: &self.token,
+        };
+        page::render(&book, &place, query, lang, (self.today)(), site)
+    }
+}

@@ -1,0 +1,63 @@
+{% extends "shell.html" %}
+{% block content %}
+{%- if sections.is_empty() && others.is_none() %}
+<p class="nothing">{{ w.nothing }}</p>
+{%- else %}
+<div class="grid{% if flow %} flow{% endif %}">
+{% include "stats.html" %}
+{%- if points.len() > 0 %}
+<div class="card chart" id="chart" data-tiles="{{ w.tiles }}" data-rings="{{ w.rings }}" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-source="{{ w.by_source }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
+{%- for t in points %}
+<details class="figures"><summary>{{ w.figures }}{% if points.len() > 1 %} {{ t.currency }}{% endif %}</summary>
+<table class="points" data-kind="{{ t.kind }}" data-currency="{{ t.currency }}" data-interval="{{ t.interval }}"{% if t.booked %} data-booked{% endif %}>
+<thead><tr><td></td>{% for c in t.columns %}<th scope="col" class="c{{ c.color }}" data-key="{{ c.key }}" data-group="{{ c.account }}">{{ c.name }}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for p in t.rows %}
+<tr data-point="{{ p.name }}"><th scope="row"><a href="{{ p.href }}">{{ p.name }}</a></th>{% for a in p.cells %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+{%- if t.sums.len() > 0 %}
+<tfoot><tr><th scope="row">{{ w.total }}</th><td></td><td></td><td></td>{% for a in t.sums %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr></tfoot>
+{%- endif %}
+</table>
+</details>
+{%- endfor %}
+</div>
+<div class="card" id="side" data-whole="{{ w.whole }}" data-expenses="{{ w.expenses }}" data-income="{{ w.income }}" data-makeup="{{ w.assets_makeup }}" data-open="{{ w.open }}" hidden></div>
+{%- endif %}
+{%- if budgets.len() > 0 %}
+<div class="card budgets">
+<table>
+<thead><tr><th scope="col"><h2>{{ w.budget }}</h2></th><td></td><td></td><th scope="col">{{ w.left }}</th></tr></thead>
+<tbody>
+{%- for b in budgets %}
+<tr data-budgeted="{{ b.account }}"{% if b.over %} class="over"{% endif %}><th scope="row" title="{{ b.account }}">{% if let Some(h) = b.href %}<a href="{{ h }}">{% endif %}{% for p in b.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}{% if b.href.is_some() %}</a>{% endif %}</th>
+<td class="meter"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="8"/><rect width="{{ b.share }}" height="8"/></svg></td>
+<td>{% let a = &b.spent %}<span data-spent="{{ a.exact }}">{{ a.text }}</span> <span class="limit">/ {{ b.budget.text }} {{ b.budget.currency }}</span></td>
+<td><span data-left="{{ b.left.exact }}" data-currency="{{ b.left.currency }}">{{ b.left.text }}</span></td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
+{%- for s in sections %}
+<div class="card section">
+{% include "section.html" %}
+</div>
+{%- endfor %}
+{%- if let Some(o) = others %}
+<div class="card others">
+<table>
+<thead><tr><th scope="col"><h2>{{ w.other_currencies }}</h2></th>{% for c in o.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for r in o.rows %}
+<tr class="d{% if r.parent %}0{% else %}1{% endif %}" data-other="{{ r.currency }}" data-holder="{{ r.account }}" data-depth="{% if r.parent %}0{% else %}1{% endif %}"{% if r.parent %} data-parent{% endif %}><th scope="row"{% if !r.parent %} title="{{ r.account }}"{% endif %}><span>{% if let Some(h) = r.href %}<a href="{{ h }}">{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}</a>{% else %}{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}{% endif %}</span></th>
+{%- for cell in r.cells %}<td>{% if let Some(a) = cell %}<span class="n" data-n="{{ a.exact }}" data-currency="{{ a.currency }}">{{ a.text }}</span>{% endif %}</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
+</div>
+{%- endif %}
+{% endblock %}

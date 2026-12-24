@@ -1,6 +1,4 @@
-//! `adzuki query --format xlsx`: a result as an Excel workbook (docs/query-formats.md).
-
-use std::path::Path;
+//! `adzuki query --format xlsx` and Rava's downloads: a result as an Excel workbook (docs/query-formats.md).
 
 use adzuki_core::Decimal;
 use adzuki_core::data::Date;
@@ -9,19 +7,12 @@ use adzuki_query::exec::Table;
 use adzuki_query::{Type, Value, render};
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet, XlsxError};
 
-/// Writes `table` to `path`, a new file (`output::publish`): the column names in row 1, then a row per result row,
-/// each value as a typed cell.
-pub fn write(
+/// `table` as a workbook's bytes: the column names in row 1, then a row per result row, each value as a typed cell.
+pub fn workbook(
     table: &Table,
     display: &DisplayPrecision,
     commas: bool,
-    path: &Path,
-) -> std::io::Result<()> {
-    let bytes = workbook(table, display, commas).map_err(std::io::Error::other)?;
-    crate::output::publish(path, &bytes)
-}
-
-fn workbook(table: &Table, display: &DisplayPrecision, commas: bool) -> Result<Vec<u8>, XlsxError> {
+) -> Result<Vec<u8>, XlsxError> {
     let mut book = Workbook::new();
     let sheet = book.add_worksheet();
     sheet.set_name("Result")?;

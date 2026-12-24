@@ -3,14 +3,13 @@ mod check;
 mod doctor;
 mod dump;
 mod import;
-mod ledger_write;
 mod lint;
 mod output;
 mod price;
 mod query;
 mod reconcile;
 mod report;
-mod xlsx;
+mod serve;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -143,6 +142,8 @@ enum Command {
     Report(report::Report),
     /// Check a ledger against the rules beyond Beancount's validation that it turns on (docs/lint.md).
     Lint(lint::Lint),
+    /// Rava, the web interface, on this machine only (docs/rava.md).
+    Serve(serve::Args),
     /// The language server, on stdin and stdout (docs/editor.md).
     Lsp,
 }
@@ -165,6 +166,7 @@ fn main() -> ExitCode {
         Command::Tokens { file } => tokens(&file),
         Command::Report(r) => report::run(&r),
         Command::Lint(l) => lint::run(&l),
+        Command::Serve(a) => serve::run(&a),
         Command::Lsp => match adzuki_lsp::run(FsSource) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

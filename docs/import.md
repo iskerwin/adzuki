@@ -13,6 +13,41 @@ leave; nothing private is recorded here):
 - **Import**: no importer. Statements are kept as documents and entries are written by hand. So for import, "replaces
   what is used today" decides nothing; each format gets its own Done-when below.
 
+## Using it
+
+In the ledger, for Rava's import page (`adzuki import` takes both as arguments):
+
+```beancount
+2026-01-01 custom "fava-option" "import-config" "import.toml"
+2026-01-01 custom "fava-option" "import-dirs" "statements"
+```
+
+`import.toml`, for a bank whose CSV has a header line `Date,Payee,Text,Amount`:
+
+```toml
+[[importer]]
+name = "bank"
+files = "bank*.csv"
+account = "Assets:Bank"
+currency = "EUR"
+[importer.columns]
+date = { column = "Date" }
+amount = { column = "Amount" }
+payee = "Payee"
+narration = "Text"
+
+# the other account, by what the statement says
+[[rule]]
+when = { payee = "(?i)landlord" }
+set = { account = "Expenses:Rent" }
+
+# one payment on two statements is one entry
+[transfers]
+days = 3
+```
+
+PDF statements need `pdftotext` (poppler).
+
 ## Steps
 
 | Step | What | Done when |

@@ -3,13 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use adzuki_core::data::{Directive, Kind, Maybe, PostingCost};
+use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_query::render::json_string;
 
 use adzuki_syntax::options::Options;
 
-use crate::inventory::{Balance, Conversion, Totals};
+use crate::inventory::{Balance, Conversion, Totals, add_posting};
 use crate::prices::Prices;
 
 #[derive(Default)]
@@ -29,6 +29,13 @@ fn parent(name: &str) -> &str {
     name.rsplit_once(':').map_or("", |(p, _)| p)
 }
 
+/// Whether `account` is `root` or one of its subaccounts.
+pub fn is_under(account: &str, root: &str) -> bool {
+    account
+        .strip_prefix(root)
+        .is_some_and(|r| r.is_empty() || r.starts_with(':'))
+}
+
 impl Tree {
     /// From entries, as Fava builds it: opened accounts first made, then each account's postings summed and added
     /// in name order.
@@ -43,25 +50,30 @@ impl Tree {
                 Kind::Open { account, .. } => t.make(account),
                 Kind::Transaction { postings, .. } => {
                     for p in postings {
-                        let b = balances.entry(p.account.clone()).or_default();
-                        if let Some(u) = &p.units
-                            && let (Maybe::Some(n), Maybe::Some(c)) = (&u.number, &u.currency)
-                        {
-                            let cost = match &p.cost {
-                                Some(PostingCost::Cost(c)) => Some(c),
-                                _ => None,
-                            };
-                            b.add(&(c.clone(), cost.cloned()), *n);
-                        }
+                        add_posting(balances.entry(p.account.clone()).or_default(), p);
                     }
                 }
                 _ => {}
             }
         }
-        for (name, b) in balances {
-            t.insert(&name, &b);
-        }
+        t.fill(&balances);
         t
+    }
+
+    /// From each account's own balance.
+    pub(crate) fn of(balances: &BTreeMap<String, Balance>) -> Self {
+        let mut t = Self {
+            nodes: HashMap::new(),
+        };
+        t.make("");
+        t.fill(balances);
+        t
+    }
+
+    fn fill(&mut self, balances: &BTreeMap<String, Balance>) {
+        for (name, b) in balances {
+            self.insert(name, b);
+        }
     }
 
     /// `get(name, insert=True)`: the account and its parents, made if missing.
@@ -102,13 +114,22 @@ impl Tree {
         self.nodes.get(name).unwrap_or(&EMPTY)
     }
 
-    /// The account's subtree as JSON (`serialise`): its balances converted, its children sorted by name.
-    pub fn json(&self, name: &str, view: &View) -> String {
+    /// The account's subtree as shown (`serialise`): its balances converted, its children sorted by name.
+    pub fn subtree(&self, name: &str, view: &View) -> TreeNode {
         let n = self.node(name);
         let mut children: Vec<&String> = n.children.iter().collect();
         children.sort();
-        let children: Vec<String> = children.iter().map(|c| self.json(c, view)).collect();
-        view.node_json(name, n, &children)
+        let at_cost = |b: &Balance| Conversion::AtCost.apply(b, view.prices, None);
+        TreeNode {
+            account: name.to_owned(),
+            balance: view.totals(&n.balance),
+            balance_children: view.totals(&n.balance_children),
+            cost: view
+                .with_cost
+                .then(|| (at_cost(&n.balance), at_cost(&n.balance_children))),
+            children: children.iter().map(|c| self.subtree(c, view)).collect(),
+            has_txns: n.has_txns,
+        }
     }
 
     /// `cap`: the period closed into Equity, as Fava's balance sheet shows it. Conversions are booked to the current
@@ -134,8 +155,8 @@ impl Tree {
         self.insert(&earnings, &b);
     }
 
-    /// `net_profit`: Income and Expenses summed into one account of its own, as JSON.
-    pub fn net_profit(&self, options: &Options, name: &str, view: &View) -> String {
+    /// `net_profit`: Income and Expenses summed into one account of its own.
+    pub fn net_profit(&self, options: &Options, name: &str, view: &View) -> TreeNode {
         let [_, _, _, income, expenses] = options.root_names();
         let mut sum = self.node(income).balance_children.clone();
         sum.add_counter(&self.node(expenses).balance_children);
@@ -144,7 +165,7 @@ impl Tree {
         };
         t.make("");
         t.insert(name, &sum);
-        t.json(name, view)
+        t.subtree(name, view)
     }
 
     /// The account's own balance in units, in Fava's order.
@@ -157,7 +178,13 @@ impl Tree {
         let sorted: BTreeMap<&String, &Node> = self.nodes.iter().collect();
         let items: Vec<String> = sorted
             .iter()
-            .map(|(a, n)| format!("{}:{}", json_string(a), view.totals(&n.balance)))
+            .map(|(a, n)| {
+                format!(
+                    "{}:{}",
+                    json_string(a),
+                    totals_json(&view.totals(&n.balance))
+                )
+            })
             .collect();
         format!("{{{}}}", items.join(","))
     }
@@ -173,29 +200,43 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
-    fn totals(&self, b: &Balance) -> String {
-        totals_json(&self.conversion.apply(b, self.prices, self.date))
+    fn totals(&self, b: &Balance) -> Totals {
+        self.conversion.apply(b, self.prices, self.date)
     }
+}
 
-    fn node_json(&self, name: &str, n: &Node, children: &[String]) -> String {
-        let cost = if self.with_cost {
-            let at_cost =
-                |b: &Balance| totals_json(&Conversion::AtCost.apply(b, self.prices, None));
+/// An account as a tree report shows it.
+#[derive(Clone, Debug)]
+pub struct TreeNode {
+    pub account: String,
+    /// The account's own balance.
+    pub balance: Totals,
+    /// Its balance with its subaccounts'.
+    pub balance_children: Totals,
+    /// Both at cost, when the view asks for it.
+    pub cost: Option<(Totals, Totals)>,
+    /// Sorted by name.
+    pub children: Vec<TreeNode>,
+    pub has_txns: bool,
+}
+
+impl TreeNode {
+    pub fn json(&self) -> String {
+        let cost = self.cost.as_ref().map_or(String::new(), |(own, all)| {
             format!(
                 ",\"cost\":{},\"cost_children\":{}",
-                at_cost(&n.balance),
-                at_cost(&n.balance_children)
+                totals_json(own),
+                totals_json(all)
             )
-        } else {
-            String::new()
-        };
+        });
+        let children: Vec<String> = self.children.iter().map(Self::json).collect();
         format!(
             "{{\"account\":{},\"balance\":{},\"balance_children\":{},\"children\":[{}],\"has_txns\":{}{cost}}}",
-            json_string(name),
-            self.totals(&n.balance),
-            self.totals(&n.balance_children),
+            json_string(&self.account),
+            totals_json(&self.balance),
+            totals_json(&self.balance_children),
             children.join(","),
-            n.has_txns
+            self.has_txns
         )
     }
 }

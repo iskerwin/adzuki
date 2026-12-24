@@ -38,6 +38,11 @@ by currency, the children sorted by name; with `--conversion at_value` each node
   the first transaction to the day after the last transaction or price. Each interval's numbers are converted on its
   last day.
 
+- `--account-filter A` and `--filter F`: Fava's account filter (a regular expression, any case; an entry with a
+  matching account is kept whole) and its advanced filter (`#tag`, `^link`, text, `payee:"..."`, `>= 100`,
+  `any(account:"..." > 10)`, `-` for not, a comma for or). The period is cut from the entries they keep. `oracle/report_diff.py`
+  sets them in half its cases; deviation 32. Holdings, register, capital gains, cash flow and returns refuse them.
+
 ## The reports and their oracles
 
 | Report | `NAME` | What it shows | Oracle |

@@ -11,6 +11,12 @@ cargo run -p adzuki-cli -- files path/to/main.bean
 cargo run -p adzuki-cli -- lex --roundtrip path/to/main.bean
 ```
 
+## Desktop app
+
+```sh
+scripts/build-app.sh   # build/Rava.app, on a Mac with the Command Line Tools
+```
+
 ## Compare with Python Beancount
 
 ```sh

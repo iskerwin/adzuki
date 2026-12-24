@@ -1,0 +1,47 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid">
+{% include "stats.html" %}
+{%- if tracks.len() > 0 %}
+<div class="card chart{% if below.is_some() %} beside{% endif %}" id="chart" data-balance="{{ w.balance }}" data-change="{{ w.changes }}">
+{%- for t in tracks %}
+<details class="figures"><summary>{{ w.figures }} · {% if t.kind == "balance" %}{{ w.balance }}{% else %}{{ w.changes }}{% endif %}</summary>
+<table class="points" data-kind="{{ t.kind }}" data-interval="{{ t.interval }}">
+<thead><tr><td></td>{% for c in currencies %}<th scope="col">{{ c }}</th>{% endfor %}{% for c in t.budgeted %}<th scope="col" data-budget="{{ c }}">{{ w.budget }}{% if currencies.len() > 1 %} {{ c }}{% endif %}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for p in t.rows %}
+<tr data-point="{{ p.name }}"><th scope="row">{% if p.href.is_empty() %}{{ p.name }}{% else %}<a href="{{ p.href }}">{{ p.name }}</a>{% endif %}</th>{% for a in p.cells %}<td{% if let Some(a) = a %} data-n="{{ a.exact }}">{{ a.text }}{% else %}>{% endif %}</td>{% endfor %}{% for a in p.budgets %}<td data-budget="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</details>
+{%- endfor %}
+</div>
+{%- endif %}
+{%- if let Some(s) = below %}
+<div class="card section below">
+{% include "section.html" %}
+</div>
+{%- endif %}
+<div class="card whole" id="entries">
+<div class="tabs">{% for v in views %}<a href="{{ v.href }}#entries"{% if v.current %} aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}</div>
+{%- if let Some(l) = list %}
+{% include "list.html" %}
+{%- else if let Some(d) = wide %}
+<div class="scroll">
+<table class="wide">
+<thead><tr><td></td>{% for (name, href) in d.columns %}<th scope="col"><a href="{{ href }}">{{ name }}</a></th>{% endfor %}</tr></thead>
+<tbody>
+{%- for r in d.rows %}
+<tr class="d{{ r.depth }}{% if r.own %} own{% endif %}" data-wide="{{ r.account }}" data-depth="{{ r.depth }}"{% if r.parent %} data-parent{% endif %}{% if r.depth == 0 %} data-open{% endif %}{% if r.own %} data-own{% endif %}><th scope="row" title="{{ r.account }}"><span>{% if let Some(h) = r.href %}<a href="{{ h }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</span></th>
+{%- for cell in r.cells %}<td>{% for c in cell %}{% if let Some(a) = c.amount %}{% include "amount.html" %}{% endif %}{% if let Some(b) = c.budget %}<span class="limit{% if c.over %} over{% endif %}" data-limit="{{ b.exact }}" data-currency="{{ b.currency }}">/ {{ b.text }}</span>{% endif %}{% endfor %}</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- else %}
+<p class="none">{{ w.nothing }}</p>
+{%- endif %}
+</div>
+</div>
+{% endblock %}

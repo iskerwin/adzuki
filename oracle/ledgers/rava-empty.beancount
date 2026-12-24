@@ -1,0 +1,64 @@
+; Fictional. What Rava's pages decide themselves: closed and empty accounts, digits, an account's own postings.
+option "title" "Rava, empty ones shown"
+option "operating_currency" "EUR"
+option "operating_currency" "JPY"
+
+2020-01-01 commodity EUR
+2020-01-01 commodity JPY
+  precision: 0
+2020-01-01 commodity FUND
+  precision: "4"
+
+2020-01-01 open Assets:Bank
+2020-01-01 open Assets:Bank:Savings
+2020-01-01 open Assets:Bank:Never
+2020-01-01 open Assets:Wallet
+2020-01-01 open Assets:Funds
+2020-01-01 open Liabilities:Card
+2020-01-01 open Income:Pay
+2020-01-01 open Expenses:Food
+2020-01-01 open Expenses:Food:Lunch
+2020-01-01 open Equity:Opening
+
+2020-01-02 * "Opening"
+  Assets:Bank       1000.00 EUR
+  Assets:Wallet    50000.5 JPY
+  Equity:Opening   -1000.00 EUR
+  Equity:Opening  -50000.5 JPY
+
+2020-02-01 * "Works" "pay" ^pay-1
+  Assets:Bank       2000.005 EUR
+  Income:Pay       -2000.005 EUR
+
+2020-02-03 * "To savings"
+  Assets:Bank:Savings   500.00 EUR
+  Assets:Bank          -500.00 EUR
+
+2020-03-01 * "Broker" "funds" #invest
+  Assets:Funds    12.34567 FUND {81.00 EUR}
+  Assets:Bank
+
+2020-03-05 * "Cafe" "lunch" #out
+  Expenses:Food:Lunch    12.50 EUR
+  Liabilities:Card      -12.50 EUR
+
+2020-03-06 ! "Market"
+  Expenses:Food     30.25 EUR
+  Liabilities:Card
+
+2020-06-01 * "Wallet emptied"
+  Assets:Wallet   -50000.5 JPY @ 0.008 EUR
+  Assets:Bank
+
+2020-06-02 close Assets:Wallet
+
+2020-12-31 price FUND 92.50 EUR
+2021-12-31 price FUND 0 EUR
+
+2021-02-01 * "Cafe" "refund" #out
+  Expenses:Food:Lunch   -12.50 EUR
+  Liabilities:Card       12.50 EUR
+
+2021-03-01 close Assets:Bank:Never
+
+2020-01-01 custom "fava-option" "show-accounts-with-zero-balance" "true"

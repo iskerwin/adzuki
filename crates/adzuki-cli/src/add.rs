@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use adzuki_core::{Date, Decimal, path};
 use adzuki_edit::intent::{NewPosting, NewTxn, insert_dated, render};
 use adzuki_edit::{Style, apply};
+use adzuki_engine::write::{self, Write};
 
 pub struct Args {
     pub ledger: String,
@@ -99,12 +100,20 @@ fn add(a: Args) -> Result<ExitCode, String> {
     let text = render(&txn, a.style);
 
     let target = match &a.file {
-        Some(f) => crate::ledger_write::target(&root, &f.replace("{year}", &d.year.to_string())),
+        Some(f) => write::target(&root, &f.replace("{year}", &d.year.to_string())),
         None => root.clone(),
     };
-    let old = crate::ledger_write::read(&target)?;
-    let change =
-        crate::ledger_write::prepare(&root, &target, apply(&old, &[insert_dated(&old, d, &text)]))?;
+    let old = write::read(&target)?;
+    let was = old.as_deref().unwrap_or("");
+    let now = apply(was, &[insert_dated(was, d, &text)]);
+    let change = write::prepare(
+        &root,
+        vec![Write {
+            path: target.clone(),
+            was: old,
+            now,
+        }],
+    )?;
     for e in &change.added {
         eprintln!("{}:{}: {}", e.file, e.line, e.message);
     }
@@ -117,7 +126,7 @@ fn add(a: Args) -> Result<ExitCode, String> {
     }
     print!("{target}\n{text}");
     if !a.dry_run {
-        change.commit()?;
+        change.commit().map_err(|e| e.to_string())?;
     }
     Ok(ExitCode::SUCCESS)
 }
