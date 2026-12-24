@@ -11,7 +11,8 @@ What a ledger can't say in Beancount's own directives: what is still to come, ho
 | Mistakes in a plan | Told by the plan commands and Rava's page, not by `adzuki check`, whose errors are `bean-check`'s |
 | Writing | An occurrence becomes a transaction only when asked (`--write`, or accepted in Rava), through the edit API and `adzuki_engine::write` |
 | Today | Always given to the library; the command takes the local date, or `--today` |
-| History | Read from the ledger's own git repository with the `git` command, read-only. adzuki never commits or pushes |
+| History | Read from the ledger's own git repository with the `git` command, read-only: no lock, index or fetch. adzuki never commits or pushes. Only `adzuki-history` starts processes; the apps' core doesn't depend on it |
+| A version of the ledger | Loaded whole from the commit's own files, as the disk's are. One that lacks a file it includes (outside the repository, or not kept by git) has no balances compared |
 
 ## Steps
 
@@ -20,6 +21,23 @@ What a ledger can't say in Beancount's own directives: what is still to come, ho
 | **M7a** | `adzuki plan`: recurring transactions, what is due, subscriptions found in the past, forecasts with budgets, goals; Rava's Planning page | A ledger loads the same with its plans as without, in Beancount and adzuki; due dates equal an independent Python implementation's on random rules; an occurrence written is not due again |
 | **M7b** | `adzuki history`: an entry's history, who wrote each entry last, what changed between two commits in entries and balances; `adzuki backup` | The balance changes between two commits equal the difference of Beancount's balances of the two checkouts, on random fictional repositories; a backup unpacked loads to the same dump |
 | **M7c** | Text of documents, searched, and used to suggest the entry a document belongs to | Suggestions on fictional receipts name the right entry; text is kept only in the user's cache folder |
+
+## History
+
+```sh
+adzuki history log LEDGER                    # the commits that changed its files
+adzuki history entry LEDGER [FILE:]LINE      # each change to one entry, back to where it was added
+adzuki history blame LEDGER [FILE]           # the commit that last wrote each entry
+adzuki history diff LEDGER [BEFORE [AFTER]]  # entries and balances; default the last commit against the files
+adzuki backup LEDGER [--output FILE.zip]     # every file it reads, its documents, its import configuration
+```
+
+- An entry that only moved, to another file too, or was only formatted anew, isn't changed.
+- One entry gone and one new are one entry changed when two of these agree: the day; the title (payee, narration, tags;
+  or the account); the rest.
+- Merges are followed along the first parent: what a branch brought is the merge's change.
+- `backup` reads the zip back and compares every byte before it says it is done. It holds the files as they are, not the
+  git history, and isn't encrypted. Status 1: something the ledger names is missing, and named.
 
 ## Plans in the ledger
 
@@ -87,3 +105,7 @@ distance, at least three times, still going on and not covered by a plan, and pr
 - 2026-12-24: Rava's Planning page (`crates/adzuki-rava/src/plan.rs`): what is due and what looks recurring, each
   accepted, edited or marked as not happening, then written as the import page writes; the balances a year ahead, with
   and without the budgets; goals; the recurring transactions. The sidebar counts what is due.
+- 2026-12-24: `adzuki history log|entry|blame|diff` and `adzuki backup` (`crates/adzuki-history`).
+  `oracle/history_diff.py`: on random fictional repositories, 200 in CI, the balances that differ equal the difference of
+  Beancount's balances of the two checkouts; entries, their histories through moves and renamed files, and blame are what
+  the generator did; nothing in `.git` changes; a backup unpacked loads to the same dump.

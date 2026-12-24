@@ -23,6 +23,7 @@ adzuki-rava = { path = "crates/adzuki-rava" }
 adzuki-xlsx = { path = "crates/adzuki-xlsx" }
 adzuki-import = { path = "crates/adzuki-import" }
 adzuki-plan = { path = "crates/adzuki-plan" }
+adzuki-history = { path = "crates/adzuki-history" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

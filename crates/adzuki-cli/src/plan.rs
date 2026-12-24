@@ -156,7 +156,7 @@ fn width(s: &str) -> usize {
 }
 
 /// Rows with their columns as wide as their widest cell; `right` columns aligned right.
-fn table(rows: &[Vec<String>], right: &[usize]) {
+pub(crate) fn table(rows: &[Vec<String>], right: &[usize]) {
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     let widest = |c: usize| {
         rows.iter()

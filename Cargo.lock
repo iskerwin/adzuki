@@ -16,6 +16,7 @@ dependencies = [
  "adzuki-diag",
  "adzuki-edit",
  "adzuki-engine",
+ "adzuki-history",
  "adzuki-import",
  "adzuki-lsp",
  "adzuki-plan",
@@ -84,6 +85,19 @@ dependencies = [
  "rustc-hash",
  "thiserror",
  "uniffi",
+]
+
+[[package]]
+name = "adzuki-history"
+version = "0.6.0-m2"
+dependencies = [
+ "adzuki-core",
+ "adzuki-edit",
+ "adzuki-engine",
+ "adzuki-report",
+ "adzuki-syntax",
+ "glob",
+ "zip",
 ]
 
 [[package]]
