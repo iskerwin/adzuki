@@ -11,6 +11,10 @@ cargo run -p adzuki-cli -- files path/to/main.bean
 cargo run -p adzuki-cli -- lex --roundtrip path/to/main.bean
 ```
 
+## Plugins
+
+In any language that compiles to WASM, in a sandbox, for ledgers whose main file is `.adzuki`; `adzuki export` makes them plain Beancount again: [docs/extensions.md](docs/extensions.md).
+
 ## Desktop app
 
 ```sh

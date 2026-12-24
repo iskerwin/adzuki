@@ -39,6 +39,11 @@ def do_add(entries, _):
     return entries + new, []
 
 
+def do_tag(entries, _):
+    tag = lambda e: e._replace(tags=(e.tags or frozenset()) | {"seen"}) if isinstance(e, data.Transaction) else e
+    return [tag(e) for e in entries], []
+
+
 def do_replace(entries, _):
     out = []
     for n, e in enumerate(entries):

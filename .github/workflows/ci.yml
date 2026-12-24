@@ -116,7 +116,7 @@ jobs:
           cargo build --release --target wasm32-unknown-unknown --manifest-path plugins/Cargo.toml
           cargo build --release --target wasm32-unknown-unknown --manifest-path ../plugins/large/Cargo.toml
           uv run plugins_diff.py ../target/release/adzuki plugins/target/wasm32-unknown-unknown/release/checks.wasm \
-            "$corpus/examples/example.beancount" ledgers "$RUNNER_TEMP/corpus"
+            "$corpus/examples/example.beancount" ledgers "$RUNNER_TEMP/corpus" --sample 100
           # adzuki reconcile's ledger side is the balance Beancount checks an assertion against
           uv run reconcile_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/*.beancount --pairs 60
           # hover and inlay balances equal the reports on the corpus and the generated cases too

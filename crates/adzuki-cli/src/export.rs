@@ -1,13 +1,13 @@
 //! `adzuki export`: a ledger as plain Beancount (docs/extensions.md).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta};
-use adzuki_core::{FileId, path};
+use adzuki_core::data::{Directive, Error, ErrorKind, Kind, Meta, MetaValue};
+use adzuki_core::{FileId, Span, path};
 use adzuki_engine::ops::wasm::{extended, is_wasm};
 use adzuki_engine::{FsSource, Parsed, Stage, load, load_parsed};
 use adzuki_syntax::{TokenKind, lex, python_value};
@@ -152,6 +152,11 @@ struct Changes {
 
 impl Changes {
     fn of(ledger: &Parsed) -> Self {
+        // what is written at each place: a plugin's entry may have the span of the one it was made from
+        let written = load_parsed(&ledger.files[0].path, &FsSource);
+        let kinds: HashMap<(&str, u32), &str> = (written.directives.iter())
+            .map(|d| ((&*d.meta.file, d.span.start), d.type_name()))
+            .collect();
         let mut c = Self {
             placed: Vec::new(),
             added: Vec::new(),
@@ -169,8 +174,9 @@ impl Changes {
                 continue;
             }
             let (id, r) = (old.span.file, old.span.range());
-            // an entry another plugin made has no place: the check at the end tells
-            if r.is_empty() {
+            // an entry another plugin made has no place: the check at the end tells if that matters
+            let kind = kinds.get(&(&*old.meta.file, old.span.start));
+            if r.is_empty() || kind != Some(&old.type_name()) {
                 continue;
             }
             match c.placed.iter_mut().find(|p| p.0 == id && p.1 == r) {
@@ -198,6 +204,9 @@ fn file(ledger: &Parsed, f: &adzuki_engine::SourceFile, made: &Changes) -> Resul
     let text = &*f.text;
     let mut edits: Vec<Edit> = Vec::new();
     for (_, r, old, new) in made.placed.iter().filter(|p| p.0 == f.id) {
+        if new.as_ref().is_some_and(|n| n == old) {
+            continue;
+        }
         edits.push(match new {
             None => (whole_lines(text, r), String::new()),
             Some(new) => rewritten(text, r, old, &near(new, path::dirname(&f.path))),
@@ -243,12 +252,12 @@ fn file(ledger: &Parsed, f: &adzuki_engine::SourceFile, made: &Changes) -> Resul
     }
     edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
     let mut out = text.to_owned();
-    let mut before = text.len() + 1;
+    let mut before = usize::MAX;
     for (r, with) in edits {
-        if r.end >= before {
+        if r.end > before {
             return Err(format!("{}: two entries on one line", f.path));
         }
-        before = r.start.max(1);
+        before = r.start;
         out.replace_range(r, &with);
     }
     Ok(out)
@@ -350,10 +359,10 @@ fn check(folder: &Path, main: &str, ledger: &Parsed, base: &str) -> Result<(), S
     let extra = is.iter().find(|x| was.binary_search(x).is_err());
     let mut why = String::from("the plain ledger isn't the same");
     if let Some(m) = missing {
-        why += &format!("; it lacks\n{m}");
+        why += &format!("; it lacks\n{}", m.1);
     }
     if let Some(e) = extra {
-        why += &format!("\nit has\n{e}");
+        why += &format!("\nit has\n{}", e.1);
     }
     if missing.is_none() && extra.is_none() {
         why += ": something is there more or fewer times";
@@ -362,13 +371,14 @@ fn check(folder: &Path, main: &str, ledger: &Parsed, base: &str) -> Result<(), S
 }
 
 /// Every entry and error, without where it is.
-fn seen(ledger: &Parsed, base: &str) -> Vec<String> {
+fn seen(ledger: &Parsed, base: &str) -> Vec<(String, String)> {
     let inside = |s: &str| {
         s.replace(&format!("{base}/"), "")
             .replace(".adzuki", ".beancount")
     };
     let entries = ledger.directives.iter().map(|d| {
         let mut d = (**d).clone();
+        d.span = Span::new(FileId(0), 0, 0);
         bare(&mut d.meta);
         match &mut d.kind {
             Kind::Transaction { postings, .. } => {
@@ -380,17 +390,30 @@ fn seen(ledger: &Parsed, base: &str) -> Vec<String> {
             Kind::Document { filename, .. } => *filename = inside(filename),
             _ => {}
         }
-        // numbers to the last digit, and what a printed entry doesn't show: a lot's date and label it does
-        adzuki_edit::print::ledger([&d]).trim().to_owned()
+        // everything it has, and how to show it
+        (
+            format!("{d:?}"),
+            adzuki_edit::print::ledger([&d]).trim().to_owned(),
+        )
     });
     let errors = (ledger.errors.iter())
         .filter(|e| e.kind != ErrorKind::PluginError)
-        .map(|e| format!("{}: {}", e.kind.name(), inside(&e.message)));
+        .map(|e| {
+            let shown = format!("{}: {}", e.kind.name(), inside(&e.message));
+            (shown.clone(), shown)
+        });
     entries.chain(errors).collect()
 }
 
 /// Only what the user wrote, in one order.
 fn bare(m: &mut Meta) {
+    (m.file, m.line) = ("".into(), 0);
     m.entries.retain(|(k, _)| !k.starts_with("__"));
+    for (_, v) in &mut m.entries {
+        // printed as text, and to Beancount both are
+        if let MetaValue::Account(s) = v {
+            *v = MetaValue::Str(std::mem::take(s));
+        }
+    }
     m.entries.sort_by(|a, b| a.0.cmp(&b.0));
 }

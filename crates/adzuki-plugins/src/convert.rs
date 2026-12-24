@@ -293,6 +293,10 @@ impl Reader {
     }
 
     fn currency(&mut self, s: String) -> Result<String, String> {
+        // one letter alone lexes as a flag might
+        if matches!(s.as_bytes(), [b'A'..=b'Z']) {
+            return Ok(s);
+        }
         self.name(s, TokenKind::Currency, "a currency")
     }
 
@@ -628,6 +632,7 @@ in two lines" #a-tag ^a.link
         ] {
             assert!(r.account(a.into()).is_err(), "{a:?}");
         }
+        assert!(r.currency("V".into()).is_ok());
         for c in ["", "usd", "USD EUR", "USD\n"] {
             assert!(r.currency(c.into()).is_err(), "{c:?}");
         }

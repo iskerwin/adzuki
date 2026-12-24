@@ -10,7 +10,7 @@ use adzuki_core::data::Directive;
 use adzuki_engine::ops::wasm::{self, Change, Host, Outcome};
 use adzuki_syntax::options::Options;
 use wasmtime::component::{Component, Linker, types::ComponentItem};
-use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap};
+use wasmtime::{Config, Engine, Module, Store, StoreLimits, StoreLimitsBuilder, Trap};
 
 /// What the interface gives.
 mod bind {
@@ -68,10 +68,17 @@ fn compile(engine: &Engine, bytes: &[u8]) -> Result<PluginPre<StoreLimits>, Stri
     let wrapped;
     let component = match bytes.get(..8) {
         Some(b"\0asm\x01\0\0\0") => {
-            wrapped = wit_component::ComponentEncoder::default()
-                .module(bytes)
-                .and_then(|e| e.validate(true).encode())
-                .map_err(|e| format!("it can't be made a component: {e:#}"))?;
+            Module::validate(engine, bytes).map_err(|e| format!("it can't be read: {e:#}"))?;
+            // its reader trusts the sections that tell of the interface, and may panic on a broken one
+            wrapped = std::panic::catch_unwind(|| {
+                wit_component::ComponentEncoder::default()
+                    .module(bytes)
+                    .and_then(|e| e.validate(true).encode())
+            })
+            .map_err(|_| "what it says of its interface is broken".to_owned())?
+            .map_err(|e| {
+                asked(engine, bytes).unwrap_or(format!("it can't be made a component: {e:#}"))
+            })?;
             &wrapped
         }
         Some(m) if m.starts_with(b"\0asm") => bytes,
@@ -88,16 +95,32 @@ fn compile(engine: &Engine, bytes: &[u8]) -> Result<PluginPre<StoreLimits>, Stri
         .map(|(name, _)| name.to_owned())
         .collect();
     if !asks.is_empty() {
-        return Err(format!(
-            "it asks for {}, and plugins are given nothing",
-            asks.join(", ")
-        ));
+        return Err(asks_for(&asks));
     }
     let linker = Linker::new(engine);
     linker
         .instantiate_pre(&component)
         .and_then(PluginPre::new)
         .map_err(|e| format!("it doesn't have the plugin interface: {e:#}"))
+}
+
+fn asks_for(names: &[String]) -> String {
+    format!(
+        "it asks for {}, and plugins are given nothing",
+        names.join(", ")
+    )
+}
+
+/// What a module that can't be a plugin asks for, when it was made for WASI or another host.
+fn asked(engine: &Engine, bytes: &[u8]) -> Option<String> {
+    let mut names: Vec<String> = Module::new(engine, bytes)
+        .ok()?
+        .imports()
+        .filter(|i| i.module().starts_with("wasi") || i.module() == "env")
+        .map(|i| format!("{} {}", i.module(), i.name()))
+        .collect();
+    names.truncate(5);
+    (!names.is_empty()).then(|| asks_for(&names))
 }
 
 fn only_types(engine: &Engine, item: &ComponentItem) -> bool {

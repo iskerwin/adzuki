@@ -84,6 +84,18 @@ impl Guest for Checks {
                 }
                 done(out)
             }
+            // every transaction tagged: its postings stay as they were written
+            "tag" => done(
+                numbered()
+                    .filter_map(|(n, mut e)| {
+                        let Kind::Transaction(t) = &mut e.kind else {
+                            return None;
+                        };
+                        t.tags.push("seen".into());
+                        Some(Change::Replace((n, e)))
+                    })
+                    .collect(),
+            ),
             // every transaction with a payee: tagged, linked, its payee in capitals, a note on its first posting
             "replace" => done(
                 numbered()

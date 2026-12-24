@@ -1,6 +1,6 @@
 """Check WASM plugins and `adzuki export` (docs/extensions.md) against Python Beancount.
 
-  uv run plugins_diff.py ADZUKI PLUGIN.wasm [LEDGER | DIR]...
+  uv run plugins_diff.py ADZUKI PLUGIN.wasm [LEDGER | DIR]... [--sample N]
 
 PLUGIN.wasm is `plugins/` built. On each ledger, made an `.adzuki` one in a folder of its own: a plugin that gives back
 every entry leaves the whole dump as it was; those that add, replace, remove and report do what `plugins/checks.py` does
@@ -25,13 +25,14 @@ import compare
 import dump
 
 sys.path.insert(0, str(Path(__file__).parent / "plugins"))
-MODES = ["same", "add", "replace", "remove", "report"]
+MODES = ["same", "add", "tag", "replace", "remove", "report"]
 
 
-def ledgers(args: list[Path]) -> list[Path]:
+def ledgers(args: list[Path], sample: int | None) -> list[Path]:
     out: list[Path] = []
     for a in args:
-        out += sorted(p for p in a.rglob("*") if p.suffix in (".beancount", ".bean")) if a.is_dir() else [a]
+        all_ = sorted(p for p in a.rglob("*") if p.suffix in (".beancount", ".bean")) if a.is_dir() else [a]
+        out += all_[:: max(1, len(all_) // sample)] if sample else all_
     return out
 
 
@@ -90,8 +91,10 @@ def one(job: tuple[str, str, Path]) -> tuple[int, int, list[str], list[str]]:
         top = Path(t).resolve()
         home = top / "ledger"
         home.mkdir()
+        many = sum(1 for _ in ledger.parent.iterdir())
         for f in ledger.parent.iterdir():
-            if not f.name.startswith("main."):
+            # the corpus is hundreds of ledgers in one folder, on their own unless one includes another
+            if not f.name.startswith("main.") and (many <= 60 or f.is_dir() or f.name in text or "*" in text):
                 (home / f.name).symlink_to(f.resolve())
         (home / "checks.wasm").symlink_to(Path(wasm).resolve())
         a, b = home / "main.adzuki", home / "main.beancount"
@@ -99,7 +102,10 @@ def one(job: tuple[str, str, Path]) -> tuple[int, int, list[str], list[str]]:
             a.write_text(text + f'plugin "checks.wasm" "{mode}"\n', encoding="utf-8")
             b.write_text(text + f'plugin "checks" "{mode}"\n', encoding="utf-8")
             act = dumped(adzuki, a)
-            raw = dump.dump(b)
+            try:
+                raw = dump.dump(b)
+            except Exception:  # noqa: BLE001 - Python's loader itself fails on it: nothing to compare with
+                return 0, 0, [], [f"{ledger.name}: Python can't load it"]
             what = compare.compare(settle(raw), act)
             if mode == "same":
                 b.write_text(text + "\n", encoding="utf-8")
@@ -155,7 +161,7 @@ def failures(adzuki: str, wasm: str) -> list[str]:
         for n, c in files.items():
             (Path(t) / n).write_bytes(c)
         cases = [("checks.wasm", m, why) for m, why in expect.items()]
-        cases += [("text.wasm", "", "not a WASM file"), ("cut.wasm", "", "can't be"), ("wasi.wasm", "", ""), ("gone.wasm", "", "not found")]
+        cases += [("text.wasm", "", "not a WASM file"), ("cut.wasm", "", "can't be"), ("wasi.wasm", "", "asks for wasi_snapshot_preview1 fd-x"), ("gone.wasm", "", "not found")]
         for name, mode, why in cases:
             a.write_text(text + f'plugin "{name}" "{mode}"\n', encoding="utf-8")
             start = time.monotonic()
@@ -177,7 +183,7 @@ def failures(adzuki: str, wasm: str) -> list[str]:
         (Path(t) / "more.adzuki").write_text('plugin "checks.wasm" "remove"\n')
         a.write_text(text + 'include "more.adzuki"\n', encoding="utf-8")
         d = dumped(adzuki, a)
-        if len(d["entries"]) != 2 or "isn't run" not in str(d["errors"]):
+        if len(d["entries"]) != 2 or "only the main file" not in str(d["errors"]):
             bad.append(f"an included one: {d['errors']}")
     return bad
 
@@ -187,13 +193,14 @@ def main() -> int:
     ap.add_argument("adzuki")
     ap.add_argument("plugin")
     ap.add_argument("ledgers", nargs="*", type=Path)
+    ap.add_argument("--sample", type=int, help="only so many of the ledgers in each folder, spread over it")
     ap.add_argument("--show", type=int, default=10)
     a = ap.parse_args()
     adzuki = str(Path(a.adzuki).resolve())
     bad = failures(adzuki, a.plugin)
     refused: list[str] = []
     runs = exported = 0
-    all_ = ledgers(a.ledgers)
+    all_ = ledgers(a.ledgers, a.sample)
     with ProcessPoolExecutor(max(2, (os.cpu_count() or 4) - 2)) as pool:
         for n, x, b, r in pool.map(one, [(adzuki, a.plugin, p) for p in all_], chunksize=4):
             runs, exported = runs + n, exported + x

@@ -73,7 +73,15 @@ adzuki export main.adzuki --to FOLDER
   isn't touched.
 - `.adzuki` files become `.beancount`, and the `include` lines follow. WASM plugins' lines become comments. Entries they
   replaced or removed are changed where they stand; those they added go in `plugins.beancount` beside the main file.
-  Everything else is byte for byte as it was.
+  Everything else is byte for byte as it was. A changed entry is written anew, down to its postings if those are the
+  same, so a comment on its first line is lost.
+- What the plugins reported is told and not kept: a plain ledger has no plugin to say it.
 - The result is loaded before it is put there and must have the same entries and errors, but for files and lines. If it
   hasn't, nothing is written and the first difference is told. That is so when a plugin did what no text says: when it
   runs after another plugin that added what it then changed, for one.
+
+## Checked
+
+`oracle/plugins_diff.py`, in CI: the plugin of `oracle/plugins` against the same in Python, and each export read by
+Beancount. On 2026-12-24, 503 ledgers and 3,006 runs: none differ; exports refused on 27, most of them ledgers whose
+booking errors a changed entry can't keep.
