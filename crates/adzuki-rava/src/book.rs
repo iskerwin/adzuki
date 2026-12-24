@@ -280,6 +280,11 @@ impl Shelf {
         self.book.as_ref().expect("just loaded")
     }
 
+    /// Counts on from the versions of an earlier run, whose pages may still be open.
+    pub fn after(&mut self, version: usize) {
+        self.version = version;
+    }
+
     pub fn root(&self) -> &str {
         self.db.root()
     }

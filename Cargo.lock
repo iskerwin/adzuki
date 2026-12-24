@@ -269,6 +269,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "adzuki-web"
+version = "0.6.0-m2"
+dependencies = [
+ "adzuki-core",
+ "adzuki-diag",
+ "adzuki-rava",
+ "serde_json",
+]
+
+[[package]]
 name = "adzuki-xlsx"
 version = "0.6.0-m2"
 dependencies = [

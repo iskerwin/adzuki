@@ -19,6 +19,10 @@ In any language that compiles to WASM, in a sandbox, for ledgers whose main file
 
 `adzuki tui LEDGER` shows the ledger and adds and changes entries, with the keyboard alone: [docs/terminal.md](docs/terminal.md).
 
+## In a browser, with no server
+
+`scripts/build-web.sh` makes files that open a ledger inside the browser and send it nowhere: [docs/browser.md](docs/browser.md).
+
 ## From hledger and ledger
 
 `adzuki convert` makes a Beancount ledger from a journal, or says where it can't: [docs/convert.md](docs/convert.md).

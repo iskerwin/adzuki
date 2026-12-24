@@ -1,0 +1,23 @@
+[package]
+name = "adzuki-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Rava in a browser with no server: the module web/sw.js asks for its pages (docs/browser.md)"
+
+[lib]
+crate-type = ["cdylib"]
+
+# as the workspace's, but for `no_mangle`: the browser finds the functions by name. There is no other unsafe code
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-diag.workspace = true
+adzuki-rava.workspace = true
+serde_json = "1.0.154"

@@ -117,6 +117,10 @@ jobs:
           cargo build --release --target wasm32-unknown-unknown --manifest-path ../plugins/large/Cargo.toml
           uv run plugins_diff.py ../target/release/adzuki plugins/target/wasm32-unknown-unknown/release/checks.wasm \
             "$corpus/examples/example.beancount" ledgers "$RUNNER_TEMP/corpus" --sample 100
+          # Rava in a browser says what the server says
+          rustup target add wasm32-wasip1
+          (cd .. && scripts/build-web.sh)
+          node web_check.mjs ../target/release/adzuki
           # adzuki tui: what it writes, and how it leaves the terminal
           uv run tui_check.py ../target/release/adzuki
           # adzuki convert's Beancount says what hledger and ledger read; Ubuntu's own are too old

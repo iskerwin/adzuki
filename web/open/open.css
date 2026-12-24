@@ -1,0 +1,13 @@
+body { display: block; }
+main { max-width: 34rem; margin: 0 auto; padding: 12vh 1.25rem 3rem; }
+main h1 { margin: 0 0 .5rem; }
+main section { margin-top: 2.25rem; }
+main p { margin: .5rem 0; line-height: 1.6; }
+.do { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.do > * { display: flex; align-items: center; box-sizing: border-box; height: 2.4rem; font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; cursor: pointer; text-decoration: none; }
+.do > .main { background: var(--text); color: var(--paper); border-color: var(--text); }
+.do > :focus-within, .do > :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.do label { position: relative; }
+.do input { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.changed-files { list-style: none; margin: .75rem 0 0; padding: 0; max-height: 14rem; overflow: auto; }
+.changed-files li { padding: .3rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }

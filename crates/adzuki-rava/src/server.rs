@@ -274,35 +274,13 @@ impl Server {
 }
 
 fn send(mut to: &TcpStream, r: Response, whole: bool, stays: bool) -> io::Result<()> {
-    let policy = if r.framed {
-        // a document, which a page of ours shows beside its list
-        "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
-         base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
-    } else {
-        "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; \
-         form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-    };
     let length = r.body.len().to_string();
-    let headers = [
-        ("Content-Type", r.content_type),
-        ("Content-Length", &length),
-        ("Connection", if stays { "keep-alive" } else { "close" }),
-        ("Cache-Control", "no-store"),
-        ("X-Content-Type-Options", "nosniff"),
-        ("Referrer-Policy", "no-referrer"),
-        ("Content-Security-Policy", policy),
-    ];
-    let more = [
-        ("Location", r.location.as_deref()),
-        ("Content-Disposition", r.disposition.as_deref()),
-    ];
-    let more = more.into_iter().filter_map(|(n, v)| Some((n, v?)));
+    let connection = if stays { "keep-alive" } else { "close" };
+    let own = [("Content-Length", &*length), ("Connection", connection)];
+    let headers = r.headers();
     let mut out = format!("HTTP/1.1 {} {}\r\n", r.status, reason(r.status));
-    for (name, value) in headers.into_iter().chain(more) {
-        // a line break in a value would begin a header of its own
-        if !value.contains(|c: char| c.is_control()) {
-            out += &format!("{name}: {value}\r\n");
-        }
+    for (name, value) in own.into_iter().chain(headers) {
+        out += &format!("{name}: {value}\r\n");
     }
     let mut out = (out + "\r\n").into_bytes();
     if whole {

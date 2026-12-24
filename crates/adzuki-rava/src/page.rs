@@ -603,6 +603,7 @@ pub fn html(status: u16, page: &impl Template) -> Response {
 
 /// Where a ledger's pages are among the server's.
 pub struct Site<'a> {
+    pub kept: Option<usize>,
     pub tray: Option<&'a sheet::Tray>,
     pub base: &'a str,
     /// The other ledgers' names and first pages.
@@ -797,6 +798,18 @@ pub fn render(
         account: ask.account.clone(),
         filter: ask.filter.clone(),
     };
+    if let Some(count) = site.kept {
+        // the ledger is in the browser: there is no git there
+        let tools = shell.nav.last_mut().expect("there are groups");
+        let history = Tool::History.name(w);
+        tools.links.retain(|l| l.name != history);
+        tools.links.push(Link {
+            name: w.kept_here.to_owned(),
+            href: "/open/".to_owned(),
+            current: false,
+            count,
+        });
+    }
     let own_links = links::sidebar(&book.links, &ask, place);
     if !own_links.is_empty() {
         shell.nav.push(Group {

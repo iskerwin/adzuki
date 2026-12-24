@@ -52,6 +52,8 @@ pub struct Rava {
     api_token: Option<String>,
     /// Where the documents' texts are kept.
     cache: Option<Cache>,
+    /// In a browser, how many files are changed and only there.
+    kept: Option<usize>,
 }
 
 struct Ledger {
@@ -85,6 +87,31 @@ impl Response {
             disposition: None,
             framed: false,
         }
+    }
+
+    /// What every answer says to the browser, besides its length.
+    pub fn headers(&self) -> Vec<(&'static str, &str)> {
+        let policy = if self.framed {
+            // a document, which a page of ours shows beside its list
+            "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
+             base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+        } else {
+            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; \
+             form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        };
+        let mut all = vec![
+            ("Content-Type", self.content_type),
+            ("Cache-Control", "no-store"),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Referrer-Policy", "no-referrer"),
+            ("Content-Security-Policy", policy),
+        ];
+        all.extend(self.location.as_deref().map(|l| ("Location", l)));
+        let disposition = self.disposition.as_deref();
+        all.extend(disposition.map(|d| ("Content-Disposition", d)));
+        // a line break in a value would begin a header of its own
+        all.retain(|(_, v)| !v.contains(|c: char| c.is_control()));
+        all
     }
 
     /// A file to keep under `name`.
@@ -181,6 +208,7 @@ impl Rava {
             lang,
             today: Box::new(today),
             token: token(),
+            kept: None,
             api_token: None,
             cache: Cache::user(),
         }
@@ -246,6 +274,22 @@ impl Rava {
         lang.unwrap_or_else(|| words::accepted(accept_language))
     }
 
+    /// Goes on from an earlier run, whose pages may still be open: its token, and its last version of the first
+    /// ledger. `kept` files are changed and only here, in a browser, whose page `/open/` gives them.
+    pub fn resume(mut self, token: String, version: usize, kept: usize) -> Self {
+        self.token = token;
+        self.kept = Some(kept);
+        if let Some(l) = self.ledgers.first() {
+            lock(&l.shelf).after(version);
+        }
+        self
+    }
+
+    /// How many files are changed and only here now.
+    pub fn keep(&mut self, files: usize) {
+        self.kept = Some(files);
+    }
+
     /// Lets programs with this token write through the API.
     pub fn with_api_token(mut self, token: String) -> Self {
         self.api_token = Some(token);
@@ -294,6 +338,7 @@ impl Rava {
             others: Vec::new(),
             version: 0,
             token: "",
+            kept: None,
             cache: None,
         };
         page::render(&book, &place, query, lang, (self.today)(), site);
@@ -509,6 +554,7 @@ impl Rava {
                 .collect(),
             version,
             token: &self.token,
+            kept: self.kept,
             cache: self.cache.as_ref(),
         };
         page::render(&book, &place, query, lang, (self.today)(), site)

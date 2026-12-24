@@ -44,6 +44,8 @@ struct Paper {
 #[template(path = "documents.html")]
 struct DocumentsPage<'a> {
     w: &'a Words,
+    /// Whether texts can be read and kept: in a browser they can't.
+    searched: bool,
     shell: Shell<'a>,
     /// The filters, which a search keeps.
     kept: Vec<(&'static str, String)>,
@@ -129,6 +131,7 @@ pub fn render(
     let kept = kept.into_iter().filter(|(_, v)| !v.is_empty());
     let page = DocumentsPage {
         w,
+        searched: cache.is_some(),
         kept: kept.map(|(k, v)| (k, v.clone())).collect(),
         shell,
         papers,

@@ -70,6 +70,10 @@ pub fn run(
         let commas = options.truthy("render_commas");
         Ok(Answer::Text(adzuki_edit::print::entries(entries, commas)))
     };
+    // in a browser there are no threads, and one that nests too deep ends the run, which begins anew
+    if cfg!(target_family = "wasm") {
+        return work();
+    }
     // a query may nest deeper than a server's thread can follow
     std::thread::scope(|s| {
         let thread = std::thread::Builder::new().stack_size(STACK);
