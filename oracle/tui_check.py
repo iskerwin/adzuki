@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pyte
+from wcwidth import wcwidth
 
 ADZUKI = str(Path(sys.argv[1]).resolve())
 UP, DOWN, RIGHT, LEFT, ENTER, ESC, TAB = "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\r", "\x1b", "\t"
@@ -49,16 +50,17 @@ STARTED = []
 
 
 class Tui:
-    def __init__(self, ledger, *args, size=(100, 30), editor="true", stopped=False):
+    def __init__(self, ledger, *args, size=(100, 30), editor="true", lang="en", ready="q quit"):
         self.screen = pyte.Screen(*size)
         self.stream = pyte.ByteStream(self.screen)
         self.raw = b""
         self.master, slave = pty.openpty()
         self.resize(*size)
         self.before = termios.tcgetattr(slave)
-        env = {**os.environ, "TERM": "xterm-256color", "EDITOR": editor}
+        env = {**os.environ, "TERM": "xterm-256color", "LC_ALL": "en_US.UTF-8", "EDITOR": editor}
         env.pop("VISUAL", None)
-        command = [ADZUKI, "tui", str(ledger), "--lang", "en", "--today", "2026-02-10", *args]
+        command = [ADZUKI, "tui", str(ledger), "--today", "2026-02-10", *args]
+        command += ["--lang", lang] if lang else []
         self.slave = slave
 
         # not the terminal's own session: with its leader gone, its modes couldn't be read any more
@@ -66,7 +68,7 @@ class Tui:
             command, stdin=slave, stdout=slave, stderr=slave, env=env
         )
         STARTED.append(self.process)
-        self.wait("q quit")
+        self.wait(ready)
 
     def resize(self, columns, rows):
         fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
@@ -85,9 +87,16 @@ class Tui:
 
     @property
     def text(self):
-        # the cell after a wide character is empty
-        line = lambda y: "".join(self.screen.buffer[y][x].data for x in range(self.screen.columns))
-        return "\n".join(line(y).rstrip() for y in range(self.screen.lines))
+        return "\n".join(self.line(y) for y in range(self.screen.lines))
+
+    def line(self, y):
+        out = ""
+        for x in range(self.screen.columns):
+            c = self.screen.buffer[y][x].data
+            # the cell after a wide character is empty; a terminal makes it a space once that is written over
+            wide = x > 0 and wcwidth(self.screen.buffer[y][x - 1].data or " ") == 2
+            out += c or ("" if wide else " ")
+        return out.rstrip()
 
     def wait(self, *texts, gone=(), most=15):
         end = time.time() + most
@@ -227,14 +236,44 @@ def change(ledger, folder):
     t.send("e")
     t.wait("27 CNY", "Write")
     t.send(ENTER)
-    t.wait("nothing was written", "27 CNY")
-    t.send(ENTER)
+    # what was typed isn't lost
+    t.wait("nothing was written", "changed or removed", "27 CNY", "Drop")
     now = now.replace("午饭", "早饭")
     expect(ledger, now, "written over a change")
+    t.send(RIGHT, ENTER)
     t.wait("Journal", "早")
+    # an entry put in before it meanwhile is no conflict
+    first = '\n2026-01-15 * "Before"\n  Expenses:Food  2 CNY\n  Assets:Cash\n'
+    head, tail = now.split("\n2026-02-01", 1)
+    script(folder, "ed", f"""sed -i.bak 's/26.50/28/g' "$1"; cp '{folder}/before' '{ledger}'""")
+    (folder / "before").write_text(head + first + "\n2026-02-01" + tail)
+    t.send("e")
+    t.wait("28 CNY", "Write")
+    t.send(ENTER)
+    t.wait("Written")
+    now = head + first + "\n2026-02-01" + tail.replace("26.50", "28")
+    expect(ledger, now, "changed after another was put in")
+    # gone meanwhile: what was typed stays in its file
+    script(folder, "ed", f"""sed -i.bak 's/28/31/g' "$1"; rm "$1.bak"; cp '{folder}/gone' '{ledger}'""")
+    kept = now
+    a, b = now.index('\n2026-02-03'), now.index('\n2026-02-05')
+    (folder / "gone").write_text(now[:a] + now[b:])
+    t.send("e")
+    t.wait("31 CNY", "Write")
+    t.send(ENTER)
+    t.wait("changed or removed", "31 CNY")
+    t.send(ENTER)
+    t.wait("Journal")
+    expect(ledger, kept[:a] + kept[b:], "written though it was gone")
+    left = list(Path(tempfile.gettempdir()).glob(f"adzuki-{t.process.pid}-*.beancount"))
+    assert len(left) == 1 and "31 CNY" in left[0].read_text(), left
+    left[0].unlink()
+    ledger.write_text(kept)
+    t.wait("Before", "小")
+    now = kept
     # a broken entry: the errors, and Enter changes again
     script(folder, "ed", """sed -i.bak 's/Expenses:Food/Expenses:Nowhere/' "$1" """)
-    t.send("e")
+    t.send(UP, "e")
     t.wait("Expenses:Nowhere", "Write")
     t.send(ENTER)
     t.wait("It adds errors")
@@ -309,6 +348,84 @@ def refuses(ledger, folder):
     assert done.returncode == 2, done
 
 
+def long(ledger, folder):
+    """Entries, forms and journals longer than the window."""
+    many = "".join(f"  Expenses:Food  {i}.25 CNY\n" for i in range(1, 31))
+    days = "".join(
+        f'\n2025-{1 + i // 28 % 12:02}-{1 + i % 28:02} * "Shop {i:04}" "x"\n  Expenses:Food  1 CNY\n  Assets:Cash\n'
+        for i in range(1100)
+    )
+    opens = LEDGER.replace("2026-01-01 open", "2024-01-01 open")
+    big = f'\n2026-02-09 * "Big" "Thirty"\n{many}  Assets:Cash\n'
+    ledger.write_text(opens + days + big)
+    t = Tui(ledger, size=(80, 24))
+    t.send("4", DOWN * 17)
+    # a row on the last line shows what it opens
+    name = [line for line in t.text.splitlines() if " · x" in line][-1].split(" · ")[0].split()[-1]
+    t.send(DOWN * 10, ENTER)
+    lines = t.text.splitlines()
+    assert sum("Assets:Cash" in line for line in lines) == 1, (name, t.text)
+    t.send(ENTER, "\x1b[H", ENTER)
+    t.wait("1.25 CNY")
+    assert "30.25" not in t.text
+    t.send(DOWN * 14)
+    t.wait("30.25 CNY", "Assets:Cash")
+    t.send(DOWN, ENTER)
+    t.wait("Metro", "Expenses:Transport", "Assets:Cash")
+    # past the end of a part is the next one, and back, from either end
+    for order in ["", "o"]:
+        t.send(*order)
+        t.wait("1–500 / ")
+        t.send("\x1b[F", DOWN)
+        t.wait("501–1000 / ")
+        t.send(UP)
+        t.wait("1–500 / ")
+        t.send("\x1b[F", DOWN, "\x1b[F", DOWN)
+        t.wait("1001–")
+        t.send("4")
+    # an account, and the keys below without a letter
+    t.send("4", "n", "Big", ENTER)
+    t.wait("Date", "1.25 CNY")
+    t.send(ENTER, ENTER, *[ENTER] * 60)
+    t.wait("30.25 CNY", "Assets:Cash")
+    t.send(*[ENTER] * 3)
+    t.wait("Goes in", "Write", "↑↓")
+    t.send(ENTER)
+    t.wait("Written")
+    assert ledger.read_text().count('"Big" "Thirty"') == 2
+    # what is wrong is in sight however long the form
+    t.send("n", "Big", ENTER, *[ENTER] * 4, "\x7f" * 30, "Nowhere", *[ENTER] * 61)
+    assert "Nowhere" in t.line(3) and "Review" not in t.line(3), t.text
+    t.send(ESC)
+    t.quit()
+
+
+def keys(ledger, folder):
+    """An account page by the arrows, Tab, Enter and Esc alone."""
+    t = Tui(ledger)
+    t.send(ENTER)
+    t.wait("Expenses:Food")
+    t.send(TAB, *[RIGHT] * 5, ENTER)
+    t.wait("New transaction")
+    t.send(ESC, TAB, *[LEFT] * 2, ENTER)
+    t.wait("Delete", "午饭", "Back")
+    t.send(ENTER, ESC)
+    t.wait("Income statement")
+    t.quit()
+    expect(ledger, LEDGER, "looking wrote")
+
+
+def language(ledger, folder):
+    """The ledger's option comes before the terminal's language, and what is said before both."""
+    ledger.write_text(LEDGER + '2026-01-01 custom "fava-option" "language" "zh"\n')
+    t = Tui(ledger, lang=None, ready="退出")
+    t.wait("利润表", "净利润")
+    t.quit()
+    t = Tui(ledger)
+    t.wait("Income statement")
+    t.quit()
+
+
 def closed(ledger, folder):
     """The window is closed: the program ends, and doesn't go round in circles."""
     t = Tui(ledger)
@@ -327,7 +444,7 @@ def run(case):
     print(f"{case.__name__}: ok", flush=True)
 
 
-CASES = [look, add, complete, change, background, delete, outside, closed, refuses]
+CASES = [look, add, complete, change, background, delete, outside, long, keys, language, closed, refuses]
 try:
     with ThreadPoolExecutor() as pool:
         done = [(c, pool.submit(run, c)) for c in CASES]

@@ -41,6 +41,13 @@ fn cut(s: &str, width: usize) -> String {
         used += w;
         out.push(c);
     }
+    // half a number would be another one
+    let from = out.rfind(' ').map_or(0, |i| i + 1);
+    let inside = s[out.len()..].starts_with(|c: char| c != ' ');
+    let number = |c: char| c.is_ascii_digit() || "+-−".contains(c);
+    if inside && from > 0 && out[from..].starts_with(number) {
+        out.truncate(from);
+    }
     if width > 0 {
         out.push('…');
     }
@@ -295,7 +302,7 @@ pub fn draw(app: &mut App, frame: &mut Frame) {
     let mut lines = vec![tabs(app), Line::raw("")];
     let mut cursor = None;
     match &app.mode {
-        Mode::Form(f) => cursor = form(app, f, &mut lines),
+        Mode::Form(f) => cursor = form(app, f, height, &mut lines),
         Mode::Review(r) => review(app, r, height, &mut lines),
         _ => {
             lines.extend(top(app));
@@ -356,15 +363,13 @@ fn list(app: &mut App, room: usize, out: &mut Vec<Line<'static>>) {
     let chosen = app.chosen();
     let view = app.trail.last_mut().expect("there is always a page");
     let shown = view.shown(width);
-    // the chosen row stays in sight, with what is over the first one
-    let at = shown
-        .iter()
-        .position(|s| matches!(s, Shown::Row(b, r) if Some((*b, *r)) == chosen));
-    let at = at.unwrap_or(0);
+    // the chosen row stays in sight with what it opened, and what is over the first one
+    let (at, lines) = view.extent(&shown);
+    let long = lines > room && matches!(shown.get(at + 1), Some(Shown::More(..)));
+    view.deep = if long { view.deep.min(lines - room) } else { 0 };
     let top = if view.pos == 0 { 0 } else { view.top.min(at) };
-    view.top = top
-        .max((at + 1).saturating_sub(room))
-        .min(shown.len().saturating_sub(1));
+    let top = top.max((at + lines).saturating_sub(room)).min(at);
+    view.top = if long { at + view.deep } else { top };
     let view = app.view();
     if shown.is_empty() && view.sheet.problem.is_none() && view.sheet.unread.is_empty() {
         let nothing = if view.at.path == "/errors/" {
@@ -520,10 +525,19 @@ fn bar(app: &App) -> (Line<'static>, Option<usize>) {
     }
 }
 
-fn form(app: &App, f: &Form, out: &mut Vec<Line<'static>>) -> Option<(usize, usize)> {
+fn form(
+    app: &App,
+    f: &Form,
+    height: usize,
+    all: &mut Vec<Line<'static>>,
+) -> Option<(usize, usize)> {
     let (w, width) = (app.w, app.width());
-    out.push(Line::styled(w.new_entry, BOLD));
-    out.push(Line::raw(""));
+    all.push(Line::styled(w.new_entry, BOLD));
+    if let Some(p) = &f.problem {
+        all.extend(wrap(p, width).into_iter().map(|l| Line::styled(l, red())));
+    }
+    all.push(Line::raw(""));
+    let mut out = Vec::new();
     let names = [w.date, w.payee, w.narration, w.marks];
     let name_width = names.iter().map(|n| n.width()).max().unwrap_or(0) + GAP;
     let mut cursor = None;
@@ -571,10 +585,14 @@ fn form(app: &App, f: &Form, out: &mut Vec<Line<'static>>) -> Option<(usize, usi
         format!(" {} ", w.review),
         if on { CHOSEN } else { BOLD },
     ));
-    if let Some(p) = &f.problem {
-        out.extend(wrap(p, width).into_iter().map(|l| Line::styled(l, red())));
-    }
-    cursor
+    // what is being typed stays in sight, with the accounts that fit under it
+    let room = height.saturating_sub(all.len() + 2).max(1);
+    let at = cursor.map_or(out.len() - 1, |(_, y)| y);
+    let end = (at + f.fits.len() + 1).min(out.len());
+    let top = end.saturating_sub(room).min(at);
+    let over = all.len();
+    all.extend(out.into_iter().skip(top).take(room));
+    cursor.map(|(x, y)| (x, y - top + over))
 }
 
 /// A key's name as a title or a button.
@@ -586,19 +604,11 @@ fn title(s: &str) -> String {
 
 fn review(app: &App, r: &Review, height: usize, out: &mut Vec<Line<'static>>) {
     let (w, width) = (app.w, app.width());
-    let mut below = Vec::new();
-    if !r.errors.is_empty() {
-        below.push(Line::raw(""));
-        below.push(Line::styled(w.adds, red()));
-        let all = r.errors.iter().take(5).flat_map(|e| wrap(e, width));
-        below.extend(all.map(Line::raw));
-    }
-    below.push(Line::raw(""));
     let mut spans = Vec::new();
     for (i, a) in r.acts.iter().enumerate() {
         let name = match a {
-            Act::Write => w.write,
             Act::Force if matches!(r.what, crate::app::What::Delete { .. }) => w.delete,
+            Act::Write => w.write,
             Act::Force => w.write_anyway,
             Act::Again => w.again,
             Act::Drop => w.drop,
@@ -611,16 +621,28 @@ fn review(app: &App, r: &Review, height: usize, out: &mut Vec<Line<'static>>) {
         ));
         spans.push(Span::raw("  "));
     }
-    below.push(Line::from(spans));
-    out.push(Line::styled(cut(&title(&r.title), width), BOLD));
+    // what is wrong first, then what is to be written
+    let mut all = Vec::new();
+    if !r.errors.is_empty() {
+        all.push(Line::styled(w.adds, red()));
+        let errors = r.errors.iter().flat_map(|e| wrap(e, width));
+        all.extend(errors.map(Line::raw));
+        all.push(Line::raw(""));
+    }
+    let text = r.note.iter().chain(&r.lines).flat_map(|l| wrap(l, width));
+    all.extend(text.map(Line::raw));
+    // the pages, the title and the buttons, each with a line between, and two below
+    let room = height.saturating_sub(out.len() + 6).max(1);
+    let top = r.top.get().min(all.len().saturating_sub(room));
+    r.top.set(top);
+    let mut first = title(&r.title);
+    if all.len() > room {
+        let last = (top + room).min(all.len());
+        first = format!("{first}   ↑↓ {}–{last} / {}", top + 1, all.len());
+    }
+    out.push(Line::styled(cut(&first, width), BOLD));
     out.push(Line::raw(""));
-    let room = height.saturating_sub(out.len() + below.len() + 2).max(1);
-    let lines = r
-        .lines
-        .iter()
-        .flat_map(|l| wrap(l, width))
-        .skip(r.top)
-        .take(room);
-    out.extend(lines.map(Line::raw));
-    out.extend(below);
+    out.extend(all.into_iter().skip(top).take(room));
+    out.push(Line::raw(""));
+    out.push(Line::from(spans));
 }

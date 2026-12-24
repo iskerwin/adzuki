@@ -282,7 +282,7 @@ impl Rava {
     }
 
     /// A page of the `nth` ledger without its HTML: `target` is its address, as a sheet's own links have it.
-    pub fn sheet(&self, nth: usize, target: &str) -> Option<Sheet> {
+    pub fn sheet(&self, nth: usize, target: &str, lang: Lang) -> Option<Sheet> {
         let ledger = self.ledgers.get(nth)?;
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let place = page::Place::at(path.strip_prefix(&*ledger.base)?)?;
@@ -296,7 +296,6 @@ impl Rava {
             token: "",
             cache: None,
         };
-        let lang = self.lang_of(&book, "");
         page::render(&book, &place, query, lang, (self.today)(), site);
         tray.into_inner()
     }
@@ -337,13 +336,15 @@ impl Rava {
         Some(desk.last_of(payee))
     }
 
-    /// The language the ledger asks for, or else this one's.
-    pub fn lang(&self, nth: usize) -> Lang {
-        (self.book(nth)).map_or(Lang::En, |b| self.lang_of(&b, ""))
-    }
-
-    pub fn title(&self, nth: usize) -> String {
-        self.book(nth).map_or(String::new(), |b| b.title.clone())
+    /// The language given, or else the one the ledger asks for.
+    pub fn lang(&self, nth: usize) -> Option<Lang> {
+        let said = self
+            .book(nth)?
+            .fava
+            .language
+            .as_deref()
+            .and_then(words::named);
+        self.lang.or(said)
     }
 
     /// Whether `target` is of the API.

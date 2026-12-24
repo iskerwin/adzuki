@@ -73,7 +73,7 @@ fn a_sheet_has_the_pages_rows() {
             ] {
                 let at = format!("/{page}/{q}");
                 let html = String::from_utf8(r.respond(&at, "").body).unwrap();
-                let sheet = r.sheet(0, &at).unwrap();
+                let sheet = r.sheet(0, &at, Lang::En).unwrap();
                 let main = sheet.blocks.iter().filter(|b| !b.total.is_empty());
                 let ours: Vec<(String, Vec<String>)> = main
                     .flat_map(|b| &b.rows)
@@ -177,8 +177,8 @@ fn whole_at(w: u16) {
                     let numbers = numbers.take_while(|t| {
                         t.starts_with(|c: char| c.is_ascii_digit() || "−-".contains(c))
                     });
-                    // a text that is cut says so
-                    for t in numbers.filter(|t| !t.ends_with('…')) {
+                    // a text cut just after a number ends with the mark
+                    for t in numbers.map(|t| t.trim_end_matches('…')) {
                         assert!(
                             whole.contains(&t),
                             "{} {w}: {t}\n{}",

@@ -108,7 +108,7 @@ pub fn mcp(args: &Mcp) -> ExitCode {
 pub struct Tui {
     /// The ledger.
     ledger: String,
-    /// `en` or `zh`; the terminal's language if left out.
+    /// `en` or `zh`; the ledger's `language` option, or else the terminal's language, if left out.
     #[arg(long, value_parser = ["en", "zh"])]
     lang: Option<String>,
     /// The day relative periods (month-1, ...) are taken around; today (local time) if left out.
@@ -141,15 +141,11 @@ pub fn tui(args: &Tui) -> ExitCode {
             Lang::En
         }
     };
-    let lang = args
-        .lang
-        .as_deref()
-        .or(said.as_deref())
-        .map_or(Lang::En, zh);
-    let rava = Rava::new(&[path], Some(lang), move || {
+    let rava = Rava::new(&[path], args.lang.as_deref().map(zh), move || {
         today.unwrap_or_else(local_today)
     });
     let today = today.unwrap_or_else(local_today);
+    let lang = (rava.lang(0)).unwrap_or_else(|| said.as_deref().map_or(Lang::En, zh));
     match adzuki_tui::run(rava, lang, today) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

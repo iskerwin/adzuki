@@ -1,5 +1,6 @@
 //! What is on the screen, and what the keys do to it.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -69,6 +70,8 @@ pub struct View {
     pub pos: usize,
     /// The first line shown.
     pub top: usize,
+    /// How far into the chosen row's opened lines the window is, if they are more than fit.
+    pub deep: usize,
 }
 
 /// A line under the figures.
@@ -131,6 +134,22 @@ impl View {
         out
     }
 
+    /// Where the chosen row is among those lines, and how many it has with what it opened.
+    pub fn extent(&self, shown: &[Shown]) -> (usize, usize) {
+        let row = |s: &Shown| matches!(s, Shown::Row(..));
+        let mut rows = shown.iter().enumerate().filter(|(_, s)| row(s));
+        let Some((at, Shown::Row(b, r))) = rows.nth(self.pos) else {
+            return (0, 1);
+        };
+        let depth = self.line(*b, *r).depth;
+        let under = shown[at + 1..].iter().take_while(|s| match s {
+            Shown::More(..) => true,
+            Shown::Row(x, y) => x == b && self.line(*x, *y).depth > depth,
+            _ => false,
+        });
+        (at, 1 + under.count())
+    }
+
     /// The rows among them, which can be chosen.
     pub fn rows(&self, width: usize) -> Vec<(usize, usize)> {
         let rows = self.shown(width).into_iter().filter_map(|s| match s {
@@ -191,8 +210,11 @@ pub struct Review {
     pub errors: Vec<String>,
     pub acts: Vec<Act>,
     pub on: usize,
-    pub top: usize,
+    /// The first line shown; the drawing holds it to those there are.
+    pub top: Cell<usize>,
     pub what: What,
+    /// Said over it all: what else to know before it is written.
+    pub note: Vec<String>,
 }
 
 pub enum What {
@@ -283,7 +305,9 @@ impl App {
     }
 
     fn load(&self, at: &Address) -> Sheet {
-        self.rava.sheet(0, &at.write()).unwrap_or_default()
+        self.rava
+            .sheet(0, &at.write(), self.lang)
+            .unwrap_or_default()
     }
 
     /// Goes to a page, over the present one.
@@ -295,6 +319,7 @@ impl App {
             open: HashSet::new(),
             pos: 0,
             top: 0,
+            deep: 0,
         });
     }
 
@@ -437,6 +462,22 @@ impl App {
         let rows = self.view().rows(width).len();
         let last = rows.saturating_sub(1);
         let pos = self.view().pos;
+        // an entry longer than the window is read before the next one
+        let shown = self.view().shown(width);
+        let (at, lines) = self.view().extent(&shown);
+        let long = matches!(shown.get(at + 1), Some(Shown::More(..)));
+        let deep = self.view().deep;
+        match k {
+            KeyCode::Down | KeyCode::Char('j') if long && deep + height < lines => {
+                self.view_mut().deep += 1;
+                return;
+            }
+            KeyCode::Up | KeyCode::Char('k') if deep > 0 => {
+                self.view_mut().deep -= 1;
+                return;
+            }
+            _ => self.view_mut().deep = 0,
+        }
         match k {
             KeyCode::Down | KeyCode::Char('j') if pos >= last => self.further(true),
             KeyCode::Up | KeyCode::Char('k') if pos == 0 => self.further(false),
@@ -448,11 +489,8 @@ impl App {
             KeyCode::PageUp => self.view_mut().pos = pos.saturating_sub(height),
             KeyCode::Home => self.view_mut().pos = 0,
             KeyCode::End => self.view_mut().pos = last,
-            KeyCode::Tab | KeyCode::BackTab => {
-                let n = self.tab().unwrap_or(0);
-                let step = if k == KeyCode::Tab { 1 } else { TABS.len() - 1 };
-                self.turn_to((n + step) % TABS.len());
-            }
+            KeyCode::Tab => self.mode = Mode::Bar(0),
+            KeyCode::BackTab => self.mode = Mode::Bar(self.acts().len() - 1),
             KeyCode::Char(c @ '1'..='7') => self.turn_to(c as usize - '1' as usize),
             KeyCode::Enter => self.enter(),
             KeyCode::Right | KeyCode::Char('l') => self.unfold(true),
@@ -595,8 +633,9 @@ impl App {
                     errors: Vec::new(),
                     acts: vec![Act::Back, Act::Delete],
                     on: 0,
-                    top: 0,
+                    top: Cell::default(),
                     what: What::Delete { id, was },
+                    note: Vec::new(),
                 }));
             }
             Act::Quit => self.quit = true,
@@ -634,13 +673,14 @@ impl App {
             errors: Vec::new(),
             acts: vec![Act::Write, Act::Again, Act::Drop],
             on: 0,
-            top: 0,
+            top: Cell::default(),
             what: What::Change {
                 id,
                 was,
                 before,
                 file: file.clone(),
             },
+            note: Vec::new(),
         }));
         self.outside = Some(Outside::Edit(file, None));
     }
@@ -668,8 +708,10 @@ impl App {
         if changed {
             r.lines = now;
             r.errors.clear();
-            r.acts = vec![Act::Write, Act::Again, Act::Drop];
-            r.on = r.on.min(2);
+            if r.acts.contains(&Act::Again) {
+                r.acts = vec![Act::Write, Act::Again, Act::Drop];
+                r.on = r.on.min(2);
+            }
         }
         changed
     }
@@ -867,8 +909,9 @@ impl App {
             errors,
             acts,
             on: 0,
-            top: 0,
+            top: Cell::default(),
             what: What::Add(f),
+            note: Vec::new(),
         }));
     }
 
@@ -883,8 +926,8 @@ impl App {
         match k {
             KeyCode::Left | KeyCode::BackTab => r.on = (r.on + r.acts.len() - 1) % r.acts.len(),
             KeyCode::Right | KeyCode::Tab => r.on = (r.on + 1) % r.acts.len(),
-            KeyCode::Down => r.top = (r.top + 1).min(r.lines.len().saturating_sub(1)),
-            KeyCode::Up => r.top = r.top.saturating_sub(1),
+            KeyCode::Down => r.top.set(r.top.get() + 1),
+            KeyCode::Up => r.top.set(r.top.get().saturating_sub(1)),
             KeyCode::Esc => {
                 let act = r.acts.iter().find(|a| matches!(a, Act::Back | Act::Drop));
                 let act = act.copied().unwrap_or(Act::Back);
@@ -913,7 +956,8 @@ impl App {
         if act == Act::Back || act == Act::Drop {
             match r.what {
                 What::Add(f) => self.mode = Mode::Form(f),
-                What::Change { file, .. } => drop(std::fs::remove_file(file)),
+                What::Change { file, .. } if act == Act::Drop => drop(std::fs::remove_file(file)),
+                What::Change { .. } => {}
                 What::Delete { .. } => {}
             }
             return;
@@ -964,16 +1008,36 @@ impl App {
             }
             404 | 409 => {
                 self.said = Some(self.w.changed.to_owned());
+                let id = match &r.what {
+                    What::Add(_) => None,
+                    What::Change { id, .. } | What::Delete { id, .. } => Some(*id),
+                };
+                let now = id.and_then(|id| self.rava.source(0, id));
                 self.tick();
-                match r.what {
-                    What::Add(f) => self.mode = Mode::Form(f),
-                    // what was typed isn't lost
-                    What::Change { .. } => {
-                        r.acts = vec![Act::Drop];
-                        r.on = 0;
+                match (&mut r.what, now) {
+                    (What::Add(_), _) => {
+                        let What::Add(f) = r.what else { return };
+                        self.mode = Mode::Form(f);
+                    }
+                    (What::Delete { .. }, _) => {}
+                    // what was typed stands, against the entry as it is now, and that is shown over it
+                    (What::Change { was, before, .. }, Some((text, mark))) => {
+                        r.note = vec![self.w.is_now.to_owned()];
+                        r.note.extend(text.lines().map(str::to_owned));
+                        r.note.extend([String::new(), self.w.yours.to_owned()]);
+                        (*was, *before) = (mark, text);
+                        (r.acts, r.on) = (vec![Act::Again, Act::Write, Act::Drop], 0);
+                        r.top.set(0);
                         self.mode = Mode::Review(Box::new(r));
                     }
-                    What::Delete { .. } => {}
+                    // nowhere to put it: the file stays
+                    (What::Change { file, .. }, None) => {
+                        r.note = vec![format!("{} {}", self.w.kept, file.display())];
+                        r.note.push(String::new());
+                        (r.acts, r.on) = (vec![Act::Back, Act::Drop], 0);
+                        r.top.set(0);
+                        self.mode = Mode::Review(Box::new(r));
+                    }
                 }
             }
             _ => {
