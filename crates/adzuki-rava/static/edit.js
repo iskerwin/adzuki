@@ -555,6 +555,20 @@ if (review) {
       what.setAttribute("aria-expanded", String(!row.hidden));
     });
     b.querySelector(".take input").addEventListener("change", () => { b.dataset.touched = "1"; count(); });
+    // it didn't happen: that is written in its place, and back again
+    const skip = b.querySelector(".skip");
+    skip?.addEventListener("click", () => {
+      const on = skip.getAttribute("aria-pressed") !== "true";
+      if (on) skip.dataset.was = area.value;
+      area.value = on ? skip.dataset.text : skip.dataset.was;
+      area.readOnly = on;
+      skip.setAttribute("aria-pressed", String(on));
+      b.classList.toggle("skipped", on);
+      b.querySelector(".take input").checked = true;
+      b.dataset.touched = "1";
+      said.replaceChildren();
+      count();
+    });
     area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
     // Enter goes to the next account to be named, and never writes
     other?.addEventListener("keydown", (e) => {

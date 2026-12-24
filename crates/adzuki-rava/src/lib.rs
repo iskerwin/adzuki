@@ -13,6 +13,7 @@ mod links;
 mod lists;
 mod money;
 mod page;
+mod plan;
 mod queries;
 mod server;
 mod url;

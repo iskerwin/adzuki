@@ -7,7 +7,7 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_edit::intent::quoted;
 
-use crate::occur::{DAY, Occurrence, State};
+use crate::occur::{DAY, Occurrence, State, looks_like};
 use crate::rules::{Every, Plans, Step};
 
 /// How many of the last ones are looked at.
@@ -87,6 +87,7 @@ fn after(every: Every, last: Date, days: &[Date]) -> Option<Date> {
 }
 
 struct Seen<'a> {
+    at: usize,
     date: Date,
     name: &'a str,
     legs: Vec<(&'a str, Decimal, &'a str)>,
@@ -146,6 +147,7 @@ pub fn suggest(
         let g = groups.entry(key).or_default();
         g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some();
         g.1.push(Seen {
+            at: i,
             date: d.date,
             name: if name.is_empty() {
                 payee.unwrap_or("")
@@ -169,6 +171,10 @@ pub fn suggest(
             continue;
         };
         let last = &tail[tail.len() - 1];
+        // a plan that starts after the last one covers none of them yet
+        if (plans.rules.iter()).any(|r| looks_like(&entries[last.at], r)) {
+            continue;
+        }
         let Some(first) = after(every, last.date, &days) else {
             continue;
         };

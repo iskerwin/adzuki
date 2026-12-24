@@ -61,7 +61,8 @@ fn has(postings: &[Posting], r: &Rule) -> bool {
     })
 }
 
-fn looks_like(d: &Directive, r: &Rule) -> bool {
+/// Whether the transaction `d` would do for one of `r`'s, but for its day.
+pub(crate) fn looks_like(d: &Directive, r: &Rule) -> bool {
     let Kind::Transaction {
         payee,
         narration,

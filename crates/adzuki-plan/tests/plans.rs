@@ -138,6 +138,9 @@ fn a_suggestion_pasted_is_a_plan() {
     for s in &found {
         text.push_str(&s.directive());
     }
+    // planned from the next one on, they are not suggested again
+    let l = ledger(&text);
+    assert_eq!(suggest(&plans(&l), &l.directives, &[], today), []);
     // one more of each: it answers for the plan's first, and nothing is suggested again
     text.push_str(
         "2026-05-30 * \"Say \\\"Rent\\\"\" \"June\"\n  Assets:A  -900.00 USD\n  Expenses:B\n\

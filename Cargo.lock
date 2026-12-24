@@ -163,6 +163,7 @@ dependencies = [
  "adzuki-engine",
  "adzuki-import",
  "adzuki-lsp",
+ "adzuki-plan",
  "adzuki-query",
  "adzuki-report",
  "adzuki-syntax",

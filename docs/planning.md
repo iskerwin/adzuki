@@ -84,3 +84,6 @@ distance, at least three times, still going on and not covered by a plan, and pr
   fictional ledgers, in CI, Beancount loads each without an error and its other entries the same with the plans as
   without; the days, their states, the forecasts (balances from Beancount, budgets from Fava) and the goals equal an
   independent Python reading; what `due --write` writes is without errors, and nothing is due after it.
+- 2026-12-24: Rava's Planning page (`crates/adzuki-rava/src/plan.rs`): what is due and what looks recurring, each
+  accepted, edited or marked as not happening, then written as the import page writes; the balances a year ahead, with
+  and without the budgets; goals; the recurring transactions. The sidebar counts what is due.

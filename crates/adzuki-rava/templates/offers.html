@@ -1,0 +1,19 @@
+<form class="whole review" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-write="{{ w.write_entries }}" data-back="{{ shell.path }}" autocomplete="off">
+{%- for (name, list) in offers %}
+<section class="card">
+<h2>{{ name }}</h2>
+<table class="proposals">
+{%- for o in list %}
+<tbody data-offer="{{ o.name }}" data-date="{{ o.date }}">
+<tr><td class="take"><input type="checkbox" aria-label="{{ o.date }} {{ o.name }}"{% if o.taken %} checked{% endif %}></td><td class="date">{{ o.date }}</td><th scope="row"><button type="button" class="what" aria-expanded="false">{% if !o.payee.is_empty() && o.payee != o.name %}{{ o.payee }} · {% endif %}{{ o.name }}</button>{% if !o.note.is_empty() %} <span class="same">{{ o.note }}</span>{% endif %}{% if !o.skip.is_empty() %} <button type="button" class="skip" data-text="{{ o.skip }}" aria-pressed="false">{{ w.skip }}</button>{% endif %}</th><td class="other">{{ o.accounts }}</td><td class="amount">{{ o.amount }}</td></tr>
+<tr class="raw" hidden><td></td><td colspan="4"><textarea rows="{{ o.rows }}" spellcheck="false" aria-label="{{ w.source }}">{{ o.text }}</textarea></td></tr>
+</tbody>
+{%- endfor %}
+</table>
+</section>
+{%- endfor %}
+<div class="card foot">
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" type="button"></button><label>{{ w.goes_in }} <select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label></div>
+</div>
+</form>

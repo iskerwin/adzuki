@@ -47,6 +47,7 @@ Each has its own Done-when; together they are M5's.
 | Editor | M5c, done | `adzuki-lsp` |
 | Add entries, an entry's context, its source, upload and move a document | M5c, done | `adzuki-edit` |
 | Import | M5d, done | `adzuki-import` |
+| (none in Fava) Planning | M7a, done (docs/planning.md) | `adzuki-plan` |
 | Help | Rava's own, once there is something to explain | |
 | Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b, done | Trees, interval totals, budgets |
 | Export of the entries shown | M5b, done (deviation 41) | The printer |

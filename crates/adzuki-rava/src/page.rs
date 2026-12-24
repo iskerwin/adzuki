@@ -20,7 +20,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::url;
 use crate::words::{self, Words};
-use crate::{account, forms, journal, links, lists, queries};
+use crate::{account, forms, journal, links, lists, plan, queries};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -285,10 +285,11 @@ pub enum Tool {
     Add,
     Editor,
     Import,
+    Plan,
 }
 
 impl Tool {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -300,6 +301,7 @@ impl Tool {
         Self::Add,
         Self::Editor,
         Self::Import,
+        Self::Plan,
     ];
 
     fn path(self) -> &'static str {
@@ -315,6 +317,7 @@ impl Tool {
             Self::Add => "/add/",
             Self::Editor => "/editor/",
             Self::Import => "/import/",
+            Self::Plan => "/planning/",
         }
     }
 
@@ -331,6 +334,7 @@ impl Tool {
             Self::Add => w.add,
             Self::Editor => w.editor,
             Self::Import => w.import,
+            Self::Plan => w.planning,
         }
     }
 }
@@ -603,6 +607,7 @@ pub fn render(
             count: match t {
                 Tool::Errors => book.ledger.errors.len(),
                 Tool::Events => upcoming(book, today),
+                Tool::Plan => plan::due(book, today),
                 _ => 0,
             },
         };
@@ -614,8 +619,10 @@ pub fn render(
     } else {
         &[Tool::Import]
     };
-    let writes = matches!(tool, Some(Tool::Add | Tool::Editor | Tool::Import))
-        || matches!(place, Place::Entry(_));
+    let writes = matches!(
+        tool,
+        Some(Tool::Add | Tool::Editor | Tool::Import | Tool::Plan)
+    ) || matches!(place, Place::Entry(_));
     let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options));
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
@@ -661,7 +668,7 @@ pub fn render(
             Group {
                 name: w.entries,
                 links: std::iter::once(journal)
-                    .chain(tools(&[Tool::Documents, Tool::Events]))
+                    .chain(tools(&[Tool::Plan, Tool::Documents, Tool::Events]))
                     .chain(tools(imports))
                     .collect(),
             },
@@ -702,7 +709,7 @@ pub fn render(
         unread: &book.ledger.unread,
         timed: !whole,
         filtered: by_entry,
-        always: whole,
+        always: whole && tool != Some(Tool::Plan),
         time: ask.time.clone(),
         account: ask.account.clone(),
         filter: ask.filter.clone(),
@@ -783,6 +790,7 @@ pub fn render(
             Tool::Add => forms::add(book, w, shell, today),
             Tool::Editor => forms::editor(book, w, shell, query),
             Tool::Import => crate::import::render(book, w, shell, &ask, query),
+            Tool::Plan => plan::render(book, w, shell, &ask, lang),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")
