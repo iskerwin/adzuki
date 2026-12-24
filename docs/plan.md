@@ -187,6 +187,8 @@ M9b, started 2026-12-25 (branch `m9b` from `m8e`, Ledger X `adzuki-edit`):
 - **What stays in LedgerKit:** drafts, `formatTxn`, `orderedPostings`, `sameTxn`, and which file an entry goes to.
 - **The engine:** the everyday rebuild and the check before a save share one `LedgerDb`.
 - **Checked here:** Ledger X's 16 frozen answers for these edits; the Swift smoke test; the library grows by 0.17 MB over v0.6.0-m2 (stripped, macOS arm64); the real ledger after one amount changed: `load_delta` 8.8 ms, as in v0.6.0-m2.
+- **Against v0.6.0-m2**, which Ledger X was measured with: 526 ledgers (its fixtures, the oracle's, the corpus) load to the same entries, errors and options. 40,000 random edits and texts: none panics.
+- **On the Mac** the edits go through adzuki, but each change still reads the folder whole, before and after: not in the criteria, left for later.
 - **Left:** the release, then in Ledger X's CI the random comparison with the code this replaces (`AdzukiEditTests`) and all LedgerKit tests, then the measurements on the iPhone.
 
 ## M4 status
