@@ -15,6 +15,10 @@ cargo run -p adzuki-cli -- lex --roundtrip path/to/main.bean
 
 In any language that compiles to WASM, in a sandbox, for ledgers whose main file is `.adzuki`; `adzuki export` makes them plain Beancount again: [docs/extensions.md](docs/extensions.md).
 
+## From hledger and ledger
+
+`adzuki convert` makes a Beancount ledger from a journal, or says where it can't: [docs/convert.md](docs/convert.md).
+
 ## Desktop app
 
 ```sh

@@ -26,6 +26,7 @@ adzuki-plan = { path = "crates/adzuki-plan" }
 adzuki-plugins = { path = "crates/adzuki-plugins" }
 adzuki-papers = { path = "crates/adzuki-papers" }
 adzuki-history = { path = "crates/adzuki-history" }
+adzuki-convert = { path = "crates/adzuki-convert" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
