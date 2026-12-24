@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use adzuki_core::data::{Directive, Error, ErrorKind};
+use adzuki_core::data::{Directive, Error, ErrorKind, Kind};
 use adzuki_core::path;
 use adzuki_syntax::options::Options;
 
@@ -105,10 +105,20 @@ pub(super) fn run(
             message,
         });
     }
+    let from: Arc<str> = format!("<{}>", at.rsplit('/').next().unwrap_or(name)).into();
+    let mut added = 0;
     let mut out: Vec<Option<Arc<Directive>>> = entries.into_iter().map(Some).collect();
     for c in outcome.changes {
         match c {
-            Change::Add(d) => {
+            Change::Add(mut d) => {
+                // no two have one place, which is what a query's `id` is made from
+                added += 1;
+                (d.meta.file, d.meta.line) = (from.clone(), added);
+                if let Kind::Transaction { postings, .. } = &mut d.kind {
+                    for m in postings.iter_mut().filter_map(|p| p.meta.as_mut()) {
+                        (m.file, m.line) = (from.clone(), added);
+                    }
+                }
                 let d = Arc::new(d);
                 ran.made.push((None, Some(d.clone())));
                 out.push(Some(d));
@@ -122,4 +132,53 @@ pub(super) fn run(
         }
     }
     (out.into_iter().flatten().collect(), ran)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{FileSource, SourceError, Stage, WalkDir, load};
+
+    struct Files(&'static str);
+
+    impl FileSource for Files {
+        fn read(&self, _: &str) -> Result<String, SourceError> {
+            Ok(self.0.into())
+        }
+        fn read_bytes(&self, _: &str) -> Result<Vec<u8>, SourceError> {
+            Ok(b"\0asm\x01\0\0\0".to_vec())
+        }
+        fn glob(&self, _: &str) -> Result<Vec<String>, SourceError> {
+            Ok(Vec::new())
+        }
+        fn exists(&self, _: &str) -> bool {
+            true
+        }
+        fn walk(&self, _: &str) -> Result<Vec<WalkDir>, SourceError> {
+            Ok(Vec::new())
+        }
+    }
+
+    const LEDGER: &str = "plugin \"p.wasm\"\n2024-01-01 open Assets:A\n";
+
+    /// Ledger X's build: a plugin is an error, never passed over.
+    #[test]
+    fn without_a_host_a_plugin_is_an_error() {
+        let l = load("/l/main.adzuki", &Files(LEDGER), Stage::Full);
+        assert_eq!(l.directives.len(), 1);
+        let all: Vec<&str> = l.errors.iter().map(|e| &*e.message).collect();
+        let want = "Error applying plugin \"p.wasm\": this build of adzuki runs no plugins";
+        assert_eq!(all, [want]);
+        assert!(!l.plugins[0].done);
+    }
+
+    #[test]
+    fn a_plain_file_has_no_extensions() {
+        let l = load("/l/main.beancount", &Files(LEDGER), Stage::Full);
+        let all: Vec<&str> = l.errors.iter().map(|e| &*e.message).collect();
+        assert_eq!(
+            all,
+            ["Error importing \"p.wasm\": adzuki runs no Python plugins"]
+        );
+        assert!(l.plugins.is_empty());
+    }
 }

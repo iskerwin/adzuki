@@ -398,7 +398,7 @@ impl Reader {
             price,
             flag: new.flag.map(|f| flag(&f)).transpose()?,
             meta,
-            span: was.map_or(Span::new(FileId(u32::MAX), 0, 0), |(p, _)| p.span),
+            span: was.map_or(Span::new(FileId(0), 0, 0), |(p, _)| p.span),
         })
     }
 
@@ -525,7 +525,7 @@ impl Reader {
             date: date(&new.date)?,
             meta,
             kind,
-            span: was.map_or(Span::new(FileId(u32::MAX), 0, 0), |(d, _)| d.span),
+            span: was.map_or(Span::new(FileId(0), 0, 0), |(d, _)| d.span),
         })
     }
 }

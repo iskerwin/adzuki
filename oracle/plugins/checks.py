@@ -21,19 +21,20 @@ def do_same(entries, _):
 def do_add(entries, _):
     if not entries:
         return entries, []
-    meta = lambda: data.new_metadata("<plugin>", 0)
-    new = [data.Open(meta(), entries[0].date, a, None, None) for a in ("Assets:Checks", "Expenses:Checks")]
+    meta = lambda n: data.new_metadata("<checks.wasm>", n)
+    new = [data.Open(meta(n), entries[0].date, a, None, None) for n, a in ((1, "Assets:Checks"), (2, "Expenses:Checks"))]
     txns = [e for e in entries if isinstance(e, data.Transaction)]
     for i, e in enumerate(txns):
         if i % 3:
             continue
+        n = len(new) + 1
         legs = [
-            data.Posting(a, data.Amount(D(f"{sign}{i}.25"), "XCK"), None, None, None, meta())
+            data.Posting(a, data.Amount(D(f"{sign}{i}.25"), "XCK"), None, None, None, meta(n))
             for a, sign in (("Expenses:Checks", ""), ("Assets:Checks", "-"))
         ]
         new.append(
             data.Transaction(
-                {**meta(), "nth": D(i)}, e.date, "*", None, f'Fee "{i}" \\ 费用', frozenset(["checks"]), frozenset(), legs
+                {**meta(n), "nth": D(i)}, e.date, "*", None, f'Fee "{i}" \\ 费用', frozenset(["checks"]), frozenset(), legs
             )
         )
     return entries + new, []

@@ -20,7 +20,8 @@ over MCP for agents. Both say what the commands say; neither has rules of its ow
 - An argument the operation doesn't know is refused, never passed over.
 - Relative periods (`month-1`) are taken around today, local time. (`adzuki report` takes the day in UTC unless given
   `--today`.)
-- `entries` has what is written in the ledger's files: not the entries that plugins and `pad` make, which `query` has.
+- `entries` has what is written in the ledger's files: not the entries that plugins and `pad` make, nor
+  what a WASM plugin made of one (a tag it added), which `query` has.
 
 ## Writing
 

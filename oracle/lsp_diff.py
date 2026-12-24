@@ -24,7 +24,7 @@ def ledgers(paths: list[str]) -> list[Path]:
     out = []
     for p in map(Path, paths):
         if p.is_dir():
-            out += sorted(f for f in p.rglob("*") if f.suffix in (".beancount", ".bean"))
+            out += sorted(f for f in p.rglob("*") if f.suffix in (".beancount", ".bean", ".adzuki"))
         else:
             out.append(p)
     return out

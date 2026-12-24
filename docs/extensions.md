@@ -37,7 +37,8 @@ changes and errors:
 - What isn't named stays as it is.
 - Numbers are decimal strings, exact, as `1.50`; dates are `YYYY-MM-DD`.
 - An error names an entry, and shows at its line, or none.
-- A replaced entry keeps its file and line. What the engine keeps for itself (`__tolerances__`) isn't given.
+- An added entry's file is the plugin's name, `<large.wasm>`, and its line which of those added it is. A replaced entry
+  keeps its file and line. What the engine keeps for itself (`__tolerances__`) isn't given.
 - If any change isn't valid (no such entry, not a date, one entry changed twice, an account that couldn't be written)
   none is made, and the plugin is reported as failed.
 
@@ -74,7 +75,7 @@ adzuki export main.adzuki --to FOLDER
 - `.adzuki` files become `.beancount`, and the `include` lines follow. WASM plugins' lines become comments. Entries they
   replaced or removed are changed where they stand; those they added go in `plugins.beancount` beside the main file.
   Everything else is byte for byte as it was. A changed entry is written anew, down to its postings if those are the
-  same, so a comment on its first line is lost.
+  same, so a comment on its first line is lost, and one among its postings too if those changed.
 - What the plugins reported is told and not kept: a plain ledger has no plugin to say it.
 - The result is loaded before it is put there and must have the same entries and errors, but for files and lines. If it
   hasn't, nothing is written and the first difference is told. That is so when a plugin did what no text says: when it
