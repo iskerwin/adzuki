@@ -49,8 +49,13 @@ class Page: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDo
         let a = NSAlert()
         a.messageText = message
         a.informativeText = detail
-        a.addButton(withTitle: yes)
-        if let no { a.addButton(withTitle: no).keyEquivalent = "\u{1b}" }
+        let agree = a.addButton(withTitle: yes)
+        if let no {
+            // Return and Escape are the safe answer
+            agree.keyEquivalent = ""
+            a.addButton(withTitle: no).keyEquivalent = "\r"
+            a.window.initialFirstResponder = a.buttons[1]
+        }
         a.beginSheetModal(for: window) { done($0 == .alertFirstButtonReturn) }
     }
 
@@ -144,7 +149,7 @@ class Page: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDo
         let same = { (u: URL?) in u?.absoluteString.split(separator: "#").first }
         // a new window, a frame, a place on this page: nothing is left
         guard action.targetFrame?.isMainFrame == true, web.url != nil,
-            url.fragment == nil || same(url) != same(web.url)
+            action.navigationType == .reload || url.fragment == nil || same(url) != same(web.url)
         else { return decisionHandler(.allow) }
         leave { decisionHandler($0 ? .allow : .cancel) }
     }
@@ -298,14 +303,13 @@ class LedgerPage: Page {
     }
 
     func start() {
-        var ports = defaults.dictionary(forKey: "ports") as? [String: Int] ?? [:]
+        let ports = { defaults.dictionary(forKey: "ports") as? [String: Int] ?? [:] }
         let ledger = engine.ledger.path
-        engine.start(port: ports[ledger] ?? 0) { [weak self] result in
+        engine.start(port: ports()[ledger] ?? 0) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let url):
-                ports[ledger] = url.port
-                defaults.set(ports, forKey: "ports")
+                defaults.set(ports().merging([ledger: url.port ?? 0]) { $1 }, forKey: "ports")
                 self.home = url
                 // after a restart, the page that was shown
                 var at = self.web.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }

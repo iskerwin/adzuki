@@ -9,6 +9,7 @@ let ledger = dir.appendingPathComponent("main.beancount"), other = dir.appending
 @MainActor var answer = true
 @MainActor var asked: [String] = []
 @MainActor var outside: [URL] = []
+@MainActor var chosen = dir.appendingPathComponent("chosen.csv")
 
 func fail(_ what: String, line: Int = #line) -> Never {
     print("FAILED at line \(line): \(what)")
@@ -28,6 +29,7 @@ class TestLedger: LedgerPage {
         done(answer ? dir.appendingPathComponent(name) : nil)
     }
     override func open(_ url: URL) { outside.append(url) }
+    override func files(several: Bool, done: @escaping ([URL]?) -> Void) { done([chosen]) }
     override func another(size: NSSize) -> Page { TestPage(size: size) }
 }
 class TestPage: Page {
@@ -70,7 +72,10 @@ class TestApp: App {
         }
     }
     func go(_ path: String, line: Int = #line) async {
-        await js("setTimeout(() => location.assign('\(path)'))", line: line)
+        await js("window.left = true; setTimeout(() => location.assign('\(path)'))", line: line)
+        await until("leaving for \(path)", line: line) {
+            (try? await web.callAsyncJavaScript("return window.left === undefined", contentWorld: .page)) as? Bool == true
+        }
         await at(path.components(separatedBy: "?")[0], line: line)
     }
     func picture(_ name: String) async {
@@ -82,6 +87,20 @@ class TestApp: App {
 }
 /// From the run loop, as the menu does: AppKit waits for the answer in a loop of its own, which a task would hold up.
 @MainActor func quit() { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
+/// A key as the keyboard sends it.
+@MainActor func press(_ p: Page, _ keys: [(String, UInt16)]) async {
+    for (c, code) in keys {
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            let e = NSEvent.keyEvent(
+                with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: p.window.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
+                isARepeat: false, keyCode: code)!
+            p.window.sendEvent(e)
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+    }
+}
+let down = ("\u{f701}", UInt16(125)), enter = ("\r", UInt16(36))
 func text(_ u: URL) -> String { (try? String(contentsOf: u, encoding: .utf8)) ?? "" }
 func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
 
@@ -94,6 +113,21 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await p.at("/income-statement/")
     await p.js("localStorage.setItem('smoke', 'kept')")
     await p.picture("income.png")
+
+    // Enter sends a filter typed; on a suggestion the arrows are on, it takes that
+    func type(_ field: String, _ keys: [(String, UInt16)]) async {
+        p.window.makeFirstResponder(p.web)
+        await p.js("document.querySelector('\(field)').focus()")
+        await press(p, keys)
+    }
+    let food = [("f", UInt16(3)), ("o", UInt16(31)), ("o", UInt16(31)), ("d", UInt16(2))]
+    await type(".bar [name=account]", food + [enter])
+    await until("filter typed") { p.web.url?.query()?.contains("account=food") == true && !p.web.isLoading }
+    await p.go("/income-statement/")
+    await type(".bar [name=account]", food)
+    await press(p, [down])
+    await press(p, [enter])
+    await until("suggestion taken") { p.web.url?.query()?.contains("account=Expenses%3AFood") == true && !p.web.isLoading }
 
     // an entry reaches the file
     await p.go("/add/")
@@ -147,14 +181,14 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     answer = false
     await p.js("document.querySelector('.files a').click()")
     try? await Task.sleep(for: .milliseconds(500))
-    let before = (try? FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".csv") }) ?? []
+    let before = (try? FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".csv") && $0 != "chosen.csv" }) ?? []
     check(before.isEmpty, "nothing downloaded: \(before)")
     answer = true
     for _ in 0..<2 {
         await p.js("document.querySelector('.files a').click()")
         await until("download \(name)") {
             let all = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-            guard let f = all.first(where: { $0.hasSuffix(".csv") }) else { return false }
+            guard let f = all.first(where: { $0.hasSuffix(".csv") && $0 != "chosen.csv" }) else { return false }
             let u = dir.appendingPathComponent(f)
             guard text(u).hasPrefix("account") else { return false }
             try? "old".write(to: u, atomically: true, encoding: .utf8)
@@ -163,9 +197,25 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     }
     check(p.web.url?.path() == "/query/", "still on the page")
 
+    // files chosen: a statement, a document
+    await p.go("/import/")
+    await p.js("document.querySelector('.statements input[type=file]').click()")
+    await until("statement") { text(dir.appendingPathComponent("in/chosen.csv")) == text(chosen) }
+    await until("list with it") { (try? await p.web.callAsyncJavaScript("return document.body.textContent.includes('chosen.csv')", contentWorld: .page)) as? Bool == true }
+    await p.go("/documents/")
+    await p.js("[...document.querySelectorAll('.bar button')].at(-1).click()")
+    await p.js("document.querySelector('dialog input[type=file]').click()")
+    await until("name taken from the file") { await p.js("return document.querySelector('dialog input[type=text]').value") as? String == "chosen.csv" }
+    await p.js("document.querySelector('dialog input[list]').value = 'Assets:Cash'; document.querySelector('dialog form').requestSubmit()")
+    await until("document") {
+        let there = (try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("papers/Assets/Cash").path)) ?? []
+        return there.contains { $0.hasSuffix("chosen.csv") }
+    }
+    try? await Task.sleep(for: .milliseconds(500))
+
     // a document: in its frame, and in a window of its own
     await p.go("/documents/")
-    let paper = await p.js("const a = document.querySelector('a[href*=\"/document/\"]'); a.click(); return a.getAttribute('href')") as! String
+    let paper = await p.js("const a = document.querySelector('a[href$=\".pdf\"]'); a.click(); return a.getAttribute('href')") as! String
     try? await Task.sleep(for: .milliseconds(1000))
     await p.picture("documents.png")
     await p.js("const a = document.createElement('a'); a.href = '\(paper)'; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click()")
@@ -195,7 +245,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     let pid = q.engine.pid!
     q.window.performClose(nil)
     await until("end of its server") { !alive(pid) }
-    check(app.ledgers.count == 1, "one left")
+    check(app.ledgers.count == 1, "one left: \(app.ledgers.map(\.engine.ledger.path)) \(asked)")
     check(p.opened.count == 1, "its document is there")
     print("outside \(outside.map(\.absoluteString))")
     quit()

@@ -36,21 +36,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-$([ "$NAME" = Rava ] && cat <<TYPES
-<key>UTImportedTypeDeclarations</key><array><dict>
-<key>UTTypeIdentifier</key><string>io.github.beancount.ledger</string>
-<key>UTTypeDescription</key><string>Beancount ledger</string>
-<key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
-<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>beancount</string><string>bean</string></array></dict>
-</dict></array>
-<key>CFBundleDocumentTypes</key><array><dict>
-<key>CFBundleTypeName</key><string>Beancount ledger</string>
-<key>CFBundleTypeRole</key><string>Editor</string>
-<key>LSHandlerRank</key><string>Alternate</string>
-<key>LSItemContentTypes</key><array><string>io.github.beancount.ledger</string></array>
-</dict></array>
-TYPES
-)
 </dict>
 </plist>
 PLIST

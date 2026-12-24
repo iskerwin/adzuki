@@ -39,9 +39,15 @@ document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(sho
 const form = document.querySelector(".bar");
 form.querySelector("button").classList.add("quiet");
 form.addEventListener("change", () => form.requestSubmit());
-// Enter: with several fields and no button, Safari neither sends the form nor says the field changed
+// A key an input method takes for itself: Safari sends the Enter that ends a composition after its end, as 229.
+const composing = (e) => e.isComposing || e.keyCode === 229;
+// Whether the arrows are in a field's list of suggestions: Enter takes one then, and is the browser's
+let picking = false;
+document.addEventListener("keydown", (e) => { if (e.target.list && /^Arrow(Up|Down)$/.test(e.key)) picking = true; }, true);
+for (const over of ["input", "focusout"]) document.addEventListener(over, () => { picking = false; }, true);
+// Enter sends the filters: in Safari the open list of suggestions would only close
 form.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.target.type !== "text") return;
+  if (e.key !== "Enter" || composing(e) || picking || e.target.type !== "text") return;
   e.preventDefault();
   form.requestSubmit();
 });

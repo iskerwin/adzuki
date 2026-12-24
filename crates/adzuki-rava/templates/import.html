@@ -23,7 +23,7 @@
 {%- endfor %}
 <div class="card foot">
 <div class="said" role="status"></div>
-<div class="tools"><button class="main" type="submit"></button><label>{{ w.goes_in }} <select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label>{% if joined.clone() > 0 %}<span>{{ joined }} {{ w.transfers_joined }}</span>{% endif %}</div>
+<div class="tools"><button class="main" type="button"></button><label>{{ w.goes_in }} <select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label>{% if joined.clone() > 0 %}<span>{{ joined }} {{ w.transfers_joined }}</span>{% endif %}</div>
 </div>
 </form>
 {%- else %}

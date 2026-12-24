@@ -24,9 +24,6 @@ async function send(path, body, raw) {
 }
 const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
 
-// a key an input method takes for itself: Safari sends the Enter that ends a composition after its end, as 229
-const composing = (e) => e.isComposing || e.keyCode === 229;
-
 // `work`, but not again while it is under way: a double click writes once
 function once(work) {
   let under = false;
@@ -561,7 +558,7 @@ if (review) {
     area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
     // Enter goes to the next account to be named, and never writes
     other?.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || composing(e)) return;
+      if (e.key !== "Enter" || composing(e) || picking) return;
       e.preventDefault();
       other.dispatchEvent(new Event("change"));
       const left = all.filter((x) => x.querySelector(".take input").checked).map((x) => x.querySelector(".other input"));
@@ -591,7 +588,9 @@ if (review) {
     location.assign(review.dataset.back);
     await new Promise(() => {}); // the page is leaving: nothing more is written from it
   });
-  review.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+  // only the button writes, never Enter in a field
+  review.addEventListener("submit", (e) => e.preventDefault());
+  main.addEventListener("click", () => save(false));
   review.addEventListener("input", () => said.replaceChildren());
   count();
 }

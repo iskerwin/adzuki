@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drive the desktop app over a ledger made here: `scripts/app-smoke.sh [DIR]` keeps its pictures in DIR.
+# Drive the desktop app over a ledger made here: `scripts/app-smoke.sh [DIR [LANGUAGE]]` keeps its pictures in DIR.
 set -eu
 cd "$(dirname "$0")/.."
 APP=$(scripts/build-app.sh --smoke)
@@ -7,11 +7,15 @@ RUN="$APP/Contents/MacOS/RavaSmoke"
 T=$(mktemp -d)
 trap 'defaults delete dev.adzuki.rava-smoke >/dev/null 2>&1 || true; rm -rf "$T"' EXIT
 defaults delete dev.adzuki.rava-smoke >/dev/null 2>&1 || true
-mkdir -p "$T/papers/Assets/Cash"
+mkdir -p "$T/papers/Assets/Cash" "$T/in"
+: > "$T/import.toml"
+echo "D,A,N" > "$T/chosen.csv"
 cat > "$T/main.beancount" <<'L'
 option "title" "Smoke"
 option "operating_currency" "EUR"
 option "documents" "papers"
+2026-01-01 custom "fava-option" "import-config" "import.toml"
+2026-01-01 custom "fava-option" "import-dirs" "in"
 2026-01-01 open Assets:Cash
 2026-01-01 open Expenses:Food
 2026-01-01 open Income:Pay
@@ -27,7 +31,7 @@ L
 printf 'option "title" "Other"\n2026-01-01 open Assets:Cash\n' > "$T/other.beancount"
 cp crates/adzuki-import/tests/pdf/*.pdf "$T/papers/Assets/Cash/" 2>/dev/null || true
 for f in "$T"/papers/Assets/Cash/*.pdf; do mv "$f" "$T/papers/Assets/Cash/2026-02-03 $(basename "$f")"; done
-"$RUN" first "$T" | tee "$T/first.log"
+"$RUN" first "$T" ${2:+-AppleLanguages "($2)"} | tee "$T/first.log"
 grep -qx ok "$T/first.log"
 "$RUN" again "$T" | tee "$T/again.log"
 grep -qx ok "$T/again.log"

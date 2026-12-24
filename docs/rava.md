@@ -147,7 +147,9 @@ Each has its own Done-when; together they are M5's.
   - A page with something typed asks before it is left, by a link, going back, reloading, closing or quitting. A server
     that dies is said, with what it wrote, and can be started again.
   - Only the server's own pages are shown; other sites open in the browser. Documents open in a window, downloads ask
-    where to go. `.beancount` and `.bean` files can be opened with it; it doesn't take them from another app.
+    where to go. A ledger is opened from the menu, by dropping it on
+    the icon or with `open -a`. No file type is declared: no other app declares `.beancount`, so a double click would
+    then open a ledger in an app that writes to it.
   - `scripts/app-smoke.sh` drives the same classes over a ledger made there: all of the above except the panels a
     person answers. The pages themselves are tested in WebKit too.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
