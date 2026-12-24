@@ -1028,8 +1028,10 @@ def export_differs(want: dict, status: int, text: str, dest: Path) -> str | None
     errors = [m for m in errors if not m.startswith("File does not exist")]
     if wrong or count != want["count"]:
         return f"export: {want['count']} entries, {count} parsed: {wrong[:2]}"
-    # an amount left out was filled in beside a short lot of the same cost; written, it is a sale of that lot
-    short = any(re.match(r"Not enough lots to reduce", m) for m in errors) and any(
+    # an amount left out was filled in beside a short lot of the same commodity; written, it is a sale from that lot,
+    # and one of another cost finds none
+    unsold = re.compile(r"Not enough lots to reduce|No position matches .* against balance \((.*, )?-\d", re.S)
+    short = any(unsold.match(m) for m in errors) and any(
         n.startswith("-") and not k.endswith(" None") for k, n in (want["held"] or {}).items())
     if want["held"] is not None and have != want["held"] and not short:
         k = next(k for k in {**have, **want["held"]} if have.get(k) != want["held"].get(k))
