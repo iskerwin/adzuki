@@ -610,8 +610,8 @@ impl Reader {
                 match k.as_str() {
                     "lots" => {
                         return self.no(
-                            "hledger chooses this commodity's lots itself (`lots:`): run `hledger print -x`, and \
-                             convert that",
+                            "hledger chooses this commodity's lots itself (`lots:`): run `hledger print -x --lots`, \
+                             and convert that",
                         );
                     }
                     "alias" => {
@@ -672,7 +672,14 @@ impl Reader {
         };
         let full = full.to_string_lossy().into_owned();
         let full = adzuki_core::path::normalize(&full);
-        let mut files = if full.contains(['*', '?', '[']) {
+        let mut files = if !self.hledger() {
+            self.matching(&full)?
+        } else if full.contains(['*', '?', '[']) {
+            // `**.journal` is any depth to hledger
+            let full = match full.rsplit_once('/') {
+                Some((up, name)) if name.starts_with("**") => format!("{up}/**/{}", &name[1..]),
+                _ => full,
+            };
             match FsSource.glob(&full) {
                 Ok(f) => f,
                 Err(e) => return self.no(format!("{name}: {e:?}")),
@@ -688,9 +695,43 @@ impl Reader {
             return self.no(format!("{name} isn't there"));
         }
         for f in files {
-            self.file(Path::new(&f), &mut scope.clone())?;
+            let mut inside = scope.clone();
+            self.file(Path::new(&f), &mut inside)?;
+            if !self.hledger() {
+                // ledger has one year for all files
+                scope.year = inside.year;
+            }
         }
         Ok(())
+    }
+
+    /// The files ledger includes for a path: only the name can be a pattern, of which `*` takes hidden files too.
+    fn matching(&self, full: &str) -> Res<Vec<String>> {
+        let (up, name) = full.rsplit_once('/').unwrap_or(("", full));
+        let mut p = String::from("(?i)^");
+        let mut chars = name.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '?' => p.push('.'),
+                '*' => p += ".*",
+                '[' => {
+                    p.push('[');
+                    p.extend(chars.by_ref().take_while(|c| *c != ']'));
+                    p.push(']');
+                }
+                c => p += &regex::escape(&c.to_string()),
+            }
+        }
+        let p = self.pattern(&(p + "$"))?;
+        let files = std::fs::read_dir(format!("{up}/"))
+            .into_iter()
+            .flatten()
+            .flatten();
+        Ok(files
+            .filter_map(|f| f.file_name().into_string().ok())
+            .filter(|f| p.is_match(f))
+            .map(|f| format!("{up}/{f}"))
+            .collect())
     }
 
     fn date(&self, s: &str, year: Option<i64>) -> Res<Date> {
@@ -1081,7 +1122,8 @@ impl Reader {
         if lot.price.is_none() {
             if self.hledger() {
                 return self.no(
-                    "the lot's cost isn't written, so hledger looks for it: run `hledger print -x`, and convert that",
+                    "the lot's cost isn't written, so hledger looks for it: run `hledger print -x --lots`, and convert \
+                     that",
                 );
             }
             // to ledger these are only remarks
@@ -1259,9 +1301,14 @@ impl Reader {
             }
             _ => (Real::Yes, name),
         };
-        if self.hledger() && name.rsplit(':').next().is_some_and(|p| p.starts_with('{')) {
-            return self.no("a lot written as a subaccount isn't read: write it after the amount");
-        }
+        // `--lots` writes the lot in the account too
+        let name = match name.find(":{") {
+            Some(n) if self.hledger() && name.ends_with('}') && t.s.contains('{') => &name[..n],
+            Some(_) if self.hledger() => {
+                return self.no("a lot is written only as a subaccount: run `hledger print -x --lots`, and convert that");
+            }
+            _ => name,
+        };
         let mut account = self.named(name, scope)?;
         if account.rsplit(':').next() == Some("Unknown")
             && let Some((_, a)) = self.unknown.iter().find(|u| u.0.is_match(payee))
@@ -1393,7 +1440,8 @@ fn kind(v: &str) -> Option<char> {
         "a" | "asset" | "c" | "cash" => 'A',
         "l" | "liability" => 'L',
         "e" | "equity" | "v" | "conversion" => 'E',
-        "r" | "revenue" | "g" | "gain" => 'R',
+        "r" | "revenue" => 'R',
+        "g" | "gain" => 'G',
         "x" | "expense" => 'X',
         _ => return None,
     })

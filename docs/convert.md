@@ -20,6 +20,7 @@ Written against hledger 2.0.1 and ledger 3.4.1, from their manuals, what they pr
 | Amounts left out, balances set with `=`, arithmetic | The amounts |
 | `@`, `@@`, and an exchange with no price | `@`, `@@` |
 | `{COST}`, with its date and label | The lot. If a commodity is sold by its cost, what was bought at a price is held at that cost |
+| A sale in hledger without its gain | The gain hledger posts, to the account it would take |
 | `= AMOUNT` | Checked as the tool does, then a `balance` for the next day if it is still true there, or else a comment |
 | `P` | `price` |
 | `account`, `commodity` and their notes | `open`, `commodity`, metadata and comments |
@@ -44,16 +45,19 @@ Told at the end, with how often and where first:
 - Lots are taken first in, first out where the journal doesn't say which, and without matching (`"NONE"`) where they don't match what was bought.
 - hledger's periodic and auto posting rules, and assertions other than balances, become comments.
 - Fixed prices (`{=…}`, `@ =…`) become plain ones.
+- What is sold without a lot, of a commodity held in lots, leaves the lots as they are.
 
 ## What is refused
 
 Never guessed at:
 
-- Lots hledger chooses itself (`lots:`, `{}`): `hledger print -x` writes them out, and that can be converted. Whether hledger has a lot that is written isn't checked.
+- Lots hledger chooses itself (`lots:`, `{}`): `hledger print -x --lots` writes them out, and that can be converted. It leaves out `P` lines and the notes and types of accounts and commodities, which have to be copied over. Whether hledger has a lot that is written isn't checked.
+- In hledger, a sale by lot without a price that leaves a posting empty: hledger puts the units there.
+- Dates without a year where no `Y` says it.
 - A balance set in a transaction whose postings have other dates.
 - ledger's value expressions beyond arithmetic, divisions without an end, rules that match by anything but accounts, `C` conversions, `capture`, deferred postings, `s`, `m` and `h` together, and options in the journal.
 - Files that aren't journals: CSV, timeclock, timedot.
 
 ## How it is checked
 
-`oracle/convert_diff.py` makes random journals in each dialect, with odd numbers, names, dates, prices, lots, rules, virtual postings and balances right and wrong, and compares what hledger or ledger reads with what Beancount reads of the result: for each transaction the date, the amounts moved by account, and their worth. A journal only one of the two takes is a difference too. It also takes journals by name.
+`oracle/convert_diff.py` makes random journals in each dialect, with odd numbers, names, dates, prices, lots, rules, virtual postings and balances right and wrong, and compares what hledger or ledger reads with what Beancount reads of the result: for each transaction the date, description, code and tags, the amounts moved by account, and their worth. Some journals are split over included files, and lots hledger chooses go through `print -x --lots`. A journal only one of the two takes is a difference too. It also takes journals by name, and with `--tests` ledger's own test files. Of these a few dozen are refused for what is listed above, ten that need Python or other files are left out, a few are taken though the tool itself refuses them, and the three that differ are listed in the script with the reason.

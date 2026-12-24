@@ -566,7 +566,7 @@ impl<'a> Writer<'a> {
         }
         for (s, notes) in opens {
             *out += &s;
-            let n = self.notes(&notes, Of::Other);
+            let n = self.notes(&notes, Of::Other, &[]);
             let own = |k: &str| ["type", "alias", "was"].contains(&k);
             for (k, v) in n.meta.iter().filter(|m| !own(&m.0)) {
                 let _ = writeln!(out, "  {k}: {v}");
@@ -587,7 +587,14 @@ impl<'a> Writer<'a> {
         x: &Transaction,
         asserted: &mut BTreeSet<(String, String, Date)>,
     ) {
-        let notes = self.notes(&x.notes, Of::Transaction);
+        let mut taken = Vec::new();
+        if !x.code.is_empty() {
+            taken.push("code");
+        }
+        if x.date2.is_some() {
+            taken.push("date2");
+        }
+        let notes = self.notes(&x.notes, Of::Transaction, &taken);
         let _ = write!(s, "{} {} ", x.date, x.flag.unwrap_or('*'));
         if let Some(p) = &x.payee {
             let _ = write!(s, "{} ", quoted(p));
@@ -603,11 +610,7 @@ impl<'a> Writer<'a> {
         if let Some(d) = x.date2 {
             let _ = writeln!(s, "  date2: {d}");
         }
-        for (k, v) in notes
-            .meta
-            .iter()
-            .filter(|m| m.0 != "code" && m.0 != "date2")
-        {
+        for (k, v) in &notes.meta {
             let _ = writeln!(s, "  {k}: {v}");
         }
         for c in &notes.comments {
@@ -633,6 +636,19 @@ impl<'a> Writer<'a> {
                 None => {}
             }
             s.push('\n');
+            if p.lot.is_none()
+                && self.lots.contains(&a.c)
+                && a.q.is_sign_negative()
+                && !a.q.is_zero()
+            {
+                self.tell(
+                    Some(&p.at),
+                    format!(
+                        "{} is sold here without saying which lot, so its lots stay as they are",
+                        a.c
+                    ),
+                );
+            }
             if let Some(d) = p.date {
                 self.tell(
                     Some(&p.at),
@@ -640,8 +656,9 @@ impl<'a> Writer<'a> {
                 );
                 let _ = writeln!(s, "    date: {d}");
             }
-            let notes = self.notes(&p.notes, Of::Other);
-            for (k, v) in notes.meta.iter().filter(|m| m.0 != "date") {
+            let taken: &[&str] = if p.date.is_some() { &["date"] } else { &[] };
+            let notes = self.notes(&p.notes, Of::Other, taken);
+            for (k, v) in &notes.meta {
                 let _ = writeln!(s, "    {k}: {v}");
             }
             for c in &notes.comments {
@@ -717,7 +734,7 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn notes(&self, all: &[String], of: Of) -> Notes {
+    fn notes(&self, all: &[String], of: Of, taken: &[&str]) -> Notes {
         let mut n = Notes::default();
         for note in all {
             let mut whole = true;
@@ -731,7 +748,12 @@ impl<'a> Writer<'a> {
                     }
                     continue;
                 }
-                let Some(key) = meta_key(&k) else {
+                if k == "date" && taken.contains(&"date") && self.j.dialect == Dialect::Hledger {
+                    // it is the posting's date
+                    continue;
+                }
+                let key = meta_key(&k).filter(|k| !taken.contains(&k.as_str()));
+                let Some(key) = key else {
                     whole = false;
                     continue;
                 };
@@ -995,7 +1017,7 @@ impl Taken {
                 'A' => "Assets",
                 'L' => "Liabilities",
                 'E' => "Equity",
-                'R' => "Income",
+                'R' | 'G' => "Income",
                 _ => "Expenses",
             };
             let mut part = clean(old);

@@ -1,6 +1,6 @@
 """`adzuki convert` against hledger, ledger and Beancount: random journals with what docs/convert.md says is read.
 
-    uv run convert_diff.py ADZUKI [--count N] [--seed N] [--show N] [--from hledger|ledger] [JOURNAL...]
+    uv run convert_diff.py ADZUKI [--tests LEDGER_SOURCE] [--count N] [--seed N] [--show N] [--from hledger|ledger] [JOURNAL...]
 
 Each journal is read by its own tool and, converted, by Beancount: every transaction must move the same amounts of
 the same accounts at the same worth. A journal only one side takes is a difference, unless `KNOWN` says why.
@@ -32,6 +32,9 @@ KNOWN = [
     "with a lot and no price ledger gives",
     "would both be",
     "Beancount counts it differently",
+    "gives the empty posting these units",
+    "has no year",
+    "an amount has no commodity",
     "a balance is set in a transaction with other dates",
 ]
 # taken, though the tool refuses it: whether hledger has the lots isn't checked
@@ -49,16 +52,22 @@ def run(*args):
     return p.stdout
 
 
+def words(s):
+    return " ".join(s.split())
+
+
 def number(q):
     return D(q["decimalMantissa"]).scaleb(-q["decimalPlaces"])
 
 
-def of_hledger(path):
+def of_hledger(path, *options):
     """[(date, {(account, commodity): amount}, {(account, commodity): worth})], and each posting's as written."""
     out, raw = [], []
-    for t in json.loads(run("hledger", "--no-conf", "-f", path, "print", "-x", "-O", "json")):
+    for t in json.loads(run("hledger", "--no-conf", "-f", path, "print", "-x", *options, "-O", "json")):
         moved, worth = collections.Counter(), collections.Counter()
         for p in t["tpostings"]:
+            # with --lots each lot is a subaccount
+            p["paccount"] = p["paccount"].split(":{")[0]
             for a in p["pamount"]:
                 q, c = number(a["aquantity"]), a["acommodity"]
                 raw.append((t["tindex"], p["pdate"] or t["tdate"], p["paccount"], c, q))
@@ -75,22 +84,25 @@ def of_hledger(path):
                     worth[p["paccount"], m["acommodity"]] += w
                 else:
                     worth[p["paccount"], c] += q
-        out.append((t["tdate"], t["tindex"], moved, worth))
+        tags = [*t["ttags"], *(tag for p in t["tpostings"] if p["preal"] == "RealPosting" for tag in p["ptags"])]
+        # the others are hledger's own, or an account's or a commodity's
+        said = [t["tcode"], *(x for tag in tags if tag[0] not in ("type", "ptype", "lots", "alias") and tag[0][0] != "_" for x in tag)]
+        out.append((t["tdate"], t["tindex"], moved, worth, words(t["tdescription"]), said))
     out.sort(key=lambda t: t[:2])
-    return [(d, m, w) for d, _, m, w in out], raw
+    return [(d, *rest) for d, _, *rest in out], raw
 
 
 def of_ledger(path):
     f = r"%(xact.beg_line)\t%(xact.filename)\t%(xact.id)\t%(format_date(xact.date, '%Y-%m-%d'))\t%(account)"
-    f += r"\t%(quantity(amount))\t%(commodity(amount))\t%(quantity(cost))\t%(commodity(cost))\t%(real ? 1 : 0)\n"
+    f += r"\t%(quantity(amount))\t%(commodity(amount))\t%(quantity(cost))\t%(commodity(cost))\t%(real ? 1 : 0)\t%(xact.payee)\t%(xact.code)\n"
     empty = Path(path).parent / "no-init"
     empty.touch()
     text = run("ledger", "--args-only", "--init-file", empty, "-f", path, "reg", "--unround", "--empty", "--format", f)
     txns, raw = {}, []
     for line in text.splitlines():
-        n, file, _, day, account, q, c, w, wc, real = line.split("\t")
+        n, file, _, day, account, q, c, w, wc, real, payee, code = line.split("\t")
         c, wc = c.strip('"'), wc.strip('"')
-        t = txns.setdefault((file, int(n)), (day, collections.Counter(), collections.Counter()))
+        t = txns.setdefault((file, int(n)), (day, collections.Counter(), collections.Counter(), words(payee), [code]))
         raw.append((int(n), day, account, c, D(q)))
         if real == "1":
             t[1][account, c] += D(q)
@@ -104,6 +116,7 @@ def of_beancount(path):
         raise AssertionError("Beancount has errors: " + "; ".join(e.message for e in errors[:3]))
     was = {e.account: e.meta.get("was", e.account) for e in entries if isinstance(e, data.Open)}
     names = {e.currency: e.meta.get("was", e.currency) for e in entries if isinstance(e, data.Commodity)}
+    text = path.read_text().splitlines()
     out = []
     for t in entries:
         if not isinstance(t, data.Transaction):
@@ -121,7 +134,10 @@ def of_beancount(path):
                 worth[account, names[by.currency]] += p.units.number * by.number
             else:
                 worth[account, c] += p.units.number
-        out.append((t.date.isoformat(), moved, worth))
+        n = t.meta["lineno"]
+        end = next((i for i in range(n, len(text)) if re.match(r"\d", text[i])), len(text))
+        told = "\n".join(text[n - 1 : end]).replace('\\"', '"').replace("\\\\", "\\")
+        out.append((t.date.isoformat(), moved, worth, words(" | ".join(filter(None, [t.payee, t.narration]))), told))
     return out
 
 
@@ -129,19 +145,25 @@ def same(a, b):
     return all(abs(a.get(k, 0) - b.get(k, 0)) <= CLOSE for k in {*a, *b})
 
 
-ARGS = ["--account", "me=Assets:Me", "--account", "budget=Equity:Budget", "--commodity", "¥=CNY"]
+ARGS = ["--account", "me=Assets:Me", "--account", "pocket=Assets:Pocket", "--account", "budget=Equity:Budget", "--commodity", "¥=CNY"]
 
 
-def compare(adzuki, path, dialect, args=ARGS):
+def compare(adzuki, path, dialect, args=ARGS, split=False):
     """None if both read the same, else what differs; a refusal both make is None too."""
     to = Path(f"{path}.beancount")
     to.unlink(missing_ok=True)
     try:
-        want = (of_hledger if dialect == "hledger" else of_ledger)(path)[0]
+        want = (of_ledger(path) if dialect == "ledger" else of_hledger(path, *["--lots"] * split))[0]
     except No as e:
         want, why = None, str(e)
+    if not split:
+        source = path
+    else:
+        # what docs/convert.md says to do about lots hledger chooses
+        source = Path(f"{path}.lots")
+        source.write_text(run("hledger", "--no-conf", "-f", path, "print", "-x", "--lots"))
     try:
-        run(adzuki, "convert", path, "--from", dialect, "--to", to, *args)
+        run(adzuki, "convert", source, "--from", dialect, "--to", to, *args)
     except No as e:
         if to.exists():
             return "left a file though it refused", "refused"
@@ -168,6 +190,11 @@ def compare(adzuki, path, dialect, args=ARGS):
             return f"it moves\n  {a[0]} {dict(a[1])}\nnow\n  {b[0]} {dict(b[1])}", "taken"
         if not same(a[2], b[2]):
             return f"it is worth\n  {a[0]} {dict(a[2])}\nnow\n  {b[0]} {dict(b[2])}", "taken"
+        if a[3].replace(" ", "") != b[3].replace(" ", ""):
+            return f"it is called {a[3]!r}, now {b[3]!r}", "taken"
+        for x in a[4]:
+            if x.lower() not in b[4].lower():
+                return f"{x!r} is lost from\n{b[4]}", "taken"
     return None, "same"
 
 
@@ -225,8 +252,8 @@ class Journal:
     def note(self):
         r = self.r
         if self.hl:
-            return r.choice(["see it", "trip:", "who: Ann, trip: 北京", "https://a.example/b", "旅行: x", "a:b, plain", 'say:"x\\y"'])
-        return r.choice(["see it", ":trip:", "who: Ann B", ":a:b: more", "旅行: x", "Payee: Someone", 'say: "x\\y"'])
+            return r.choice(["Code: 7", "code: x", "Date2: no", "T1: x", "see it", "trip:", "who: Ann, trip: 北京", "https://a.example/b", "旅行: x", "a:b, plain", 'say:"x\\y"'])
+        return r.choice(["Code: 7", "date: soon", ":Code:T1:", "see it", ":trip:", "who: Ann B", ":a:b: more", "旅行: x", "Payee: Someone", 'say: "x\\y"'])
 
     def posting(self, account, amount=None, extra="", virtual="", check=False):
         r = self.r
@@ -317,9 +344,27 @@ class Journal:
                 k = r.randint(1, int(n))
                 worth = k * got
                 when = f" [{day}]" if r.random() < 0.5 else ""
-                self.posting("assets:broker", f"-{k} XYZ {{${p}}}{when} @ ${got}")
-                self.posting(b, w(worth, "$"))
-                self.posting("income:gain", w(k * p - worth, "$") if r.random() < 0.7 and worth != k * p else None)
+                name = f' ("l {k}")' if r.random() < 0.1 and not self.hl else ""
+                gain = k * p - worth
+                to = r.choice(["income:gain", "income:gain", "income:profit", "expenses:loss", "equity:gain", "revenue:Capital gains:x"])
+                if not self.hl:
+                    self.posting("assets:broker", f"-{k} XYZ {{${p}}}{when}{name} @ ${got}")
+                    self.posting(b, w(worth, "$"))
+                    self.posting(to, w(gain, "$") if r.random() < 0.7 and gain else None)
+                    return
+                price = r.choice([f" @ ${got}"] * 5 + [f" @@ ${worth}", ""])
+                self.posting("assets:broker", f"-{k} XYZ {{${p}}}{when}{price}")
+                fee = self.number(2, 5) if r.random() < 0.3 else 0
+                if fee:
+                    self.posting("expenses:fee", w(fee, "$"))
+                self.posting(b, w(worth - fee, "$") if r.random() < 0.6 else None)
+                how = r.random()
+                if how < 0.35 and gain:
+                    self.posting(to, w(gain, "$"))
+                elif how < 0.5:
+                    self.posting(to)
+                elif how < 0.55:
+                    self.posting(to, w(gain + 1, "$"))
             else:
                 n, p = self.number(0, 90), self.number(2, 100)
                 day = re.match(r"\d+.\d+.\d+", self.lines[-1 - (self.lines[-1].startswith(" "))]).group().replace("/", "-")
@@ -380,6 +425,8 @@ class Journal:
             if r.random() < 0.15:
                 self.add("D $1,000.00", "2025-01-02 bare", "  assets:cash  1,000", "  equity:opening")
             if r.random() < 0.2:
+                self.add(f"account {r.choice(['income:zz', 'income:profit', 'income:gain:own'])}  ; type:G")
+            if r.random() < 0.2:
                 self.add("= expenses:food", "  (budget:food)  *-1", "")
         else:
             if r.random() < 0.3:
@@ -404,10 +451,27 @@ class Journal:
             self.transaction()
             if self.r.random() < 0.8:
                 self.add("")
-        path = Path(folder) / "main.journal"
-        text = "\n".join(self.lines) + "\n"
-        path.write_text(text)
-        return path
+        self.cut = None
+        starts, inside = [], False
+        for n, line in enumerate(self.lines):
+            if line[:1].strip() and not inside:
+                starts.append(n)
+            inside = line.startswith(("comment", "apply")) or inside and not line.startswith("end ")
+        if self.r.random() < 0.4 and len(starts) > 3:
+            self.cut = sorted(self.r.sample(starts, 2))
+        self.name = self.r.choice(["sub.inc", "in/sub.inc", "in/s*.inc", "in/su?.inc"])
+        self.path = Path(folder) / "main.journal"
+        self.save(self.lines)
+        return self.path
+
+    def save(self, lines):
+        if self.cut:
+            a, b = self.cut
+            sub = self.path.parent / self.name.replace("*", "ub").replace("?", "b")
+            sub.parent.mkdir(exist_ok=True)
+            sub.write_text("\n".join(lines[a:b]) + "\n")
+            lines = [*lines[:a], f"include {self.name}", *lines[b:]]
+        self.path.write_text("\n".join(lines) + "\n")
 
     def asserted(self, path):
         """The journal again with balances its tool says are so, and now and then one that isn't."""
@@ -422,11 +486,11 @@ class Journal:
             line, _, note = lines[n].partition("  ;")
             probe = list(lines)
             probe[n] = f"{line} = {'$0.0000001'}" + (f"  ;{note}" if note else "")
-            path.write_text("\n".join(probe) + "\n")
+            self.save(probe)
             c = re.search(r"\$|¥|EUR|GBP|h2 o", line.split("  ", 1)[-1]).group()
             quoted = f'"{c}"' if c == "h2 o" else c
             probe[n] = f"{line} = 0.0000001 {quoted}" + (f"  ;{note}" if note else "")
-            path.write_text("\n".join(probe) + "\n")
+            self.save(probe)
             try:
                 (of_hledger if self.hl else of_ledger)(path)
                 continue
@@ -438,19 +502,84 @@ class Journal:
             if r.random() < 0.03:
                 is_ = f"0.77 {quoted}"
             lines[n] = f"{line} = {is_}" + (f"  ;{note}" if note else "")
-        path.write_text("\n".join(lines) + "\n")
+        self.save(lines)
         return raw
+
+
+def chosen(r, folder):
+    """A journal whose lots hledger chooses, with `lots:` or `{}`."""
+    how = r.random() < 0.5
+    lines = ["commodity XYZ" + ("  ; lots:" + r.choice(["", " FIFO", " LIFO", " HIFO"]) if how else ""), ""]
+    day, have = datetime.date(2025, 1, 1), 0
+    for _ in range(r.randint(3, 12)):
+        day += datetime.timedelta(r.randint(0, 9))
+        n, p = r.randint(1, 40), D(r.randrange(100, 9999)).scaleb(-2)
+        if have and r.random() < 0.5:
+            n = min(n, have)
+            have -= n
+            lines += [f"{day} sell", f"  assets:broker  -{n} XYZ{'' if how else ' {}'} @ ${p}", "  assets:cash", ""]
+        else:
+            have += n
+            lines += [f"{day} buy", f"  assets:broker  {n} XYZ {{${p}}}" + r.choice(["", f" @ ${p}"]), "  assets:cash", ""]
+    path = Path(folder) / "main.journal"
+    path.write_text("\n".join(lines))
+    return path
+
+
+# of ledger's own tests: what differs, and why that is right
+FINE = {
+    "2205_a.test": "ledger counts hours in seconds",
+    "8254755E.test": "ledger's name for no payee",
+    "opt-lots-actual.test": "a price hledger rounds at another place",
+}
+ONLY = "its tool refuses more"
+
+
+def test(job):
+    """One of ledger's own test files, whose commands are comments to it."""
+    adzuki, path, dialect = job
+    text = path.read_bytes().decode(errors="replace")
+    text = re.sub(r"(?ms)^test .*?^end test.*?$", "", text)
+    if "python" in text or "include" in text or "\ufffd" in text:
+        return path.name, dialect, None, "left out", ""
+    with tempfile.TemporaryDirectory(prefix="convert") as folder:
+        copy = Path(folder) / "main.journal"
+        copy.write_text(text)
+        args = []
+        for _ in range(40):
+            what, how = compare(adzuki, copy, dialect, args)
+            account = re.search(r"with --account (.*) or another", what or "")
+            sign = re.search(r"say which (?:it is )?with --commodity (.?)=", what or "")
+            if account:
+                args += ["--account", account[1]]
+            elif sign:
+                args += ["--commodity", f"{sign[1]}=CNY" if sign[1] else "=NONE"]
+            else:
+                break
+    if what and path.name in FINE:
+        what, how = None, FINE[path.name]
+    elif what and what.startswith("only adzuki"):
+        what, how = None, "only adzuki refuses"
+    elif what and what.startswith("only"):
+        what, how = None, ONLY
+    return path.name, dialect, what, how, text
 
 
 def one(job):
     adzuki, seed, dialect = job
+    if dialect == "lots":
+        with tempfile.TemporaryDirectory(prefix="convert") as folder:
+            path = chosen(random.Random(f"lots{seed}"), folder)
+            what, how = compare(adzuki, path, "hledger", split=True)
+            return seed, dialect, what, how, path.read_text()
     with tempfile.TemporaryDirectory(prefix="convert") as folder:
         r = random.Random(f"{dialect}{seed}")
         j = Journal(r, dialect)
         path = j.make(folder)
         j.asserted(path)
         what, how = compare(adzuki, path, dialect)
-        return seed, dialect, what, how, path.read_text()
+        text = "".join(f"==> {p.name}\n{p.read_text()}" for p in sorted(Path(folder).rglob("*")) if p.suffix in (".journal", ".inc"))
+        return seed, dialect, what, how, text
 
 
 def main():
@@ -460,6 +589,7 @@ def main():
     a.add_argument("--count", type=int, default=150)
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--show", type=int, default=5)
+    a.add_argument("--tests", type=Path, help="ledger's source: its test/baseline and test/regress")
     a.add_argument("--from", dest="dialect", choices=["hledger", "ledger"])
     a = a.parse_args()
     a.adzuki = Path(a.adzuki).resolve()
@@ -477,10 +607,15 @@ def main():
                     print(f"{p} as {d}: {what or how}")
                     bad += what is not None
         sys.exit(bool(bad))
+    if "hledger" in dialects:
+        dialects.append("lots")
     jobs = [(a.adzuki, s, d) for s in range(a.seed, a.seed + a.count) for d in dialects]
+    if a.tests:
+        files = sorted(f for n in ("baseline", "regress") for f in (a.tests / "test" / n).glob("*.test"))
+        jobs = [(a.adzuki, f, d) for f in files for d in dialects if d != "lots"]
     tally, bad = collections.Counter(), 0
     with concurrent.futures.ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as pool:
-        for seed, dialect, what, how, text in pool.map(one, jobs, chunksize=4):
+        for seed, dialect, what, how, text in pool.map(test if a.tests else one, jobs, chunksize=4):
             tally[dialect, how if what is None else "differs"] += 1
             if what is not None:
                 bad += 1

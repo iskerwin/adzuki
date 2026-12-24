@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use adzuki_core::Decimal;
+use regex::{Regex, RegexBuilder};
 
 use crate::{Amount, Cost, Dialect, Item, Journal, Posting, Real, Res, Rule, Transaction, refuse};
 
@@ -68,7 +69,231 @@ fn nothing(q: Decimal, x: &Transaction, c: &str, dialect: Dialect) -> bool {
     }
 }
 
+/// The accounts hledger posts gains to.
+struct Gains {
+    /// Types declared.
+    kinds: HashMap<String, char>,
+    usual: Regex,
+    other: Regex,
+    /// Where one it adds itself goes.
+    to: String,
+}
+
+impl Gains {
+    fn new(j: &Journal) -> Self {
+        let icase = |p: &str| {
+            let p = RegexBuilder::new(p).case_insensitive(true).build();
+            p.expect("the pattern is right")
+        };
+        let kinds: HashMap<String, char> = (j.accounts.iter())
+            .filter_map(|a| Some((a.name.clone(), a.kind?)))
+            .collect();
+        let mut g = Self {
+            usual: icase("^(income|revenue)s?:(capital[- ]?)?(gains?|loss(es)?)(:|$)"),
+            other: icase("^(assets?|debts?|liabilit(y|ies)|equity)(:|$)"),
+            to: "revenues:gain".into(),
+            kinds,
+        };
+        let declared = j.accounts.iter().find(|a| a.kind == Some('G'));
+        let mut all: Vec<&str> = (j.items.iter())
+            .filter_map(|i| match i {
+                Item::Transaction(x) => Some(x.postings.iter().map(|p| p.account.as_str())),
+                _ => None,
+            })
+            .flatten()
+            .chain(j.accounts.iter().map(|a| a.name.as_str()))
+            .flat_map(|a| a.match_indices(':').map(|m| &a[..m.0]).chain([a]))
+            .collect();
+        all.sort_unstable();
+        if let Some(a) = declared {
+            g.to.clone_from(&a.name);
+        } else if let Some(a) = all.into_iter().find(|a| g.is(a)) {
+            g.to = a.to_owned();
+        }
+        g
+    }
+
+    fn kind(&self, account: &str) -> Option<char> {
+        let mut up = Some(account);
+        while let Some(a) = up {
+            if let Some(k) = self.kinds.get(a) {
+                return Some(*k);
+            }
+            up = a.rsplit_once(':').map(|x| x.0);
+        }
+        None
+    }
+
+    fn is(&self, account: &str) -> bool {
+        match self.kind(account) {
+            Some(k) => k == 'G',
+            // once one is declared, names say nothing
+            None => !self.kinds.values().any(|k| *k == 'G') && self.usual.is_match(account),
+        }
+    }
+
+    /// Whether a posting there can be a gain though its account isn't known for it.
+    fn may(&self, account: &str) -> bool {
+        match self.kind(account) {
+            Some(k) => !"ALE".contains(k),
+            None => !self.other.is_match(account),
+        }
+    }
+}
+
+fn at_price(p: &Posting) -> Option<Amount> {
+    let a = p.amount.as_ref()?;
+    Some(
+        match (&p.price, p.lot.as_ref().and_then(|l| l.price.as_ref())) {
+            (Some(c), _) | (None, Some(c)) => c.of(a.q),
+            _ => a.clone(),
+        },
+    )
+}
+
+/// hledger counts what is sold at its cost, and posts the gain itself where nobody did.
+fn sales(x: &mut Transaction, gains: &Gains) -> Res<()> {
+    let real = |p: &Posting| p.real == Real::Yes;
+    let lot = |p: &Posting| p.lot.as_ref().and_then(|l| l.price.clone());
+    let sold = |p: &Posting| {
+        real(p) && p.lot.is_some() && p.amount.as_ref().is_some_and(|a| a.q.is_sign_negative())
+    };
+    for p in x.postings.iter().filter(|p| real(p)) {
+        let (Some(a), Some(basis), Some(price)) = (&p.amount, lot(p), &p.price) else {
+            continue;
+        };
+        let (basis, price) = (basis.of(a.q), price.of(a.q));
+        if !a.q.is_sign_negative() && basis != price {
+            return refuse(
+                &p.at,
+                "hledger's own check fails: the lot's cost isn't what was paid for it",
+            );
+        }
+    }
+    if !x.postings.iter().any(sold) {
+        return Ok(());
+    }
+    let gain = |p: &Posting| real(p) && p.lot.is_none() && gains.is(&p.account);
+    // at its price, a sale balances without the gain
+    let without = |x: &Transaction, not: &[Option<usize>]| {
+        let mut out = Sums::new();
+        for (_, p) in (x.postings.iter().enumerate())
+            .filter(|(k, p)| real(p) && !gain(p) && !not.contains(&Some(*k)))
+        {
+            if let Some(a) = at_price(p) {
+                add(&mut out, &a.c, a.q);
+            }
+        }
+        out.retain(|c, q| !nothing(*q, x, c, Dialect::Hledger));
+        out
+    };
+    // the one posting that could be a gain though its account isn't known for it
+    let only = {
+        let known = x.postings.iter().any(gain);
+        let mut may = (0..x.postings.len()).filter(|&k| {
+            let p = &x.postings[k];
+            real(p) && p.lot.is_none() && gains.may(&p.account)
+        });
+        may.next().filter(|_| !known && may.next().is_none())
+    };
+    let unpriced: Vec<usize> = (0..x.postings.len())
+        .filter(|&k| sold(&x.postings[k]) && x.postings[k].price.is_none())
+        .collect();
+    let empty: Vec<usize> = (0..x.postings.len())
+        .filter(|&k| {
+            let p = &x.postings[k];
+            real(p) && !gain(p) && p.amount.is_none()
+        })
+        .collect();
+    if let [k, ..] = unpriced[..] {
+        let p = &x.postings[k];
+        if !empty.is_empty() {
+            return refuse(
+                &p.at,
+                "with a lot and no price hledger gives the empty posting these units: write the price, `@`",
+            );
+        }
+        let c = p.amount.as_ref().map(|a| a.c.clone());
+        let moved = x.postings.iter().any(|p| {
+            let a = p.amount.as_ref();
+            real(p) && !sold(p) && a.map(|a| &a.c) == c.as_ref()
+        });
+        // what was received says the price
+        let mut got = without(x, &[Some(k), only]);
+        if got.is_empty() {
+            // the only other posting is what was received
+            got = without(x, &[Some(k)]);
+        }
+        let got: Vec<(String, Decimal)> = got.into_iter().collect();
+        if let (false, [(c, q)], 1) = (moved, &got[..], unpriced.len()) {
+            if q.is_sign_negative() {
+                return refuse(&p.at, "it isn't clear what the lot was sold for");
+            }
+            x.postings[k].price = Some(Cost::Total(Amount {
+                q: *q,
+                c: c.clone(),
+            }));
+        }
+    }
+    if let [k] = empty[..] {
+        let mut sums = Sums::new();
+        for a in (x.postings.iter())
+            .filter(|p| real(p) && !gain(p))
+            .filter_map(at_price)
+        {
+            add(&mut sums, &a.c, a.q);
+        }
+        let first = sums.keys().next().cloned().unwrap_or_default();
+        sums.retain(|_, q| !q.is_zero());
+        if sums.len() > 1 {
+            return refuse(&x.at, "a sale leaves several commodities to one posting");
+        }
+        let (c, q) = sums.pop_first().unwrap_or((first, Decimal::ZERO));
+        x.postings[k].amount = Some(Amount { q: -q, c });
+    }
+    let mut due = Sums::new();
+    for p in x.postings.iter().filter(|p| sold(p)) {
+        let (Some(a), Some(basis), Some(price)) = (&p.amount, lot(p), &p.price) else {
+            continue;
+        };
+        let (basis, price) = (basis.of(a.q), price.of(a.q));
+        add(&mut due, &price.c, price.q);
+        add(&mut due, &basis.c, -basis.q);
+    }
+    due.retain(|_, q| !q.is_zero());
+    if x.postings.iter().any(gain) {
+        // it is checked, or an empty one filled, as the rest is
+        return Ok(());
+    }
+    // one that only fits as a gain
+    if empty.is_empty()
+        && only.is_some()
+        && !without(x, &[]).is_empty()
+        && without(x, &[only]).is_empty()
+    {
+        return Ok(());
+    }
+    for (c, q) in due {
+        x.postings.push(Posting {
+            at: x.at.clone(),
+            flag: None,
+            account: gains.to.clone(),
+            real: Real::Yes,
+            amount: Some(Amount { q, c }),
+            rounded: false,
+            lot: None,
+            price: None,
+            assertion: None,
+            date: None,
+            notes: Vec::new(),
+            made: true,
+        });
+    }
+    Ok(())
+}
+
 fn hledger(j: &mut Journal) -> Res<()> {
+    let gains = Gains::new(j);
     let mut all: Vec<&mut Transaction> = (j.items.iter_mut())
         .filter_map(|i| match i {
             Item::Transaction(x) => Some(x),
@@ -93,6 +318,7 @@ fn hledger(j: &mut Journal) -> Res<()> {
             }
             events.push((x.date, i, None));
         } else {
+            sales(x, &gains)?;
             balance(x, Dialect::Hledger)?;
             for (k, p) in x.postings.iter().enumerate() {
                 events.push((p.date.unwrap_or(x.date), i, Some(k)));
@@ -108,7 +334,11 @@ fn hledger(j: &mut Journal) -> Res<()> {
             check(&x.postings[k], &accounts)?;
             continue;
         }
-        for p in &mut x.postings {
+        let mut checked = vec![false; x.postings.len()];
+        let mut unknown = false;
+        for (k, p) in x.postings.iter_mut().enumerate() {
+            let given = p.amount.is_some();
+            unknown |= !given && p.assertion.is_none();
             if let (None, Some(a)) = (&p.amount, &p.assertion) {
                 let have = accounts.of(&p.account, a.deep);
                 let other = have.iter().any(|(c, q)| *c != a.amount.c && !q.is_zero());
@@ -123,15 +353,22 @@ fn hledger(j: &mut Journal) -> Res<()> {
                 p.price.clone_from(&a.price);
             }
             accounts.add(p);
+            if given && !unknown {
+                check(p, &accounts)?;
+            }
+            checked[k] = !unknown;
         }
         let empty: Vec<bool> = x.postings.iter().map(|p| p.amount.is_none()).collect();
+        sales(x, &gains)?;
         balance(x, Dialect::Hledger)?;
         let filled = x.postings.iter().enumerate();
         for (_, p) in filled.filter(|(k, p)| p.made || empty.get(*k) == Some(&true)) {
             accounts.add(p);
         }
-        for p in &x.postings {
-            // one that isn't the last of its account here was checked by being set
+        for (_, p) in
+            (x.postings.iter().enumerate()).filter(|(k, _)| checked.get(*k) != Some(&true))
+        {
+            // only the end is known, so one that isn't the last of its account here can't be checked
             let later = x
                 .postings
                 .iter()

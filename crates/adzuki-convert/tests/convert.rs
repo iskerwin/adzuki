@@ -172,3 +172,65 @@ fn includes_and_loops() {
     let e = hledger("inc", "include b.journal\n").unwrap_err();
     assert!(e.why.contains("includes itself"), "{e}");
 }
+
+const BOUGHT: &str =
+    "2026-01-01 buy\n  assets:x  10 AAPL {$50} @ $50\n  assets:c\n2026-01-02 sell\n";
+
+#[test]
+fn hledger_posts_the_gain_itself() {
+    let gain = |name: &str, sale: &str| hledger(name, &format!("{BOUGHT}{sale}"));
+    // the empty posting gets what was received, not the cost
+    let c = gain("g1", "  assets:x  -5 AAPL {$50} @ $70\n  assets:c\n").unwrap();
+    assert!(
+        c.text
+            .contains("Assets:C  350 USD\n  Income:Gain  -100 USD"),
+        "{}",
+        c.text
+    );
+    let c = gain("g2", "  assets:x  -5 AAPL {$50}\n  assets:c  $350\n").unwrap();
+    assert!(
+        c.text
+            .contains("{50 USD} @@ 350 USD\n  Assets:C  350 USD\n  Income:Gain  -100 USD"),
+        "{}",
+        c.text
+    );
+    let c = gain(
+        "g3",
+        "  assets:x  -5 AAPL {$50} @ $70\n  assets:c  $350\n  income:other  $-100\n",
+    )
+    .unwrap();
+    assert!(!c.text.contains("Income:Gain"), "{}", c.text);
+    assert!(
+        gain(
+            "g4",
+            "  assets:x  -5 AAPL {$50} @ $70\n  assets:c  $350\n  equity:o  $-100\n"
+        )
+        .is_err()
+    );
+    assert!(gain("g5", "  assets:x  5 AAPL {$50} @ $70\n  assets:c\n").is_err());
+}
+
+#[test]
+fn a_tag_is_kept_beside_what_has_its_name() {
+    let c = hledger(
+        "t",
+        "2026-01-01 (7) a  ; Code: 8\n  assets:a  $1  ; date: soon\n  equity:e\n",
+    );
+    assert!(c.is_err(), "not a date");
+    let c = hledger(
+        "t",
+        "2026-01-01 (7) a  ; Code: 8\n  assets:a  $1\n  equity:e\n",
+    )
+    .unwrap();
+    assert!(c.text.contains("code: \"7\"\n  ; Code: 8"), "{}", c.text);
+}
+
+#[test]
+fn an_included_year_stays_in_ledger() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("year");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("y.inc"), "Y2024\n").unwrap();
+    let j = "Y2025\ninclude y.*\n1/2 a\n  assets:a  $1\n  equity:e\n";
+    assert!(ledger("year", j).unwrap().text.contains("2024-01-02 * "));
+    assert!(hledger("year", j).unwrap().text.contains("2025-01-02 * "));
+}
