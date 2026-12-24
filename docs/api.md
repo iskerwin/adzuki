@@ -18,7 +18,9 @@ over MCP for agents. Both say what the commands say; neither has rules of its ow
 - Numbers in queries and reports are exact decimals written as JSON numbers: read them with a decimal parser.
 - Income, liabilities and equity have the ledger's signs. Rava's pages turn them; the API doesn't.
 - An argument the operation doesn't know is refused, never passed over.
-- Relative periods (`month-1`) are taken around today, local time.
+- Relative periods (`month-1`) are taken around today, local time. (`adzuki report` takes the day in UTC unless given
+  `--today`.)
+- `entries` has what is written in the ledger's files: not the entries that plugins and `pad` make, which `query` has.
 
 ## Writing
 

@@ -20,6 +20,7 @@ import random
 import subprocess
 import sys
 import tempfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
@@ -62,7 +63,9 @@ class Server:
 
 
 def client(adzuki: str, ledger: str, *more: str) -> Client:
-    return Client(stdio_client(StdioServerParameters(command=adzuki, args=["mcp", ledger, *more])))
+    # half of them as the clients from before 2026-07-28, which begin with `initialize`
+    mode = "legacy" if zlib.crc32(ledger.encode()) % 2 else "auto"
+    return Client(stdio_client(StdioServerParameters(command=adzuki, args=["mcp", ledger, *more])), mode=mode)
 
 
 async def tool(c: Client, op: str, args: dict) -> tuple[bool, str]:
@@ -105,6 +108,76 @@ async def read(adzuki: str, ledger: str) -> list[str]:
     finally:
         s.p.terminate()
     return [f"{ledger}: {b}" for b in bad]
+
+
+def included(adzuki: str) -> list[str]:
+    """Adds, changes and deletes in a file the main one includes; what a text may bring with it; which entries come."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp).resolve()
+        main, year, other = top / "main.beancount", top / "years/2021.beancount", top / "other.beancount"
+        year.parent.mkdir()
+        main.write_text('option "title" "Two"\ninclude "years/2021.beancount"\n2020-01-01 open Assets:Bank\n2020-01-01 open Assets:Cash\n'
+                        '2020-06-01 price HOOL 5 EUR\n')
+        other.write_text("2020-01-01 open Assets:Other\n")
+        days = [f"2021-{m:02}-{d:02}" for m in (2, 3, 4) for d in (1, 15, 28)]
+        year.write_text("\n".join(f'{d} * "{"Bank" if i % 2 else "Shop"}" "e{i}"\n  Assets:Bank  {i + 1}.00 EUR\n  Assets:Cash\n'
+                                  for i, d in enumerate(days)))
+        s = Server(adzuki, str(main))
+        try:
+            def entries(**a: object) -> dict:
+                status, text = s.get("entries", a)
+                if status != 200:
+                    bad.append(f"entries {a}: {status} {text}")
+                return json.loads(text)
+
+            def names(r: dict) -> list[str]:
+                return [e["text"].split('"')[3] for e in r["entries"] if e["type"] == "Transaction"]
+
+            every = [f"e{i}" for i in range(9)][::-1]
+            for args, want in [({"period": "2021-03"}, ["e5", "e4", "e3"]), ({"period": "2021-03", "filter": 'payee:"Shop"'}, ["e4"]),
+                               ({"filter": 'payee:"Bank"'}, ["e7", "e5", "e3", "e1"]), ({"period": "2022"}, [])]:
+                r = entries(**args)
+                if names(r) != want or r["total"] != len(want) or len(r["entries"]) != len(want):
+                    bad.append(f"entries {args}: {r}")
+            for start in range(0, 14, 3):
+                r = entries(limit=3, **{"from": start})
+                all_ = every + ["", "", ""]
+                got = [e["text"].split('"')[3] if e["type"] == "Transaction" else "" for e in r["entries"]]
+                if got != all_[start:start + 3] or r["total"] != 12:
+                    bad.append(f"entries from {start}: {r}")
+            if names(entries(account_filter="Assets:Cash")) != every:
+                bad.append("entries by account")
+            before = (main.read_bytes(), year.read_bytes())
+            e = entries(filter='narration:"e4"')["entries"][0]
+            it = {"id": e["id"], "was": e["was"]}
+            if e["file"] != "years/2021.beancount":
+                bad.append(f"its file: {e}")
+            text = e["text"].rstrip("\n")
+            for new in ['\ufeffinclude "other.beancount"\n' + text, text + ' ; note\rinclude "other.beancount"', text + '\r2021-01-01 open Assets:X',
+                        'include "other.beancount"\n' + text, text + '\n  include "other.beancount"', text + '\nplugin "beancount.plugins.auto"',
+                        "\ufeff\ufeff" + 'include "other.beancount"\n' + text]:
+                status, r = s.post("change", it | {"text": new})
+                if status != 400 or (main.read_bytes(), year.read_bytes()) != before:
+                    bad.append(f"brought with it: {status} {new!r} {r}")
+            if s.post("change", it | {"text": e["text"].replace("e4", "changed")})[0] != 200:
+                bad.append("a change in an included file")
+            if year.read_text() != before[1].decode().replace("e4", "changed") or main.read_bytes() != before[0]:
+                bad.append("more than it changed there")
+            e = entries(filter='narration:"changed"')["entries"][0]
+            if s.post("delete", {"id": e["id"], "was": e["was"]})[0] != 200 or "changed" in year.read_text():
+                bad.append("a deletion there")
+            new = {"date": "2021-03-20", "kind": "note", "account": "Assets:Bank", "comment": "put here"}
+            status, r = s.post("add", new | {"file": "years/2021.beancount"})
+            if status != 200 or json.loads(r)["file"] != "years/2021.beancount" or "put here" not in year.read_text():
+                bad.append(f"an addition there: {status} {r}")
+            if s.post("add", new | {"file": "other.beancount"})[0] != 404 or s.post("add", new | {"file": "../x"})[0] != 404:
+                bad.append("a file that isn't the ledger's")
+            if main.read_bytes() != before[0]:
+                bad.append("the main file changed")
+        finally:
+            s.p.terminate()
+    return [f"included files: {b}" for b in bad]
 
 
 ACCOUNTS = ["Assets:Bank", "Assets:Cash", "Expenses:Food", "Expenses:Rent", "Income:Pay"]
@@ -163,19 +236,19 @@ async def writes(adzuki: str, seed: int, bad: list[str]) -> None:
                         http_, mcp_ = await find(name)
                         e, f = http_["entries"][0], mcp_["entries"][0]
                         tries = [
-                            ("add", {"date": "2021-05-05", "narration": "x", "postings": [{"account": "Assets:Nowhere", "amount": "1 EUR"}, {"account": "Assets:Bank"}]}),
-                            ("add", {"date": "2021-05-05", "naration": "x"}), ("add", {"date": "2021-13-05"}), ("add", {}),
-                            ("add", {"date": "2021-05-05", "narration": 'x"\n2021-01-01 open Assets:Evil'}),
-                            ("add", {"date": "2021-05-05", "kind": "note", "account": "Assets:Bank", "comment": "x", "file": "/etc/hosts"}),
-                            ("change", {"was": "0" * 16, "text": e["text"]}), ("delete", {"was": "0" * 16}),
-                            ("change", {"text": 'include "/etc/hosts"'}), ("change", {"text": e["text"] + '\noption "title" "x"\n'}),
-                            ("change", {"text": e["text"] + "\n" + e["text"]}), ("change", {"text": ""}),
+                            (422, "add", {"date": "2021-05-05", "narration": "x", "postings": [{"account": "Assets:Nowhere", "amount": "1 EUR"}, {"account": "Assets:Bank"}]}),
+                            (400, "add", {"date": "2021-05-05", "naration": "x"}), (400, "add", {"date": "2021-13-05"}), (400, "add", {}),
+                            (400, "add", {"date": "2021-05-05", "narration": 'x"\n2021-01-01 open Assets:Evil'}),
+                            (404, "add", {"date": "2021-05-05", "kind": "note", "account": "Assets:Bank", "comment": "x", "file": "/etc/hosts"}),
+                            (409, "change", {"was": "0" * 16, "text": e["text"]}), (409, "delete", {"was": "0" * 16}),
+                            (400, "change", {"text": 'include "/etc/hosts"'}), (400, "change", {"text": e["text"] + '\noption "title" "x"\n'}),
+                            (400, "change", {"text": e["text"] + "\n" + e["text"]}), (400, "change", {"text": ""}),
                         ]
-                        op, args = rng.choice(tries)
+                        expected, op, args = rng.choice(tries)
                         if op != "add":
                             args = {"id": e["id"], "was": e["was"]} | args
                         status, text = s.post(op, args)
-                        if status not in (400, 404, 409, 422):
+                        if status != expected:
                             bad.append(f"not refused: {op} {args}: {status} {text}")
                         if op != "add":
                             args = args | {"id": f["id"]}
@@ -254,6 +327,7 @@ def main() -> int:
     with ThreadPoolExecutor(6) as pool:
         done = [pool.submit(asyncio.run, read(adzuki, str(f.resolve()))) for f in files]
         done += [pool.submit(asyncio.run, write(adzuki, a.seed * 1000 + i)) for i in range(a.cases)]
+        done.append(pool.submit(included, adzuki))
         bad = [b for b in (d.result() for d in done) if b]
     for b in bad[:12]:
         print("\n".join(x[:500] for x in b[:4]))

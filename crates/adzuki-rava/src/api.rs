@@ -2,7 +2,7 @@
 //! `adzuki mcp`.
 
 use adzuki_core::data::Kind;
-use adzuki_core::{FileId, path};
+use adzuki_core::{Date, FileId, path};
 use adzuki_diag::{Diagnostic, Lang, Place, diagnose};
 use adzuki_engine::Parsed;
 use adzuki_query::render;
@@ -11,7 +11,7 @@ use adzuki_syntax::parse;
 use serde_json::{Map, Value, json};
 
 use crate::book::Book;
-use crate::edit::{Desk, Done, No, entry_source, mark, short, text};
+use crate::edit::{Desk, Done, No, entry_source, mark, plain, short, text};
 use crate::queries::{self, Answer};
 use crate::{page, url, words};
 
@@ -365,8 +365,10 @@ fn entries(desk: &Desk, book: &Book, v: &Value) -> Result<String, No> {
     let seen = seen.map_err(No::Wrong)?;
     let number = |k: &str, or: usize| v[k].as_u64().map_or(or, |n| n as usize);
     let commas = book.ledger.options.truthy("render_commas");
-    // a period begins with entries that sum up what was before it: they aren't the ledger's
-    let own = seen.entries.iter().rev().filter(|d| book.id(d).is_some());
+    // a period begins with entries that sum up what was before it, the opens and prices of before among them
+    let within = |d: Date| seen.range.is_none_or(|r| r.begin <= d && d < r.end);
+    let own = seen.entries.iter().rev();
+    let own = own.filter(|d| book.id(d).is_some() && within(d.date));
     let total = own.clone().count();
     let shown = own
         .skip(number("from", 0))
@@ -437,6 +439,8 @@ fn add(desk: &Desk, book: &Book, v: &Value) -> Done {
 
 /// The text is one entry and nothing else: not an option, an include or a plugin, which would do more than was said.
 fn one_entry(text: &str) -> Result<(), No> {
+    // as it will be written
+    let text = &*plain(text);
     let read = parse(FileId(0), "", text);
     let wrong = |why: &str| Err(No::Wrong(format!("the text is not one entry: {why}")));
     // the ledger may name its root accounts otherwise: the load with it tells
