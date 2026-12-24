@@ -24,6 +24,9 @@ async function send(path, body, raw) {
 }
 const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
 
+// a key an input method takes for itself: Safari sends the Enter that ends a composition after its end, as 229
+const composing = (e) => e.isComposing || e.keyCode === 229;
+
 // `work`, but not again while it is under way: a double click writes once
 function once(work) {
   let under = false;
@@ -454,7 +457,7 @@ if (editor) {
   area.addEventListener("keydown", (e) => {
     const command = e.metaKey || e.ctrlKey;
     // a list that answers what was there before the last letters takes no keys
-    if (items.length && fits === area.value && !e.isComposing) {
+    if (items.length && fits === area.value && !composing(e)) {
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step) { e.preventDefault(); chosen = (chosen + step + items.length) % items.length; return show(); }
       if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return take(); }
@@ -558,7 +561,7 @@ if (review) {
     area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
     // Enter goes to the next account to be named, and never writes
     other?.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.isComposing) return;
+      if (e.key !== "Enter" || composing(e)) return;
       e.preventDefault();
       other.dispatchEvent(new Event("change"));
       const left = all.filter((x) => x.querySelector(".take input").checked).map((x) => x.querySelector(".other input"));

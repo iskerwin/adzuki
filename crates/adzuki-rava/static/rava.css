@@ -1927,3 +1927,7 @@ button:disabled {
     text-align: left;
   }
 }
+
+.documents td:first-child {
+  white-space: nowrap;
+}

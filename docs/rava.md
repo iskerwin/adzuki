@@ -27,7 +27,7 @@ Each has its own Done-when; together they are M5's.
 | **M5b** | Charts; holdings, commodities and prices, events, documents, statistics, options, errors; the query console | The same, for the numbers of each; a chart's points are the report's; query results equal `adzuki query`'s |
 | **M5c** | The source editor on the language server, quick entry, an entry's context and edits, documents added and moved | A browser test edits, fixes, adds and moves on a fictional ledger, and the files are what the edit API writes; a file changed meanwhile is never overwritten |
 | **M5d** | Import review, on M6's importers | The entries accepted are the ones written, as `adzuki import --write` writes them |
-| **M5e** | The desktop app | Opens a ledger and shows the same pages |
+| **M5e**, done | The desktop app | Opens a ledger and shows the same pages |
 | **Speed** | Every page | The real ledger's pages under 100 ms, from the request to the last byte, the ledger loaded; the first request also loads it |
 
 ## Fava's pages
@@ -138,6 +138,18 @@ Each has its own Done-when; together they are M5's.
   - `oracle/import_diff.py` sends what the page proposes for its random statements and compares the ledger with the one
     `adzuki import --write` leaves, byte for byte; an entry left out is noticed. In a browser, at three widths: adding,
     reviewing, naming accounts, editing, leaving out, writing, moving.
+- **Desktop app** (`apple/rava/`, `scripts/build-app.sh` → `build/Rava.app`, macOS 13 or later, this Mac's
+  architecture, signed for this Mac only): AppKit windows on the system's WebKit, and `adzuki serve` inside the bundle,
+  one for each ledger. Swift, since a web view library has no answer to the page's `confirm()`, and nothing new to
+  depend on.
+  - The server ends with the app however that ends: it reads a pipe the app holds (`--with-parent`). A ledger keeps its
+    port, so that what the pages remember is there next time; if the port is taken, another is used.
+  - A page with something typed asks before it is left, by a link, going back, reloading, closing or quitting. A server
+    that dies is said, with what it wrote, and can be started again.
+  - Only the server's own pages are shown; other sites open in the browser. Documents open in a window, downloads ask
+    where to go. `.beancount` and `.bean` files can be opened with it; it doesn't take them from another app.
+  - `scripts/app-smoke.sh` drives the same classes over a ledger made there: all of the above except the panels a
+    person answers. The pages themselves are tested in WebKit too.
 - `oracle/rava_diff.py` starts the server, asks for the three pages with random filters, conversions and intervals and
   reads the HTML: the accounts shown and their order, each number exactly and as rounded, the gains, the other
   currencies, the headline numbers and their changes, every point of the charts. The example

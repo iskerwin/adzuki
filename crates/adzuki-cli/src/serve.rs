@@ -20,6 +20,9 @@ pub struct Args {
     /// The day relative periods (month-1, ...) are taken around; today (local time) if left out.
     #[arg(long)]
     today: Option<String>,
+    /// End when standard input does: the desktop app holds the other end, so no server outlives it.
+    #[arg(long, hide = true)]
+    with_parent: bool,
 }
 
 pub fn run(args: &Args) -> ExitCode {
@@ -51,6 +54,12 @@ pub fn run(args: &Args) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if args.with_parent {
+        std::thread::spawn(|| {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            std::process::exit(0);
+        });
+    }
     println!("http://127.0.0.1:{}/", server.port());
     server.run(Rava::new(&ledgers, lang, move || {
         today.unwrap_or_else(local_today)

@@ -39,6 +39,12 @@ document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(sho
 const form = document.querySelector(".bar");
 form.querySelector("button").classList.add("quiet");
 form.addEventListener("change", () => form.requestSubmit());
+// Enter: with several fields and no button, Safari neither sends the form nor says the field changed
+form.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.target.type !== "text") return;
+  e.preventDefault();
+  form.requestSubmit();
+});
 
 // Fava's keys: `g` and a letter goes to a page, `f` and a letter to a filter
 const PAGES = {
