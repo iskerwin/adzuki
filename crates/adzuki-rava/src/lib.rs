@@ -2,6 +2,7 @@
 //! socket, so tests read the pages without one; [`serve`] puts it on a loopback port.
 
 mod account;
+pub mod api;
 mod book;
 mod edit;
 mod editor;
@@ -12,6 +13,7 @@ mod import;
 mod journal;
 mod links;
 mod lists;
+pub mod mcp;
 mod money;
 mod page;
 mod papers;
@@ -44,6 +46,8 @@ pub struct Rava {
     today: Box<dyn Fn() -> Date + Send + Sync>,
     /// What a request that writes has to bring: only a page of this server has it.
     token: String,
+    /// What a program that writes through the API has to bring; without one, none can.
+    api_token: Option<String>,
     /// Where the documents' texts are kept.
     cache: Option<Cache>,
 }
@@ -123,6 +127,11 @@ impl Response {
     }
 }
 
+/// Compared without telling by the time taken how much of it was right.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0, |x, (a, b)| x | (a ^ b)) == 0
+}
+
 /// Unguessable: from the system's random source, which this can't do without.
 fn token() -> String {
     let mut bytes = [0_u8; 16];
@@ -170,6 +179,7 @@ impl Rava {
             lang,
             today: Box::new(today),
             token: token(),
+            api_token: None,
             cache: Cache::user(),
         }
     }
@@ -232,6 +242,82 @@ impl Rava {
         let said = book.fava.language.as_deref().and_then(words::named);
         let lang = self.lang.or(said);
         lang.unwrap_or_else(|| words::accepted(accept_language))
+    }
+
+    /// Lets programs with this token write through the API.
+    pub fn with_api_token(mut self, token: String) -> Self {
+        self.api_token = Some(token);
+        self
+    }
+
+    /// Does an API operation on the `nth` ledger.
+    pub fn call(&self, nth: usize, op: &api::Operation, v: &serde_json::Value) -> api::Answered {
+        let failed = |status, why: &str| api::Answered {
+            status,
+            json: json!({ "error": why }).to_string(),
+        };
+        let Some(ledger) = self.ledgers.get(nth) else {
+            return failed(404, "there is no such ledger");
+        };
+        let desk = Desk {
+            ledger,
+            lang: Lang::En,
+            today: (self.today)(),
+        };
+        std::panic::catch_unwind(AssertUnwindSafe(|| api::call(&desk, op, v)))
+            .unwrap_or_else(|_| failed(500, "a bug in adzuki"))
+    }
+
+    /// Whether `target` is of the API.
+    pub fn api_path(&self, target: &str) -> bool {
+        let rest = |l: &Ledger| Some(target.strip_prefix(&*l.base)?.starts_with(api::PATH));
+        self.ledgers.iter().any(|l| rest(l) == Some(true))
+    }
+
+    /// The answer to a request of the API, or `None` when `target` isn't of it. `bearer` is the token it came with.
+    pub fn api(&self, method: &str, target: &str, bearer: &str, body: &[u8]) -> Option<Response> {
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let (nth, name) = self.ledgers.iter().enumerate().find_map(|(i, l)| {
+            let name = path.strip_prefix(&*l.base)?.strip_prefix(api::PATH)?;
+            Some((i, name))
+        })?;
+        let no = |status, why: &str| {
+            let body = json!({ "error": why }).to_string();
+            Some(Response::new(status, "application/json", body))
+        };
+        // `report/NAME` is `report` with its name
+        let (name, report) = match name.split_once('/') {
+            Some(("report", r)) => ("report", Some(r)),
+            _ => (name, None),
+        };
+        let Some(op) = api::find(name) else {
+            return no(404, "there is no such operation");
+        };
+        let given = match (op.writes, method) {
+            (false, "GET" | "HEAD") => api::from_query(op, query),
+            (true, "POST") => {
+                let right = |t: &String| same(t.as_bytes(), bearer.as_bytes());
+                if !self.api_token.as_ref().is_some_and(right) {
+                    let why =
+                        "writing needs the token in ADZUKI_API_TOKEN of the server (docs/api.md)";
+                    return no(403, why);
+                }
+                if !query.is_empty() {
+                    return no(400, "the arguments go in the body");
+                }
+                serde_json::from_slice(body).map_err(|_| "the body is not JSON".to_owned())
+            }
+            _ => return no(405, if op.writes { "POST it" } else { "GET it" }),
+        };
+        let mut given = match given {
+            Ok(v) => v,
+            Err(e) => return no(400, &e),
+        };
+        if let Some(r) = report {
+            given["name"] = r.into();
+        }
+        let a = self.call(nth, op, &given);
+        Some(Response::new(a.status, "application/json", a.json))
     }
 
     pub fn token(&self) -> &str {

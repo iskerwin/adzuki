@@ -158,6 +158,8 @@ enum Command {
     Lint(lint::Lint),
     /// Rava, the web interface, on this machine only (docs/rava.md).
     Serve(serve::Args),
+    /// The ledger as tools for an agent, over MCP on stdin and stdout; read only unless told otherwise (docs/api.md)
+    Mcp(serve::Mcp),
     /// The language server, on stdin and stdout (docs/editor.md).
     Lsp,
 }
@@ -181,6 +183,7 @@ fn main() -> ExitCode {
         Command::Report(r) => report::run(&r),
         Command::Lint(l) => lint::run(&l),
         Command::Serve(a) => serve::run(&a),
+        Command::Mcp(a) => serve::mcp(&a),
         Command::Lsp => match adzuki_lsp::run(FsSource) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

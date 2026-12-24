@@ -822,7 +822,7 @@ fn upcoming(book: &Book, today: Date) -> usize {
 }
 
 /// The entries the page is about, or what is wrong with what was asked.
-fn filtered<'a>(
+pub fn filtered<'a>(
     book: &'a Book,
     time: &str,
     account: &str,

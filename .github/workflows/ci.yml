@@ -109,6 +109,8 @@ jobs:
           # the entry found for each fictional receipt, a PDF or a picture of one, is its own
           sudo apt-get install -y poppler-utils tesseract-ocr >/dev/null
           uv run documents_match.py ../target/release/adzuki 40
+          # the HTTP API and MCP say what the commands say, and write what was asked for alone
+          uv run --group api api_diff.py ../target/release/adzuki ledgers --cases 40
           # adzuki reconcile's ledger side is the balance Beancount checks an assertion against
           uv run reconcile_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/*.beancount --pairs 60
           # hover and inlay balances equal the reports on the corpus and the generated cases too

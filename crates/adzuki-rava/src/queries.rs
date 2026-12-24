@@ -25,13 +25,18 @@ const DEEPEST: usize = 200;
 /// Enough for the deepest query that long.
 const STACK: usize = 1 << 29;
 
-enum Answer {
+pub enum Answer {
     Table(Table),
     /// What a PRINT writes.
     Text(String),
 }
 
-fn run(entries: &[Arc<Directive>], book: &Book, query: &str, w: &Words) -> Result<Answer, String> {
+pub fn run(
+    entries: &[Arc<Directive>],
+    book: &Book,
+    query: &str,
+    w: &Words,
+) -> Result<Answer, String> {
     let (mut depth, mut deepest) = (0_usize, 0);
     for c in query.chars() {
         match c {

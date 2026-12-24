@@ -8,6 +8,7 @@ pub mod gains;
 pub mod holdings;
 pub mod inventory;
 pub mod journal;
+pub mod named;
 pub mod options;
 pub mod period;
 pub mod prices;

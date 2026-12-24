@@ -4,10 +4,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::ExitCode;
 
-use adzuki_diag::{Diagnostic, Lang, Place, diagnose, render};
+use adzuki_diag::{Diagnostic, Lang, diagnose, render};
 use adzuki_edit::TextEdit;
-use adzuki_engine::{FsSource, Parsed, Stage, load};
-use serde_json::{Value, json};
+use adzuki_engine::{FsSource, Stage, load};
 
 pub fn run(ledger: &str, format: &str, lang: Option<&str>, fix: bool) -> ExitCode {
     let root = adzuki_core::path::normalize(&crate::absolute(ledger));
@@ -39,8 +38,7 @@ pub fn run(ledger: &str, format: &str, lang: Option<&str>, fix: bool) -> ExitCod
             }
         }
         "json" => {
-            let ds = diagnose(&loaded);
-            let v: Vec<Value> = ds.iter().map(|d| to_json(d, &loaded)).collect();
+            let v = adzuki_rava::api::errors(&loaded);
             let _ = writeln!(
                 out,
                 "{}",
@@ -114,38 +112,4 @@ fn apply_safe_fixes(ds: &[Diagnostic]) -> Result<usize, String> {
             .map_err(|e| format!("{file}: {e}"))?;
     }
     Ok(by_file.len())
-}
-
-fn place_json(p: &Place, ledger: &Parsed) -> Value {
-    let text = ledger
-        .files
-        .iter()
-        .find(|f| f.path == p.file)
-        .map_or("", |f| &*f.text);
-    let start = p.range.start.min(text.len());
-    let line = text[..start].matches('\n').count() + 1;
-    let column = text[text[..start].rfind('\n').map_or(0, |i| i + 1)..start]
-        .chars()
-        .count()
-        + 1;
-    json!({"file": p.file, "start": p.range.start, "end": p.range.end, "line": line, "column": column})
-}
-
-fn to_json(d: &Diagnostic, ledger: &Parsed) -> Value {
-    json!({
-        "code": d.code,
-        "kind": d.error.kind.name(),
-        "file": d.error.file,
-        "line": d.error.line,
-        "message": d.message.en,
-        "message_zh": d.message.zh,
-        "place": d.place.as_ref().map(|p| place_json(p, ledger)),
-        "labels": d.labels.iter().map(|l| json!({"place": place_json(&l.place, ledger), "text": l.text.en, "text_zh": l.text.zh})).collect::<Vec<_>>(),
-        "fixes": d.fixes.iter().map(|f| json!({
-            "title": f.title.en,
-            "title_zh": f.title.zh,
-            "safe": f.safe,
-            "edits": f.edits.iter().map(|(file, e)| json!({"file": file, "start": e.range.start, "end": e.range.end, "text": e.text})).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
-    })
 }

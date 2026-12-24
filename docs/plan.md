@@ -85,13 +85,13 @@ Hard to change later, so settled and versioned in M2 before the tools are built 
 | **M6** | `adzuki import` (CSV, OFX, QIF first, then camt.053 and PDF, all in this milestone), rules, duplicate detection, review before writing; reconcile; `adzuki price` | Replaces the importers and price fetching used today on the real ledger |
 | **M5** ([rava.md](rava.md)) | Rava, assembled from what exists: report pages on M4, the source editor on the language server, quick entry on M2's edit API | Every page Fava has shows Fava's numbers for the same ledger; the real ledger's pages render in under 100 ms |
 | **M7** | Planning, history, documents: steps M7a to M7c in `docs/planning.md` | Each step's own |
-| **M8** | WASM plugins, HTTP API, terminal app, agent/MCP, WASM, interop (with export to plain Beancount), natural-language entry | Planned in detail once M7 is done |
+| **M8** | In five steps (split 2026-12-24): **M8a** the versioned API over HTTP and `adzuki mcp` for agents (docs/api.md); **M8b** `docs/extensions.md`, WASM plugins (in `.adzuki` files only; a build without them refuses such a ledger) and export to plain Beancount; **M8c** hledger and ledger import; **M8d** the terminal app; **M8e** WASM in the browser and natural-language entry | M8a: over HTTP and MCP every report and query says what the command says, and writes change nothing but what was asked for; the others' criteria are written when each starts |
 | **M9b** | Ledger X edits through the core: its incremental engine and edit API, through UniFFI | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger under 100 ms on iPhone; under 5 MB per architecture |
 
 ## Architecture
 
 ```
-cli · lsp · rava (server) · ffi (Swift) · wasm · http
+cli · lsp · rava (server, http api, mcp) · ffi (Swift) · wasm
 query · report · edit · diag · import · price · plugin host        (M2 onward)
                  │  load(root, &dyn FileSource) -> Ledger
 engine   parse each file, following its includes → sort → book → plugins → validate

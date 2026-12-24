@@ -100,7 +100,11 @@ impl Head {
                 return Err(bad());
             }
             let name = name.to_ascii_lowercase();
-            if matches!(&*name, "host" | "origin" | "content-length") && head.has(&name) {
+            if matches!(
+                &*name,
+                "host" | "origin" | "authorization" | "content-length"
+            ) && head.has(&name)
+            {
                 return Err(bad());
             }
             head.headers.push((name, value.trim().to_owned()));
@@ -211,10 +215,33 @@ impl Server {
         if !self.is_own_host(host) {
             return Ok(Response::text(403, "Open Rava at the address it printed"));
         }
+        let own = format!("http://{host}");
+        let bearer = head
+            .header("authorization")
+            .strip_prefix("Bearer ")
+            .unwrap_or("");
+        // a program sends no Origin; a page of another site does
+        if head.has("origin") && head.header("origin") != own && rava.api_path(&head.target) {
+            return Ok(Response::text(403, "Not from a page of another site"));
+        }
+        if rava.api_path(&head.target) {
+            if head.length > LARGEST {
+                return Ok(Response::text(413, "Too large"));
+            }
+            let mut all = Vec::new();
+            if head.method == "POST" {
+                body.read_to_end(&mut all)?;
+                if all.len() as u64 != head.length {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+            }
+            let answer = rava.api(&head.method, &head.target, bearer, &all);
+            return Ok(answer.unwrap_or_else(|| Response::text(404, "Not found")));
+        }
         Ok(match &*head.method {
             "GET" | "HEAD" => rava.respond(&head.target, language),
             // another site's page can send this server a request, but not from this address
-            "POST" if head.header("origin") != format!("http://{host}") => {
+            "POST" if head.header("origin") != own => {
                 Response::text(403, "Not from a page of Rava")
             }
             "POST" => {

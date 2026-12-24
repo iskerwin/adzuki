@@ -47,6 +47,12 @@ pub fn run(args: &Args) -> ExitCode {
         .lang
         .as_deref()
         .map(|l| if l == "zh" { Lang::Zh } else { Lang::En });
+    // not an argument: those every program on the machine can read
+    let token = std::env::var("ADZUKI_API_TOKEN").ok();
+    if token.as_ref().is_some_and(|t| t.len() < 16) {
+        eprintln!("adzuki serve: ADZUKI_API_TOKEN is shorter than 16 characters");
+        return ExitCode::from(2);
+    }
     let server = match bind(args.port) {
         Ok(s) => s,
         Err(e) => {
@@ -61,10 +67,41 @@ pub fn run(args: &Args) -> ExitCode {
         });
     }
     println!("http://127.0.0.1:{}/", server.port());
-    server.run(Rava::new(&ledgers, lang, move || {
-        today.unwrap_or_else(local_today)
-    }));
+    let mut rava = Rava::new(&ledgers, lang, move || today.unwrap_or_else(local_today));
+    if let Some(t) = token {
+        rava = rava.with_api_token(t);
+    }
+    server.run(rava);
     ExitCode::SUCCESS
+}
+
+#[derive(clap::Args)]
+pub struct Mcp {
+    /// The ledger.
+    ledger: String,
+    /// Let the agent add, change and delete entries, not only read.
+    #[arg(long)]
+    write: bool,
+}
+
+/// `adzuki mcp`.
+pub fn mcp(args: &Mcp) -> ExitCode {
+    let path = crate::absolute(&args.ledger);
+    if !std::path::Path::new(&path).is_file() {
+        eprintln!("adzuki mcp: {} is not a file", args.ledger);
+        return ExitCode::from(2);
+    }
+    let rava = Rava::new(&[path], Some(Lang::En), local_today);
+    let (from, to) = (std::io::stdin().lock(), std::io::stdout().lock());
+    match adzuki_rava::mcp::run(&rava, args.write, from, to) {
+        Ok(()) => ExitCode::SUCCESS,
+        // the client is gone
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("adzuki mcp: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn local_today() -> Date {

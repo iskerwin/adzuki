@@ -156,7 +156,7 @@ pub struct Put {
     pub entries: usize,
 }
 
-pub struct Desk<'a> {
+pub(crate) struct Desk<'a> {
     pub ledger: &'a Ledger,
     pub lang: Lang,
     pub today: Date,
