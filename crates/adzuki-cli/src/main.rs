@@ -164,6 +164,8 @@ enum Command {
     Convert(convert::Args),
     /// Rava, the web interface, on this machine only (docs/rava.md).
     Serve(serve::Args),
+    /// The ledger in the terminal: reports, accounts, journal, queries, and entries added and changed (docs/terminal.md)
+    Tui(serve::Tui),
     /// The ledger as tools for an agent, over MCP on stdin and stdout; read only unless told otherwise (docs/api.md)
     Mcp(serve::Mcp),
     /// The language server, on stdin and stdout (docs/editor.md).
@@ -192,6 +194,7 @@ fn main() -> ExitCode {
         Command::Export(a) => export::run(&a),
         Command::Convert(a) => convert::run(&a),
         Command::Serve(a) => serve::run(&a),
+        Command::Tui(a) => serve::tui(&a),
         Command::Mcp(a) => serve::mcp(&a),
         Command::Lsp => match adzuki_lsp::run(FsSource) {
             Ok(()) => ExitCode::SUCCESS,

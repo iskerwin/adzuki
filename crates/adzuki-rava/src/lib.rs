@@ -20,7 +20,8 @@ mod papers;
 mod plan;
 mod queries;
 mod server;
-mod url;
+pub mod sheet;
+pub mod url;
 mod words;
 
 use std::panic::AssertUnwindSafe;
@@ -37,6 +38,7 @@ use crate::book::{Book, Shelf, lock};
 use crate::edit::Desk;
 use crate::editor::Editor;
 pub use crate::server::{Server, bind};
+use crate::sheet::Sheet;
 
 pub struct Rava {
     ledgers: Vec<Ledger>,
@@ -252,6 +254,17 @@ impl Rava {
 
     /// Does an API operation on the `nth` ledger.
     pub fn call(&self, nth: usize, op: &api::Operation, v: &serde_json::Value) -> api::Answered {
+        self.call_in(Lang::En, nth, op, v)
+    }
+
+    /// The same, with what is wrong said in `lang`.
+    pub fn call_in(
+        &self,
+        lang: Lang,
+        nth: usize,
+        op: &api::Operation,
+        v: &serde_json::Value,
+    ) -> api::Answered {
         let failed = |status, why: &str| api::Answered {
             status,
             json: json!({ "error": why }).to_string(),
@@ -261,11 +274,76 @@ impl Rava {
         };
         let desk = Desk {
             ledger,
-            lang: Lang::En,
+            lang,
             today: (self.today)(),
         };
         std::panic::catch_unwind(AssertUnwindSafe(|| api::call(&desk, op, v)))
             .unwrap_or_else(|_| failed(500, "a bug in adzuki"))
+    }
+
+    /// A page of the `nth` ledger without its HTML: `target` is its address, as a sheet's own links have it.
+    pub fn sheet(&self, nth: usize, target: &str) -> Option<Sheet> {
+        let ledger = self.ledgers.get(nth)?;
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let place = page::Place::at(path.strip_prefix(&*ledger.base)?)?;
+        let book = self.book(nth)?;
+        let tray = sheet::Tray::default();
+        let site = page::Site {
+            tray: Some(&tray),
+            base: &ledger.base,
+            others: Vec::new(),
+            version: 0,
+            token: "",
+            cache: None,
+        };
+        let lang = self.lang_of(&book, "");
+        page::render(&book, &place, query, lang, (self.today)(), site);
+        tray.into_inner()
+    }
+
+    fn book(&self, nth: usize) -> Option<Arc<Book>> {
+        Some(Arc::clone(lock(&self.ledgers.get(nth)?.shelf).current()))
+    }
+
+    /// The text of an entry, and what stands for it in a change (`was`).
+    pub fn source(&self, nth: usize, id: u64) -> Option<(String, String)> {
+        let book = self.book(nth)?;
+        let (_, _, _, text) = edit::entry_source(&book, EntryId(id))?;
+        let was = edit::mark(&text);
+        Some((text, was))
+    }
+
+    /// A number that changes when the `nth` ledger does.
+    pub fn version(&self, nth: usize) -> usize {
+        (self.ledgers.get(nth)).map_or(0, |l| lock(&l.shelf).version())
+    }
+
+    /// The accounts of the `nth` ledger that are open, by name.
+    pub fn accounts(&self, nth: usize) -> Vec<String> {
+        self.book(nth).map_or_else(Vec::new, |b| {
+            let open = b.accounts.iter().filter(|a| !b.closed.contains_key(*a));
+            open.cloned().collect()
+        })
+    }
+
+    /// What was last noted of a payee: a transaction to begin from, as JSON.
+    pub fn last_of(&self, nth: usize, payee: &str) -> Option<serde_json::Value> {
+        let ledger = self.ledgers.get(nth)?;
+        let desk = Desk {
+            ledger,
+            lang: Lang::En,
+            today: (self.today)(),
+        };
+        Some(desk.last_of(payee))
+    }
+
+    /// The language the ledger asks for, or else this one's.
+    pub fn lang(&self, nth: usize) -> Lang {
+        (self.book(nth)).map_or(Lang::En, |b| self.lang_of(&b, ""))
+    }
+
+    pub fn title(&self, nth: usize) -> String {
+        self.book(nth).map_or(String::new(), |b| b.title.clone())
     }
 
     /// Whether `target` is of the API.
@@ -423,6 +501,7 @@ impl Rava {
         };
         let others = self.ledgers.iter().filter(|l| l.base != ledger.base);
         let site = page::Site {
+            tray: None,
             base: &ledger.base,
             others: others
                 .map(|l| (l.name.clone(), format!("{}/", l.base)))

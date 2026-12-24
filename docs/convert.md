@@ -20,7 +20,7 @@ Written against hledger 2.0.1 and ledger 3.4.1, from their manuals, what they pr
 | Amounts left out, balances set with `=`, arithmetic | The amounts |
 | `@`, `@@`, and an exchange with no price | `@`, `@@` |
 | `{COST}`, with its date and label | The lot. If a commodity is sold by its cost, what was bought at a price is held at that cost |
-| A sale in hledger without its gain | The gain hledger posts, to the account it would take |
+| A sale in hledger without its gain | The gain hledger posts, to the account it would take. An account whose name isn't English has to say `type:G` to be one, as in hledger |
 | `= AMOUNT` | Checked as the tool does, then a `balance` for the next day if it is still true there, or else a comment |
 | `P` | `price` |
 | `account`, `commodity` and their notes | `open`, `commodity`, metadata and comments |

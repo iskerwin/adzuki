@@ -117,6 +117,8 @@ jobs:
           cargo build --release --target wasm32-unknown-unknown --manifest-path ../plugins/large/Cargo.toml
           uv run plugins_diff.py ../target/release/adzuki plugins/target/wasm32-unknown-unknown/release/checks.wasm \
             "$corpus/examples/example.beancount" ledgers "$RUNNER_TEMP/corpus" --sample 100
+          # adzuki tui: what it writes, and how it leaves the terminal
+          uv run tui_check.py ../target/release/adzuki
           # adzuki convert's Beancount says what hledger and ledger read; Ubuntu's own are too old
           /home/linuxbrew/.linuxbrew/bin/brew install hledger ledger
           PATH="$PATH:/home/linuxbrew/.linuxbrew/bin" uv run convert_diff.py ../target/release/adzuki --count 400

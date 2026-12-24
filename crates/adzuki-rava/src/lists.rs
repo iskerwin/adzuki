@@ -18,6 +18,7 @@ use crate::grid::{Cell, Grid, Line, head};
 use crate::journal::{Text, value};
 use crate::money::brief;
 use crate::page::{Ask, Asked, Rows, Shell, html};
+use crate::sheet::{self, Block, Sheet};
 use crate::url;
 use crate::words::Words;
 
@@ -381,7 +382,20 @@ pub fn errors(book: &Book, w: &Words, shell: Shell, ask: &Ask, lang: Lang) -> Re
         nothing: w.no_errors,
         to_check: String::new(),
     };
-    html(200, &page)
+    sheet::give(200, &page, &page.shell, || {
+        let mut blocks: Vec<Block> = (page.grids.iter())
+            .map(|(_, g)| sheet::of_grid(g, ""))
+            .collect();
+        let rows = blocks.iter_mut().flat_map(|b| &mut b.rows);
+        for (l, d) in rows.zip(diagnose(&book.ledger)) {
+            let line = usize::try_from(d.error.line).unwrap_or(1);
+            l.at = Some((d.error.file.clone(), line)).filter(|(f, _)| !f.starts_with('<'));
+        }
+        Sheet {
+            blocks,
+            ..Sheet::default()
+        }
+    })
 }
 
 fn linked(rows: &Rows, message: &str) -> Vec<Text> {
