@@ -1,0 +1,66 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid">
+{%- for (place, href, text) in problems %}
+<p class="card whole bad" role="alert"><a href="{{ href }}">{{ place }}</a> {{ text }}</p>
+{%- endfor %}
+{%- if plain && problems.is_empty() %}
+<div class="card whole statements" data-written="{{ w.written }}">
+<p>{{ w.no_plans }}</p>
+<pre>{{ today }} custom "recurring" "{{ w.eg_rent }}" "monthly" Assets:Checking -1200.00 USD Expenses:Rent
+{{ today }} custom "goal" "{{ w.eg_holiday }}" Assets:Savings 5000.00 USD {{ next_year }}</pre>
+</div>
+{%- endif %}
+{%- if due_first %}
+{% include "offers.html" %}
+{%- endif %}
+{%- if ahead.len() > 0 %}
+<div class="card chart statements" id="chart" data-written="{{ w.written }}" data-title="{{ w.forecast }}">
+{%- for a in ahead %}
+<details class="figures"><summary>{{ w.figures }}{% if ahead.len() > 1 %} {{ a.currency }}{% endif %}</summary>
+<table class="points" data-kind="forecast" data-currency="{{ a.currency }}">
+<thead><tr><td></td><th scope="col" data-key="worth">{{ w.planned }}</th>{% if a.budgeted %}<th scope="col" data-key="after">{{ w.after_budgets }}</th>{% endif %}</tr></thead>
+<tbody>
+{%- for (date, total, left) in a.rows %}
+<tr data-point="{{ date }}"><th scope="row">{{ date }}</th><td data-n="{{ total.exact }}">{{ total.text }}</td>{% if a.budgeted %}<td data-n="{{ left.exact }}">{{ left.text }}</td>{% endif %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</details>
+{%- endfor %}
+</div>
+{%- endif %}
+{%- if goals.len() > 0 %}
+<div class="card budgets goals">
+<table>
+<thead><tr><th scope="col"><h2>{{ w.goals }}</h2></th><td></td><td></td><th scope="col">{{ w.a_month }}</th></tr></thead>
+<tbody>
+{%- for g in goals %}
+<tr data-goal="{{ g.name }}"{% if g.short %} class="over"{% endif %}><th scope="row"><a href="{{ g.href }}" title="{{ g.account }}">{{ g.name }}</a></th>
+<td class="meter"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="8"/><rect width="{{ g.percent }}" height="8"/></svg></td>
+<td><span data-now="{{ g.now.exact }}">{{ g.now.text }}</span> <span class="limit">/ {{ g.target.text }} {{ g.target.currency }}</span><br><small>{{ g.by }} <span class="state">{{ g.word }}</span></small></td>
+<td>{% if let Some(m) = g.monthly %}{{ m }}{% endif %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
+{%- if offers.len() > 0 && !due_first %}
+{% include "offers.html" %}
+{%- endif %}
+{%- if rules.len() > 0 %}
+<section class="card whole">
+<div class="scroll">
+<table class="plans">
+<thead><tr><th scope="col"><h2>{{ w.recurring }}</h2></th><th scope="col">{{ w.next_one }}</th><th scope="col">{{ w.every }}</th><th scope="col">{{ w.account }}</th><th scope="col">{{ w.amount }}</th><th scope="col">{{ w.a_year }}</th></tr></thead>
+<tbody>
+{%- for r in rules %}
+<tr data-rule="{{ r.name }}"><th scope="row"><a href="{{ r.href }}">{{ r.name }}</a>{% if !r.payee.is_empty() && r.payee != r.name %} <small>{{ r.payee }}</small>{% endif %}</th><td>{{ r.next }}</td><td>{{ r.every }}</td><td class="of">{{ r.accounts }}</td><td>{{ r.amount }}</td><td>{% for a in r.a_year %}{% include "amount.html" %}{% endfor %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{%- endif %}
+</div>
+{% endblock %}

@@ -469,6 +469,16 @@ impl Desk<'_> {
         Ok(done)
     }
 
+    /// A document of the ledger named in the entry it belongs to.
+    pub fn link_document(&self, v: &Value) -> Done {
+        let book = self.book();
+        let document = text(v, "file");
+        if !book.documents.iter().any(|(_, f)| f == document) {
+            return Err(No::NotThere);
+        }
+        self.name_document(v, document)
+    }
+
     /// A document under another name or in another account's folder. One an entry names stays: the entry would lose it.
     pub fn move_document(&self, v: &Value) -> Done {
         let book = self.book();

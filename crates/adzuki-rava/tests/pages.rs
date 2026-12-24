@@ -1232,3 +1232,249 @@ fn a_statement_is_put_in_and_moved_to_the_documents() {
             && !l.0.join("in/bank1.csv").exists()
     );
 }
+
+const PLANS: &str = "2021-04-30 custom \"recurring\" \"<b>Rent\" \"monthly\" Assets:Bank -300 EUR Expenses:Rent\n\
+    2021-01-01 custom \"budget\" Expenses:Food \"monthly\" 30 EUR\n\
+    2021-01-01 custom \"goal\" \"Trip\" Assets:Bank 1000 EUR 2021-12-31\n\
+    2021-01-01 custom \"goal\" \"No day\" Assets:Bank 1000 EUR\n\
+    2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Rent\n2020-01-01 open Expenses:Food\n\
+    2020-01-01 open Equity:Start\n\
+    2021-01-01 * \"start\"\n  Assets:Bank  900 EUR\n  Equity:Start\n\
+    2021-05-02 * \"April's\"\n  Assets:Bank  -300 EUR\n  Expenses:Rent\n";
+
+#[test]
+fn what_is_due_is_offered_and_written() {
+    let l = Ledger::new("plans", PLANS);
+    let r = l.rava();
+    let (status, html) = get(&r, "/planning/");
+    assert_eq!(status, 200);
+    assert!(!html.contains("<b>Rent"), "{html}");
+    assert!(html.contains("main.bean:4</a> not `custom"), "{html}");
+    // April's is there; May's isn't
+    assert_eq!(html.matches("data-offer=").count(), 1);
+    assert!(html.contains("data-date=\"2021-05-30\""), "{html}");
+    assert!(html.contains("Planning<b>1</b>"));
+    // today's balance, then June's end: May's and June's rent, and the budget for food
+    for (day, planned, left) in [("2021-06-15", "600", "600"), ("2021-06-30", "0", "-30.00")] {
+        let row = html.split(&format!("data-point=\"{day}\"")).nth(1).unwrap();
+        let mut n = row
+            .split("data-n=\"")
+            .skip(1)
+            .map(|x| x.split('"').next().unwrap());
+        assert_eq!((n.next(), n.next()), (Some(planned), Some(left)), "{day}");
+    }
+    let goal = html.split("data-goal=\"Trip\"").nth(1).unwrap();
+    assert!(goal.contains("data-now=\"600\"") && goal.contains("falls short"));
+
+    let text = proposals(&html.replace("<tbody data-offer", "<tbody class=\"\" data-offer"))
+        .remove(0)
+        .0;
+    let (status, done) = post(&r, "/edit/import", &json!({"entries": [text], "file": ""}));
+    assert_eq!(status, 200, "{done}");
+    let (_, html) = get(&r, "/planning/");
+    assert!(!html.contains("data-offer=") && html.contains("data-rule="));
+    assert!(html.contains("<td>2021-06-30</td>"), "{html}");
+}
+
+#[test]
+fn a_ledger_without_plans_is_told_how() {
+    let l = Ledger::new("no-plans", TEXT);
+    let (status, html) = get(&l.rava(), "/planning/");
+    assert_eq!(status, 200);
+    assert!(html.contains("2021-06-15 custom \"recurring\"") && !html.contains("id=\"chart\""));
+    assert!(html.contains(">Planning</a>"));
+    let l = Ledger::new("plans-unread", &format!("{PLANS}include \"gone.bean\"\n"));
+    let (_, html) = get(&l.rava(), "/planning/");
+    assert!(html.contains("gone.bean") && !html.contains("data-point"));
+}
+
+fn git(l: &Ledger, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&l.0)
+        .args(["-c", "user.name=Ann", "-c", "user.email=ann@example.com"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+}
+
+#[test]
+fn the_history_is_shown_and_a_backup_kept() {
+    let l = Ledger::new("history", TEXT);
+    let r = l.rava();
+    let (status, html) = get(&r, "/history/");
+    assert!(
+        status == 200 && html.contains("in a git repository"),
+        "{html}"
+    );
+    git(&l, &["init", "-q"]);
+    git(&l, &["add", "-A"]);
+    git(&l, &["commit", "-q", "-m", "<b>first"]);
+    l.write("main.bean", &TEXT.replace("2.50 EUR", "3.50 EUR"));
+    let (_, html) = get(&r, "/history/");
+    assert!(
+        html.contains("Not committed yet") && !html.contains("<b>first"),
+        "{html}"
+    );
+    assert_eq!(html.matches("data-change=\"changed\"").count(), 1);
+    assert!(
+        html.contains("<span class=\"gone\">-   Expenses:Food  2.50 EUR"),
+        "{html}"
+    );
+    let food = html.split("data-balance=\"Expenses:Food\"").nth(1).unwrap();
+    let n: Vec<&str> = (food.split("data-n=\"").skip(1).take(2))
+        .map(|x| x.split('"').next().unwrap())
+        .collect();
+    assert_eq!(n, ["14.845", "15.845"]);
+    git(&l, &["commit", "-qam", "second"]);
+    // nothing open: the last commit; then the first, which has nothing before it
+    let (_, html) = get(&r, "/history/");
+    assert!(html.contains("<h2>second</h2>"), "{html}");
+    let first = html
+        .split("commit=")
+        .last()
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let (status, html) = get(&r, &format!("/history/?commit={first}"));
+    assert!(
+        status == 200 && !html.contains("data-change=\"changed\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("data-change=\"added\"").count(), 7);
+    let (_, html) = get(&r, &format!("/history/?before={first}"));
+    assert_eq!(html.matches("data-change=").count(), 1);
+    for wrong in ["--all", "nothing", "HEAD;x"] {
+        assert_eq!(get(&r, &format!("/history/?commit={wrong}")).0, 400);
+    }
+
+    let (id, _) = entry_of(&r, "3.50 EUR");
+    let (_, html) = get(&r, &format!("/history/?entry={id}"));
+    let steps: Vec<&str> = (html.split("data-step=\"").skip(1))
+        .map(|x| x.split('"').next().unwrap())
+        .collect();
+    assert_eq!(steps, ["changed", "added"]);
+
+    let zip = r.respond("/backup.zip", "");
+    assert_eq!((zip.status, zip.content_type), (200, "application/zip"));
+    assert!(
+        zip.body.starts_with(b"PK") && zip.disposition.unwrap().contains("main-2021-06-15.zip")
+    );
+}
+
+#[test]
+fn documents_are_searched_and_linked() {
+    let l = Ledger::new(
+        "paper-text",
+        "option \"documents\" \"papers\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n\
+         2021-03-05 * \"Corner Cafe\" \"lunch\"\n  Expenses:Food  12.50 EUR\n  Assets:Bank\n\
+         2021-03-06 * \"Other\" \"\"\n  Expenses:Food  9.00 EUR\n  Assets:Bank\n",
+    );
+    let folder = l.0.join("papers/Assets/Bank");
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write(
+        "2021-03-20 a.txt",
+        "CORNER CAFE\n2021-03-05\n<b>soup</b> 12.50\nTotal 12.50\n",
+    );
+    write("2021-03-21 b.txt", "Something else\nTotal 77.00\n");
+    let r = l.rava().with_cache(&l.0.join("cache"));
+    let (_, html) = get(&r, "/documents/");
+    // opening the page reads nothing
+    assert!(
+        html.contains("Read text (2)") && !l.0.join("cache").exists(),
+        "{html}"
+    );
+    let (status, done) = post(&r, "/edit/read", &json!({}));
+    assert_eq!((status, &done["left"]), (200, &json!(0)));
+    let (_, html) = get(&r, "/documents/");
+    assert!(!html.contains("Read text"));
+    assert_eq!(html.matches("data-was=").count(), 1);
+    assert!(html.contains("2021-03-05 Corner Cafe</a>"), "{html}");
+    let (_, found) = get(&r, "/documents/?text=soup+corner");
+    assert_eq!(found.matches("<tr data-name=").count(), 1);
+    assert!(
+        found.contains("soup") && !found.contains("<b>soup"),
+        "{found}"
+    );
+    assert!(
+        get(&r, "/documents/?text=tea")
+            .1
+            .contains("No document has it")
+    );
+
+    let part = |name: &str| {
+        let rest = html.split("class=\"link\"").nth(1).unwrap();
+        let rest = rest.split(&format!("{name}=\"")).nth(1).unwrap();
+        rest.split('"').next().unwrap().to_owned()
+    };
+    let file = folder
+        .join("2021-03-20 a.txt")
+        .to_string_lossy()
+        .into_owned();
+    let ask = |file: &str, was: &str| json!({"file": file, "id": part("data-id"), "was": was});
+    let main = real(&l, "main.bean");
+    assert_eq!(
+        post(&r, "/edit/link", &ask(&main, &part("data-was"))).0,
+        404
+    );
+    assert_eq!(post(&r, "/edit/link", &ask(&file, "other")).0, 409);
+    let (status, done) = post(&r, "/edit/link", &ask(&file, &part("data-was")));
+    assert_eq!(status, 200, "{done}");
+    let text = std::fs::read_to_string(&main).unwrap();
+    assert!(
+        text.contains("\"lunch\"\n  document: \"2021-03-20 a.txt\"\n"),
+        "{text}"
+    );
+    let (_, html) = get(&r, "/documents/");
+    assert!(!html.contains("data-was=") && html.contains("2021-03-05 Corner Cafe</a>"));
+}
+
+#[test]
+fn a_document_of_another_account_is_linked_by_its_path() {
+    let l = Ledger::new(
+        "paper-elsewhere",
+        "option \"documents\" \"papers\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Assets:Card\n\
+         2021-01-01 open Expenses:Food\n\
+         2021-03-05 * \"Corner Cafe\" \"lunch\"\n  Expenses:Food  12.50 EUR\n  Assets:Bank\n",
+    );
+    let name = "2021-03-05 a.txt";
+    for (account, text) in [
+        ("Bank", "Nothing of it"),
+        ("Card", "Corner Cafe 2021-03-05 Total 12.50"),
+    ] {
+        let folder = l.0.join("papers/Assets").join(account);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    let r = l.rava().with_cache(&l.0.join("cache"));
+    assert_eq!(post(&r, "/edit/read", &json!({})).0, 200);
+    let (_, html) = get(&r, "/documents/");
+    assert_eq!(html.matches("data-was=").count(), 1, "{html}");
+    let rest = html.split("class=\"link\"").nth(1).unwrap();
+    let part = |n: &str| {
+        let rest = rest.split(&format!("{n}=\"")).nth(1).unwrap();
+        rest.split('"').next().unwrap().to_owned()
+    };
+    let file = l.0.join("papers/Assets/Card").join(name);
+    let ask =
+        json!({"file": file.to_string_lossy(), "id": part("data-id"), "was": part("data-was")});
+    assert_eq!(post(&r, "/edit/link", &ask).0, 200);
+    let text = std::fs::read_to_string(l.0.join("main.bean")).unwrap();
+    assert!(
+        text.contains("document: \"papers/Assets/Card/2021-03-05 a.txt\""),
+        "{text}"
+    );
+    let (_, html) = get(&r, "/documents/");
+    // the one it names has it, the other of that name hasn't
+    assert_eq!(
+        html.matches("2021-03-05 Corner Cafe</a>").count(),
+        1,
+        "{html}"
+    );
+    assert!(!html.contains("data-was="));
+}

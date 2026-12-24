@@ -555,6 +555,20 @@ if (review) {
       what.setAttribute("aria-expanded", String(!row.hidden));
     });
     b.querySelector(".take input").addEventListener("change", () => { b.dataset.touched = "1"; count(); });
+    // it didn't happen: that is written in its place, and back again
+    const skip = b.querySelector(".skip");
+    skip?.addEventListener("click", () => {
+      const on = skip.getAttribute("aria-pressed") !== "true";
+      if (on) skip.dataset.was = area.value;
+      area.value = on ? skip.dataset.text : skip.dataset.was;
+      area.readOnly = on;
+      skip.setAttribute("aria-pressed", String(on));
+      b.classList.toggle("skipped", on);
+      b.querySelector(".take input").checked = true;
+      b.dataset.touched = "1";
+      said.replaceChildren();
+      count();
+    });
     area.addEventListener("input", () => { b.dataset.touched = "1"; count(); });
     // Enter goes to the next account to be named, and never writes
     other?.addEventListener("keydown", (e) => {
@@ -593,4 +607,36 @@ if (review) {
   main.addEventListener("click", () => save(false));
   review.addEventListener("input", () => said.replaceChildren());
   count();
+}
+
+// ── what the documents say ──
+
+const find = document.querySelector(".find");
+if (find) {
+  const told = find.querySelector(".said"), reader = find.querySelector(".read");
+  const fail = (r) => { told.classList.add("bad"); told.textContent = r.error; };
+  const why = sessionStorage.getItem("unread");
+  sessionStorage.removeItem("unread");
+  if (why && reader) fail({ error: why });
+  reader?.addEventListener("click", once(async () => {
+    reader.disabled = true;
+    let missing = "";
+    for (let from = 0; ;) {
+      const r = await send("/edit/read", { from });
+      if (r.status !== 200) { reader.disabled = false; return fail(r); }
+      from = r.next;
+      missing ||= r.missing ?? "";
+      if (!r.left) {
+        sessionStorage.setItem("unread", missing);
+        return location.reload();
+      }
+      told.textContent = `${reader.dataset.reading} ${r.left}`;
+    }
+  }));
+  for (const b of document.querySelectorAll(".belongs .link")) {
+    b.addEventListener("click", once(async () => {
+      const r = await send("/edit/link", { file: b.closest("tr").dataset.name, id: b.dataset.id, was: b.dataset.was });
+      if (r.status === 200) location.reload(); else fail(r);
+    }));
+  }
 }

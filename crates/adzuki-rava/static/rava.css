@@ -1815,6 +1815,104 @@ button:disabled {
   font-weight: 500;
 }
 
+.proposals .skip {
+  position: static;
+  width: auto;
+  height: auto;
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.proposals .skip::before {
+  content: none;
+}
+
+.proposals .skipped :is(.what, .amount, .other) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.proposals .skip[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+/* planning */
+.after { --c: var(--muted); }
+
+.plot .line.after {
+  stroke-dasharray: 5 4;
+}
+
+.goals small {
+  color: var(--second);
+}
+
+.goals .over .state {
+  color: var(--bad);
+}
+
+@media (max-width: 700px) {
+  .goals .meter,
+  .goals thead td {
+    display: none;
+  }
+
+  .budgets.goals th:first-child {
+    width: auto;
+    overflow-wrap: normal;
+  }
+
+  .goals td {
+    padding-left: 12px;
+  }
+}
+
+.plans {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.plans th,
+.plans td {
+  padding: 6px 20px 6px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.plans thead th {
+  border-top: 0;
+  color: var(--second);
+}
+
+.plans .of {
+  color: var(--second);
+}
+
+.plans small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+
+.plans thead th[scope="col"]:nth-child(-n + 4) {
+  padding-left: 0;
+  text-align: left;
+}
+
+.plans :is(th, td):nth-child(n + 5) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plans :is(th, td):last-child {
+  padding-right: 0;
+}
+
 .proposals .same {
   margin-left: 12px;
   color: var(--muted);
@@ -1930,4 +2028,124 @@ button:disabled {
 
 .documents td:first-child {
   white-space: nowrap;
+}
+
+.history {
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+}
+
+.history > .main,
+.history > .versions { grid-column: auto; }
+
+.history .main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.history article {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.history article > p {
+  margin: 0 0 8px;
+}
+
+.history article b {
+  margin-right: 8px;
+  font-weight: 500;
+}
+
+.history .is-added,
+.diff .new { color: var(--good); }
+
+.history .is-deleted,
+.diff .gone { color: var(--bad); }
+
+.history small {
+  color: var(--muted);
+}
+
+.diff {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--second);
+  font: 12px/18px ui-monospace, Menlo, monospace;
+}
+
+.versions > a {
+  display: block;
+  padding: 8px;
+  border-radius: 6px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.versions > a:hover { background: var(--hover); }
+.versions > a[aria-current] { background: var(--pick); }
+
+.versions > a small {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .history { grid-template-columns: minmax(0, 1fr); }
+}
+
+.history .context { margin-bottom: 16px; }
+
+.history .context th + th,
+.history .context td { padding-left: 24px; white-space: nowrap; }
+
+.history .kept {
+  margin-top: 8px;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.history [role="alert"] + .kept { padding-left: 0; }
+
+@media (max-width: 900px) {
+  .history .context th + th,
+  .history .context td { padding-left: 12px; }
+}
+
+.find input { width: min(280px, 100%); }
+.find .said.bad { color: var(--bad); }
+.documents small { color: var(--muted); }
+.belongs > div { padding: 2px 0; }
+.belongs .link {
+  height: auto;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .documents thead { display: none; }
+
+  .documents tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .documents tbody td {
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .documents tbody td:nth-child(2),
+  .documents tbody td:nth-child(3),
+  .documents tbody td:nth-child(5) { grid-column: 1 / -1; }
+
+  .documents tbody td:nth-child(4) { grid-area: 1 / 2; }
 }

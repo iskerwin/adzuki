@@ -7,7 +7,6 @@ use std::time::SystemTime;
 
 use adzuki_core::Date;
 use adzuki_core::data::{Directive, Kind};
-use adzuki_core::path;
 use adzuki_engine::{
     Db, EntryId, FileSource, FsSource, Loaded, Parsed, SourceError, Stage, WalkDir,
 };
@@ -115,13 +114,7 @@ impl Book {
     /// The document an entry in `file` names in its metadata, as Fava finds it: by its path from there, or by its name
     /// alone among those of the entry's accounts.
     pub fn document(&self, named: &str, file: &str, accounts: &[&str]) -> Option<&str> {
-        let whole = path::normalize(&path::join(path::dirname(file), named));
-        let found = self.documents.iter().find(|(account, filename)| {
-            *filename == whole
-                || (accounts.contains(&account.as_str())
-                    && filename.rsplit('/').next() == Some(named))
-        });
-        found.map(|(_, filename)| filename.as_str())
+        adzuki_papers::named(&self.documents, named, file, accounts)
     }
 
     /// The years with a transaction, the last first.

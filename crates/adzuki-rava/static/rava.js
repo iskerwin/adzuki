@@ -765,6 +765,28 @@ function expensesRoot() {
   return document.querySelector(".tree").dataset.root;
 }
 
+// the balance at the end of each month to come: as planned, and with the budgets spent too
+function ahead(all) {
+  let d = all[0];
+  const tools = html("div", "tools", html("h2", "", card.dataset.title)), legend = html("div", "legend");
+  const chart = plot((w, h) => {
+    const v = d.points.flatMap((p) => p.cells.map((c) => c.n));
+    const f = frame(w, h, Math.min(0, ...v) * 1.05, Math.max(0, ...v) * 1.05, d.points.map((p, i) => (i ? p.name.slice(2, 7) : p.name.slice(5))));
+    d.columns.forEach((c, k) => f.root.append(svg("path", { d: lineOf(d.points, f, (p) => p.cells[k].n), class: `line ${c.cls}` })));
+    d.columns.forEach((c, k) => d.points.forEach((p, i) => f.root.append(svg("circle", { cx: f.x(i), cy: f.y(p.cells[k].n), r: 4, class: `dot ${c.cls}` }))));
+    targets(f, d.points, (p) => [p.name, d.columns.map((c, k) => [c.cls, c.name, p.cells[k].text])]);
+    return f.root;
+  });
+  const again = () => {
+    legend.replaceChildren(...(d.columns.length > 1 ? d.columns.map((c) => html("span", "", swatch(c.cls), c.name)) : []));
+    chart.again();
+  };
+  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; again(); }));
+  tools.append(legend);
+  card.prepend(tools, chart.box);
+  again();
+}
+
 // a document opens beside the list
 const list = document.querySelector("[data-preview]");
 if (list) {
@@ -788,6 +810,7 @@ if (card?.dataset.draw) {
   drawList(card.dataset.draw);
 } else if (card) {
   const all = [...card.querySelectorAll(".points")].map(read).filter((d) => d.points.length);
-  if (all[0]?.kind === "balance") track(all);
+  if (all[0]?.kind === "forecast") ahead(all);
+  else if (all[0]?.kind === "balance") track(all);
   else if (all.length) start(all);
 }

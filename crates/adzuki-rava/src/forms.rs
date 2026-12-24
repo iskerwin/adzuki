@@ -84,6 +84,7 @@ struct EntryPage<'a> {
     rows: usize,
     place: String,
     editor: String,
+    history: String,
     journal: String,
     /// Each account's balance before the entry and after it.
     context: Vec<(Text, String, String)>,
@@ -116,6 +117,7 @@ pub fn entry(book: &Book, id: EntryId, w: &Words, shell: Shell, ask: &Ask) -> Re
             place: format!("{}:{}", short(book, file), d.meta.line),
             editor: editor_href(book, ask, file, d.meta.line),
             journal: ask.link("/journal/", &[]),
+            history: ask.link("/history/", &[("entry", &id.0.to_string())]),
             context: context
                 .into_iter()
                 .map(|c| {

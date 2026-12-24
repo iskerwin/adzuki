@@ -7,12 +7,15 @@ mod edit;
 mod editor;
 mod forms;
 mod grid;
+mod history;
 mod import;
 mod journal;
 mod links;
 mod lists;
 mod money;
 mod page;
+mod papers;
+mod plan;
 mod queries;
 mod server;
 mod url;
@@ -23,6 +26,7 @@ use std::sync::{Arc, Mutex};
 
 use adzuki_core::Date;
 use adzuki_diag::Lang;
+use adzuki_papers::Cache;
 
 use adzuki_engine::EntryId;
 use serde_json::json;
@@ -40,6 +44,8 @@ pub struct Rava {
     today: Box<dyn Fn() -> Date + Send + Sync>,
     /// What a request that writes has to bring: only a page of this server has it.
     token: String,
+    /// Where the documents' texts are kept.
+    cache: Option<Cache>,
 }
 
 struct Ledger {
@@ -164,7 +170,14 @@ impl Rava {
             lang,
             today: Box::new(today),
             token: token(),
+            cache: Cache::user(),
         }
+    }
+
+    /// Keeps the documents' texts in `dir` instead of the user's cache folder.
+    pub fn with_cache(mut self, dir: &std::path::Path) -> Self {
+        self.cache = Some(Cache::at(dir));
+        self
     }
 
     /// The answer to a GET of `target` (a path and its query).
@@ -263,6 +276,10 @@ impl Rava {
                 "/edit/source" => desk.save_source(&v),
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),
+                "/edit/link" => desk.link_document(&v),
+                "/edit/read" => {
+                    papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
+                }
                 "/edit/ask" => {
                     let answer = ledger.editor.ask(&book, &root, version, lang, &v);
                     answer.ok_or(edit::No::NotThere)
@@ -298,6 +315,7 @@ impl Rava {
         let w = |lang| words::of(lang);
         let lang = self.lang_of(&book, accept_language);
         match path {
+            history::BACKUP => return history::download(&book, (self.today)()),
             "/source" => {
                 let file = url::get(query, "file");
                 return edit::reply(desk(lang).read_source(&file), w(lang));
@@ -325,6 +343,7 @@ impl Rava {
                 .collect(),
             version,
             token: &self.token,
+            cache: self.cache.as_ref(),
         };
         page::render(&book, &place, query, lang, (self.today)(), site)
     }

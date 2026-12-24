@@ -20,7 +20,8 @@ use crate::Response;
 use crate::book::Book;
 use crate::url;
 use crate::words::{self, Words};
-use crate::{account, forms, journal, links, lists, queries};
+use crate::{account, forms, journal, links, lists, plan, queries};
+use crate::{history, papers};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -285,10 +286,12 @@ pub enum Tool {
     Add,
     Editor,
     Import,
+    Plan,
+    History,
 }
 
 impl Tool {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 13] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -300,6 +303,8 @@ impl Tool {
         Self::Add,
         Self::Editor,
         Self::Import,
+        Self::Plan,
+        Self::History,
     ];
 
     fn path(self) -> &'static str {
@@ -315,6 +320,8 @@ impl Tool {
             Self::Add => "/add/",
             Self::Editor => "/editor/",
             Self::Import => "/import/",
+            Self::Plan => "/planning/",
+            Self::History => "/history/",
         }
     }
 
@@ -331,6 +338,8 @@ impl Tool {
             Self::Add => w.add,
             Self::Editor => w.editor,
             Self::Import => w.import,
+            Self::Plan => w.planning,
+            Self::History => w.history,
         }
     }
 }
@@ -530,6 +539,7 @@ pub struct Site<'a> {
     pub others: Vec<(String, String)>,
     /// Changes when the ledger does.
     pub version: usize,
+    pub cache: Option<&'a adzuki_papers::Cache>,
     pub token: &'a str,
 }
 
@@ -603,6 +613,7 @@ pub fn render(
             count: match t {
                 Tool::Errors => book.ledger.errors.len(),
                 Tool::Events => upcoming(book, today),
+                Tool::Plan => plan::due(book, today),
                 _ => 0,
             },
         };
@@ -614,9 +625,11 @@ pub fn render(
     } else {
         &[Tool::Import]
     };
-    let writes = matches!(tool, Some(Tool::Add | Tool::Editor | Tool::Import))
-        || matches!(place, Place::Entry(_));
-    let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options));
+    let writes = matches!(
+        tool,
+        Some(Tool::Add | Tool::Editor | Tool::Import | Tool::Plan)
+    ) || matches!(place, Place::Entry(_));
+    let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options | Tool::History));
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
     if tool.is_some() || writes {
@@ -661,7 +674,7 @@ pub fn render(
             Group {
                 name: w.entries,
                 links: std::iter::once(journal)
-                    .chain(tools(&[Tool::Documents, Tool::Events]))
+                    .chain(tools(&[Tool::Plan, Tool::Documents, Tool::Events]))
                     .chain(tools(imports))
                     .collect(),
             },
@@ -671,7 +684,13 @@ pub fn render(
             },
             Group {
                 name: w.tools,
-                links: tools(&[Tool::Editor, Tool::Query, Tool::Options, Tool::Errors]),
+                links: tools(&[
+                    Tool::Editor,
+                    Tool::Query,
+                    Tool::History,
+                    Tool::Options,
+                    Tool::Errors,
+                ]),
             },
         ],
         path: format!("{}{path}", ask.base),
@@ -702,7 +721,7 @@ pub fn render(
         unread: &book.ledger.unread,
         timed: !whole,
         filtered: by_entry,
-        always: whole,
+        always: whole && tool != Some(Tool::Plan),
         time: ask.time.clone(),
         account: ask.account.clone(),
         filter: ask.filter.clone(),
@@ -773,7 +792,7 @@ pub fn render(
         Place::Entry(id) => forms::entry(book, *id, w, shell, &ask),
         Place::Tool(tool) => match tool {
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
-            Tool::Documents => lists::documents(book, w, shell, status, seen),
+            Tool::Documents => papers::render(book, w, shell, status, seen, query, site.cache),
             Tool::Events => lists::events(w, shell, status, f.as_ref()),
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
@@ -783,6 +802,8 @@ pub fn render(
             Tool::Add => forms::add(book, w, shell, today),
             Tool::Editor => forms::editor(book, w, shell, query),
             Tool::Import => crate::import::render(book, w, shell, &ask, query),
+            Tool::Plan => plan::render(book, w, shell, &ask, lang),
+            Tool::History => history::render(book, w, shell, &ask, query),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")

@@ -156,65 +156,6 @@ pub fn document_href(base: &str, filename: &str) -> String {
     format!("{base}/document/{}", url::query(&[("name", filename)]))
 }
 
-pub fn documents(
-    book: &Book,
-    w: &Words,
-    shell: Shell,
-    status: u16,
-    seen: Option<(&Filtered, &Asked)>,
-) -> Response {
-    let mut rows = Vec::new();
-    if let Some((f, asked)) = seen {
-        let links = Rows::plain(book, w, asked.ask);
-        for d in f.entries.iter().rev() {
-            let Kind::Document {
-                account,
-                filename,
-                tags,
-                links: to,
-            } = &d.kind
-            else {
-                continue;
-            };
-            let name = filename.rsplit('/').next().unwrap_or("");
-            let marks = tags.iter().map(|t| format!("#{t}"));
-            let marks: Vec<String> = marks.chain(to.iter().map(|l| format!("^{l}"))).collect();
-            rows.push(line(
-                filename,
-                vec![
-                    Cell::text(d.date.to_string()),
-                    Cell::link(name, Some(document_href(&asked.ask.base, filename))),
-                    Cell::link(account, links.href(account)),
-                    Cell::text(marks.join(" ")),
-                ],
-            ));
-        }
-    }
-    let grid = Grid {
-        class: "documents",
-        columns: vec![
-            head("date", w.date, false),
-            head("name", w.file, false),
-            head("account", w.account, false),
-            head("marks", w.marks, false),
-        ],
-        rows,
-    };
-    let grids = if grid.rows.is_empty() {
-        Vec::new()
-    } else {
-        vec![(String::new(), grid)]
-    };
-    let page = Tables {
-        w,
-        shell,
-        grids,
-        nothing: w.nothing,
-        to_check: String::new(),
-    };
-    html(status, &page)
-}
-
 pub fn statistics(
     book: &Book,
     w: &Words,

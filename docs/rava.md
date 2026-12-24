@@ -9,7 +9,7 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 |---|---|
 | Rendering | HTML made in Rust (`askama`, templates checked at build time, ledger text always escaped); small plain scripts add to it, and reading works without them. No JavaScript build |
 | Numbers | Rounded and grouped in Rust from exact decimals. A script never reads a number to show it (JavaScript has only floats); a chart may use floats for where things are drawn. Each number's exact value is in the HTML (`data-n`), which is what the oracle reads |
-| Server | `tiny_http`: synchronous, a few threads, like the language server; no async runtime. A visible page asks every three seconds whether the ledger changed. What a page writes, and what the editor asks, are POSTs with a token only this run's pages have and the server's own `Origin` |
+| Server | Its own small HTTP/1.1 (`src/server.rs`): synchronous, a thread for each connection, no async runtime (`tiny_http`, used until M7, could leave one of several connections opened at once waiting for ever). A visible page asks every three seconds whether the ledger changed. What a page writes, and what the editor asks, are POSTs with a token only this run's pages have and the server's own `Origin` |
 | State | One `Db`, read again when a file it was read from changes, when an include would match other files (each request matches the patterns again), or when a documents folder changes; a page is made from an immutable load of it. The editor's language server has a `Db` of its own, so unsaved text never changes a report |
 | Writes | Only `TextEdit`s from the edit API, through `adzuki_engine::write`: refused when a file isn't as it was read; a file is replaced whole or not at all; several are written or none. A GET never writes |
 | Safety | 127.0.0.1 only; a request naming another host is refused, so another site's name can't be pointed at it; a strict content policy (nothing inline, nothing from elsewhere). Writes will also need a same-origin request with a token. Documents: only those the ledger names |
@@ -47,6 +47,9 @@ Each has its own Done-when; together they are M5's.
 | Editor | M5c, done | `adzuki-lsp` |
 | Add entries, an entry's context, its source, upload and move a document | M5c, done | `adzuki-edit` |
 | Import | M5d, done | `adzuki-import` |
+| (none in Fava) Planning | M7a, done (docs/planning.md) | `adzuki-plan` |
+| (none in Fava) Documents: search, the entry each belongs to | M7c, done (docs/planning.md) | `adzuki-papers` |
+| (none in Fava) History, backup | M7b, done (docs/planning.md) | `adzuki-history` |
 | Help | Rava's own, once there is something to explain | |
 | Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b, done | Trees, interval totals, budgets |
 | Export of the entries shown | M5b, done (deviation 41) | The printer |
