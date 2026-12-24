@@ -14,9 +14,9 @@ pattern = 'EntryId|fn locate'
 hash = "0e4f892db4119c07"
 
 [interface.edit]
-version = "0.5.0"
-files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs", "crates/adzuki-edit/src/print.rs"]
-hash = "7743b8e1ce3ca115"
+version = "0.6.0"
+files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/lines.rs", "crates/adzuki-edit/src/format.rs", "crates/adzuki-edit/src/print.rs"]
+hash = "cf7588129847c484"
 
 [interface.diagnostics]
 version = "0.3.0"

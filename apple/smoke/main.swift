@@ -181,4 +181,9 @@ for (what, text) in [
 // against a load it does not hold any more: everything sent
 let again = db.loadLedger(since: nil)
 check("\(again.ledger)" == "\(held.ledger)", "loadLedger(since: nil) after others")
+// an edit named by its text
+let twice = lunch + "\n" + lunch
+check(editLines(text: twice, edit: .replace(old: String(lunch.dropLast()), new: "x", at: 5)) == lunch + "\nx\n", "the copy on its line")
+check(editLines(text: "\n" + twice, edit: .remove(old: String(lunch.dropLast()), at: 1)) == nil, "neither of two that moved")
+check(editLines(text: "银行\n", edit: .renameAccount(from: "A", to: "B")) == "银行\n" && countAccount(text: twice, name: "Assets") == 2, "accounts")
 print("swift smoke: ok (\(result.paths.count) files, \(result.entries) entries; \(ledger.directives.count) loaded)")

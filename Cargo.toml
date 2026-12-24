@@ -4,7 +4,7 @@ members = ["crates/*", "editors/tree-sitter-beancount"]
 exclude = ["editors/zed", "plugins", "oracle/plugins"]
 
 [workspace.package]
-version = "0.6.0-m2"
+version = "0.7.0-m9"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"

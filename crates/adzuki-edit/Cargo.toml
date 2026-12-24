@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 adzuki-core.workspace = true
 adzuki-syntax.workspace = true
+unicode-general-category = "1.1.0"
+unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 proptest = "1.11.0"
