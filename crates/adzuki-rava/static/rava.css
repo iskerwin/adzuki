@@ -2029,3 +2029,85 @@ button:disabled {
 .documents td:first-child {
   white-space: nowrap;
 }
+
+.history {
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+}
+
+.history > .main,
+.history > .versions { grid-column: auto; }
+
+.history .main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.history article {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.history article > p {
+  margin: 0 0 8px;
+}
+
+.history article b {
+  margin-right: 8px;
+  font-weight: 500;
+}
+
+.history .is-added,
+.diff .new { color: var(--good); }
+
+.history .is-deleted,
+.diff .gone { color: var(--bad); }
+
+.history small {
+  color: var(--muted);
+}
+
+.diff {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--second);
+  font: 12px/18px ui-monospace, Menlo, monospace;
+}
+
+.versions > a {
+  display: block;
+  padding: 8px;
+  border-radius: 6px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.versions > a:hover { background: var(--hover); }
+.versions > a[aria-current] { background: var(--pick); }
+
+.versions > a small {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .history { grid-template-columns: minmax(0, 1fr); }
+}
+
+.history .context { margin-bottom: 16px; }
+
+.history .context th + th,
+.history .context td { padding-left: 24px; white-space: nowrap; }
+
+.history .kept {
+  margin-top: 8px;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.history [role="alert"] + .kept { padding-left: 0; }
+
+@media (max-width: 900px) {
+  .history .context th + th,
+  .history .context td { padding-left: 12px; }
+}

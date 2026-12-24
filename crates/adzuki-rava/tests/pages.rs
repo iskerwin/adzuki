@@ -1287,3 +1287,81 @@ fn a_ledger_without_plans_is_told_how() {
     let (_, html) = get(&l.rava(), "/planning/");
     assert!(html.contains("gone.bean") && !html.contains("data-point"));
 }
+
+fn git(l: &Ledger, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&l.0)
+        .args(["-c", "user.name=Ann", "-c", "user.email=ann@example.com"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+}
+
+#[test]
+fn the_history_is_shown_and_a_backup_kept() {
+    let l = Ledger::new("history", TEXT);
+    let r = l.rava();
+    let (status, html) = get(&r, "/history/");
+    assert!(
+        status == 200 && html.contains("in a git repository"),
+        "{html}"
+    );
+    git(&l, &["init", "-q"]);
+    git(&l, &["add", "-A"]);
+    git(&l, &["commit", "-q", "-m", "<b>first"]);
+    l.write("main.bean", &TEXT.replace("2.50 EUR", "3.50 EUR"));
+    let (_, html) = get(&r, "/history/");
+    assert!(
+        html.contains("Not committed yet") && !html.contains("<b>first"),
+        "{html}"
+    );
+    assert_eq!(html.matches("data-change=\"changed\"").count(), 1);
+    assert!(
+        html.contains("<span class=\"gone\">-   Expenses:Food  2.50 EUR"),
+        "{html}"
+    );
+    let food = html.split("data-balance=\"Expenses:Food\"").nth(1).unwrap();
+    let n: Vec<&str> = (food.split("data-n=\"").skip(1).take(2))
+        .map(|x| x.split('"').next().unwrap())
+        .collect();
+    assert_eq!(n, ["14.845", "15.845"]);
+    git(&l, &["commit", "-qam", "second"]);
+    // nothing open: the last commit; then the first, which has nothing before it
+    let (_, html) = get(&r, "/history/");
+    assert!(html.contains("<h2>second</h2>"), "{html}");
+    let first = html
+        .split("commit=")
+        .last()
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let (status, html) = get(&r, &format!("/history/?commit={first}"));
+    assert!(
+        status == 200 && !html.contains("data-change=\"changed\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("data-change=\"added\"").count(), 7);
+    let (_, html) = get(&r, &format!("/history/?before={first}"));
+    assert_eq!(html.matches("data-change=").count(), 1);
+    for wrong in ["--all", "nothing", "HEAD;x"] {
+        assert_eq!(get(&r, &format!("/history/?commit={wrong}")).0, 400);
+    }
+
+    let (id, _) = entry_of(&r, "3.50 EUR");
+    let (_, html) = get(&r, &format!("/history/?entry={id}"));
+    let steps: Vec<&str> = (html.split("data-step=\"").skip(1))
+        .map(|x| x.split('"').next().unwrap())
+        .collect();
+    assert_eq!(steps, ["changed", "added"]);
+
+    let zip = r.respond("/backup.zip", "");
+    assert_eq!((zip.status, zip.content_type), (200, "application/zip"));
+    assert!(
+        zip.body.starts_with(b"PK") && zip.disposition.unwrap().contains("main-2021-06-15.zip")
+    );
+}

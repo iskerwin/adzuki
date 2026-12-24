@@ -18,6 +18,7 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::history;
 use crate::url;
 use crate::words::{self, Words};
 use crate::{account, forms, journal, links, lists, plan, queries};
@@ -286,10 +287,11 @@ pub enum Tool {
     Editor,
     Import,
     Plan,
+    History,
 }
 
 impl Tool {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -302,6 +304,7 @@ impl Tool {
         Self::Editor,
         Self::Import,
         Self::Plan,
+        Self::History,
     ];
 
     fn path(self) -> &'static str {
@@ -318,6 +321,7 @@ impl Tool {
             Self::Editor => "/editor/",
             Self::Import => "/import/",
             Self::Plan => "/planning/",
+            Self::History => "/history/",
         }
     }
 
@@ -335,6 +339,7 @@ impl Tool {
             Self::Editor => w.editor,
             Self::Import => w.import,
             Self::Plan => w.planning,
+            Self::History => w.history,
         }
     }
 }
@@ -623,7 +628,7 @@ pub fn render(
         tool,
         Some(Tool::Add | Tool::Editor | Tool::Import | Tool::Plan)
     ) || matches!(place, Place::Entry(_));
-    let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options));
+    let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options | Tool::History));
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
     if tool.is_some() || writes {
@@ -678,7 +683,13 @@ pub fn render(
             },
             Group {
                 name: w.tools,
-                links: tools(&[Tool::Editor, Tool::Query, Tool::Options, Tool::Errors]),
+                links: tools(&[
+                    Tool::Editor,
+                    Tool::Query,
+                    Tool::History,
+                    Tool::Options,
+                    Tool::Errors,
+                ]),
             },
         ],
         path: format!("{}{path}", ask.base),
@@ -791,6 +802,7 @@ pub fn render(
             Tool::Editor => forms::editor(book, w, shell, query),
             Tool::Import => crate::import::render(book, w, shell, &ask, query),
             Tool::Plan => plan::render(book, w, shell, &ask, lang),
+            Tool::History => history::render(book, w, shell, &ask, query),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")

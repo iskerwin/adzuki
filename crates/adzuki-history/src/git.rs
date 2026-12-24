@@ -127,6 +127,24 @@ impl Repo {
         rest.strip_prefix('/').filter(|r| !r.is_empty())
     }
 
+    /// One commit, by its id.
+    pub fn log_one(&self, id: &str) -> Result<Commit, String> {
+        let format = "--format=%aN%x02%as%x02%s";
+        let out = text(
+            &self.top,
+            &["log", "--no-walk", "--no-color", "--no-patch", format, id],
+        )?;
+        let mut f = out.trim_end_matches('\n').splitn(3, '\u{2}');
+        let mut next = || f.next().unwrap_or("").to_owned();
+        Ok(Commit {
+            id: id.to_owned(),
+            author: next(),
+            date: next(),
+            subject: next(),
+            files: self.changed(id)?,
+        })
+    }
+
     /// Every file the commit changed against its first parent.
     pub fn changed(&self, commit: &str) -> Result<Vec<String>, String> {
         let args = [

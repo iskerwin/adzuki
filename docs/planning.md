@@ -109,3 +109,5 @@ distance, at least three times, still going on and not covered by a plan, and pr
   `oracle/history_diff.py`: on random fictional repositories, 200 in CI, the balances that differ equal the difference of
   Beancount's balances of the two checkouts; entries, their histories through moves and renamed files, and blame are what
   the generator did; nothing in `.git` changes; a backup unpacked loads to the same dump.
+- 2026-12-24: Rava's History page (`crates/adzuki-rava/src/history.rs`): what isn't committed yet, each commit's entries
+  and balances, a commit against now, one entry's changes (from its own page), and the backup as a download.

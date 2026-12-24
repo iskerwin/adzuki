@@ -7,6 +7,7 @@ mod edit;
 mod editor;
 mod forms;
 mod grid;
+mod history;
 mod import;
 mod journal;
 mod links;
@@ -299,6 +300,7 @@ impl Rava {
         let w = |lang| words::of(lang);
         let lang = self.lang_of(&book, accept_language);
         match path {
+            history::BACKUP => return history::download(&book, (self.today)()),
             "/source" => {
                 let file = url::get(query, "file");
                 return edit::reply(desk(lang).read_source(&file), w(lang));
