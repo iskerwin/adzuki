@@ -18,10 +18,10 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
-use crate::history;
 use crate::url;
 use crate::words::{self, Words};
 use crate::{account, forms, journal, links, lists, plan, queries};
+use crate::{history, papers};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -539,6 +539,7 @@ pub struct Site<'a> {
     pub others: Vec<(String, String)>,
     /// Changes when the ledger does.
     pub version: usize,
+    pub cache: Option<&'a adzuki_papers::Cache>,
     pub token: &'a str,
 }
 
@@ -791,7 +792,7 @@ pub fn render(
         Place::Entry(id) => forms::entry(book, *id, w, shell, &ask),
         Place::Tool(tool) => match tool {
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
-            Tool::Documents => lists::documents(book, w, shell, status, seen),
+            Tool::Documents => papers::render(book, w, shell, status, seen, query, site.cache),
             Tool::Events => lists::events(w, shell, status, f.as_ref()),
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),

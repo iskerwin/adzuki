@@ -40,6 +40,23 @@ adzuki backup LEDGER [--output FILE.zip]     # every file it reads, its document
 - `backup` reads the zip back and compares every byte before it says it is done. It holds the files as they are, not the
   git history, and isn't encrypted. Status 1: something the ledger names is missing, and named.
 
+## Documents
+
+```sh
+adzuki documents text FILE              # a PDF's own text, or what is recognized in a scan or a picture
+adzuki documents search LEDGER WORDS    # the documents that have all the words
+adzuki documents match LEDGER [FILE]    # the entry each is linked to, or those its text fits best
+adzuki documents clear                  # forget every text read
+```
+
+- Read on this machine, by poppler (`pdftotext`, `pdftoppm`) and `tesseract` with the languages it has of Chinese and
+  English; HEIC pictures through macOS's `sips`. The first 10 pages of a scan. Nothing is sent anywhere.
+- The texts are kept in the user's cache folder (`~/Library/Caches/adzuki/text`, `$XDG_CACHE_HOME`, or `$ADZUKI_CACHE`),
+  readable by the user only; one whose file is gone is taken out when Rava next reads. The ledger's folder gets nothing.
+- An entry fits when it has an amount of the text and either a day near one there (3 days before to 10 after) or its
+  whole payee. A line that says it is the total counts more than an item's. Several that fit equally are all offered.
+- Nothing is linked unasked: Rava's button adds `document: "NAME"` to the entry, as attaching a file does.
+
 ## Plans in the ledger
 
 ```beancount
@@ -112,3 +129,6 @@ distance, at least three times, still going on and not covered by a plan, and pr
   the generator did; nothing in `.git` changes; a backup unpacked loads to the same dump.
 - 2026-12-24: Rava's History page (`crates/adzuki-rava/src/history.rs`): what isn't committed yet, each commit's entries
   and balances, a commit against now, one entry's changes (from its own page), and the backup as a download.
+- 2026-12-24: `adzuki documents text|search|match|clear` (`crates/adzuki-papers`) and Rava's Documents page: search, and
+  the entry each belongs to, linked with a click. `oracle/documents_match.py`: on ledgers with fictional receipts, PDF
+  files and pictures of them, 40 in CI, the entry found is the receipt's own, and none for a receipt of nothing there.

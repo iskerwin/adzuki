@@ -106,6 +106,9 @@ jobs:
           uv run plan_diff.py ../target/release/adzuki 1000
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
           uv run history_diff.py ../target/release/adzuki 200
+          # the entry found for each fictional receipt, a PDF or a picture of one, is its own
+          sudo apt-get install -y poppler-utils tesseract-ocr >/dev/null
+          uv run documents_match.py ../target/release/adzuki 40
           # adzuki reconcile's ledger side is the balance Beancount checks an assertion against
           uv run reconcile_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/*.beancount --pairs 60
           # hover and inlay balances equal the reports on the corpus and the generated cases too

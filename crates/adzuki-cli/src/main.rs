@@ -1,6 +1,7 @@
 mod add;
 mod check;
 mod doctor;
+mod documents;
 mod dump;
 mod history;
 mod import;
@@ -118,6 +119,9 @@ enum Command {
     /// How the ledger came to be, read from the git repository it is in (docs/planning.md).
     #[command(subcommand)]
     History(history::History),
+    /// What the ledger's documents say: their text, searched, and the entry each belongs to (docs/planning.md).
+    #[command(subcommand)]
+    Documents(documents::Documents),
     /// The ledger in one zip file: every file it reads, its documents and its import configuration.
     Backup(history::Backup),
     /// Fetch the prices the ledger's commodities need, from the sources their `price` metadata names.
@@ -186,6 +190,7 @@ fn main() -> ExitCode {
         },
         Command::Doctor(d) => doctor::run(d),
         Command::Plan(p) => plan::run(p),
+        Command::Documents(d) => documents::run(d),
         Command::History(h) => history::run(h),
         Command::Backup(b) => history::backup(&b),
         Command::Price(a) => price::run(a),

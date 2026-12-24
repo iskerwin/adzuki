@@ -19,6 +19,7 @@ dependencies = [
  "adzuki-history",
  "adzuki-import",
  "adzuki-lsp",
+ "adzuki-papers",
  "adzuki-plan",
  "adzuki-price",
  "adzuki-query",
@@ -134,6 +135,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "adzuki-papers"
+version = "0.6.0-m2"
+dependencies = [
+ "adzuki-core",
+ "regex",
+]
+
+[[package]]
 name = "adzuki-plan"
 version = "0.6.0-m2"
 dependencies = [
@@ -178,6 +187,7 @@ dependencies = [
  "adzuki-history",
  "adzuki-import",
  "adzuki-lsp",
+ "adzuki-papers",
  "adzuki-plan",
  "adzuki-query",
  "adzuki-report",

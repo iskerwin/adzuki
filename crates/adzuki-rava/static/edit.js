@@ -608,3 +608,26 @@ if (review) {
   review.addEventListener("input", () => said.replaceChildren());
   count();
 }
+
+// ── what the documents say ──
+
+const find = document.querySelector(".find");
+if (find) {
+  const told = find.querySelector(".said"), reader = find.querySelector(".read");
+  const fail = (r) => { told.classList.add("bad"); told.textContent = r.error; };
+  reader?.addEventListener("click", once(async () => {
+    reader.disabled = true;
+    for (;;) {
+      const r = await send("/edit/read", {});
+      if (r.status !== 200) { reader.disabled = false; return fail(r); }
+      if (!r.left) return location.reload();
+      told.textContent = `${reader.dataset.reading} ${r.left}`;
+    }
+  }));
+  for (const b of document.querySelectorAll(".belongs .link")) {
+    b.addEventListener("click", once(async () => {
+      const r = await send("/edit/link", { file: b.closest("tr").dataset.name, id: b.dataset.id, was: b.dataset.was });
+      if (r.status === 200) location.reload(); else fail(r);
+    }));
+  }
+}

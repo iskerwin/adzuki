@@ -1365,3 +1365,71 @@ fn the_history_is_shown_and_a_backup_kept() {
         zip.body.starts_with(b"PK") && zip.disposition.unwrap().contains("main-2021-06-15.zip")
     );
 }
+
+#[test]
+fn documents_are_searched_and_linked() {
+    let l = Ledger::new(
+        "paper-text",
+        "option \"documents\" \"papers\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n\
+         2021-03-05 * \"Corner Cafe\" \"lunch\"\n  Expenses:Food  12.50 EUR\n  Assets:Bank\n\
+         2021-03-06 * \"Other\" \"\"\n  Expenses:Food  9.00 EUR\n  Assets:Bank\n",
+    );
+    let folder = l.0.join("papers/Assets/Bank");
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write(
+        "2021-03-20 a.txt",
+        "CORNER CAFE\n2021-03-05\n<b>soup</b> 12.50\nTotal 12.50\n",
+    );
+    write("2021-03-21 b.txt", "Something else\nTotal 77.00\n");
+    let r = l.rava().with_cache(&l.0.join("cache"));
+    let (_, html) = get(&r, "/documents/");
+    // opening the page reads nothing
+    assert!(
+        html.contains("Read text (2)") && !l.0.join("cache").exists(),
+        "{html}"
+    );
+    let (status, done) = post(&r, "/edit/read", &json!({}));
+    assert_eq!((status, &done["left"]), (200, &json!(0)));
+    let (_, html) = get(&r, "/documents/");
+    assert!(!html.contains("Read text"));
+    assert_eq!(html.matches("data-was=").count(), 1);
+    assert!(html.contains("2021-03-05 Corner Cafe</a>"), "{html}");
+    let (_, found) = get(&r, "/documents/?text=soup+corner");
+    assert_eq!(found.matches("<tr data-name=").count(), 1);
+    assert!(
+        found.contains("soup") && !found.contains("<b>soup"),
+        "{found}"
+    );
+    assert!(
+        get(&r, "/documents/?text=tea")
+            .1
+            .contains("No document has it")
+    );
+
+    let part = |name: &str| {
+        let rest = html.split("class=\"link\"").nth(1).unwrap();
+        let rest = rest.split(&format!("{name}=\"")).nth(1).unwrap();
+        rest.split('"').next().unwrap().to_owned()
+    };
+    let file = folder
+        .join("2021-03-20 a.txt")
+        .to_string_lossy()
+        .into_owned();
+    let ask = |file: &str, was: &str| json!({"file": file, "id": part("data-id"), "was": was});
+    let main = real(&l, "main.bean");
+    assert_eq!(
+        post(&r, "/edit/link", &ask(&main, &part("data-was"))).0,
+        404
+    );
+    assert_eq!(post(&r, "/edit/link", &ask(&file, "other")).0, 409);
+    let (status, done) = post(&r, "/edit/link", &ask(&file, &part("data-was")));
+    assert_eq!(status, 200, "{done}");
+    let text = std::fs::read_to_string(&main).unwrap();
+    assert!(
+        text.contains("\"lunch\"\n  document: \"2021-03-20 a.txt\"\n"),
+        "{text}"
+    );
+    let (_, html) = get(&r, "/documents/");
+    assert!(!html.contains("data-was=") && html.contains("2021-03-05 Corner Cafe</a>"));
+}

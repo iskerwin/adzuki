@@ -2111,3 +2111,41 @@ button:disabled {
   .history .context th + th,
   .history .context td { padding-left: 12px; }
 }
+
+.find input { width: min(280px, 100%); }
+.find .said.bad { color: var(--bad); }
+.documents small { color: var(--muted); }
+.belongs > div { padding: 2px 0; }
+.belongs .link {
+  height: auto;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .documents thead { display: none; }
+
+  .documents tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .documents tbody td {
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .documents tbody td:nth-child(2),
+  .documents tbody td:nth-child(3),
+  .documents tbody td:nth-child(5) { grid-column: 1 / -1; }
+
+  .documents tbody td:nth-child(4) { grid-area: 1 / 2; }
+}
