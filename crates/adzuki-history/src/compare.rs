@@ -124,12 +124,20 @@ struct Look<'a> {
 
 impl<'a> Look<'a> {
     fn new(e: &'a Entry) -> Self {
-        let mut head = e.head().split_whitespace().skip(2);
-        let txn = e.kind == "Transaction";
-        let title: Vec<&str> = head
-            .by_ref()
-            .take(if txn { usize::MAX } else { 1 })
-            .collect();
+        let mut head = values(e.head()).into_iter().skip(2);
+        let words = match e.kind {
+            "Transaction" => usize::MAX,
+            // `custom "budget" Expenses:Food`: its type says too little
+            "Custom" => 2,
+            _ => 1,
+        };
+        let title: Vec<&str> = head.by_ref().take(words).collect();
+        let title: Vec<&str> = if e.kind == "Transaction" {
+            // its strings are compared word by word
+            title.into_iter().flat_map(str::split_whitespace).collect()
+        } else {
+            title
+        };
         let below = e.text.lines().skip(1).flat_map(str::split_whitespace);
         Self {
             kind: e.kind,
@@ -159,6 +167,24 @@ impl<'a> Look<'a> {
         let same = [day == 100, title_same, body_same];
         (same.iter().filter(|s| **s).count() >= 2).then_some(day + title + body)
     }
+}
+
+/// A line's words, each string whole.
+fn values(line: &str) -> Vec<&str> {
+    let (mut out, mut start, mut inside, mut escaped) = (Vec::new(), None, false, false);
+    for (i, c) in line.char_indices() {
+        if c.is_whitespace() && !inside {
+            out.extend(start.take().map(|s| &line[s..i]));
+            continue;
+        }
+        start = start.or(Some(i));
+        if c == '"' && !escaped {
+            inside = !inside;
+        }
+        escaped = inside && c == '\\' && !escaped;
+    }
+    out.extend(start.map(|s| &line[s..]));
+    out
 }
 
 /// How often each word is there.
@@ -347,4 +373,61 @@ pub fn lines<'a>(before: &'a str, after: &'a str) -> Vec<(char, &'a str)> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each change's first lines, `before > after`.
+    fn told(before: &str, after: &str) -> Vec<String> {
+        let head = |e: &Option<Entry>| e.as_ref().map_or(String::new(), |e| e.head().to_owned());
+        (changes(&[("a", before)], &[("a", after)]).iter())
+            .map(|c| format!("{} > {}", head(&c.before), head(&c.after)))
+            .collect()
+    }
+
+    fn txn(date: &str, title: &str, account: &str, n: &str) -> String {
+        format!("{date} * {title}\n  {account}  {n} USD\n  Assets:Cash\n")
+    }
+
+    #[test]
+    fn like_entries_are_not_taken_for_one_another() {
+        let coffee = |d| txn(d, "\"Bean Bar\" \"Coffee\"", "Expenses:Food", "4");
+        let other = txn("2026-01-05", "\"Taxi\" \"Home\"", "Expenses:Travel", "20");
+        // another shop on the same day
+        assert_eq!(told(&coffee("2026-01-05"), &other).len(), 2);
+        // the same shop on another day, for another amount
+        let later = coffee("2026-01-09").replace("4 USD", "6 USD");
+        assert_eq!(told(&coffee("2026-01-05"), &later).len(), 2);
+        // one deleted among several alike
+        let days = ["2026-01-05", "2026-01-06", "2026-01-07"].map(coffee);
+        let left = [&*days[0], &days[2]].concat();
+        assert_eq!(
+            told(&days.concat(), &left),
+            ["2026-01-06 * \"Bean Bar\" \"Coffee\" > "]
+        );
+        // a day, a narration or an amount corrected
+        let was = coffee("2026-01-05");
+        for (from, to) in [
+            ("01-05", "01-04"),
+            ("Coffee", "Coffee and cake"),
+            ("4 USD", "5 USD"),
+        ] {
+            assert_eq!(told(&was, &was.replace(from, to)).len(), 1, "{to}");
+        }
+    }
+
+    #[test]
+    fn a_directive_is_known_by_what_it_is_about() {
+        let food = "2026-01-01 custom \"budget\" Expenses:Food \"monthly\" 400 USD\n";
+        let travel = food.replace("Food", "Travel");
+        assert_eq!(told(food, &travel).len(), 2);
+        assert_eq!(told(food, &food.replace("400", "450")).len(), 1);
+        let goal = "2026-01-01 custom \"goal\" \"Trip one\" Assets:Bank 500 USD\n";
+        assert_eq!(told(goal, &goal.replace("one", "two")).len(), 2);
+        let price = "2026-01-01 price EUR 1.1 USD\n";
+        assert_eq!(told(price, &price.replace("EUR", "GBP")).len(), 2);
+        assert_eq!(told(price, &price.replace("1.1", "1.2")).len(), 1);
+    }
 }

@@ -34,7 +34,8 @@ adzuki backup LEDGER [--output FILE.zip]     # every file it reads, its document
 
 - An entry that only moved, to another file too, or was only formatted anew, isn't changed.
 - One entry gone and one new are one entry changed when two of these agree: the day; the title (payee, narration, tags;
-  or the account); the rest.
+  or what another directive is about: its account, its currency, a `custom`'s type and first value); the rest.
+- Two entries written exactly alike can't be told apart: the second one's commit shows in the first one's history too.
 - Merges are followed along the first parent: what a branch brought is the merge's change.
 - `backup` reads the zip back and compares every byte before it says it is done. It holds the files as they are, not the
   git history, and isn't encrypted. Status 1: something the ledger names is missing, and named.
