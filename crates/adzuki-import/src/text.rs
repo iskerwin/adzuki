@@ -113,16 +113,6 @@ fn gb(bytes: &[u8], gbk: bool) -> Result<String, String> {
     Ok(out)
 }
 
-/// Python's `str.isspace` for one character: Unicode's white space and the four separators `\x1c`–`\x1f`.
-pub fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
-}
-
-/// Python's `str.strip()`.
-pub fn strip(s: &str) -> &str {
-    s.trim_matches(is_space)
-}
-
 /// The rows Python's `csv.reader(lines, delimiter=…, quotechar=…)` gives for these lines (each ending in `\n` but
 /// perhaps the last): a quoted field may hold newlines and doubled quotes, a quote inside an unquoted field is kept,
 /// text after a closing quote joins the field, an empty line is an empty row.

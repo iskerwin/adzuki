@@ -177,3 +177,5 @@ SELECT 1 WHERE 1.5 <= 'x'
 SELECT 1 WHERE 1.5 >= 'x'
 SELECT 1 WHERE 1.5 < 'x'
 SELECT 1 WHERE 1.5 > 'x'
+SELECT decimal('1__0'), decimal('_1_'), decimal('１４.５'), decimal('٣'), decimal('1 0'), decimal('¹') LIMIT 1
+SELECT parse_date('２０２４0105', '%Y%m%d'), parse_date('20240101000059', '%Y%m%d%H%M%S') LIMIT 1

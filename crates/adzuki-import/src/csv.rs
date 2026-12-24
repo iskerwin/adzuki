@@ -9,7 +9,8 @@ use adzuki_core::data::{Amount, Directive, Kind, Meta, Posting};
 use adzuki_core::{Date, Decimal, FileId, Span};
 
 use crate::config::{AmountColumn, Importer, Name, Order, TextColumn};
-use crate::text::{decode, rows, strip};
+use crate::text::{decode, rows};
+use adzuki_core::pystr::strip;
 
 /// A synthesized entry has no place in a source file.
 fn nowhere() -> Span {

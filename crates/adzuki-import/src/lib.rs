@@ -179,7 +179,7 @@ pub fn print(extracted: &[Extracted]) -> String {
                 text = text
                     .split_inclusive('\n')
                     .map(|l| {
-                        if text::strip(l).is_empty() {
+                        if adzuki_core::pystr::strip(l).is_empty() {
                             l.to_owned()
                         } else {
                             format!("; {l}")
