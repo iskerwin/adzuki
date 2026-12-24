@@ -5,6 +5,7 @@ mod dump;
 mod import;
 mod lint;
 mod output;
+mod plan;
 mod price;
 mod query;
 mod reconcile;
@@ -110,6 +111,9 @@ enum Command {
     /// Explain a ledger: an entry's balances, linked entries, missing opens, options, a formatting round trip.
     #[command(subcommand)]
     Doctor(doctor::Doctor),
+    /// What is still to come: recurring transactions, forecasts and goals (docs/planning.md).
+    #[command(subcommand)]
+    Plan(plan::Plan),
     /// Fetch the prices the ledger's commodities need, from the sources their `price` metadata names.
     Price(price::Args),
     /// Statements to entries, with the ledger's duplicates marked.
@@ -175,6 +179,7 @@ fn main() -> ExitCode {
             }
         },
         Command::Doctor(d) => doctor::run(d),
+        Command::Plan(p) => plan::run(p),
         Command::Price(a) => price::run(a),
         Command::Import(a) => import::run(a),
         Command::Reconcile(a) => reconcile::run(a),

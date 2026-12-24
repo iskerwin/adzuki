@@ -1,0 +1,86 @@
+# Planning, history and documents (M7)
+
+What a ledger can't say in Beancount's own directives: what is still to come, how it came to be, and what its documents say.
+
+## Decisions
+
+| | Decision |
+|---|---|
+| Where plans live | In the ledger, as `custom` directives: valid Beancount, read by `bean-check` and Fava without an error, with no effect on any balance. No `.adzuki` syntax is added |
+| What is planned stays out of the load | Occurrences and forecasts are made beside the loaded entries, never among them: every report, dump and Beancount or Fava comparison is what it was |
+| Mistakes in a plan | Told by the plan commands and Rava's page, not by `adzuki check`, whose errors are `bean-check`'s |
+| Writing | An occurrence becomes a transaction only when asked (`--write`, or accepted in Rava), through the edit API and `adzuki_engine::write` |
+| Today | Always given to the library; the command takes the local date, or `--today` |
+| History | Read from the ledger's own git repository with the `git` command, read-only. adzuki never commits or pushes |
+
+## Steps
+
+| Step | Scope | Done when |
+|---|---|---|
+| **M7a** | `adzuki plan`: recurring transactions, what is due, subscriptions found in the past, forecasts with budgets, goals; Rava's Planning page | A ledger loads the same with its plans as without, in Beancount and adzuki; due dates equal an independent Python implementation's on random rules; an occurrence written is not due again |
+| **M7b** | `adzuki history`: an entry's history, who wrote each entry last, what changed between two commits in entries and balances; `adzuki backup` | The balance changes between two commits equal the difference of Beancount's balances of the two checkouts, on random fictional repositories; a backup unpacked loads to the same dump |
+| **M7c** | Text of documents, searched, and used to suggest the entry a document belongs to | Suggestions on fictional receipts name the right entry; text is kept only in the user's cache folder |
+
+## Plans in the ledger
+
+```beancount
+2026-01-31 custom "recurring" "Rent" "monthly" Assets:Checking -1200.00 USD Expenses:Rent
+  payee: "Landlord"
+  until: 2027-12-31
+2026-06-30 custom "recurring-skip" "Rent"
+2026-01-01 custom "goal" "Holiday" Assets:Savings 5000.00 USD 2027-06-01
+```
+
+**`recurring` NAME INTERVAL ACCOUNT [AMOUNT] ACCOUNT [AMOUNT] …** Its date is the first occurrence. INTERVAL is `daily`,
+`weekly`, `monthly`, `quarterly` or `yearly`, as a budget's. At most one account goes without an amount and takes the
+rest; without one, the amounts sum to zero. Metadata, all optional:
+
+| Key | |
+|---|---|
+| `payee` | The transaction's payee; NAME is its narration |
+| `every` | Every so many intervals: `every: 2` with `"weekly"` is fortnightly |
+| `until` | The last day it can fall on |
+| `varies` | `TRUE` when the amount is only an estimate, as for electricity: what is written has the flag `!` |
+
+- The n-th occurrence is counted from the first, not from the one before: monthly from January 31 is February 28, March 31.
+- A later directive with the same NAME replaces the earlier from its own date on: a rent that goes up.
+- `recurring-skip` NAME: the occurrence of its date doesn't happen.
+
+**`goal` NAME ACCOUNT AMOUNT DATE** The account and its subaccounts should hold AMOUNT by DATE; for a debt, a liability
+account and `0.00 USD`. A root alone goes as a string,
+`"Assets"`, as it isn't an account in Beancount's syntax. Progress is measured from the balance at the directive's date.
+
+Budgets stay Fava's `custom "budget"` (docs/reports.md).
+
+## What is due
+
+An occurrence is one of:
+
+- **recorded**: a transaction carries `recurring: NAME` and `recurring-date: DATE`, which `--write` gives it. Its own date
+  may be moved freely;
+- **matched**: a transaction not marked, near its date (7 days; 3 for weekly; the same day for daily), with a posting for
+  each of the plan's, of the same account, currency and amount. When the amount varies, the payee must be the same instead
+  (without one, the narration). One transaction answers for one occurrence, the nearest first;
+- **due**: neither, its date today or before;
+- **coming**: neither, after today.
+
+## Forecast
+
+Asset and liability balances in units, from today's to the end of each month asked for: today's balance, the due
+occurrences as if they happened today, the ledger's own later transactions, and the coming occurrences. Prices don't move.
+
+Budgets are spending no account is named for, so they lower the total only, not an account: for each month, what the
+topmost budgeted expense account and its subaccounts allow, less what the ledger and the plans already spend there, never
+below zero. A rent both planned and budgeted is counted once.
+
+## Subscriptions
+
+`adzuki plan suggest` looks for transactions with the same payee (or narration), accounts and currencies at a regular
+distance, at least three times, still going on and not covered by a plan, and prints the directive to paste.
+
+## Progress
+
+- 2026-12-24: `adzuki plan list|due|forecast|goals|suggest` (`crates/adzuki-plan`). `oracle/plan_diff.py`: on 1000 random
+  fictional ledgers, in CI, Beancount loads each without an error and its other entries the same with the plans as
+  without; the days, their states, the forecasts (balances from Beancount, budgets from Fava) and the goals equal an
+  independent Python reading; what `due --write` writes is without errors, and nothing is due after it.

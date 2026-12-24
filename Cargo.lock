@@ -18,6 +18,7 @@ dependencies = [
  "adzuki-engine",
  "adzuki-import",
  "adzuki-lsp",
+ "adzuki-plan",
  "adzuki-price",
  "adzuki-query",
  "adzuki-rava",
@@ -116,6 +117,16 @@ dependencies = [
  "lsp-types",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "adzuki-plan"
+version = "0.6.0-m2"
+dependencies = [
+ "adzuki-core",
+ "adzuki-edit",
+ "adzuki-engine",
+ "adzuki-report",
 ]
 
 [[package]]

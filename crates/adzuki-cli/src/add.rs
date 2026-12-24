@@ -24,7 +24,7 @@ pub struct Args {
     pub style: Style,
 }
 
-fn date(s: &str) -> Option<Date> {
+pub(crate) fn date(s: &str) -> Option<Date> {
     let (y, m, d) = adzuki_syntax::parse_date(s)?;
     Some(Date {
         year: u16::try_from(y).ok()?,
@@ -70,7 +70,7 @@ pub fn run(a: Args) -> ExitCode {
 }
 
 /// Today's date where the user is.
-fn today() -> Date {
+pub(crate) fn today() -> Date {
     let d = jiff::ZonedDateTime::now().date();
     Date {
         year: d.year() as u16,

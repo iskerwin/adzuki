@@ -84,7 +84,7 @@ Hard to change later, so settled and versioned in M2 before the tools are built 
 | **M3** | Editor: `adzuki lsp`, tree-sitter grammar, VS Code / Zed / Neovim extensions, on M2's diagnostics and edit API | Daily use on the real ledger; every diagnostic and fix of M2 reachable in the editor; completions under 20 ms |
 | **M6** | `adzuki import` (CSV, OFX, QIF first, then camt.053 and PDF, all in this milestone), rules, duplicate detection, review before writing; reconcile; `adzuki price` | Replaces the importers and price fetching used today on the real ledger |
 | **M5** ([rava.md](rava.md)) | Rava, assembled from what exists: report pages on M4, the source editor on the language server, quick entry on M2's edit API | Every page Fava has shows Fava's numbers for the same ledger; the real ledger's pages render in under 100 ms |
-| **M7** | Planning, documents, history | Planned in detail once M5 is done |
+| **M7** | Planning, history, documents: steps M7a to M7c in `docs/planning.md` | Each step's own |
 | **M8** | WASM plugins, HTTP API, terminal app, agent/MCP, WASM, interop (with export to plain Beancount), natural-language entry | Planned in detail once M7 is done |
 | **M9b** | Ledger X edits through the core: its incremental engine and edit API, through UniFFI | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger under 100 ms on iPhone; under 5 MB per architecture |
 
