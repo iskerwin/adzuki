@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// Files larger than this aren't read.
@@ -178,7 +179,9 @@ pub(crate) fn text(path: &str, scratch: &Path) -> Result<Text, Failed> {
         Kind::Pdf => pdf(path)?,
         Kind::Picture => (By::Seen, see(path, None)?),
         Kind::Heic => {
-            let to = scratch.join(format!("picture-{}.png", std::process::id()));
+            static NTH: AtomicUsize = AtomicUsize::new(0);
+            let n = NTH.fetch_add(1, Ordering::Relaxed);
+            let to = scratch.join(format!("picture-{}-{n}.png", std::process::id()));
             let name = to.to_string_lossy().into_owned();
             let done = run("sips", &["-s", "format", "png", path, "--out", &name], None);
             let seen = match done {

@@ -615,12 +615,21 @@ const find = document.querySelector(".find");
 if (find) {
   const told = find.querySelector(".said"), reader = find.querySelector(".read");
   const fail = (r) => { told.classList.add("bad"); told.textContent = r.error; };
+  const why = sessionStorage.getItem("unread");
+  sessionStorage.removeItem("unread");
+  if (why && reader) fail({ error: why });
   reader?.addEventListener("click", once(async () => {
     reader.disabled = true;
-    for (;;) {
-      const r = await send("/edit/read", {});
+    let missing = "";
+    for (let from = 0; ;) {
+      const r = await send("/edit/read", { from });
       if (r.status !== 200) { reader.disabled = false; return fail(r); }
-      if (!r.left) return location.reload();
+      from = r.next;
+      missing ||= r.missing ?? "";
+      if (!r.left) {
+        sessionStorage.setItem("unread", missing);
+        return location.reload();
+      }
       told.textContent = `${reader.dataset.reading} ${r.left}`;
     }
   }));

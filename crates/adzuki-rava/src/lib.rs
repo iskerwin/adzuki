@@ -277,7 +277,9 @@ impl Rava {
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),
                 "/edit/link" => desk.link_document(&v),
-                "/edit/read" => papers::read(&book, self.cache.as_ref()).map_err(edit::No::Wrong),
+                "/edit/read" => {
+                    papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
+                }
                 "/edit/ask" => {
                     let answer = ledger.editor.ask(&book, &root, version, lang, &v);
                     answer.ok_or(edit::No::NotThere)

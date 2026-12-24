@@ -1433,3 +1433,48 @@ fn documents_are_searched_and_linked() {
     let (_, html) = get(&r, "/documents/");
     assert!(!html.contains("data-was=") && html.contains("2021-03-05 Corner Cafe</a>"));
 }
+
+#[test]
+fn a_document_of_another_account_is_linked_by_its_path() {
+    let l = Ledger::new(
+        "paper-elsewhere",
+        "option \"documents\" \"papers\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Assets:Card\n\
+         2021-01-01 open Expenses:Food\n\
+         2021-03-05 * \"Corner Cafe\" \"lunch\"\n  Expenses:Food  12.50 EUR\n  Assets:Bank\n",
+    );
+    let name = "2021-03-05 a.txt";
+    for (account, text) in [
+        ("Bank", "Nothing of it"),
+        ("Card", "Corner Cafe 2021-03-05 Total 12.50"),
+    ] {
+        let folder = l.0.join("papers/Assets").join(account);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    let r = l.rava().with_cache(&l.0.join("cache"));
+    assert_eq!(post(&r, "/edit/read", &json!({})).0, 200);
+    let (_, html) = get(&r, "/documents/");
+    assert_eq!(html.matches("data-was=").count(), 1, "{html}");
+    let rest = html.split("class=\"link\"").nth(1).unwrap();
+    let part = |n: &str| {
+        let rest = rest.split(&format!("{n}=\"")).nth(1).unwrap();
+        rest.split('"').next().unwrap().to_owned()
+    };
+    let file = l.0.join("papers/Assets/Card").join(name);
+    let ask =
+        json!({"file": file.to_string_lossy(), "id": part("data-id"), "was": part("data-was")});
+    assert_eq!(post(&r, "/edit/link", &ask).0, 200);
+    let text = std::fs::read_to_string(l.0.join("main.bean")).unwrap();
+    assert!(
+        text.contains("document: \"papers/Assets/Card/2021-03-05 a.txt\""),
+        "{text}"
+    );
+    let (_, html) = get(&r, "/documents/");
+    // the one it names has it, the other of that name hasn't
+    assert_eq!(
+        html.matches("2021-03-05 Corner Cafe</a>").count(),
+        1,
+        "{html}"
+    );
+    assert!(!html.contains("data-was="));
+}

@@ -1,6 +1,7 @@
 //! The documents page: the files, the words in them, and the entry each belongs to (docs/planning.md). Showing it reads
 //! no document: only the texts kept from before, which `/edit/read` adds to.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use adzuki_core::data::Kind;
@@ -159,30 +160,37 @@ fn entry(book: &Book, i: usize, fits: bool, asked: &Asked) -> Entry {
     }
 }
 
-/// Reads documents not read before, for a while. How many are left.
-pub fn read(book: &Book, cache: Option<&Cache>) -> Result<Value, String> {
+/// Reads documents not read before, from the `from`th of the ledger's on, for a while: at least one, so that asking
+/// again from `next` comes to an end. How many are left, and what a missing program kept from being read.
+pub fn read(book: &Book, cache: Option<&Cache>, v: &Value) -> Result<Value, String> {
     let cache = cache.ok_or("there is no cache folder: set ADZUKI_CACHE")?;
     let started = Instant::now();
-    let mut left = 0;
-    for (_, file) in &book.documents {
-        if !readable(file) || cache.get(file).is_some() {
-            continue;
-        }
+    let from = v["from"].as_u64().map_or(0, |n| n as usize);
+    let new = |file: &str| readable(file) && Path::new(file).is_file() && cache.get(file).is_none();
+    let mut missing = None;
+    let mut next = book.documents.len();
+    for (i, (_, file)) in book.documents.iter().enumerate().skip(from) {
         if started.elapsed() > WHILE {
-            left += usize::from(std::path::Path::new(file).is_file());
+            next = i;
+            break;
+        }
+        if !new(file) {
             continue;
         }
         match cache.read(file) {
-            Err(e @ Failed::Missing(_)) => return Err(e.to_string()),
-            // gone meanwhile
-            Ok(_) if cache.get(file).is_none() => {
+            // the others may not need it
+            Err(e @ Failed::Missing(_)) => missing = Some(e.to_string()),
+            Err(Failed::File(why)) => return Err(why),
+            Ok(_) if cache.get(file).is_none() && Path::new(file).is_file() => {
                 return Err("the texts can't be kept in the cache folder".to_owned());
             }
-            Ok(_) | Err(Failed::File(_)) => {}
+            Ok(_) => {}
         }
     }
+    let rest = book.documents.iter().skip(next);
+    let left = rest.filter(|(_, f)| new(f)).count();
     if left == 0 {
         cache.prune();
     }
-    Ok(json!({ "left": left }))
+    Ok(json!({ "left": left, "next": next, "missing": missing }))
 }

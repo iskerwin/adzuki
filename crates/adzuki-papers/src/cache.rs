@@ -3,6 +3,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::UNIX_EPOCH;
 
 use crate::read::{self, By, Failed, Text};
@@ -117,7 +118,9 @@ impl Cache {
 
     fn put(&self, name: &str, text: &str) -> std::io::Result<()> {
         // whole or not at all, whoever else reads or writes it
-        let part = self.dir.join(format!("{name}.{}.part", std::process::id()));
+        static NTH: AtomicUsize = AtomicUsize::new(0);
+        let n = NTH.fetch_add(1, Ordering::Relaxed);
+        let part = (self.dir).join(format!("{name}.{}-{n}.part", std::process::id()));
         let mut o = fs::OpenOptions::new();
         o.write(true).create(true).truncate(true);
         #[cfg(unix)]
