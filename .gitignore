@@ -1,4 +1,6 @@
 /target/
+/plugins/*/target/
+/oracle/plugins/target/
 .venv/
 /build/
 *.xcframework

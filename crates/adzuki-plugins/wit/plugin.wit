@@ -1,0 +1,164 @@
+package adzuki:plugin@0.1.0;
+
+/// A ledger's entries, as they are after booking (docs/extensions.md).
+interface types {
+    /// Exact: `1234.50`, `-3`. An exponent (`1E+3`) is read too.
+    type decimal = string;
+    /// `YYYY-MM-DD`.
+    type date = string;
+
+    record amount {
+        number: decimal,
+        currency: string,
+    }
+
+    /// What one unit of a lot cost.
+    record cost {
+        number: decimal,
+        currency: string,
+        date: option<date>,
+        label: option<string>,
+    }
+
+    variant value {
+        text(string),
+        account(string),
+        number(decimal),
+        date(date),
+        %bool(bool),
+        amount(amount),
+        none,
+    }
+
+    record meta {
+        key: string,
+        value: value,
+    }
+
+    record posting {
+        account: string,
+        /// None only where an error left the amount unknown.
+        units: option<amount>,
+        cost: option<cost>,
+        /// For one unit.
+        price: option<amount>,
+        /// One character.
+        %flag: option<string>,
+        meta: list<meta>,
+    }
+
+    record transaction {
+        /// One character: `*`, `!`.
+        %flag: string,
+        payee: option<string>,
+        narration: string,
+        tags: list<string>,
+        links: list<string>,
+        postings: list<posting>,
+    }
+
+    record open {
+        account: string,
+        currencies: list<string>,
+        /// `STRICT`, `FIFO`, …
+        booking: option<string>,
+    }
+
+    record pad {
+        account: string,
+        source: string,
+    }
+
+    record balance {
+        account: string,
+        amount: amount,
+        tolerance: option<decimal>,
+    }
+
+    record note {
+        account: string,
+        comment: string,
+        tags: list<string>,
+        links: list<string>,
+    }
+
+    record event {
+        name: string,
+        description: string,
+    }
+
+    record query {
+        name: string,
+        text: string,
+    }
+
+    record price {
+        currency: string,
+        amount: amount,
+    }
+
+    record document {
+        account: string,
+        /// The whole path.
+        file: string,
+        tags: list<string>,
+        links: list<string>,
+    }
+
+    record custom {
+        name: string,
+        values: list<value>,
+    }
+
+    variant kind {
+        transaction(transaction),
+        open(open),
+        close(string),
+        commodity(string),
+        pad(pad),
+        balance(balance),
+        note(note),
+        event(event),
+        query(query),
+        price(price),
+        document(document),
+        custom(custom),
+    }
+
+    record entry {
+        date: date,
+        kind: kind,
+        meta: list<meta>,
+    }
+
+    variant change {
+        add(entry),
+        /// Which of the entries given, from 0, and what it becomes.
+        replace(tuple<u32, entry>),
+        remove(u32),
+    }
+
+    record problem {
+        /// The entry it is about.
+        entry: option<u32>,
+        message: string,
+    }
+
+    record outcome {
+        changes: list<change>,
+        problems: list<problem>,
+    }
+
+    /// An option of the main file, and its values: one, or for a list any number.
+    record setting {
+        name: string,
+        values: list<string>,
+    }
+}
+
+world plugin {
+    use types.{entry, outcome, setting};
+
+    /// `config` is the plugin line's second string. An error is why it can't run at all.
+    export run: func(entries: list<entry>, options: list<setting>, config: option<string>) -> result<outcome, string>;
+}

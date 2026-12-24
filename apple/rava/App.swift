@@ -69,7 +69,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func choose(_ sender: Any?) {
         let p = NSOpenPanel()
-        p.allowedContentTypes = ["beancount", "bean"].compactMap { UTType(filenameExtension: $0) }
+        p.allowedContentTypes = ["beancount", "bean", "adzuki"].compactMap { UTType(filenameExtension: $0) }
         p.message = t("Choose a ledger's main file", "选择账本的主文件")
         NSApp.activate(ignoringOtherApps: true)
         if p.runModal() == .OK, let u = p.url { open(u) }

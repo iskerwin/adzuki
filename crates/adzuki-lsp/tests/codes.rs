@@ -13,8 +13,8 @@ use lsp_server::{Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
 
 /// The fallbacks a message no rule knows takes, which no adzuki message reaches (docs/editor.md); adzuki-diag tests
-/// them with such a message.
-const UNREACHED: [&str; 3] = ["E0200", "E0400", "E0600"];
+/// them with such a message. E0900 is a WASM plugin's own, and nothing runs those here: oracle/plugins_diff.py does.
+const UNREACHED: [&str; 4] = ["E0200", "E0400", "E0600", "E0900"];
 
 /// The codes with a fix, kept here too: a fixer added or lost changes this list.
 const FIXED: [&str; 4] = ["E0101", "E0401", "E0402", "E0501"];
@@ -58,7 +58,12 @@ fn every_code_through_the_server() {
     for code in &fixtures {
         let path = dir.join(code);
         let (root, open) = if path.is_dir() {
-            let root = path.join("main.beancount");
+            // one of adzuki's extensions needs a main file that may have them
+            let root = ["main.adzuki", "main.beancount"]
+                .map(|n| path.join(n))
+                .into_iter()
+                .find(|p| p.exists())
+                .unwrap_or_else(|| path.join("main.beancount"));
             // a folder without its root opens another of its files (E0702)
             let open = if root.exists() {
                 root.clone()

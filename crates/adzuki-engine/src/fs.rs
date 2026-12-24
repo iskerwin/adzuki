@@ -4,12 +4,20 @@ use crate::{FileSource, SourceError, WalkDir};
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FsSource;
 
+fn failed(e: std::io::Error) -> SourceError {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => SourceError::NotFound,
+        _ => SourceError::Other(e.to_string()),
+    }
+}
+
 impl FileSource for FsSource {
     fn read(&self, path: &str) -> Result<String, SourceError> {
-        std::fs::read_to_string(path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => SourceError::NotFound,
-            _ => SourceError::Other(e.to_string()),
-        })
+        std::fs::read_to_string(path).map_err(failed)
+    }
+
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        std::fs::read(path).map_err(failed)
     }
 
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {

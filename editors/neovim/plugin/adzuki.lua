@@ -3,7 +3,7 @@ if vim.g.loaded_adzuki then
 end
 vim.g.loaded_adzuki = true
 
-vim.filetype.add({ extension = { beancount = 'beancount', bean = 'beancount' } })
+vim.filetype.add({ extension = { beancount = 'beancount', bean = 'beancount', adzuki = 'beancount' } })
 
 vim.lsp.enable('adzuki')
 

@@ -3,6 +3,7 @@ mod check;
 mod doctor;
 mod documents;
 mod dump;
+mod export;
 mod history;
 mod import;
 mod lint;
@@ -156,6 +157,8 @@ enum Command {
     Report(report::Report),
     /// Check a ledger against the rules beyond Beancount's validation that it turns on (docs/lint.md).
     Lint(lint::Lint),
+    /// Make a plain Beancount copy of a ledger that has adzuki's extensions (docs/extensions.md)
+    Export(export::Args),
     /// Rava, the web interface, on this machine only (docs/rava.md).
     Serve(serve::Args),
     /// The ledger as tools for an agent, over MCP on stdin and stdout; read only unless told otherwise (docs/api.md)
@@ -165,6 +168,7 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    adzuki_plugins::register();
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
         Command::Check {
@@ -182,6 +186,7 @@ fn main() -> ExitCode {
         Command::Tokens { file } => tokens(&file),
         Command::Report(r) => report::run(&r),
         Command::Lint(l) => lint::run(&l),
+        Command::Export(a) => export::run(&a),
         Command::Serve(a) => serve::run(&a),
         Command::Mcp(a) => serve::mcp(&a),
         Command::Lsp => match adzuki_lsp::run(FsSource) {

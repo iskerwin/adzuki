@@ -311,6 +311,20 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             Fixer::None,
         ),
         rule(
+            "E0705",
+            r#"Error applying plugin "(.+?)": (?s)(.*)"#,
+            |c| format!("插件 {} 运行失败，条目没有变：{}", &c[1], &c[2]),
+            None,
+            Fixer::None,
+        ),
+        rule(
+            "E0706",
+            r#"Plugin "(.+?)" in ".+" isn't run: only the main file's are"#,
+            |c| format!("插件 {} 没有运行：只运行主文件里的插件", &c[1]),
+            None,
+            Fixer::None,
+        ),
+        rule(
             "E0002",
             r"Invalid token: '(.*)'",
             |c| format!("无法识别的内容：{}", &c[1]),
@@ -558,8 +572,8 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
 
 /// The code for an error no rule covers, by its kind.
 /// The codes of an error of each kind that no rule knows: its message is shown as it comes.
-const FALLBACKS: [&str; 9] = [
-    "E0001", "E0100", "E0200", "E0300", "E0400", "E0500", "E0600", "E0700", "E0800",
+const FALLBACKS: [&str; 10] = [
+    "E0001", "E0100", "E0200", "E0300", "E0400", "E0500", "E0600", "E0700", "E0800", "E0900",
 ];
 
 /// Every code a diagnostic can have: the rules', then the kinds' fallbacks.
@@ -594,6 +608,7 @@ fn code_of(kind: ErrorKind) -> &'static str {
         | K::SellGainsError
         | K::UniquePricesError
         | K::CoherentCostError => "E0800",
+        K::PluginError => "E0900",
     }
 }
 
@@ -667,10 +682,22 @@ impl<'a> View<'a> {
             .filter(|(_, _, kind, name, target)| match (code, kind) {
                 ("E0701", Include) => name == named && self.ledger.unread.contains(target),
                 ("E0702" | "E0703", Include) => target == named,
-                ("E0704", Plugin) => name == named,
+                ("E0704" | "E0705" | "E0706", Plugin) => name == named,
                 _ => false,
             });
         let (file, range, ..) = found.nth(n + usize::from(code == "E0703"))?;
+        Some(Place {
+            file: (*file).to_owned(),
+            range: range.clone(),
+        })
+    }
+
+    /// Where the plugin in the file `wasm` is named.
+    fn plugin_line(&self, wasm: &str) -> Option<Place> {
+        let all = self.named();
+        let (file, range, ..) = all
+            .iter()
+            .find(|(_, _, kind, _, target)| *kind == TokenKind::Plugin && target == wasm)?;
         Some(Place {
             file: (*file).to_owned(),
             range: range.clone(),
@@ -800,6 +827,13 @@ fn diagnostic(
         labels: Vec::new(),
         fixes: Vec::new(),
     };
+    // a WASM plugin's words are its own, whatever they look like; those about no entry are shown at its line
+    if e.kind == ErrorKind::PluginError {
+        if e.line == 0 {
+            d.place = v.plugin_line(&e.file);
+        }
+        return d;
+    }
     let Some((rule, caps)) = RULES
         .iter()
         .find_map(|r| r.re.captures(&e.message).map(|c| (r, c)))
@@ -1071,7 +1105,7 @@ mod tests {
         assert!(check(&refs).1.is_empty());
     }
 
-    const KINDS: [ErrorKind; 25] = {
+    const KINDS: [ErrorKind; 26] = {
         use ErrorKind::*;
         [
             LexerError,
@@ -1099,6 +1133,7 @@ mod tests {
             CoherentCostError,
             CommodityError,
             MatchBasisError,
+            PluginError,
         ]
     };
 

@@ -6,6 +6,11 @@ use std::fmt;
 pub trait FileSource: Send + Sync {
     fn read(&self, path: &str) -> Result<String, SourceError>;
 
+    /// A file that isn't text: a plugin. A source that has none need not say how.
+    fn read_bytes(&self, _path: &str) -> Result<Vec<u8>, SourceError> {
+        Err(SourceError::Other("plugins can't be read here".into()))
+    }
+
     /// Paths matching a glob pattern, as Python's `glob.glob(pattern,
     /// recursive=True)` returns them:
     /// - `*`, `?` and `[...]` match within one path component, `**` across any number;
@@ -57,6 +62,9 @@ impl std::error::Error for SourceError {}
 impl<T: FileSource + ?Sized> FileSource for &T {
     fn read(&self, path: &str) -> Result<String, SourceError> {
         (**self).read(path)
+    }
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        (**self).read_bytes(path)
     }
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
         (**self).glob(pattern)

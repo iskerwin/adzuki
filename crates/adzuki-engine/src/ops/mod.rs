@@ -14,6 +14,7 @@ mod pad;
 mod plugins;
 mod pyliteral;
 mod validation;
+pub mod wasm;
 pub use validation::Balanced;
 
 use rustc_hash::FxHashSet as HashSet;
@@ -114,10 +115,14 @@ fn module(name: &str) -> Option<&'static [Plugin]> {
 }
 
 /// `run_transformations` followed by `validation.validate`.
-pub fn finish(entries: Entries, errors: Vec<Error>, ctx: &Context) -> (Entries, Vec<Error>) {
-    let (entries, mut errors) = run_transformations(entries, errors, ctx);
+pub fn finish(
+    entries: Entries,
+    errors: Vec<Error>,
+    ctx: &Context,
+) -> (Entries, Vec<Error>, Vec<wasm::Ran>) {
+    let (entries, mut errors, ran) = run_transformations(entries, errors, ctx);
     errors.extend(validation::validate(&entries, ctx.options, ctx.balanced));
-    (entries, errors)
+    (entries, errors, ran)
 }
 
 fn load_error(message: String) -> Error {
@@ -133,7 +138,8 @@ pub fn run_transformations(
     mut entries: Entries,
     mut errors: Vec<Error>,
     ctx: &Context,
-) -> (Entries, Vec<Error>) {
+) -> (Entries, Vec<Error>, Vec<wasm::Ran>) {
+    let mut ran = Vec::new();
     let user: Vec<(String, Option<String>)> = match ctx.options.get("plugin") {
         Some(OptValue::List(list)) => list
             .iter()
@@ -154,6 +160,13 @@ pub fn run_transformations(
         plugins.push(("beancount.ops.balance".into(), None));
     }
     for (name, config) in &plugins {
+        if wasm::is_wasm(name) && wasm::extended(ctx.filename) {
+            let (e, r) = wasm::run(name, config.as_deref(), entries, &mut errors, ctx);
+            entries = e;
+            entries.sort_by_key(|d| d.sort_key());
+            ran.push(r);
+            continue;
+        }
         let Some(callbacks) = module(name) else {
             errors.push(load_error(format!(
                 "Error importing \"{name}\": adzuki runs no Python plugins"
@@ -187,7 +200,7 @@ pub fn run_transformations(
         }
         entries.sort_by_key(|d| d.sort_key());
     }
-    (entries, errors)
+    (entries, errors, ran)
 }
 
 pub(crate) fn error(kind: ErrorKind, meta: &Meta, message: String) -> Error {
@@ -287,7 +300,8 @@ mod tests {
             fs,
             balanced: None,
         };
-        let (entries, errors) = finish(entries.into_iter().map(Arc::new).collect(), errors, &ctx);
+        let (entries, errors, _) =
+            finish(entries.into_iter().map(Arc::new).collect(), errors, &ctx);
         (
             entries,
             errors

@@ -31,8 +31,8 @@ Each step has its own Done-when; together they are M3's, with Kerwin's acceptanc
 
 **M3a** (branch `m3a`): `adzuki lsp` (crate `adzuki-lsp`). `tests/server.rs` drives it message by message: encodings,
 open/change/close, quick fixes, formatting, an unread include. `tests/codes.rs` opens `tests/codes/CODE.beancount`
-for every code `adzuki_diag::codes()` lists, 64 fictional fixtures: the code is published, the diagnostics are
-check's, and each fix comes back as a quick fix with its edits; a code without a fixture fails it. Three codes have
+for every code `adzuki_diag::codes()` lists, 66 fictional fixtures: the code is published, the diagnostics are
+check's, and each fix comes back as a quick fix with its edits; a code without a fixture fails it. Four codes have
 none: the fallbacks E0200, E0400 and E0600, which only a message no rule knows takes, and every booking, pad and
 document message adzuki has today has a rule; `adzuki-diag` tests them with such a message. `oracle/lsp_diff.py`
 compares the server's diagnostics with `adzuki check --format json` and its formatting with `adzuki format` on the
@@ -86,7 +86,7 @@ Evidence:
   whichever it is configured with.
 
 **M3c, Neovim** (branch `m3c-neovim`): `editors/neovim`, for Neovim 0.11 and later. It sets the filetype for
-`.beancount` and `.bean`, starts `adzuki lsp` (`lsp/adzuki.lua`), and gives highlighting and folding from the grammar
+`.beancount`, `.bean` and `.adzuki`, starts `adzuki lsp` (`lsp/adzuki.lua`), and gives highlighting and folding from the grammar
 once `:AdzukiBuildParser` compiles it. The smoke test runs in CI (`editors` job) with Neovim 0.12.6, headless: it
 opens a fictional ledger with an unopened account and waits for the server's diagnostic and the grammar's tree. It
 fails when the server doesn't start.

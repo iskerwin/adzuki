@@ -1,0 +1,18 @@
+[package]
+name = "adzuki-plugins"
+version.workspace = true
+edition.workspace = true
+# wasmtime's
+rust-version = "1.98"
+license.workspace = true
+description = "Runs WASM plugins in a sandbox (docs/extensions.md); apart from the engine, so that the apps don't carry it"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-engine.workspace = true
+adzuki-syntax.workspace = true
+wasmtime = { version = "52.0.1", default-features = false, features = ["runtime", "std", "cranelift", "component-model", "parallel-compilation"] }
+wit-component = { version = "0.264.0", default-features = false }

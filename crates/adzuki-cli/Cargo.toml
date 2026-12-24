@@ -2,7 +2,8 @@
 name = "adzuki-cli"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# adzuki-plugins needs it
+rust-version = "1.98"
 license.workspace = true
 
 [lints]
@@ -21,6 +22,7 @@ adzuki-diag.workspace = true
 adzuki-query.workspace = true
 adzuki-report.workspace = true
 adzuki-plan.workspace = true
+adzuki-plugins.workspace = true
 adzuki-papers.workspace = true
 adzuki-history.workspace = true
 adzuki-lsp.workspace = true

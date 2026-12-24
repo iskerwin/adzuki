@@ -263,6 +263,7 @@ impl<S: FileSource> Db<S> {
             errors: found.errors,
             unread: found.unread,
             options: found.options,
+            plugins: Vec::new(),
         };
         if stage == Stage::Parse {
             ledger.directives = order;
@@ -278,13 +279,14 @@ impl<S: FileSource> Db<S> {
                     fs: &self.source,
                     balanced: Some(&self.balanced),
                 };
-                let (entries, errors) = crate::ops::finish(
+                let (entries, errors, plugins) = crate::ops::finish(
                     std::mem::take(&mut ledger.directives),
                     std::mem::take(&mut ledger.errors),
                     &ctx,
                 );
                 ledger.directives = entries;
                 ledger.errors = errors;
+                ledger.plugins = plugins;
             }
         }
         // An id names one entry: the first with the span. A plugin's entry that copies a span (a pad's padding
