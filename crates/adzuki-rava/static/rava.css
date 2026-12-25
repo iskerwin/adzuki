@@ -2167,27 +2167,26 @@ button:disabled {
 .sync .versions > a:hover { background: none; }
 .sync .route { font-weight: 500; overflow-wrap: anywhere; }
 
+/* boxes to choose with, in rows and lists */
+:is(.claims .take, .sync, .journal, .batch) input[type="checkbox"] { width: auto; height: auto; padding: 0; vertical-align: middle; }
+.claims .take input { margin: 0; }
+.sync .versions button { display: flex; align-items: center; justify-content: center; }
+
 /* claims and people */
 .claims .plans,
 .people .plans { font-variant-numeric: tabular-nums; }
 
-.claims .plans :is(th, td),
-.people .plans :is(th, td),
-.claims .plans thead th[scope="col"]:nth-child(n) { text-align: left; }
-
-.claims .waiting .plans :is(th, td):nth-child(n + 6),
-.claims section:not(.sheet) .plans tr:not(.pay) > :nth-child(n + 4),
-.claims section:not(.sheet) .plans thead th[scope="col"]:nth-child(n + 4),
-.claims .waiting .plans thead th[scope="col"]:nth-child(n + 6),
-.claims .sheet .plans :is(tbody, thead) :is(th, td):nth-child(7),
-.claims .sheet .plans thead th[scope="col"]:nth-child(7),
-.claims .sheet .plans tfoot td:not(:nth-child(-n + 1)),
-.people .plans td:last-child { text-align: right; }
+.claims .plans :is(thead, tbody, tfoot) :is(th, td):nth-child(n),
+.people .plans td:nth-child(n) { padding-left: 0; text-align: left; }
+.claims .plans thead :is(th, td) { border-top: 0; }
+.claims .plans :is(thead, tbody, tfoot) .num:nth-child(n),
+.people .plans .num:nth-child(n) { text-align: right; }
 
 .claims .take { width: 32px; }
-.claims .take input { margin: 0; }
 .claims .plans [data-pay] { margin-left: 12px; }
-.claims .plans tbody .pay td { white-space: normal; padding: 12px 0; border-top: 0; }
+.claims .plans tbody .pay td:nth-child(n) { white-space: normal; padding: 12px 0; border-top: 0; }
+/* the table may be wider than the page: the form isn't */
+.claims .pay form { position: sticky; left: 0; max-width: min(720px, calc(100vw - 50px)); }
 .claims .waiting .tools { align-items: center; margin-top: 12px; }
 .claims .waiting [name="link"] { width: 220px; }
 .claims .older { margin: 12px 0 0; color: var(--second); }
@@ -2203,12 +2202,13 @@ button:disabled {
 
 .people .person { border-top: 1px solid var(--line); }
 .people section > .person:first-child { border-top: 0; }
-.people .person > summary { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 0; }
+.people .person > summary { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 0; }
 .people .person b { font-weight: 500; }
 .people .person .last { color: var(--muted); }
 .people .person .net { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
 .people .person .net > span { color: var(--second); }
-.people .person .net .n { color: var(--text); }
+.people .person .net .n { display: inline; color: var(--text); }
+.people .loan { max-width: 720px; }
 .people .person .plans { margin: 0 0 12px; }
 .people .person .plans td { white-space: normal; }
 
@@ -2224,7 +2224,7 @@ button:disabled {
 }
 
 /* many entries at once */
-.journal .pick { margin: 0 8px 0 0; vertical-align: middle; }
+.pick { margin: 0 8px 0 0; }
 .journal:not(.picking) .pick { display: none; }
 .batch { position: sticky; bottom: 12px; margin-top: 12px; box-shadow: 0 2px 12px rgb(0 0 0 / 12%); }
 .batch .tools { align-items: center; }

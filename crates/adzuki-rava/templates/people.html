@@ -18,7 +18,7 @@
 <table class="plans">
 <tbody>
 {%- for (r, sums) in p.entries %}
-<tr><td>{% if r.href.is_empty() %}{{ r.date }}{% else %}<a href="{{ r.href }}">{{ r.date }}</a>{% endif %}</td><td>{{ r.payee }}{% if !r.narration.is_empty() %} <small>{{ r.narration }}</small>{% endif %}</td><td>{% for a in sums %}{% include "amount.html" %} {% endfor %}</td></tr>
+<tr><td>{% if r.href.is_empty() %}{{ r.date }}{% else %}<a href="{{ r.href }}">{{ r.date }}</a>{% endif %}</td><td>{{ r.payee }}{% if !r.narration.is_empty() %} <small>{{ r.narration }}</small>{% endif %}</td><td class="num">{% for a in sums %}{% include "amount.html" %} {% endfor %}</td></tr>
 {%- endfor %}
 </tbody>
 </table>
@@ -29,7 +29,7 @@
 </section>
 {%- endif %}
 {%- endfor %}
-<form class="card whole loan" autocomplete="off">
+<form class="card whole entry-form loan" autocomplete="off">
 <div class="tabs" role="radiogroup">
 {%- for (value, name) in deals %}
 <label><input type="radio" name="deal" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ name }}</label>

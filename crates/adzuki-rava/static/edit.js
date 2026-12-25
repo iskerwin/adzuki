@@ -52,7 +52,7 @@ addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
 
 // ── a new entry ──
 
-const adding = document.querySelector(".entry-form");
+const adding = document.querySelector(".entry-form:not(.loan)");
 if (adding) {
   const box = adding.querySelector(".postings"), look = adding.querySelector(".look"), said = adding.querySelector(".said");
   const f = adding.elements;
@@ -837,7 +837,7 @@ if (batch) {
     batch.hidden = !on;
     choose.setAttribute("aria-pressed", String(on));
     if (on && !picks.size) {
-      document.querySelector(".journal thead th").prepend(all);
+      count.before(all);
       for (const b of bodies) {
         const c = box(b.querySelector(".what").textContent.trim());
         picks.set(b, c);
@@ -852,16 +852,14 @@ if (batch) {
   document.querySelector(".journal").addEventListener("click", (e) => {
     if (!e.target.classList.contains("pick")) return;
     e.stopPropagation();
-    if (e.target === all) seen().forEach((b) => { picks.get(b).checked = all.checked; });
-    else {
-      // with shift, the ones between too
-      const list = seen(), at = list.indexOf(e.target.closest("tbody"));
-      if (e.shiftKey && last !== null) for (let i = Math.min(at, last); i <= Math.max(at, last); i += 1) picks.get(list[i]).checked = e.target.checked;
-      last = at;
-    }
+    // with shift, the ones between too
+    const list = seen(), at = list.indexOf(e.target.closest("tbody"));
+    if (e.shiftKey && last !== null) for (let i = Math.min(at, last); i <= Math.max(at, last); i += 1) picks.get(list[i]).checked = e.target.checked;
+    last = at;
     show();
   }, true);
   document.querySelector(".show").addEventListener("click", () => { last = null; if (!batch.hidden) show(); });
+  all.addEventListener("click", () => { seen().forEach((b) => { picks.get(b).checked = all.checked; }); show(); });
   batch.addEventListener("change", show);
   const go = once(async (force) => {
     const entries = chosen().map((b) => ({ id: b.dataset.id, was: b.dataset.was })), account = x.do.value === "account";
