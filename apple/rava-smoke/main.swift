@@ -1,6 +1,7 @@
 // The app's own classes, driven: scripts/app-smoke.sh runs this over a ledger made for it, and answers what the app
 // would ask a person. `first` goes through the pages, `again` is the next launch, `hold` waits to be killed.
 import AppKit
+import PDFKit
 import WebKit
 
 let phase = CommandLine.arguments[1], dir = URL(fileURLWithPath: CommandLine.arguments[2]).resolvingSymlinksInPath()
@@ -31,6 +32,9 @@ class TestLedger: LedgerPage {
     override func open(_ url: URL) { outside.append(url) }
     override func files(several: Bool, done: @escaping ([URL]?) -> Void) { done([chosen]) }
     override func another(size: NSSize) -> Page { TestPage(size: size) }
+    override var printInfo: NSPrintInfo {
+        NSPrintInfo(dictionary: [.jobDisposition: NSPrintInfo.JobDisposition.save, .jobSavingURL: dir.appendingPathComponent("sheet.pdf")])
+    }
 }
 class TestPage: Page {
     override func show() { window.orderBack(nil) }
@@ -229,6 +233,24 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     }
     try? await Task.sleep(for: .milliseconds(300))
     check(p.web.url?.path() == "/documents/", "still here: \(p.web.url!)")
+
+    // a claim's sheet is printed by its button
+    await p.go("/claims/?link=reimburse-1")
+    await p.js("document.querySelector('[data-print]').click()")
+    await until("the sheet as a PDF") { PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))?.string?.contains("Railway") == true }
+    let sheet = PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))!
+    check(sheet.pageCount == 1 && !sheet.string!.contains("Take off"), "only the sheet: \(sheet.string!)")
+
+    // what changed is committed and pushed, by git and the hooks of the person's own
+    await p.go("/sync/")
+    await p.js("document.querySelector('[name=message]').value = 'From the app'; document.querySelector('form button.main, button.main').click()")
+    await until("the commit at the remote") {
+        text(dir.appendingPathComponent("there.git/refs/heads/main")) == text(dir.appendingPathComponent(".git/refs/heads/main"))
+            && text(dir.appendingPathComponent(".git/logs/HEAD")).contains("From the app")
+    }
+    await until("word of it") { (try? await p.web.callAsyncJavaScript("return document.readyState === 'complete' && /Pushed|已推送/.test(document.body.textContent)", contentWorld: .page)) as? Bool == true }
+    check(text(dir.appendingPathComponent("hooked")).contains("/opt/homebrew/bin"), "the hook's PATH")
+    await p.go("/documents/")
 
     // a server that dies is said, and started again
     asked = []

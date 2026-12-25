@@ -114,8 +114,127 @@ def make(rng: random.Random) -> tuple[str, str, datetime.date]:
         a, by = rng.choice(["Assets", "Assets:Bank", "Liabilities:Card"]), today + DAY * rng.randrange(-90, 500)
         plans.append(f'{start + DAY * rng.randrange(200)} custom "goal" "G{i}" {named(a)} '
                      f"{rng.choice([0, 0, 500, 12000, 20000])}.00 {rng.choice(['USD', 'EUR'])} {by}")
+    for name in rng.sample(["Cloud", "News", "视频", "Drive"], rng.randrange(3)):
+        subscription(rng, name, start, today, plain, plans)
     rng.shuffle(plans)
     return "\n\n".join(plain) + "\n", "\n\n".join(plans) + "\n", today
+
+
+PERIODS = {"weekly": ("weekly", 1), "biweekly": ("weekly", 2), "monthly": ("monthly", 1), "quarterly": ("quarterly", 1),
+           "half-yearly": ("monthly", 6), "yearly": ("yearly", 1), "10 days": ("daily", 10), "2 months": ("monthly", 2)}
+
+
+def subscription(rng, name, start, today, plain, plans):
+    """Its lines, as Ledger X writes them, and its charges: linked, named, unmarked, paid on top, refunded."""
+    link, day = f"sub-{name.lower() if name.isascii() else 'video'}", start + DAY * rng.randrange(60)
+    word, n, cur = rng.choice(list(PERIODS)), D(rng.randrange(300, 9000)) / 100, rng.choice(["USD", "EUR"])
+    account, funding = "Expenses:Food", rng.choice(["Liabilities:Card", "Assets:Bank"])
+    text = f'{day} custom "subscription" "{name}" "{word}" {n} {cur}\n  account: "{account}"\n  funding: "{funding}"\n  link: "{link}"'
+    text += f'\n  trial_end: {day + DAY * rng.randrange(40)}' if rng.random() < 0.2 else ""
+    text += "\n  variable: TRUE" if rng.random() < 0.2 else ""
+    plans.append(text)
+    d = day
+    for _ in range(40):
+        if d > today + DAY * 10:
+            break
+        r = rng.random()
+        if r < 0.75:
+            size = n if rng.random() < 0.7 else (n * D(rng.choice(["1.1", "0.85", "1.3"]))).quantize(D("0.01"))
+            mark = rng.choice([f" ^{link}"] * 4 + [""])
+            meta = f'\n  subscription: "{name}"' if not mark and rng.random() < 0.4 else ""
+            when = d + DAY * rng.choice([0, 0, 0, 1, 2, -2, -6])
+            plain.append(f'{when} * "{name}"{mark}{meta}\n  {rng.choice([funding, "Liabilities:Card"])}  -{size} {cur}\n  {account}  {size} {cur}')
+            if rng.random() < 0.08:
+                plain.append(f'{when + DAY} * "More" ^{link}\n  topup: TRUE\n  {funding}  -1.00 {cur}\n  {account}  1.00 {cur}')
+            if rng.random() < 0.05:
+                plain.append(f'{when + DAY} * "Back" ^{link}\n  {funding}  {size} {cur}\n  {account}  -{size} {cur}')
+        elif r < 0.8:
+            plans.append(f'{d} custom "subscription" "{name}" "skip"')
+        elif r < 0.86:
+            plans.append(f'{d + DAY} custom "subscription" "{name}" "{rng.choice(["paused", "cancelled"])}"')
+            if rng.random() < 0.6:
+                d += DAY * rng.randrange(5, 60)
+                n += 1
+                plans.append(f'{d} custom "subscription" "{name}" "{word}" {n} {cur}')
+                continue
+        elif r < 0.9:
+            plans.append(f'{d + DAY} custom "subscription" "{name}" "{word}" {n} {cur}\n  next: {d + DAY * rng.randrange(20, 90)}')
+        d = nth(d, *PERIODS[word], 1)
+
+
+def subscriptions(entries) -> list[dict]:
+    lines, txns = defaultdict(list), [e for e in entries if isinstance(e, data.Transaction)]
+    for e in entries:
+        if isinstance(e, data.Custom) and e.type == "subscription":
+            lines[e.values[0].value].append(e)
+    out = []
+    for name, own in lines.items():
+        s = {"name": name, "on": False, "next_set": None, "skips": set(), "said": {}, "varies": False}
+        for e in own:
+            words = [v.value for v in e.values[1:]]
+            if len(words) < 2 and "word" not in s:
+                continue
+            if words == ["skip"]:
+                s["skips"].add(e.date)
+                continue
+            s["said"].update(e.meta)
+            if len(words) == 2:
+                s |= {"word": PERIODS[words[0]], "amount": words[1], "next_set": e.meta.get("next")}
+                if not s["on"]:
+                    s |= {"on": True, "since": e.date}
+            else:
+                s |= {"on": False, "next_set": None}
+        link, account = s["said"]["link"], s["said"]["account"]
+        s["charges"] = [t for t in txns if link in t.links or t.meta.get("subscription") == name]
+        real, funding = [], s["said"]["funding"]
+        for t in s["charges"]:
+            paid = next(p.units.number for p in t.postings if p.account == account)
+            if paid >= 0 and not (t.meta.get("topup") and real):
+                real.append(t)
+                funding = next(p.account for p in t.postings if p.units.number < 0)
+        s["legs"] = [[account, s["amount"]], [funding, data.Amount(-s["amount"].number, s["amount"].currency)]]
+        s["first"] = max([s["since"]] + [t.date for t in real])
+        s["paid"] = s["first"] if real and real[-1].date >= s["since"] else None
+        if s["next_set"] and s["next_set"] > s["first"]:
+            s |= {"first": s["next_set"], "paid": None}
+        out.append(s)
+    return sorted(out, key=lambda s: s["name"])
+
+
+def subscribed(entries, subs, today, through, used: set) -> list[list]:
+    out, txns = [], [e for e in entries if isinstance(e, data.Transaction)]
+    for s in subs:
+        out += [[t.date, s["name"], "recorded", t, s] for t in s["charges"] if t.date <= through]
+        if not s["on"]:
+            continue
+        day = lambda i: nth(s["first"], *s["word"], i)
+        trial = s["said"].get("trial_end")
+        open_ = lambda d: d != s["paid"] and d not in s["skips"] and not (trial and d <= trial) and d <= through
+        i = 0
+        while day(i) <= today:
+            i += 1
+        k = i
+        while day(k) <= through:
+            if open_(day(k)):
+                out.append([day(k), s["name"], "coming", None, s])
+            k += 1
+        if not i or not open_(day(i - 1)):
+            continue
+        d, amount = day(i - 1), s["amount"]
+        best = None
+        for t in txns:
+            if id(t) in used or "subscription" in t.meta or any(x.startswith("sub-") for x in t.links):
+                continue
+            if t.date < d - DAY * 5 or t.date >= day(i) or (i > 1 and t.date <= day(i - 2)):
+                continue
+            if any(p.account == s["legs"][0][0] and p.units.currency == amount.currency
+                   and abs(p.units.number - amount.number) <= max(D("0.01"), amount.number / 5) for p in t.postings):
+                if best is None or abs((t.date - d).days) < abs((best.date - d).days):
+                    best = t
+        if best:
+            used.add(id(best))
+        out.append([d, s["name"], "matched" if best else "due", best, s])
+    return out
 
 
 def rules_of(entries) -> list[dict]:
@@ -144,7 +263,13 @@ def rules_of(entries) -> list[dict]:
     return rules
 
 
-def occurrences(entries, rules, today, through) -> list[list]:
+def all_occurrences(entries, rules, subs, today, through):
+    used = {id(t) for s in subs for t in s["charges"]}
+    out = occurrences(entries, rules, today, through, used)
+    return sorted(out + subscribed(entries, subs, today, through, used), key=lambda o: o[:2])
+
+
+def occurrences(entries, rules, today, through, taken: set) -> list[list]:
     """[date, name, state, entry, rule]"""
     txns = [e for e in entries if isinstance(e, data.Transaction)]
     marked = {(t.meta["recurring"], t.meta["recurring-date"]): t for t in reversed(txns) if "recurring-date" in t.meta}
@@ -166,7 +291,7 @@ def occurrences(entries, rules, today, through) -> list[list]:
             continue
         w = 7 if r["word"] in MONTHS else 3 if r["word"] == "weekly" or r["every"] >= 7 else 0
         for j, t in enumerate(txns):
-            if "recurring-date" in t.meta or abs((t.date - d).days) > w:
+            if "recurring-date" in t.meta or id(t) in taken or abs((t.date - d).days) > w:
                 continue
             if r["varies"] and (t.payee != r["payee"] if r["payee"] else t.narration != name):
                 continue
@@ -179,10 +304,10 @@ def occurrences(entries, rules, today, through) -> list[list]:
                 left.remove(hit)
             else:
                 pairs.append((abs((t.date - d).days), i, j))
-    used = set()
+    taken |= {id(t) for t in txns if "recurring-date" in t.meta}
     for _, i, j in sorted(pairs):
-        if out[i][2] in ("due", "coming") and j not in used:
-            used.add(j)
+        if out[i][2] in ("due", "coming") and id(txns[j]) not in taken:
+            taken.add(id(txns[j]))
             out[i][2:4] = "matched", txns[j]
     return out
 
@@ -288,21 +413,21 @@ def case(job: tuple[str, int, int]) -> tuple[int, str | None, dict]:
         if rest != sorted((shape(e) for e in without), key=key):
             return bad("the plans change other entries")
 
-        rules = rules_of(entries)
+        rules, subs = rules_of(entries), subscriptions(entries)
         through = today + DAY * rng.choice([0, 45, 400])
-        occ = occurrences(entries, rules, today, through)
+        occ = all_occurrences(entries, rules, subs, today, through)
         code, out, err = run(adzuki, "due", f, "--today", today, "--through", through, "--all", "--json")
         if code or err:
             return bad("due fails", err)
         got = [(o["date"], o["name"], o["state"], o["entry"]) for o in json.loads(out)]
         want = [(str(d), n, s, t and f"{f}:{t.meta['lineno']}") for d, n, s, t, _ in occ]
         for o in occ:
-            seen[o[2]] += 1
+            seen[("subscribed " if "charges" in o[4] else "") + o[2]] += 1
         if got != want:
             return bad("occurrences", *(f"- {a}\n+ {b}" for a, b in zip(want, got) if a != b), len(want), len(got))
 
         until = today + DAY * rng.randrange(1, 420)
-        occ = occurrences(entries, rules, today, until)
+        occ = all_occurrences(entries, rules, subs, today, until)
         _, out, _ = run(adzuki, "forecast", f, "--today", today, "--until", until, "--json")
         got = [(p["date"], {c: D(n) for c, n in p["total"].items() if D(n)}, {c: D(n) for c, n in p["budgeted"].items()},
                 {(a, c): D(n) for a, n, c in p["accounts"]}) for p in json.loads(out)]
@@ -313,7 +438,7 @@ def case(job: tuple[str, int, int]) -> tuple[int, str | None, dict]:
             return bad("forecast", *(f"- {a}\n+ {b}" for a, b in zip(want, got) if a != b), len(want), len(got))
 
         last = max([e.values[3].value for e in entries if isinstance(e, data.Custom) and e.type == "goal"] + [today])
-        want = list(goals(entries, occurrences(entries, rules, today, last), today))
+        want = list(goals(entries, all_occurrences(entries, rules, subs, today, last), today))
         _, out, _ = run(adzuki, "goals", f, "--today", today, "--json")
         got = [(x["name"], D(x["start"]), D(x["now"]), D(x["expected"]), x["percent"], x["monthly"] and D(x["monthly"]))
                for x in json.loads(out)]
@@ -326,7 +451,7 @@ def case(job: tuple[str, int, int]) -> tuple[int, str | None, dict]:
             return bad("--write fails", err)
         after, errors, _ = loader.load_file(str(f))
         new = sum(isinstance(e, data.Transaction) for e in after) - sum(isinstance(e, data.Transaction) for e in entries)
-        due = sum(o[2] == "due" for o in occurrences(entries, rules, today, today))
+        due = sum(o[2] == "due" for o in all_occurrences(entries, rules, subs, today, today))
         _, out, _ = run(adzuki, "due", f, "--today", today, "--json")
         if errors or new != due or json.loads(out):
             return bad("after --write", errors, f"{new} written, {due} due", out)
@@ -352,7 +477,8 @@ def main() -> int:
         print(p)
     print(f"{a.cases} ledgers, {len(failed)} differ; " + ", ".join(f"{v} {k}" for k, v in sorted(total.items())))
     # a check that met none of something checks nothing about it
-    missing = {"recorded", "matched", "due", "coming", "budgeted", "goals", "written"} - {k for k, v in total.items() if v}
+    missing = {"recorded", "matched", "due", "coming", "budgeted", "goals", "written",
+               "subscribed recorded", "subscribed matched", "subscribed due", "subscribed coming"} - {k for k, v in total.items() if v}
     if missing and a.cases >= 100:
         print("never met:", ", ".join(sorted(missing)))
     return bool(failed or (missing and a.cases >= 100))

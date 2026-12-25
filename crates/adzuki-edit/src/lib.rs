@@ -3,6 +3,7 @@
 pub mod format;
 pub mod intent;
 pub mod lines;
+pub mod marks;
 pub mod print;
 pub mod text;
 

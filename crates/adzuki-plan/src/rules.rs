@@ -6,6 +6,7 @@ use adzuki_core::{Date, Decimal};
 use adzuki_report::tree::is_under;
 
 use crate::add;
+use crate::subs::{self, Sub};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -88,7 +89,7 @@ pub struct Leg {
     pub elided: bool,
 }
 
-/// One `recurring` directive.
+/// One `recurring` directive, or a subscription ([`subs`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rule {
     pub name: String,
@@ -97,6 +98,8 @@ pub struct Rule {
     pub every: Every,
     /// The last day an occurrence can fall on.
     pub until: Option<Date>,
+    /// An occurrence only falls after this day.
+    pub after: Option<Date>,
     /// The day a later directive of the same name takes over.
     pub replaced: Option<Date>,
     pub varies: bool,
@@ -104,6 +107,7 @@ pub struct Rule {
     pub skips: Vec<Date>,
     pub file: String,
     pub line: u32,
+    pub sub: Option<Sub>,
 }
 
 impl Rule {
@@ -116,12 +120,15 @@ impl Rule {
                     && self.until.is_none_or(|u| *d <= u)
                     && self.replaced.is_none_or(|r| *d < r)
             })
-            .filter(|d| !self.skips.contains(d))
+            .take_while(|_| !self.sub.as_ref().is_some_and(|s| s.off))
+            .filter(|d| self.after.is_none_or(|a| *d > a) && !self.skips.contains(d))
     }
 
     /// Whether an occurrence can still come after `today`.
     pub fn goes_on(&self, today: Date) -> bool {
-        self.until.is_none_or(|u| u > today) && self.replaced.is_none_or(|r| r > today)
+        !self.sub.as_ref().is_some_and(|s| s.off)
+            && self.until.is_none_or(|u| u > today)
+            && self.replaced.is_none_or(|r| r > today)
     }
 
     /// What it adds to the accounts under `roots` a year, by currency; nothing for a transfer between them.
@@ -186,6 +193,10 @@ pub enum Wrong {
     NothingToSkip(String),
     /// Two of the same name start on one day.
     SameDay(String),
+    /// No line of it is `subscription NAME INTERVAL AMOUNT`.
+    SubscriptionForm,
+    /// It doesn't say what it is spent on or paid from, and no charge does.
+    SubscriptionAccounts,
 }
 
 impl std::fmt::Display for Wrong {
@@ -210,13 +221,19 @@ impl std::fmt::Display for Wrong {
                 write!(f, "no recurring {n:?} has an occurrence on this day")
             }
             Self::SameDay(n) => write!(f, "another recurring {n:?} starts on the same day"),
+            Self::SubscriptionForm => {
+                f.write_str("not `custom \"subscription\" NAME INTERVAL AMOUNT`")
+            }
+            Self::SubscriptionAccounts => f.write_str(
+                "the subscription needs `account` (what it is spent on) and `funding` (what it is paid from)",
+            ),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plans {
-    /// By name, then by first day.
+    /// The recurring ones by name, then by first day; then the subscriptions by name.
     pub rules: Vec<Rule>,
     pub goals: Vec<Goal>,
     /// In the ledger's order.
@@ -225,14 +242,14 @@ pub struct Plans {
 
 type Values = [(MetaValue, adzuki_core::data::CustomType)];
 
-fn string(v: &MetaValue) -> Option<&str> {
+pub(crate) fn string(v: &MetaValue) -> Option<&str> {
     match v {
         MetaValue::Str(s) => Some(s),
         _ => None,
     }
 }
 
-fn amount(v: &MetaValue) -> Option<(Decimal, &str)> {
+pub(crate) fn amount(v: &MetaValue) -> Option<(Decimal, &str)> {
     match v {
         MetaValue::Amount(a) => match (&a.number, &a.currency) {
             (Maybe::Some(n), Maybe::Some(c)) => Some((*n, c)),
@@ -300,12 +317,14 @@ fn rule(d: &Directive, values: &Values) -> Result<Rule, Wrong> {
         first: d.date,
         every: Every { n: 1, step },
         until: None,
+        after: None,
         replaced: None,
         varies: false,
         legs: legs(rest)?,
         skips: Vec::new(),
         file: d.meta.file.to_string(),
         line: d.meta.line,
+        sub: None,
     };
     for (key, v) in &d.meta.entries {
         match (key.as_str(), v) {
@@ -351,10 +370,12 @@ fn goal(d: &Directive, values: &Values) -> Result<Goal, Wrong> {
 }
 
 impl Plans {
-    pub fn new<'a>(entries: impl IntoIterator<Item = &'a Directive>) -> Self {
+    /// `entries` in the ledger's order; `expenses` is the name of the expense accounts' root.
+    pub fn new<'a>(entries: impl IntoIterator<Item = &'a Directive>, expenses: &str) -> Self {
         let mut out = Self::default();
         let mut skips: Vec<(&Directive, &str)> = Vec::new();
-        for d in entries {
+        let entries: Vec<&Directive> = entries.into_iter().collect();
+        for &d in &entries {
             let Kind::Custom { kind, values } = &d.kind else {
                 continue;
             };
@@ -400,6 +421,9 @@ impl Plans {
                 ),
             }
         }
+        let (rules, problems) = subs::read(&entries, expenses);
+        out.rules.extend(rules);
+        out.problems.extend(problems);
         out
     }
 

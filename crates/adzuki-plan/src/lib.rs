@@ -1,4 +1,5 @@
-//! What is still to come (docs/planning.md): the ledger's `custom "recurring"` and `custom "goal"` directives, the
+//! What is still to come (docs/planning.md): the ledger's `custom "recurring"`, `custom "goal"` and `custom
+//! "subscription"` directives, the
 //! occurrences they mean, the ones the ledger has already, and where the balances are heading.
 //!
 //! Nothing here changes what the ledger loads as; `today` is always given.
@@ -6,12 +7,13 @@
 pub mod forecast;
 pub mod occur;
 pub mod rules;
+pub mod subs;
 pub mod suggest;
 
 use adzuki_core::Decimal;
 
 pub use forecast::{Forecast, GoalState, Point, forecast, goals};
-pub use occur::{Occurrence, State, new_txn, occurrences};
+pub use occur::{Occurrence, State, new_txn, occurrences, skip};
 pub use rules::{Every, Goal, Leg, Plans, Problem, Rule, Step};
 pub use suggest::{Suggestion, suggest};
 

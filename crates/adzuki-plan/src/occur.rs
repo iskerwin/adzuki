@@ -8,6 +8,7 @@ use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
 
 use crate::rules::{Plans, Rule, Step};
+use crate::subs;
 
 /// The metadata of a transaction written from a plan: which rule, and which of its days.
 pub const NAME: &str = "recurring";
@@ -43,6 +44,15 @@ fn window(r: &Rule) -> i64 {
         Step::Day if r.every.n < 7 => 0,
         Step::Day | Step::Week => 3,
         _ => 7,
+    }
+}
+
+/// The line that says `o` doesn't happen.
+pub fn skip(o: &Occurrence) -> String {
+    let name = quoted(&o.rule.name);
+    match &o.rule.sub {
+        Some(_) => format!("{} custom \"{}\" {name} \"skip\"\n", o.date, subs::META),
+        None => format!("{} custom \"recurring-skip\" {name}\n", o.date),
     }
 }
 
@@ -107,8 +117,12 @@ pub fn occurrences<'a>(
             taken.insert(i);
         }
     }
+    for s in plans.rules.iter().filter_map(|r| r.sub.as_ref()) {
+        taken.extend(&s.charges);
+    }
     let mut out: Vec<Occurrence> = Vec::new();
-    for rule in &plans.rules {
+    let (subs, rules): (Vec<_>, Vec<_>) = plans.rules.iter().partition(|r| r.sub.is_some());
+    for rule in rules {
         out.extend(rule.dates(through).map(|date| Occurrence {
             rule,
             date,
@@ -141,7 +155,79 @@ pub fn occurrences<'a>(
             out[o].state = State::Matched(i);
         }
     }
+    for rule in subs {
+        subscribed(rule, entries, today, through, &mut taken, &mut out);
+    }
+    out.sort_by(|a, b| (a.date, &a.rule.name).cmp(&(b.date, &b.rule.name)));
     out
+}
+
+/// The occurrences of a subscription: its charges, the last day to come up if nothing seems to have paid it, and those
+/// to come. Its days are counted on from its last charge, so an older one missing was not a charge of this plan.
+fn subscribed<'a>(
+    rule: &'a Rule,
+    entries: &[Arc<Directive>],
+    today: Date,
+    through: Date,
+    taken: &mut HashSet<usize>,
+    out: &mut Vec<Occurrence<'a>>,
+) {
+    let Some(sub) = &rule.sub else { return };
+    let one = |date, state| Occurrence { rule, date, state };
+    let charged = sub.charges.iter().map(|&i| (entries[i].date, i));
+    let charged = charged.filter(|(d, _)| *d <= through);
+    out.extend(charged.map(|(d, i)| one(d, State::Recorded(i))));
+    let all: Vec<Date> = rule.dates(through).collect();
+    let past = all.partition_point(|d| *d <= today);
+    out.extend(all[past..].iter().map(|d| one(*d, State::Coming)));
+    // the last day of its count up to today, whether or not it is to be charged
+    let days = (0..).map_while(|i| rule.every.nth(rule.first, i));
+    let days = days.take_while(|d| *d <= today);
+    let Some((i, last)) = days.enumerate().last() else {
+        return;
+    };
+    if past == 0 || all[past - 1] != last {
+        return;
+    }
+    // near the day, and in no other period
+    let near = |i: u32| rule.every.nth(rule.first, i).map(Date::ordinal);
+    let i = u32::try_from(i).unwrap_or(u32::MAX);
+    let before = i.checked_sub(1).and_then(near).map_or(i64::MIN, |d| d + 1);
+    let from = before.max(last.ordinal() - 5);
+    let to = near(i + 1).unwrap_or(i64::MAX);
+    let about = |i: usize, d: &Directive| {
+        let Kind::Transaction { postings, .. } = &d.kind else {
+            return false;
+        };
+        let Some(leg) = rule.legs.first() else {
+            return false;
+        };
+        // within a fifth
+        let near = |n: adzuki_core::Decimal| {
+            let off = (n - leg.number).abs();
+            let five = adzuki_core::Decimal::new(false, 5, 0);
+            let cent = adzuki_core::Decimal::new(false, 1, -2);
+            off <= cent || off * five <= leg.number.abs()
+        };
+        (from..to).contains(&d.date.ordinal())
+            && !taken.contains(&i)
+            && !subs::is_charge(d, None)
+            && postings.iter().any(|p| {
+                p.account == leg.account
+                    && p.units.as_ref().is_some_and(|u| {
+                        u.currency.as_option() == Some(&leg.currency)
+                            && u.number.as_option().is_some_and(|n| near(*n))
+                    })
+            })
+    };
+    let hit = (entries.iter().enumerate())
+        .filter(|(i, d)| about(*i, d))
+        .min_by_key(|(_, d)| (d.date.ordinal() - last.ordinal()).abs());
+    let hit = hit.map(|(i, _)| i);
+    if let Some(i) = hit {
+        taken.insert(i);
+    }
+    out.push(one(last, hit.map_or(State::Due, State::Matched)));
 }
 
 /// The transaction that records `o`, dated its day.
@@ -162,10 +248,15 @@ pub fn new_txn(o: &Occurrence) -> NewTxn {
     NewTxn {
         flag: if r.varies { '!' } else { '*' },
         payee: r.payee.clone(),
-        meta: vec![
-            (NAME.to_owned(), quoted(&r.name)),
-            (DAY.to_owned(), o.date.to_string()),
-        ],
+        links: r.sub.iter().map(|s| s.link.clone()).collect(),
+        meta: if r.sub.is_some() {
+            Vec::new()
+        } else {
+            vec![
+                (NAME.to_owned(), quoted(&r.name)),
+                (DAY.to_owned(), o.date.to_string()),
+            ]
+        },
         postings,
         ..NewTxn::new(o.date, r.name.clone())
     }

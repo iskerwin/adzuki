@@ -1442,6 +1442,9 @@ button:disabled {
   color: var(--second);
 }
 
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips button[aria-pressed="true"] { background: var(--pick); border-color: var(--accent); }
+
 .fields .wide {
   grid-column: 1 / -1;
 }
@@ -2149,3 +2152,84 @@ button:disabled {
 
   .documents tbody td:nth-child(4) { grid-area: 1 / 2; }
 }
+
+.sync label { display: block; overflow-wrap: anywhere; }
+.sync label.all { padding-bottom: 12px; }
+.sync article b { margin-right: 4px; }
+.sync article > p { margin: 4px 0 0 24px; }
+.sync summary { width: 24px; color: var(--muted); }
+.diff .apart { color: var(--muted); }
+
+.sync .versions {
+  display: grid;
+  gap: 12px;
+}
+
+.sync .versions > * { margin: 0; }
+.sync .versions > a { padding: 0; color: var(--accent); }
+.sync .versions > a:hover { background: none; }
+.sync .route { font-weight: 500; overflow-wrap: anywhere; }
+
+/* boxes to choose with, in rows and lists */
+:is(.claims .take, .sync, .journal, .batch) input[type="checkbox"] { width: auto; height: auto; padding: 0; vertical-align: middle; }
+.claims .take input { margin: 0; }
+.sync .versions button { display: flex; align-items: center; justify-content: center; }
+
+/* claims and people */
+.claims .plans,
+.people .plans { font-variant-numeric: tabular-nums; }
+
+.claims .plans :is(thead, tbody, tfoot) :is(th, td):nth-child(n),
+.people .plans td:nth-child(n) { padding-left: 0; text-align: left; }
+.claims .plans thead :is(th, td) { border-top: 0; }
+.claims .plans :is(thead, tbody, tfoot) .num:nth-child(n),
+.people .plans .num:nth-child(n) { text-align: right; }
+
+.claims .take { width: 32px; }
+.claims .plans [data-pay] { margin-left: 12px; }
+.claims .plans tbody .pay td:nth-child(n) { white-space: normal; padding: 12px 0; border-top: 0; }
+/* the table may be wider than the page: the form isn't */
+.claims .pay form { position: sticky; left: 0; max-width: min(720px, calc(100vw - 50px)); }
+.claims .waiting .tools { align-items: center; margin-top: 12px; }
+.claims .waiting [name="link"] { width: 220px; }
+.claims .older { margin: 12px 0 0; color: var(--second); }
+.claims .sheet .tools { justify-content: space-between; align-items: center; }
+.claims .sheet .tools a { color: var(--accent); }
+.claims .sheet h2 { margin: 16px 0 4px; }
+.claims .sheet .plans input { width: 100%; min-width: 96px; border-color: transparent; background: none; }
+.claims .sheet .plans tr:hover input,
+.claims .sheet .plans input:focus { border-color: var(--field); }
+.claims .sheet .plans [name="category"] { min-width: 180px; }
+.claims .sheet tfoot th { font-weight: 500; }
+.claims .sheet .back { color: var(--second); }
+
+.people .person { border-top: 1px solid var(--line); }
+.people section > .person:first-child { border-top: 0; }
+.people .person > summary { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 0; }
+.people .person b { font-weight: 500; }
+.people .person .last { color: var(--muted); }
+.people .person .net { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.people .person .net > span { color: var(--second); }
+.people .person .net .n { display: inline; color: var(--text); }
+.people .employer .n { display: inline; }
+.people .loan { max-width: 720px; }
+.people .person .plans { margin: 0 0 12px; }
+.people .person .plans td { white-space: normal; }
+
+@media print {
+  .claims .sheet .tools,
+  .claims .sheet .off,
+  .claims .sheet .said { display: none; }
+  .claims .sheet { border: 0; padding: 0; }
+  .claims .sheet .scroll { overflow: visible; }
+  .claims .sheet .plans :is(th, td) { white-space: normal; padding-right: 8px; }
+  .claims .sheet .plans input { min-width: 0; padding: 0; border: 0; }
+  .claims .sheet .plans input::placeholder { color: transparent; }
+}
+
+/* many entries at once */
+.pick { margin: 0 8px 0 0; }
+.journal:not(.picking) .pick { display: none; }
+.batch { position: sticky; bottom: 12px; margin-top: 12px; box-shadow: 0 2px 12px rgb(0 0 0 / 12%); }
+.batch .tools { align-items: center; }
+.batch .tools input { width: 220px; }

@@ -14,3 +14,4 @@ adzuki-core.workspace = true
 adzuki-edit.workspace = true
 adzuki-engine.workspace = true
 adzuki-report.workspace = true
+adzuki-syntax.workspace = true

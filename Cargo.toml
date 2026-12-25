@@ -23,6 +23,7 @@ adzuki-rava = { path = "crates/adzuki-rava" }
 adzuki-tui = { path = "crates/adzuki-tui" }
 adzuki-xlsx = { path = "crates/adzuki-xlsx" }
 adzuki-import = { path = "crates/adzuki-import" }
+adzuki-dues = { path = "crates/adzuki-dues" }
 adzuki-plan = { path = "crates/adzuki-plan" }
 adzuki-plugins = { path = "crates/adzuki-plugins" }
 adzuki-papers = { path = "crates/adzuki-papers" }

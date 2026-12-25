@@ -19,6 +19,12 @@ option "documents" "papers"
 2026-01-01 open Assets:Cash
 2026-01-01 open Expenses:Food
 2026-01-01 open Income:Pay
+2026-01-01 open Assets:Owed
+2026-01-01 custom "adzuki-report" "claims" Assets:Owed
+
+2026-02-02 * "Railway" "to a client" #reimbursed ^reimburse-1
+  Assets:Owed  50.00 EUR
+  Assets:Cash
 
 2026-02-01 * "Employer" "pay"
   Assets:Cash  100.00 EUR
@@ -31,7 +37,20 @@ L
 printf 'option "title" "Other"\n2026-01-01 open Assets:Cash\n' > "$T/other.beancount"
 cp crates/adzuki-import/tests/pdf/*.pdf "$T/papers/Assets/Cash/" 2>/dev/null || true
 for f in "$T"/papers/Assets/Cash/*.pdf; do mv "$f" "$T/papers/Assets/Cash/2026-02-03 $(basename "$f")"; done
-"$RUN" first "$T" ${2:+-AppleLanguages "($2)"} | tee "$T/first.log"
+# a repository with a remote and a hook, and the environment that the Finder gives
+export GIT_CONFIG_GLOBAL=/dev/null
+git init -q --bare -b main "$T/there.git"
+git -C "$T" init -q -b main
+git -C "$T" config user.name Ann
+git -C "$T" config user.email ann@example.com
+git -C "$T" remote add origin "$T/there.git"
+printf '#!/bin/sh\necho "$PATH" > "%s/hooked"\n' "$T" > "$T/.git/hooks/pre-commit"
+chmod +x "$T/.git/hooks/pre-commit"
+git -C "$T" add main.beancount other.beancount
+git -C "$T" commit -qm First
+git -C "$T" push -qu origin main
+env -i HOME="$HOME" USER="$USER" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin:/usr/sbin:/sbin GIT_CONFIG_GLOBAL=/dev/null \
+    "$RUN" first "$T" ${2:+-AppleLanguages "($2)"} | tee "$T/first.log"
 grep -qx ok "$T/first.log"
 "$RUN" again "$T" | tee "$T/again.log"
 grep -qx ok "$T/again.log"

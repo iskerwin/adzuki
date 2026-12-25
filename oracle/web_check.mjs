@@ -36,16 +36,17 @@ async function engine(main, version, token) {
 }
 
 const PAGES = ["income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
-  "documents/", "options/", "errors/", "planning/", "editor/", "add/", "query/"];
+  "documents/", "options/", "errors/", "planning/", "claims/", "people/", "editor/", "add/", "query/"];
 const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week"];
 const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",
   "SELECT account, sum(number) WHERE year = 2025 GROUP BY 1 ORDER BY 2 DESC"];
 
-// what has to differ: the token, and the link to what the browser keeps where history was; and texts
-// of documents aren't read in a browser
+// what has to differ: the token, the link to what the browser keeps where history was, and no link to sync, as there
+// is no git; and texts of documents aren't read in a browser
 const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/data-version="[^"]*"/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
   .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
+  .replace(/\n<a href="\/sync\/[^"]*"[^>]*>Sync<\/a>/, "")
   .replace(/<a href="\/history\/[^"]*">[^<]*<\/a>/, "");
 
 const LEDGER = `option "operating_currency" "EUR"
@@ -175,6 +176,7 @@ try {
         const theirs = await r.text();
         assert.equal(ours.status, r.status, `${ledger} ${target}`);
         assert.equal(plain(text(ours.body)), plain(theirs), `${ledger} ${target}`);
+        assert.ok(!text(ours.body).includes('href="/sync/'), `sync in a browser: ${target}`);
         for (const [name, value] of ours.headers) assert.equal(r.headers.get(name), value, `${target} ${name}`);
         same += 1;
       }

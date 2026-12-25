@@ -11,7 +11,7 @@ What a ledger can't say in Beancount's own directives: what is still to come, ho
 | Mistakes in a plan | Told by the plan commands and Rava's page, not by `adzuki check`, whose errors are `bean-check`'s |
 | Writing | An occurrence becomes a transaction only when asked (`--write`, or accepted in Rava), through the edit API and `adzuki_engine::write` |
 | Today | Always given to the library; the command takes the local date, or `--today` |
-| History | Read from the ledger's own git repository with the `git` command, read-only: no lock, index or fetch. adzuki never commits or pushes. Only `adzuki-history` starts processes; the apps' core doesn't depend on it |
+| History | Read from the ledger's own git repository with the `git` command, read-only: no lock, index or fetch. Only Rava's Sync page commits and pushes ([daily.md](daily.md)). Only `adzuki-history` starts processes; the apps' core doesn't depend on it |
 | A version of the ledger | Loaded whole from the commit's own files, as the disk's are. One that lacks a file it includes (outside the repository, or not kept by git) has no balances compared |
 
 ## Steps
@@ -87,6 +87,24 @@ account and `0.00 USD`. A root alone goes as a string,
 `"Assets"`, as it isn't an account in Beancount's syntax. Progress is measured from the balance at the directive's date.
 
 Budgets stay Fava's `custom "budget"` (docs/reports.md).
+
+**`subscription` NAME INTERVAL AMOUNT**, as Ledger X writes it, is read too, and stands beside the `recurring` ones:
+
+```beancount
+2026-01-15 custom "subscription" "Cloud" "monthly" 21.00 USD
+  account: "Expenses:Software"
+  funding: "Liabilities:Card"
+  link: "sub-cloud"
+2026-03-15 custom "subscription" "Cloud" "skip"
+2026-06-01 custom "subscription" "Cloud" "paused"
+```
+
+- INTERVAL may also be `biweekly`, `half-yearly` or `N days|weeks|months|years`. Later lines change the plan, pause or
+  cancel it, or skip a day; other metadata: `payee`, `next`, `trial_end`, `renew: "manual"`, `variable: TRUE`.
+- Its charges are the transactions with its link, or with `subscription: NAME`. The days are counted on from the last
+  one, so at most one is due. One not marked is taken for it when it is from 5 days early to the next day, on the same
+  account, within a fifth of the amount.
+- What `due --write` writes carries the link, which is how the phone knows it. adzuki doesn't write the plan's lines.
 
 ## What is due
 

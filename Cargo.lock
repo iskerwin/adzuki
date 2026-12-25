@@ -75,6 +75,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "adzuki-dues"
+version = "0.7.0-m9"
+dependencies = [
+ "adzuki-core",
+ "adzuki-edit",
+ "adzuki-report",
+]
+
+[[package]]
 name = "adzuki-edit"
 version = "0.7.0-m9"
 dependencies = [
@@ -123,6 +132,7 @@ dependencies = [
  "adzuki-report",
  "adzuki-syntax",
  "glob",
+ "tempfile",
  "zip",
 ]
 
@@ -175,6 +185,7 @@ dependencies = [
  "adzuki-edit",
  "adzuki-engine",
  "adzuki-report",
+ "adzuki-syntax",
 ]
 
 [[package]]
@@ -218,6 +229,7 @@ version = "0.7.0-m9"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
+ "adzuki-dues",
  "adzuki-edit",
  "adzuki-engine",
  "adzuki-history",

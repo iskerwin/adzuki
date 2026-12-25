@@ -143,7 +143,7 @@ pub fn render(t: &NewTxn, style: Style) -> String {
 }
 
 /// The byte range of the whole lines `start..end` lies on, newline included.
-fn lines_of(src: &str, start: usize, end: usize) -> std::ops::Range<usize> {
+pub(crate) fn lines_of(src: &str, start: usize, end: usize) -> std::ops::Range<usize> {
     let a = src[..start].rfind('\n').map_or(0, |i| i + 1);
     let last = end.saturating_sub(1).max(start);
     let b = src[last..].find('\n').map_or(src.len(), |i| last + i + 1);

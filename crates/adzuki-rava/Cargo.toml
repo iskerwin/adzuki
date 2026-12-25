@@ -16,6 +16,7 @@ adzuki-diag.workspace = true
 adzuki-edit.workspace = true
 adzuki-import.workspace = true
 adzuki-lsp.workspace = true
+adzuki-dues.workspace = true
 adzuki-plan.workspace = true
 adzuki-papers.workspace = true
 adzuki-history.workspace = true

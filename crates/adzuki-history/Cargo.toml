@@ -15,5 +15,6 @@ adzuki-edit.workspace = true
 adzuki-engine.workspace = true
 adzuki-report.workspace = true
 adzuki-syntax.workspace = true
+tempfile = "3"
 glob = { version = "0.3.4" }
 zip = { version = "9.7.3", default-features = false, features = ["deflate"] }

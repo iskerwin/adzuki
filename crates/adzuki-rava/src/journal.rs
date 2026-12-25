@@ -32,6 +32,8 @@ pub struct Entry {
     pub index: usize,
     /// Which one of the files' own it is, and its page.
     pub id: Option<(u64, String)>,
+    /// What it is known by when it comes back to be changed.
+    pub was: String,
     pub date: String,
     /// What the buttons over the list show and hide it by.
     pub group: &'static str,
@@ -276,6 +278,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
     let mut e = Entry {
         index,
         id: id.map(|id| (id.0, rows.ask.link(&entry_path(id), &[]))),
+        was: id.map_or(String::new(), |_| crate::edit::was(rows.book, d)),
         date: d.date.to_string(),
         group: "other",
         kind: d.type_name().to_lowercase(),

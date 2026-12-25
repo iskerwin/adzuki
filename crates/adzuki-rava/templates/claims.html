@@ -1,0 +1,89 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid claims" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+{%- if unset %}
+<div class="card whole statements">
+<p>{{ w.claims_unset }}</p>
+<pre>{{ today }} custom "adzuki-report" "claims" Assets:Receivable:Reimbursement
+{{ today }} custom "adzuki-report" "claims-difference" Income:ReimbExcess</pre>
+</div>
+{%- endif %}
+{%- if let Some(s) = sheet %}
+<section class="card whole sheet" data-link="{{ s.link }}">
+<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><button type="button" data-print>{{ w.print }}</button></div>
+<h2>{{ s.link }}</h2>
+{%- if !s.payer.is_empty() %}<p>{{ w.payer }} {{ s.payer }}</p>{% endif %}
+<div class="scroll">
+<table class="plans">
+<thead><tr><th scope="col">{{ w.date }}</th><th scope="col">{{ w.payee }}</th><th scope="col">{{ w.narration }}</th><th scope="col">{{ w.paid_with }}</th><th scope="col">{{ w.category }}</th><th scope="col">{{ w.voucher }}</th><th scope="col" class="num">{{ w.amount }}</th><td class="off"></td></tr></thead>
+<tbody>
+{%- for l in s.lines %}
+<tr data-id="{{ l.row.id }}" data-was="{{ l.row.was }}"><td>{% if l.row.href.is_empty() %}{{ l.row.date }}{% else %}<a href="{{ l.row.href }}">{{ l.row.date }}</a>{% endif %}</td><td>{{ l.row.payee }}</td><td>{{ l.row.narration }}</td><td>{{ l.other }}</td>{% if l.fill %}<td><input name="category" list="accounts" value="{{ l.category }}" placeholder="{{ l.usual }}" aria-label="{{ w.category }}" spellcheck="false" autocomplete="off"></td><td><input name="voucher" list="vouchers" value="{{ l.voucher }}" aria-label="{{ w.voucher }}" autocomplete="off"></td>{% else %}<td>{{ l.category }}</td><td>{{ l.voucher }}</td>{% endif %}<td class="num">{% let a = l.a %}{% include "amount.html" %}</td><td class="off">{% if !l.row.id.is_empty() %}<button type="button" data-off>{{ w.take_off }}</button>{% endif %}</td></tr>
+{%- endfor %}
+</tbody>
+<tfoot>
+{%- for a in s.totals %}
+<tr><th scope="row" colspan="6">{{ w.total }}</th><td class="num">{% include "amount.html" %}</td><td class="off"></td></tr>
+{%- endfor %}
+{%- for l in s.back %}
+<tr class="back"><td>{% if l.row.href.is_empty() %}{{ l.row.date }}{% else %}<a href="{{ l.row.href }}">{{ l.row.date }}</a>{% endif %}</td><td>{{ l.row.payee }}</td><td colspan="4">{{ w.paid_back }}</td><td class="num">{% let a = l.a %}{% include "amount.html" %}</td><td class="off"></td></tr>
+{%- endfor %}
+</tfoot>
+</table>
+</div>
+<div class="said" role="status"></div>
+<datalist id="vouchers"><option value="发票"></option><option value="收据"></option><option value="无"></option></datalist>
+</section>
+{%- else if !unset %}
+<form class="card whole waiting" autocomplete="off">
+<h2>{{ w.waiting }}</h2>
+{%- if waiting.is_empty() %}
+<p>{{ w.nothing_here }}</p>
+{%- else %}
+<div class="scroll">
+<table class="plans">
+<thead><tr><td class="take"><input type="checkbox" data-all aria-label="{{ w.choose_all }}"></td><th scope="col">{{ w.date }}</th><th scope="col">{{ w.payee }}</th><th scope="col">{{ w.category }}</th><th scope="col">{{ w.voucher }}</th><th scope="col" class="num">{{ w.amount }}</th></tr></thead>
+<tbody>
+{%- for x in waiting %}
+<tr><td class="take"><input type="checkbox" name="advance" data-id="{{ x.row.id }}" data-was="{{ x.row.was }}" data-n="{{ x.a.exact }}" data-currency="{{ x.a.currency }}" aria-label="{{ x.row.date }} {{ x.row.payee }}"{% if x.row.id.is_empty() %} disabled{% endif %}></td><td>{% if x.row.href.is_empty() %}{{ x.row.date }}{% else %}<a href="{{ x.row.href }}">{{ x.row.date }}</a>{% endif %}</td><td>{{ x.row.payee }}{% if !x.row.narration.is_empty() %} <small>{{ x.row.narration }}</small>{% endif %}</td><td>{{ x.category }}</td><td>{{ x.voucher }}</td><td class="num">{% let a = x.a %}{% include "amount.html" %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+<div class="tools"><button class="main" disabled>{{ w.claim_them }}</button><input name="link" value="{{ next }}" list="links" aria-label="{{ w.claim_link }}" spellcheck="false"><output></output></div>
+<datalist id="links"><option value="{{ next }}"></option>{% for l in links %}<option value="{{ l }}"></option>{% endfor %}</datalist>
+{%- endif %}
+{%- if !older.is_empty() %}
+<p class="older">{{ w.older_waiting }} {% for a in older %}{% include "amount.html" %} {% endfor %}</p>
+{%- endif %}
+<div class="said" role="status"></div>
+</form>
+{%- for (name, list) in batches %}
+{%- let now = loop.first %}
+{%- if !list.is_empty() %}
+<section class="card whole">
+{% if !now %}<details><summary>{{ name }} {{ list.len() }}</summary>{% else %}<h2>{{ name }}</h2>{% endif %}
+<div class="scroll">
+<table class="plans">
+<thead><tr><th scope="col">{{ w.claim_link }}</th><th scope="col">{{ w.date }}</th><th scope="col">{{ w.payer }}</th><th scope="col" class="num">{{ w.advanced }}</th><th scope="col" class="num">{{ w.paid_back }}</th><th scope="col" class="num">{{ w.still_open }}</th></tr></thead>
+{%- for b in list %}
+<tbody data-batch="{{ b.link }}">
+<tr><th scope="row"><a href="{{ b.href }}">{{ b.link }}</a>{% if b.float %} <small>{{ w.float }}</small>{% endif %}</th><td>{{ b.first }}{% if b.last != b.first %} – {{ b.last }}{% endif %}</td><td>{{ b.payer }}</td><td class="num">{% let a = b.advanced %}{% include "amount.html" %} <small>×{{ b.count }}</small></td><td class="num">{% let a = b.received %}{% include "amount.html" %}</td><td class="num">{% let a = b.open %}{% include "amount.html" %}{% if b.owed %} <button type="button" data-pay aria-expanded="false">{{ w.record_payment }}</button>{% endif %}</td></tr>
+{%- if b.owed %}
+<tr class="pay" hidden><td colspan="6"><form autocomplete="off" data-link="{{ b.link }}" data-owed="{{ b.open.exact }}" data-currency="{{ b.open.currency }}">
+<div class="fields"><label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label><label>{{ w.payer }}<input name="payee" value="{% if b.payer.is_empty() %}{{ payer }}{% else %}{{ b.payer }}{% endif %}"></label><label>{{ w.got }} {{ b.open.currency }}<input name="got" value="{{ b.open.exact }}" inputmode="decimal"></label><label class="wide">{{ w.into_account }}<input name="account" list="accounts" value="{{ into }}" spellcheck="false" required></label><label class="check" hidden><input type="checkbox" name="keep" checked>{{ w.keep_open }}</label></div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form></td></tr>
+{%- endif %}
+</tbody>
+{%- endfor %}
+</table>
+</div>
+{%- if !now %}</details>{% endif %}
+</section>
+{%- endif %}
+{%- endfor %}
+{%- endif %}
+</div>
+{% endblock %}
