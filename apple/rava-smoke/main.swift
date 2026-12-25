@@ -222,6 +222,10 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     let paper = await p.js("const a = document.querySelector('a[href$=\".pdf\"]'); a.click(); return a.getAttribute('href')") as! String
     try? await Task.sleep(for: .milliseconds(1000))
     await p.picture("documents.png")
+    // where the window is narrow, as on a small screen, it takes the page's place
+    let beside = await p.js("return document.querySelector('.preview iframe') !== null") as? Bool == true
+    check(beside || p.web.url?.path() == "/document/", "the document is open: \(p.web.url!)")
+    if !beside { await p.go("/documents/") }
     await p.js("const a = document.createElement('a'); a.href = '\(paper)'; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click()")
     await until("window for the document") { p.opened.count == 1 && p.opened[0].web.url != nil && !p.opened[0].web.isLoading }
     try? await Task.sleep(for: .milliseconds(700))
