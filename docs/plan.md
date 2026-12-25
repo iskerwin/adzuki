@@ -189,7 +189,9 @@ M9b, started 2026-12-25 (branch `m9b` from `m8e`, Ledger X `adzuki-edit`):
 - **Checked here:** Ledger X's 16 frozen answers for these edits; the Swift smoke test; the library grows by 0.17 MB over v0.6.0-m2 (stripped, macOS arm64); the real ledger after one amount changed: `load_delta` 8.8 ms, as in v0.6.0-m2.
 - **Against v0.6.0-m2**, which Ledger X was measured with: 526 ledgers (its fixtures, the oracle's, the corpus) load to the same entries, errors and options. 40,000 random edits and texts: none panics.
 - **On the Mac** the edits go through adzuki, but each change still reads the folder whole, before and after: not in the criteria, left for later.
-- **Left:** the release, then in Ledger X's CI the random comparison with the code this replaces (`AdzukiEditTests`) and all LedgerKit tests, then the measurements on the iPhone.
+- **In Ledger X** (2026-12-25, v0.7.0-m9, preview 82.1): all 655 LedgerKit tests pass, with 20,000 random edits giving the same text as the code this replaces. One count differs, for an account with no name, which the app never asks for.
+- **Size:** the stripped iOS arm64 binary is 16.71 MB, 0.35 MB more than build 82 (v0.2.0) and 3.2 MB more than before adzuki (preview 77.3), other changes to the app included: under the 5 MB limit.
+- **Left:** Kerwin's check on the iPhone with the time a save takes there (the limit is 100 ms), then Ledger X's interface tests and the merge.
 
 ## M4 status
 
