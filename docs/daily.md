@@ -65,3 +65,4 @@ The ledger names the accounts, as it does for reports; the pages are there once 
   difference; a stale entry in the last file leaves the others as they were. Clicked through in Chromium and WebKit.
   The Mac app prints a claim's sheet with the page's button and pushes with the Finder's environment
   (`scripts/app-smoke.sh`).
+- 2026-12-25: on the real ledger (read only), each of the new pages takes 3–12 ms.
