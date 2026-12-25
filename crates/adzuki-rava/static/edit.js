@@ -807,3 +807,71 @@ if (dues) {
     kinds();
   }
 }
+
+// ── many entries at once ──
+
+const batch = document.querySelector("form.batch");
+if (batch) {
+  const d = batch.dataset, x = batch.elements, said = batch.querySelector(".said"), count = batch.querySelector("output");
+  const bodies = [...document.querySelectorAll(".journal tbody[data-id][data-kind=transaction]")];
+  const box = (label) => { const b = html("input", "pick"); b.type = "checkbox"; b.setAttribute("aria-label", label); return b; };
+  const all = box(d.all), picks = new Map();
+  // only what is on the page to see is changed
+  const seen = () => bodies.filter((b) => !b.hidden);
+  const chosen = () => seen().filter((b) => picks.get(b)?.checked);
+  const show = () => {
+    const n = chosen().length;
+    count.textContent = `${n} ${d.chosen}`;
+    all.checked = n > 0 && n === seen().length;
+    all.indeterminate = n > 0 && !all.checked;
+    batch.querySelector("button.main").disabled = !n;
+    const account = x.do.value === "account";
+    x.mark.hidden = account;
+    x.from.hidden = x.to.hidden = !account;
+  };
+  const choose = html("button", "", d.choose);
+  choose.type = "button";
+  choose.setAttribute("aria-pressed", "false");
+  choose.addEventListener("click", () => {
+    const on = batch.hidden;
+    batch.hidden = !on;
+    choose.setAttribute("aria-pressed", String(on));
+    if (on && !picks.size) {
+      document.querySelector(".journal thead th").prepend(all);
+      for (const b of bodies) {
+        const c = box(b.querySelector(".what").textContent.trim());
+        picks.set(b, c);
+        b.querySelector(".date").prepend(c);
+      }
+    }
+    document.querySelector(".journal").classList.toggle("picking", on);
+    show();
+  });
+  if (bodies.length) document.querySelector(".show").append(html("div", "tabs", choose));
+  let last = null;
+  document.querySelector(".journal").addEventListener("click", (e) => {
+    if (!e.target.classList.contains("pick")) return;
+    e.stopPropagation();
+    if (e.target === all) seen().forEach((b) => { picks.get(b).checked = all.checked; });
+    else {
+      // with shift, the ones between too
+      const list = seen(), at = list.indexOf(e.target.closest("tbody"));
+      if (e.shiftKey && last !== null) for (let i = Math.min(at, last); i <= Math.max(at, last); i += 1) picks.get(list[i]).checked = e.target.checked;
+      last = at;
+    }
+    show();
+  }, true);
+  document.querySelector(".show").addEventListener("click", () => { last = null; if (!batch.hidden) show(); });
+  batch.addEventListener("change", show);
+  const go = once(async (force) => {
+    const entries = chosen().map((b) => ({ id: b.dataset.id, was: b.dataset.was })), account = x.do.value === "account";
+    const r = await send("/edit/batch", { do: x.do.value, from: x.from.value, to: account ? x.to.value : x.mark.value, entries, force });
+    if (r.status !== 200) return say(said, r, d, () => go(true));
+    sessionStorage.setItem("batch", `${r.changed} ${d.changed}`);
+    location.reload();
+  });
+  batch.addEventListener("submit", (e) => { e.preventDefault(); if (chosen().length) go(false); });
+  const before = sessionStorage.getItem("batch");
+  sessionStorage.removeItem("batch");
+  if (before) { choose.click(); said.replaceChildren(before); }
+}

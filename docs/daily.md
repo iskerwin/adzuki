@@ -48,3 +48,5 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 - 2026-12-25: M10a. `cargo test -p adzuki-history --test sync`, on fictional repositories.
 - 2026-12-25: M10c and M10d. `oracle/dues_diff.py`: 500 random ledgers with some 2,000 writes, no difference; Beancount
   loads each without errors, and only what was asked changed.
+- 2026-12-25: M10e. The journal's and an account's entries can be chosen, and an account changed or a tag or link added
+  or taken off. In `oracle/dues_diff.py` too: 400 ledgers, no difference; with one entry not as shown, nothing is written.

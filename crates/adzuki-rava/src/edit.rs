@@ -10,6 +10,7 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal, FileId, path};
 use adzuki_diag::{Lang, diagnose};
 use adzuki_edit::intent::{self, NewPosting, NewTxn, quoted};
+use adzuki_edit::marks;
 use adzuki_edit::text::in_endings_of;
 use adzuki_edit::{Style, TextEdit, apply};
 use adzuki_engine::EntryId;
@@ -155,6 +156,14 @@ pub fn entry_source(book: &Book, id: EntryId) -> Option<(usize, &str, Range<usiz
     Some((i, &f.path, span, text))
 }
 
+/// What an entry written in the files is known by when it comes back.
+pub fn was(book: &Book, d: &Directive) -> String {
+    let f = book.ledger.files.iter().find(|f| f.id == d.span.file);
+    f.map_or(String::new(), |f| {
+        mark(&intent::entry_text(&f.text, d.span.range()))
+    })
+}
+
 fn id_of(v: &Value) -> Option<EntryId> {
     text(v, "id").parse().ok().map(EntryId)
 }
@@ -295,6 +304,43 @@ impl Desk<'_> {
         Ok(done)
     }
 
+    /// An account, tag or link of many entries at once.
+    pub fn batch(&self, v: &Value) -> Done {
+        let w = self.w();
+        let book = self.book();
+        let typed = |k| text(v, k).trim();
+        let (from, to) = (typed("from"), typed("to"));
+        match typed("do") {
+            "account" => {
+                if !book.accounts.contains(to) {
+                    return Err(No::Wrong(format!("{} {to}", w.no_account)));
+                }
+                let style = style(&book);
+                self.each(&book, v, |d, src, span| match d.kind {
+                    Kind::Transaction { .. } if from != to => {
+                        marks::move_postings(src, span, from, to, style)
+                    }
+                    _ => Vec::new(),
+                })
+            }
+            what @ ("add" | "remove") => {
+                let fits = |c: char| c.is_ascii_alphanumeric() || "-_/.".contains(c);
+                let word = to.strip_prefix(['#', '^']);
+                if !word.is_some_and(|m| !m.is_empty() && m.chars().all(fits)) {
+                    return Err(No::Wrong(w.bad_mark.to_owned()));
+                }
+                self.each(&book, v, |d, src, span| match d.kind {
+                    Kind::Transaction { .. } if what == "add" => {
+                        marks::mark(src, span, &[to]).into_iter().collect()
+                    }
+                    Kind::Transaction { .. } => marks::unmark(src, span, to),
+                    _ => Vec::new(),
+                })
+            }
+            _ => Err(No::NotThere),
+        }
+    }
+
     /// The same change to each of the entries named, all of them or none. `change` gives an entry's edits.
     pub fn each(
         &self,
@@ -304,6 +350,7 @@ impl Desk<'_> {
     ) -> Done {
         let mut files: Vec<(&str, Vec<TextEdit>)> = Vec::new();
         let mut seen = Vec::new();
+        let mut changed = 0;
         for e in v["entries"].as_array().into_iter().flatten() {
             let (i, file, span) = self.entry(book, e)?;
             if seen.contains(&i) {
@@ -312,6 +359,7 @@ impl Desk<'_> {
             seen.push(i);
             let src = source(book, file).ok_or(No::NotThere)?;
             let edits = change(&book.ledger.directives[i], src, span);
+            changed += usize::from(!edits.is_empty());
             match files.iter_mut().find(|(f, _)| *f == file) {
                 Some((_, all)) => all.extend(edits),
                 None => files.push((file, edits)),
@@ -327,7 +375,9 @@ impl Desk<'_> {
             Ok((file.to_owned(), apply(src, &edits)))
         });
         let now = now.collect::<Result<_, No>>()?;
-        self.write(book, now, Some(v["force"] == true))
+        let mut done = self.write(book, now, Some(v["force"] == true))?;
+        done["changed"] = changed.into();
+        Ok(done)
     }
 
     /// The ledger's files with new entries in them, in the order given: in `file`, or without one each where it goes.

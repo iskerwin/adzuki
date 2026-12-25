@@ -104,6 +104,8 @@ jobs:
           uv run camt_diff.py ../target/release/adzuki 1000
           # adzuki plan's days, forecasts and goals equal an independent reading of the same plans
           uv run plan_diff.py ../target/release/adzuki 1000
+          # what the claims and people pages show equals an independent reading, and only what was asked is written
+          uv run dues_diff.py ../target/release/adzuki 300
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
           uv run history_diff.py ../target/release/adzuki 200
           # the entry found for each fictional receipt, a PDF or a picture of one, is its own

@@ -2222,3 +2222,10 @@ button:disabled {
   .claims .sheet .plans input { min-width: 0; padding: 0; border: 0; }
   .claims .sheet .plans input::placeholder { color: transparent; }
 }
+
+/* many entries at once */
+.journal .pick { margin: 0 8px 0 0; vertical-align: middle; }
+.journal:not(.picking) .pick { display: none; }
+.batch { position: sticky; bottom: 12px; margin-top: 12px; box-shadow: 0 2px 12px rgb(0 0 0 / 12%); }
+.batch .tools { align-items: center; }
+.batch .tools input { width: 220px; }

@@ -2,7 +2,7 @@
 <table class="journal" data-total="{{ l.total }}">
 <thead><tr><th scope="col">{{ w.date }}</th><th></th><th scope="col">{{ w.description }}</th>{% if l.account %}<th scope="col">{{ w.changes }}</th><th scope="col">{{ w.balance }}</th>{% else %}<th scope="col">{{ w.amount }}</th>{% endif %}</tr></thead>
 {%- for e in l.entries %}
-<tbody data-entry="{{ e.index }}" data-kind="{{ e.kind }}" data-group="{{ e.group }}"{% if let Some((id, _)) = e.id %} data-id="{{ id }}"{% endif %}>
+<tbody data-entry="{{ e.index }}" data-kind="{{ e.kind }}" data-group="{{ e.group }}"{% if let Some((id, _)) = e.id %} data-id="{{ id }}" data-was="{{ e.was }}"{% endif %}>
 <tr><td class="date">{% if let Some((_, h)) = e.id %}<a href="{{ h }}">{{ e.date }}</a>{% else %}{{ e.date }}{% endif %}</td><td class="flag">{{ e.flag }}</td><th scope="row"><div class="what">
 {%- if let Some(t) = e.payee %}<b class="payee">{% include "text.html" %}</b> {% endif -%}
 {%- for t in e.accounts %}<span class="of">{% include "text.html" %}</span> {% endfor -%}
@@ -23,4 +23,8 @@
 </tbody>
 {%- endfor %}
 </table>
+<form class="card batch" hidden autocomplete="off" data-choose="{{ w.choose }}" data-chosen="{{ w.chosen }}" data-changed="{{ w.changed_count }}" data-anyway="{{ w.save_anyway }}" data-all="{{ w.choose_all }}">
+<div class="tools"><output></output><select name="do" aria-label="{{ w.choose }}"><option value="add">{{ w.add_mark }}</option><option value="remove">{{ w.remove_mark }}</option><option value="account">{{ w.move_account }}</option></select><input name="mark" placeholder="#tag ^link" aria-label="{{ w.marks }}" spellcheck="false"><input name="from" list="accounts" placeholder="{{ w.from_account }}" aria-label="{{ w.from_account }}" spellcheck="false" hidden><input name="to" list="accounts" placeholder="{{ w.to_account }}" aria-label="{{ w.to_account }}" spellcheck="false" hidden><button class="main">{{ w.save }}</button></div>
+<div class="said" role="status"></div>
+</form>
 <p class="pager">{% if let Some(h) = l.newer %}<a href="{{ h }}">‹ {{ w.newer }}</a>{% endif %}<span>{{ l.first }}–{{ l.last }} / {{ l.total }}</span>{% if let Some(h) = l.older %}<a href="{{ h }}">{{ w.older }} ›</a>{% endif %}</p>

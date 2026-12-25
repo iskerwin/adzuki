@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::Response;
 use crate::book::Book;
-use crate::edit::{Desk, Done, No, mark, no_line, short, style, text};
+use crate::edit::{Desk, Done, No, no_line, short, style, text, was};
 use crate::page::{Amount, Ask, Rows, Shell, Tool, entry_path, html};
 use crate::url;
 use crate::words::Words;
@@ -52,14 +52,9 @@ fn row(book: &Book, ask: &Ask, i: usize) -> Row {
         } => (payee.clone().unwrap_or_default(), narration.clone()),
         _ => Default::default(),
     };
-    // one a plugin made has no lines to change
     let id = book.ids[i];
-    let src = || {
-        let f = book.ledger.files.iter().find(|f| f.id == d.span.file)?;
-        Some(mark(&intent::entry_text(&f.text, d.span.range())))
-    };
     Row {
-        was: id.and_then(|_| src()).unwrap_or_default(),
+        was: id.map_or(String::new(), |_| was(book, d)),
         href: id.map_or(String::new(), |id| ask.link(&entry_path(id), &[])),
         id: id.map_or(String::new(), |id| id.0.to_string()),
         date: d.date,

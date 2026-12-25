@@ -490,6 +490,7 @@ impl Rava {
                 "/edit/move" => desk.move_document(&v),
                 "/edit/link" => desk.link_document(&v),
                 "/edit/sync" => desk.sync(&v),
+                "/edit/batch" => desk.batch(&v),
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
                 "/edit/read" => {

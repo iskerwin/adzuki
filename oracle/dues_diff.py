@@ -208,7 +208,7 @@ def case(job):
             entries, boxes, state = check()
             for step in range(8):
                 before = f.read_bytes()
-                do = rng.choice(["claim", "claim", "pay", "pay", "fields", "remove", "loan", "loan", "stale"])
+                do = rng.choice(["claim", "claim", "pay", "pay", "fields", "remove", "loan", "loan", "stale", "batch", "batch"])
                 _, _, batches, net = state
                 chosen = rng.sample(boxes, min(len(boxes), rng.randrange(1, 4)))
                 chosen = [b for b in chosen if b[3] == chosen[0][3]]
@@ -286,6 +286,35 @@ def case(job):
                     else:
                         p = next((p for p in changed[0].postings if under(p.account, CLAIMS) and p.units.number > 0))
                         assert [p.meta.get(k, "") for k in ("category", "voucher")] == [body["category"], body["voucher"]]
+                elif do == "batch":
+                    rows = re.findall(r'<tbody data-entry="\d+" data-kind="transaction"[^>]*? data-id="(\d+)" data-was="(\w+)"', rava.get("/journal/"))
+                    named = [{"id": a, "was": b} for a, b in rng.sample(rows, min(len(rows), rng.randrange(1, 9)))]
+                    what = rng.choice(["add", "add", "remove", "account"])
+                    old_account, new = rng.choice([*MONEY, CLAIMS]), rng.choice(MONEY + SPENT)
+                    mark = rng.choice(["#many", "^salary-1", "^reimburse-1", "#reimbursement"])
+                    body = {"do": what, "from": old_account, "to": new if what == "account" else mark, "entries": named}
+                    did = f"batch {body}"
+                    code, r = rava.post("/edit/batch", body | {"entries": [*named, named[0] | {"id": "1"}]})
+                    assert code in (404, 409) and f.read_bytes() == before, (code, r)
+                    code, r = rava.post("/edit/batch", body)
+                    after, errors, _ = loader.load_file(str(f))
+                    changed = [e for e in after if bare(e) not in old]
+                    if code == 400:
+                        assert f.read_bytes() == before
+                        continue
+                    assert code == 200 and 0 < len(changed) <= r["changed"] <= len(named), (code, r, len(changed))
+                    for e in changed:
+                        have = {f"#{t}" for t in e.tags} | {f"^{x}" for x in e.links}
+                        accounts = [p.account for p in e.postings]
+                        assert {"add": mark in have, "remove": mark not in have,
+                                "account": old_account not in accounts and new in accounts}[what], e
+                    if what != "account":
+                        assert sorted(bare(e, marks=False) for e in fresh) == sorted(bare(e, marks=False) for e in after)
+                    else:
+                        moved = lambda e: bare(e).replace(repr(old_account), repr(new)) if bare(e) not in {bare(x) for x in after} else bare(e)
+                        assert sorted(map(moved, fresh)) == sorted(map(bare, after))
+                    a, b = before.split(b"\n"), f.read_bytes().split(b"\n")
+                    assert len(a) == len(b)
                 else:
                     deal, who = rng.choice(["lend", "collect", "borrow", "repay"]), rng.choice([*PEOPLE, "李四", "赵六"])
                     sign = 1 if deal in ("lend", "repay") else -1
@@ -341,7 +370,7 @@ def main() -> int:
     for p in failed[:3]:
         print(p)
     print(f"{a.cases} ledgers, {len(failed)} differ; " + ", ".join(f"{v} {k}" for k, v in sorted(total.items())))
-    want = {"claim", "stale", "full", "short", "over", "fields", "remove", "loan", "in full"}
+    want = {"batch", "claim", "stale", "full", "short", "over", "fields", "remove", "loan", "in full"}
     missing = want - {k for k, v in total.items() if v}
     if missing and a.cases >= 100:
         print("never met:", ", ".join(sorted(missing)))
