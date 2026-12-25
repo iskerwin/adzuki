@@ -50,7 +50,7 @@ class Hub {
     Object.assign(this, { repo, branch, token, get });
   }
 
-  async call(path, { method = "GET", body, raw = false } = {}) {
+  async call(path, { method = "GET", body, raw = false, patience = 60000 } = {}) {
     let r;
     try {
       r = await this.get(`${API}/repos/${this.repo}${path}`, {
@@ -59,7 +59,7 @@ class Hub {
         cache: "no-store",
         credentials: "omit",
         referrerPolicy: "no-referrer",
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(patience),
         headers: {
           Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
           "X-GitHub-Api-Version": "2022-11-28",
@@ -87,9 +87,9 @@ class Hub {
     return (await this.call("")).default_branch;
   }
 
-  async head() {
+  async head(patience) {
     try {
-      return (await this.call(`/git/ref/${this.ref()}`)).object.sha;
+      return (await this.call(`/git/ref/${this.ref()}`, { patience })).object.sha;
     } catch (e) {
       // a repository with no commit has no branches either
       if (e.kind === "other" && /empty/i.test(e.message)) throw new Refused("empty", e.message);
@@ -237,10 +237,15 @@ const arrived = (store, k, next) => store.alone(async () => {
 });
 
 // What is kept, the branch, and its newest commit. A commit that was sent and never confirmed may be in it.
-async function look(store, get) {
+async function look(store, get, patience) {
   let k = await store.alone(() => kept(store));
   const h = hub(k, get);
-  const head = await h.head();
+  let head = await h.head(patience);
+  // GitHub may answer with the commit before for a moment; only when it still does was the branch really put back
+  if (head !== k.base.commit && head !== k.sending?.commit && await h.holds(head, k.base.commit)) {
+    await new Promise((done) => setTimeout(done, 2000));
+    head = await h.head();
+  }
   let sent = 0;
   if (k.sending && head !== k.base.commit && (head === k.sending.commit || await h.holds(k.sending.commit, head))) {
     sent = moved(k.base, k.sending).length;
@@ -279,8 +284,8 @@ async function fill(store, paths, get) {
 
 // Takes what is new on the branch. Files changed here stay as they are, and when one was changed there too nothing is
 // taken: { clash: paths }. With `drop` GitHub's are taken for those paths, and what was changed here in them is gone.
-async function pull(store, { drop = [], fetch: get } = {}) {
-  const { k, h, head } = await look(store, get);
+async function pull(store, { drop = [], patience, fetch: get } = {}) {
+  const { k, h, head } = await look(store, get, patience);
   if (head === k.base.commit) return { taken: 0 };
   const next = await h.at(head);
   const left = (own) => both(k.base, next, own).filter((p) => !drop.includes(p));

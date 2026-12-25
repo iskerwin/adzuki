@@ -357,7 +357,7 @@ async function show(said) {
 async function started({ act }) {
   await act(async () => {
     try {
-      const r = await AdzukiHub.pull(AdzukiStore);
+      const r = await AdzukiHub.pull(AdzukiStore, { patience: 5000 });
       if (r.clash) return show(W.behind);
     } catch (e) {
       if (e.kind !== "offline") throw e;
@@ -382,3 +382,6 @@ async function begin() {
   }
 }
 begin();
+
+// a page the browser kept may say less than was written since
+addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });

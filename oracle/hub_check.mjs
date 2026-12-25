@@ -214,6 +214,30 @@ const checks = {
     assert.equal(await store.text(YEAR_AT), "mine, later\n");
     assert.deepEqual((await store.about()).changed, [YEAR_AT]);
   },
+  "an answer from before the commit isn't taken for news": async ({ hub, store, get }) => {
+    const old = hub.line("rev-parse", "main");
+    await store.write(YEAR_AT, "mine\n");
+    await send(store, "m", get);
+    const late = () => {
+      let once = true;
+      hub.before = (_, path, json) => {
+        if (!once || !path.startsWith("/git/ref/")) return;
+        once = false;
+        return json(200, { object: { sha: old } });
+      };
+    };
+    late();
+    assert.deepEqual(await pull(store, get), { taken: 0 });
+    assert.equal(await store.text(YEAR_AT), "mine\n");
+    await store.write(YEAR_AT, "more\n");
+    late();
+    assert.deepEqual(await send(store, "m", get), { sent: 1 });
+    // but one that was put back is
+    hub.before = () => {};
+    hub.line("update-ref", "refs/heads/main", old);
+    assert.deepEqual(await pull(store, get), { taken: 1 });
+    assert.equal(await store.text(YEAR_AT), YEAR);
+  },
   "says why it was refused, and loses nothing": async ({ hub, store, get }) => {
     await store.write(YEAR_AT, "mine\n");
     const answers = {
