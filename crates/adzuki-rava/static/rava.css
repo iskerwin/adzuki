@@ -2404,10 +2404,10 @@ main:has(> .editor) {
   .claims .sheet { border: 0; padding: 0; }
   .claims .sheet .scroll { overflow: visible; }
   .claims .sheet .plans :is(th, td) { white-space: normal; padding-inline-end: 0.5rem; }
-  .claims .sheet .plans input { min-width: 0; padding: 0; border: 0; }
-  .claims .sheet .plans :is(thead th, td:first-child) { white-space: nowrap; }
-  .claims .sheet .plans [name="voucher"] { min-width: 3.5rem; }
-  .claims .sheet .plans input::placeholder { color: transparent; }
+  .claims .sheet .plans :is(input, .off) { display: none; }
+  .claims .sheet .plans [data-text]::after { content: attr(data-text); overflow-wrap: anywhere; }
+  .claims .sheet .plans :is(thead th, td:first-child, .num) { white-space: nowrap; }
+  .claims .sheet .plans td:nth-child(3) { min-width: 9rem; }
 }
 
 /* many entries at once */
@@ -2492,6 +2492,12 @@ main:has(> .editor) {
   :is(.accounts, .errors-list, .options, .documents) thead tr { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0 0 0.25rem; border: 0; }
   :is(.accounts, .errors-list, .options, .documents) thead th:nth-child(n) { padding: 0; }
 
+  .employer tr { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  .employer tr:first-child { border-top: 0; }
+  .people .employer td:nth-child(n) { width: auto; padding: 0; border: 0; white-space: nowrap; }
+  .people .employer td:first-child { overflow-wrap: anywhere; white-space: normal; }
+  .people .employer .num { margin-inline-start: auto; }
+
   .accounts tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
   .accounts td:nth-child(n) { padding: 0; border: 0; }
   .accounts td:nth-child(2) { grid-area: 2 / 1; color: var(--second); }
@@ -2522,8 +2528,6 @@ main:has(> .editor) {
   .head { flex-wrap: wrap; }
   .head .ledger { order: 1; flex: 1 0 100%; }
   .head .add { margin-inline-start: auto; }
-  .employer tr { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
-  .employer td:nth-child(n) { padding: 0; border: 0; white-space: normal; }
   .proposals tr:first-child { grid-template-columns: 1.75rem minmax(0, 1fr); }
   .posting-row { grid-template-columns: minmax(0, 1fr) 2rem; }
   .posting-row > :first-child { grid-column: 1 / -1; }

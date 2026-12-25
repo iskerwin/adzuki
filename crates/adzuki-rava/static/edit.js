@@ -810,6 +810,8 @@ if (dues) {
   if (sheet) {
     const said = sheet.querySelector(".said");
     sheet.querySelector("[data-print]").addEventListener("click", () => print());
+    // on paper a field is text, which wraps
+    sheet.addEventListener("input", (e) => { if (e.target.parentElement.dataset.text !== undefined) e.target.parentElement.dataset.text = e.target.value; });
     sheet.addEventListener("change", (e) => {
       const { id, was } = e.target.closest("tr").dataset;
       ask("/edit/claim", { do: "fields", [e.target.name]: e.target.value.trim(), entries: [{ id, was }] }, said);
