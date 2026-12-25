@@ -65,7 +65,12 @@ fn answer(v: &Value, body: &[u8]) -> (Value, Vec<u8>) {
     if text("do") == "open" {
         let today = || lock(&TODAY).unwrap_or_else(Date::today_utc);
         let r = Rava::new(&[text("ledger").to_owned()], None, today);
-        *rava = Some(r.resume(text("token").to_owned(), number("version"), number("kept")));
+        let r = r.resume(text("token").to_owned(), number("version"), number("kept"));
+        *rava = Some(if v["github"] == true {
+            r.from_github()
+        } else {
+            r
+        });
     }
     let Some(r) = rava.as_mut() else {
         return (json!({"status": 404, "headers": []}), Vec::new());

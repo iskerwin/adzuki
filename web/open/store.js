@@ -1,4 +1,5 @@
-// The one ledger a browser keeps, in its own database: the files, and what is known of them. The page that opens a
+// The one ledger a browser keeps, in its own database: the files, and what is known of them. One from GitHub also has
+// the commit it came from, and the key to its repository, which no page of the ledger is ever given. The page that opens a
 // ledger and the service worker both use it, each inside `alone`.
 "use strict";
 
@@ -33,21 +34,29 @@ async function stored(mode, work) {
 
 const Store = {
   alone,
-  // { id, main, token, version, changed, removed, at }: `changed` and `removed` are paths, since they were last given back
+  // { id, main, token, version, changed, removed, added, github }: the three lists are of paths, since they were last
+  // given back or committed; `token` is Rava's own, and `github` is { repo, branch }
   about: async () => (await stored("readonly", (_, l) => [l.get("ledger")]))[0],
   files: async () => {
     const [names, all] = await stored("readonly", (f) => [f.getAllKeys(), f.getAll()]);
     return names.map((n, i) => [n, all[i]]);
   },
-  // a new ledger in place of the old one
-  replace: (about, files) => stored("readwrite", (f, l) => {
+  // the commit the files came from (github.js), with those that aren't here; one that is being sent; the key
+  remote: async () => {
+    const [base, sending, key] = await stored("readonly", (_, l) => [l.get("base"), l.get("sending"), l.get("key")]);
+    return { base, sending, key };
+  },
+  // a new ledger in place of the old one, and of its key
+  replace: (about, files, remote = {}) => stored("readwrite", (f, l) => {
     f.clear();
     l.clear();
     if (about) l.put(about, "ledger");
+    for (const k in remote) l.put(remote[k], k);
     for (const [path, bytes] of files) f.put(bytes, path);
   }),
-  save: (about, put, removed) => stored("readwrite", (f, l) => {
+  save: (about, put, removed, remote = {}) => stored("readwrite", (f, l) => {
     l.put(about, "ledger");
+    for (const k in remote) l.put(remote[k], k);
     for (const [path, bytes] of put) f.put(bytes, path);
     for (const path of removed) f.delete(path);
   }),

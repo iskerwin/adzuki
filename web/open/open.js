@@ -1,22 +1,49 @@
-// Opens a ledger from this device into the browser, and gives back what was changed.
+// Opens a ledger into the browser, from this device or from a GitHub repository, and gives back what was changed or
+// commits it there.
 "use strict";
 
 const zh = /^zh/i.test(navigator.language);
 const W = zh ? {
-  title: "打开账本", what: "账本只在这个浏览器里打开，不会上传。原来的文件不会改动：在这里改的内容要下载，再放回原来的文件夹。",
+  title: "打开账本", what: "账本只在这个浏览器里打开。从本机选的不会上传，原来的文件也不会改动：在这里改的内容要下载，再放回原来的文件夹。",
   folder: "选文件夹", files: "选文件", example: "试用示例账本", main: "哪个是主文件？", none: "没有找到 .beancount 或 .bean 文件。",
   large: "这个文件夹超过 200 MB，浏览器放不下。选小一点的文件夹，或只选账本文件。",
   go: "看账", kept: "在这个浏览器里", changed: (n) => `${n} 个文件改过，还没下载。浏览器清理数据时会丢掉它们，Safari 一周没打开也可能清理。`,
   same: "没有还没下载的改动。", gone: "已删除", download: "下载改过的文件", again: "再下载一次", saved: "已经存好了", ask: "文件存好后点“已经存好了”，这里才不再提醒。", close: "从浏览器移除", another: "换一个账本",
   sure: "还有没下载的改动，移除后找不回来。确定吗？", opening: "正在打开…", failed: "没有打开：",
+  github: "连接 GitHub 仓库", repo: "仓库（用户名/仓库名）", branch: "分支（留空用默认分支）", key: "访问令牌",
+  keyHow: "在 GitHub 新建细粒度令牌：只选这一个仓库，Contents 设为 Read and write。它只存在这个浏览器里。",
+  keyLink: "新建令牌", connect: "连接", badRepo: "仓库要写成“用户名/仓库名”。", loading: (n, all) => `正在下载 ${n} / ${all}`,
+  message: "提交说明", commit: "提交到 GitHub", pull: "拉取", left: (n) => `${n} 个文件改过，还没提交。`, clean: "没有要提交的改动。",
+  sent: "已提交到 GitHub。", taken: "已拉取最新账本。", upToDate: "已经是最新的。", behind: "GitHub 上有新提交，先拉取再提交。", busy: "正在和 GitHub 通信…",
+  clash: "这些文件在这里和 GitHub 上都改过，没有拉取：", aside: "把这里的改动存到新分支", theirs: "改用 GitHub 上的版本",
+  asideDone: (b) => `已存到分支 ${b}，可以在电脑上合并。现在可以改用 GitHub 上的版本。`,
+  theirsSure: "这些文件在这里的改动会丢掉，找不回来。确定吗？", disconnect: "断开并移除", newKey: "换令牌", disconnectSure: "还有没提交的改动，断开后找不回来。确定吗？",
+  refused: {
+    offline: "连不上 GitHub，没有完成。改动还在这里。", token: "令牌无效或过期了。", denied: "令牌没有这个仓库的写入权限，或分支受保护。",
+    missing: "找不到这个仓库或分支，或令牌没有它的权限。", empty: "这个仓库还是空的。", rate: "GitHub 暂时限制了请求次数，过一会儿再试。",
+    moved: "GitHub 上有新提交，先拉取再提交。", large: "这个仓库太大，浏览器放不下。", twice: "仓库里有两个文件名只差字符写法，这里放不下：",
+  },
   old: "这个浏览器不支持，请换新版的 Safari、Chrome、Edge 或 Firefox（不要用无痕窗口）。",
 } : {
-  title: "Open a ledger", what: "The ledger is opened in this browser only and sent nowhere. Your own files aren't touched: download what you change here and put it back in their folder.",
+  title: "Open a ledger", what: "The ledger is opened in this browser only. One from this device is sent nowhere, and your own files aren't touched: download what you change here and put it back in their folder.",
   folder: "Choose a folder", files: "Choose files", example: "Try an example", main: "Which is the main file?", none: "No .beancount or .bean file was found.",
   large: "This folder has more than 200 MB, too much for a browser. Choose a smaller one, or the ledger's files alone.",
   go: "Show it", kept: "Kept in this browser", changed: (n) => `${n === 1 ? "1 file is" : `${n} files are`} changed and not downloaded. A browser that clears its data loses them; Safari may do so after a week without a visit.`,
   same: "Nothing is left to download.", gone: "deleted", download: "Download changed files", again: "Download again", saved: "I have saved it", ask: "Once the file is saved, say so here: until then the changes count as not downloaded.", close: "Remove from this browser", another: "Another ledger",
   sure: "There are changes you haven't downloaded, and they can't be brought back. Remove them?", opening: "Opening…", failed: "Not opened:",
+  github: "Connect a GitHub repository", repo: "Repository (owner/name)", branch: "Branch (the default one if empty)", key: "Access token",
+  keyHow: "Make a fine-grained token on GitHub for this one repository, with Contents set to Read and write. It is kept in this browser only.",
+  keyLink: "Make a token", connect: "Connect", badRepo: "Write the repository as owner/name.", loading: (n, all) => `Downloading ${n} of ${all}`,
+  message: "Commit message", commit: "Commit to GitHub", pull: "Pull", left: (n) => `${n === 1 ? "1 file is" : `${n} files are`} changed and not committed.`, clean: "Nothing is left to commit.",
+  sent: "Committed to GitHub.", taken: "The latest ledger is here.", upToDate: "It is up to date.", behind: "GitHub has new commits. Pull first, then commit.", busy: "Talking to GitHub…",
+  clash: "These files were changed both here and on GitHub, so nothing was pulled:", aside: "Put the changes here on a new branch", theirs: "Use GitHub's version",
+  asideDone: (b) => `They are on the branch ${b}, to be merged on a computer. GitHub's version can be used here now.`,
+  theirsSure: "What was changed here in these files will be gone for good. Go on?", disconnect: "Disconnect and remove", newKey: "Change the token", disconnectSure: "There are changes that aren't committed, and they can't be brought back. Disconnect?",
+  refused: {
+    offline: "GitHub can't be reached, so it wasn't done. The changes are still here.", token: "The token is wrong or has expired.", denied: "The token may not write to this repository, or the branch is protected.",
+    missing: "There is no such repository or branch, or the token has no access to it.", empty: "This repository is still empty.", rate: "GitHub takes no more requests for a while. Try again later.",
+    moved: "GitHub has new commits. Pull first, then commit.", large: "This repository is too large for a browser.", twice: "Two files in the repository differ only in how their names are spelled, which can't be kept here:",
+  },
   old: "This browser can't do it. Use a current Safari, Chrome, Edge or Firefox, not in a private window.",
 };
 const MOST = 200 << 20;
@@ -43,12 +70,14 @@ function say(...kids) {
   document.querySelector("[role=status]").replaceChildren(...kids);
 }
 
-async function attempt(work) {
-  say(W.opening);
+const failure = (e) => W.refused[e?.kind] ? `${W.refused[e.kind]}${e.kind === "twice" ? ` ${e.message}` : ""}` : `${W.failed} ${e?.message ?? e}`;
+
+async function attempt(work, first = W.opening) {
+  say(first);
   try {
     await work();
   } catch (e) {
-    say(`${W.failed} ${e.message ?? e}`);
+    say(failure(e));
   }
 }
 
@@ -60,9 +89,13 @@ async function chosen(list) {
   const files = await Promise.all(seen.map(async ([p, f]) => [p, new Uint8Array(await f.arrayBuffer())]));
   const ledgers = files.filter(([p]) => /\.(beancount|bean|adzuki)$/i.test(p));
   if (!ledgers.length) return say(W.none);
+  return begun(ledgers, files);
+}
+
+function begun(ledgers, files, github, remote) {
   const mains = outer(ledgers);
-  if (mains.length === 1) return open(mains[0], files);
-  const row = mains.map((p) => button(p.slice(1), () => attempt(() => open(p, files))));
+  if (mains.length === 1) return open(mains[0], files, github, remote);
+  const row = mains.map((p) => button(p.slice(1), () => attempt(() => open(p, files, github, remote))));
   say(W.main, make("div", { className: "do" }, ...row));
 }
 
@@ -90,13 +123,13 @@ function outer(ledgers) {
   return (left.length ? left : all).sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
 }
 
-async function open(path, files) {
+async function open(path, files, github, remote) {
   const token = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
   // no version of an earlier ledger comes again: a page of it that is still open notices
   const version = Math.floor(Date.now() / 1000);
-  const about = { id: crypto.randomUUID(), main: path, token, version, changed: [], removed: [], added: [] };
+  const about = { id: crypto.randomUUID(), main: path, token, version, changed: [], removed: [], added: [], github };
   if (!await leave()) return show();
-  await AdzukiStore.alone(() => AdzukiStore.replace(about, files));
+  await AdzukiStore.alone(() => AdzukiStore.replace(about, files, remote));
   navigator.storage?.persist?.();
   location.assign("/");
 }
@@ -104,7 +137,7 @@ async function open(path, files) {
 // whether what is here may go
 async function leave() {
   const about = await AdzukiStore.about();
-  return !about || !(about.changed.length + about.removed.length) || confirm(W.sure);
+  return !about || !(about.changed.length + about.removed.length) || confirm(about.github ? W.disconnectSure : W.sure);
 }
 
 async function example() {
@@ -132,7 +165,7 @@ async function download() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     // whether it was saved no page can know
-    await AdzukiStore.save({ ...about, given: about.version }, [], []);
+    if (!about.github) await AdzukiStore.save({ ...about, given: about.version }, [], []);
   });
   show();
 }
@@ -199,25 +232,138 @@ async function close() {
   show();
 }
 
-async function show() {
+const field = (text, props) => {
+  const input = make("input", { autocomplete: "off", spellcheck: false, autocapitalize: "off", ...props });
+  return make("label", {}, text, input);
+};
+
+const keyHelp = () => make("p", {}, `${W.keyHow} `,
+  make("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener noreferrer" }, W.keyLink));
+
+function connecting() {
+  const form = make("form", { className: "connect" },
+    field(W.repo, { name: "repo", required: true, placeholder: "name/ledger" }), field(W.branch, { name: "branch" }),
+    field(W.key, { name: "key", type: "password" }), keyHelp(),
+    make("div", { className: "do" }, make("button", { className: "main" }, W.connect)));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const [repo, branch, key] = ["repo", "branch", "key"].map((n) => form.elements[n].value.trim());
+    const name = repo.replace(/^https:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, "");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(name)) return say(W.badRepo);
+    working(form, () => attempt(async () => {
+      const { github, base, files } = await AdzukiHub.first({ repo: name, branch, key }, MOST, (n, all) => say(W.loading(n, all)));
+      const ledgers = files.filter(([p]) => /\.(beancount|bean|adzuki)$/i.test(p));
+      if (!ledgers.length) return say(W.none);
+      await begun(ledgers, files, github, { base, key });
+    }, W.busy));
+  };
+  return make("details", {}, make("summary", {}, W.github), form);
+}
+
+// nothing is pressed twice
+async function working(where, work) {
+  const all = [...where.querySelectorAll("button")];
+  all.forEach((b) => { b.disabled = true; });
+  try { await work(); } finally { all.forEach((b) => { b.disabled = false; }); }
+}
+
+// a ledger from GitHub: what is to be committed, and what there is to take
+async function connected(about, said) {
+  const { repo, branch } = about.github;
+  const n = about.changed.length + about.removed.length;
+  const status = make("p", { role: "status" }, said ?? "");
+  const act = (work) => working(main, () => attempt(work, W.busy));
+  const take = async (drop) => {
+    const r = await AdzukiHub.pull(AdzukiStore, { drop });
+    if (r.clash) return say(...clash(r.clash, act, take));
+    await show(r.taken ? W.taken : W.upToDate);
+  };
+  const form = make("form", {}, field(W.message, { name: "message", placeholder: "Update ledger" }),
+    make("div", { className: "do" }, make("button", { className: "main" }, W.commit)));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    act(async () => {
+      await AdzukiHub.send(AdzukiStore, form.elements.message.value.trim() || "Update ledger");
+      await show(W.sent);
+    });
+  };
+  const renew = make("form", {}, field(W.key, { name: "key", type: "password", required: true }), keyHelp(),
+    make("div", { className: "do" }, make("button", {}, W.newKey)));
+  renew.onsubmit = (e) => {
+    e.preventDefault();
+    act(async () => {
+      await AdzukiStore.alone(async () => AdzukiStore.save(await AdzukiStore.about(), [], [], { key: renew.elements.key.value.trim() }));
+      await take();
+    });
+  };
+  main.replaceChildren(
+    make("h1", {}, repo), make("p", {}, `${branch} · ${about.main.split("/").slice(2).join("/")}`),
+    make("p", {}, n ? W.left(n) : W.clean),
+    ...(n ? [changes(about), form] : []),
+    make("div", { className: "do" }, make("a", { href: "/", className: n ? "" : "main" }, W.go), button(W.pull, () => act(take))),
+    status,
+    make("details", {}, make("summary", {}, W.newKey), renew),
+    make("div", { className: "do" }, ...(n ? [button(W.download, download)] : []), button(W.disconnect, close)),
+  );
+  return { act, take };
+}
+
+function clash(paths, act, take) {
+  const name = `rava-${day()}-${crypto.randomUUID().slice(0, 4)}`;
+  let safe = false;
+  return [W.clash, make("ul", { className: "changed-files" }, ...paths.map((p) => make("li", {}, p.split("/").slice(2).join("/")))),
+    make("span", { className: "do" },
+      button(W.aside, (e) => {
+        const [pressed, all] = [e.currentTarget, e.currentTarget.closest("[role=status]")];
+        working(main, async () => {
+          try {
+            await AdzukiHub.send(AdzukiStore, "Changes made in Rava", { aside: name });
+            safe = true;
+            pressed.remove();
+            all.prepend(`${W.asideDone(name)} `);
+          } catch (error) { all.prepend(`${failure(error)} `); }
+        });
+      }),
+      button(W.theirs, () => (safe || confirm(W.theirsSure)) && act(() => take(paths))))];
+}
+
+function changes(about) {
+  const name = (p) => (about.github ? p.split("/").slice(2).join("/") : p.slice(1));
+  const all = [...about.changed.map(name), ...about.removed.map((p) => `${name(p)} (${W.gone})`)];
+  return make("ul", { className: "changed-files" }, ...all.map((p) => make("li", {}, p)));
+}
+
+async function show(said) {
   const about = await AdzukiStore.about();
+  if (about?.github) return connected(about, said);
   const status = make("p", { role: "status" });
   const pick = (first) => make("div", { className: "do" },
     picker(W.folder, first, true), picker(W.files, "", false), button(W.example, () => attempt(example)));
-  if (!about) return main.replaceChildren(make("h1", {}, W.title), make("p", {}, W.what), pick("main"), status);
+  if (!about) return main.replaceChildren(make("h1", {}, W.title), make("p", {}, W.what), pick("main"), connecting(), status);
   const n = about.changed.length + about.removed.length;
   // changed again since, it has to be downloaded again
   const given = about.given === about.version;
-  const list = [...about.changed.map((p) => p.slice(1)), ...about.removed.map((p) => `${p.slice(1)} (${W.gone})`)];
   main.replaceChildren(
     make("h1", {}, W.kept), make("p", {}, about.main.slice(1)),
     make("p", {}, !n ? W.same : given ? W.ask : W.changed(n)),
-    ...(n ? [make("ul", { className: "changed-files" }, ...list.map((p) => make("li", {}, p)))] : []),
+    ...(n ? [changes(about)] : []),
     make("div", { className: "do" },
       ...(n && given ? [button(W.saved, saved, "main"), button(W.again, download)] : n ? [button(W.download, download, "main")] : []),
       make("a", { href: "/", className: n ? "" : "main" }, W.go), button(W.close, close)),
-    make("section", {}, make("h2", {}, W.another), make("p", {}, W.what), pick(""), status),
+    make("section", {}, make("h2", {}, W.another), make("p", {}, W.what), pick(""), connecting(), status),
   );
+}
+
+async function started({ act }) {
+  await act(async () => {
+    try {
+      const r = await AdzukiHub.pull(AdzukiStore);
+      if (r.clash) return show(W.behind);
+    } catch (e) {
+      if (e.kind !== "offline") throw e;
+    }
+    location.replace("/");
+  });
 }
 
 async function begin() {
@@ -227,7 +373,9 @@ async function begin() {
     if (!navigator.serviceWorker.controller) {
       await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }));
     }
-    await show();
+    const there = await show();
+    // the app on a phone's screen begins here: the newest ledger, or without a network the one that is here
+    if (there && new URLSearchParams(location.search).has("app")) await started(there);
   } catch (e) {
     console.error(e);
     main.replaceChildren(make("h1", {}, W.title), make("p", { role: "alert" }, W.old));

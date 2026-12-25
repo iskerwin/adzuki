@@ -123,6 +123,7 @@ jobs:
           rustup target add wasm32-wasip1
           (cd .. && scripts/build-web.sh)
           node web_check.mjs ../target/release/adzuki
+          node hub_check.mjs
           # adzuki tui: what it writes, and how it leaves the terminal
           uv run tui_check.py ../target/release/adzuki
           # adzuki convert's Beancount says what hledger and ledger read; Ubuntu's own are too old

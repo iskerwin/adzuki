@@ -632,6 +632,7 @@ pub fn html(status: u16, page: &impl Template) -> Response {
 /// Where a ledger's pages are among the server's.
 pub struct Site<'a> {
     pub kept: Option<usize>,
+    pub github: bool,
     pub tray: Option<&'a sheet::Tray>,
     pub base: &'a str,
     /// The other ledgers' names and first pages.
@@ -840,7 +841,7 @@ pub fn render(
         let git = [Tool::History.name(w), Tool::Sync.name(w)];
         tools.links.retain(|l| !git.contains(&&*l.name));
         tools.links.push(Link {
-            name: w.kept_here.to_owned(),
+            name: if site.github { w.sync } else { w.kept_here }.to_owned(),
             href: "/open/".to_owned(),
             current: false,
             count,

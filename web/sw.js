@@ -1,12 +1,14 @@
-// Answers for the server there isn't: the pages come from adzuki.wasm, over the files this browser keeps. Nothing is
-// sent anywhere; the only things loaded are the ones named here, from the address this came from.
+// Answers for the server there isn't: the pages come from adzuki.wasm, over the files this browser keeps. What is loaded
+// is named here and comes from the address this came from, but for one thing: a file of a ledger from GitHub that isn't
+// here yet comes from there when it is asked for. Nothing is sent from here.
 "use strict";
 
-importScripts("/open/engine.js", "/open/store.js");
+importScripts("/open/engine.js", "/open/store.js", "/open/github.js");
 
 const BUILD = "adzuki-dev";
 const KEPT = ["/open/", "/open/open.js", "/open/open.css", "/open/rava.css", "/open/engine.js", "/open/store.js",
-  "/open/adzuki.wasm", "/open/example.beancount"];
+  "/open/github.js", "/open/adzuki.wasm", "/open/example.beancount", "/open/app.webmanifest", "/open/icon-180.png",
+  "/open/icon-512.png"];
 
 addEventListener("install", (e) => {
   const fresh = KEPT.map((u) => new Request(u, { cache: "reload" }));
@@ -21,7 +23,7 @@ let module, running;
 
 const own = async (path) => (await (await caches.open(BUILD)).match(path)) ?? fetch(path);
 const start = (engine, about, version) => engine.ask({
-  do: "open", ledger: about.main, token: about.token, version, kept: count(about), language: navigator.language, today: today(),
+  do: "open", ledger: about.main, token: about.token, version, kept: count(about), github: Boolean(about.github), language: navigator.language, today: today(),
 });
 const count = (about) => about.changed.length + about.removed.length;
 
@@ -32,7 +34,7 @@ function today() {
 }
 
 // the ledger that is kept, running; the browser ends this worker whenever it likes, and it begins again from the store
-async function current() {
+async function current(lost) {
   const about = await AdzukiStore.about();
   if (!about) return undefined;
   if (running?.about.id === about.id && running.about.version === about.version) {
@@ -41,7 +43,9 @@ async function current() {
   }
   running = undefined;
   module ??= await WebAssembly.compile(await (await own("/open/adzuki.wasm")).arrayBuffer());
-  const files = new Adzuki.Files(await AdzukiStore.files());
+  const here = await AdzukiStore.files();
+  const { base } = await AdzukiStore.remote();
+  const files = new Adzuki.Files(here, AdzukiHub.absent(about, base, new Set(here.map(([p]) => p))), lost);
   const engine = await Adzuki.Engine.start(module, files);
   // reading it counts as one
   start(engine, about, about.version - 1);
@@ -53,6 +57,8 @@ async function current() {
 async function keep(r, version) {
   const { files } = r;
   const known = new Set((await AdzukiStore.files()).map(([p]) => p));
+  const { base } = await AdzukiStore.remote();
+  for (const [p] of AdzukiHub.absent(r.about, base, known)) known.add(p);
   const put = [...files.written];
   const removed = [...files.removed].filter((p) => known.has(p));
   const changed = new Set(r.about.changed);
@@ -72,24 +78,44 @@ const plain = (status, text) => new Response(text, { status, headers: { "Content
 
 async function answer(request, url) {
   const body = request.method === "POST" ? new Uint8Array(await request.arrayBuffer()) : undefined;
-  return AdzukiStore.alone(async () => {
+  const lost = new Set();
+  for (;;) {
+    const done = await AdzukiStore.alone(() => once(request, url, body, lost));
+    if (done instanceof Response) return done;
+    // files that aren't here: with them it is asked again, from the beginning, and without those that can't be had
     try {
-      const r = await current();
-      if (!r) return request.mode === "navigate" ? Response.redirect("/open/", 302) : plain(404, "No ledger is open");
-      const target = url.pathname + url.search;
-      const said = r.engine.ask({
-        do: body ? "post" : "get", target, token: request.headers.get("X-Rava-Token") ?? "",
-        language: navigator.language, today: today(), kept: count(r.about),
-      }, body);
-      if (r.files.written.size || r.files.removed.size) await keep(r, said.version);
-      return new Response(said.body, { status: said.status, headers: said.headers });
+      await AdzukiHub.fill(AdzukiStore, done);
     } catch (e) {
-      // what is in memory may be half done: the next request begins from the store
-      running = undefined;
       console.error(e);
-      return plain(e?.name === "QuotaExceededError" ? 507 : 500, `Not done: ${e?.message ?? e}`);
+      done.forEach((p) => lost.add(p));
     }
-  });
+  }
+}
+
+// the answer, or the paths of files it needs
+async function once(request, url, body, lost) {
+  try {
+    const r = await current(lost);
+    if (!r) return request.mode === "navigate" ? Response.redirect("/open/", 302) : plain(404, "No ledger is open");
+    const target = url.pathname + url.search;
+    const said = r.files.wanted.size ? undefined : r.engine.ask({
+      do: body ? "post" : "get", target, token: request.headers.get("X-Rava-Token") ?? "",
+      language: navigator.language, today: today(), kept: count(r.about),
+    }, body);
+    if (r.files.wanted.size) {
+      running = undefined;
+      return [...r.files.wanted];
+    }
+    if (r.files.written.size || r.files.removed.size) await keep(r, said.version);
+    // what was read without a file isn't read the same with it
+    if (lost.size) running = undefined;
+    return new Response(said.body, { status: said.status, headers: said.headers });
+  } catch (e) {
+    // what is in memory may be half done: the next request begins from the store
+    running = undefined;
+    console.error(e);
+    return plain(e?.name === "QuotaExceededError" ? 507 : 500, `Not done: ${e?.message ?? e}`);
+  }
 }
 
 addEventListener("fetch", (e) => {

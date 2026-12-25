@@ -56,6 +56,8 @@ pub struct Rava {
     cache: Option<Cache>,
     /// In a browser, how many files are changed and only there.
     kept: Option<usize>,
+    /// In a browser, whether they are to be committed to a repository on GitHub.
+    github: bool,
 }
 
 struct Ledger {
@@ -211,6 +213,7 @@ impl Rava {
             today: Box::new(today),
             token: token(),
             kept: None,
+            github: false,
             api_token: None,
             cache: Cache::user(),
         }
@@ -287,6 +290,12 @@ impl Rava {
         self
     }
 
+    /// The ledger came from GitHub, where `/open/` commits it.
+    pub fn from_github(mut self) -> Self {
+        self.github = true;
+        self
+    }
+
     /// How many files are changed and only here now.
     pub fn keep(&mut self, files: usize) {
         self.kept = Some(files);
@@ -341,6 +350,7 @@ impl Rava {
             version: 0,
             token: "",
             kept: None,
+            github: false,
             cache: None,
         };
         page::render(&book, &place, query, lang, (self.today)(), site);
@@ -561,6 +571,7 @@ impl Rava {
             version,
             token: &self.token,
             kept: self.kept,
+            github: self.github,
             cache: self.cache.as_ref(),
         };
         page::render(&book, &place, query, lang, (self.today)(), site)
