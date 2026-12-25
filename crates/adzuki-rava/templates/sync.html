@@ -1,0 +1,53 @@
+{% extends "shell.html" %}
+{% block content %}
+<form class="grid history sync" data-behind="{{ behind }}" data-ahead="{{ ahead }}" data-remote="{{ to.is_some() }}" data-sent="{{ w.sync_sent }}" data-committed="{{ w.sync_committed }}" data-pulled="{{ w.sync_pulled }}" data-same="{{ w.sync_nothing_new }}" data-send="{{ w.sync_send }}" data-push="{{ w.sync_push }}" data-asking="{{ w.sync_asking }}">
+<div class="main">
+{%- if let Some(p) = problem %}
+<p class="card" role="alert">{{ p }}</p>
+{%- endif %}
+{%- if !files.is_empty() %}
+<section class="card">
+{%- if files.len() > 1 %}
+<label class="all"><input type="checkbox" data-all> {{ w.sync_choose }}</label>
+{%- endif %}
+{%- for f in files %}
+<article data-file="{{ f.name }}">
+<label><input type="checkbox" name="file" value="{{ f.name }}" data-mark="{{ f.mark }}"{% if f.own %} checked{% endif %}> <b class="is-{{ f.class }}">{{ f.word }}</b> {{ f.name }}</label>
+{%- if f.binary %}
+<p><small>{{ w.sync_binary }}</small></p>
+{%- else if !f.lines.is_empty() %}
+<details{% if f.own %} open{% endif %}><summary aria-label="{{ f.name }}"></summary><pre class="diff">{% for (class, l) in f.lines %}<span{% if !class.is_empty() %} class="{{ class }}"{% endif %}>{{ l }}
+</span>{% endfor %}</pre>
+{%- if f.more > 0 %}<p><small>{{ f.more }} {{ w.sync_cut }}</small></p>{% endif %}</details>
+{%- endif %}
+</article>
+{%- endfor %}
+</section>
+{%- else if problem.is_none() && ahead == 0 && to.is_some() %}
+<p class="card">{{ w.sync_all_sent }}</p>
+{%- else if problem.is_none() %}
+<p class="card">{{ w.no_change }}</p>
+{%- endif %}
+</div>
+{%- if !branch.is_empty() %}
+<section class="card versions">
+<p class="route">{{ branch }}{% if let Some(t) = to %} → {{ t }}{% endif %}</p>
+{%- if to.is_none() %}<p>{{ w.sync_no_remote }}</p>{% endif %}
+{%- if ahead > 0 %}<p>{{ ahead }} {{ w.sync_to_send }}</p>{% endif %}
+{%- if behind > 0 %}<p>{{ behind }} {{ w.sync_to_pull }}</p>{% endif %}
+{%- if problem.is_none() %}
+{%- if behind > 0 %}
+<button type="button" class="main" data-do="pull">{{ w.sync_pull }}</button>
+{%- else if !files.is_empty() || ahead > 0 %}
+{%- if !files.is_empty() %}
+<input name="message" placeholder="{{ w.sync_message }}" aria-label="{{ w.sync_message }}" autocomplete="off">
+{%- endif %}
+<button class="main">{% if to.is_none() %}{{ w.sync_commit }}{% else %}{{ w.sync_send }}{% endif %}</button>
+{%- endif %}
+{%- endif %}
+<div class="said" role="status"></div>
+<a href="{{ history }}">{{ w.history }}</a>
+</section>
+{%- endif %}
+</form>
+{% endblock %}

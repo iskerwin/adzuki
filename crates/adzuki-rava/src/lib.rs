@@ -4,6 +4,7 @@
 mod account;
 pub mod api;
 mod book;
+mod dues;
 mod edit;
 mod editor;
 mod forms;
@@ -21,6 +22,7 @@ mod plan;
 mod queries;
 mod server;
 pub mod sheet;
+mod sync;
 pub mod url;
 mod words;
 
@@ -487,6 +489,9 @@ impl Rava {
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),
                 "/edit/link" => desk.link_document(&v),
+                "/edit/sync" => desk.sync(&v),
+                "/edit/claim" => desk.claim(&v),
+                "/edit/loan" => desk.loan(&v),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }

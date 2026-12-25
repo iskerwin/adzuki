@@ -113,8 +113,18 @@ pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
 
+/// One field can't bring another line, and with it another entry or an option.
+pub fn no_line(v: &Value) -> bool {
+    match v {
+        Value::String(s) => !s.contains(['\n', '\r']),
+        Value::Array(a) => a.iter().all(no_line),
+        Value::Object(o) => o.values().all(no_line),
+        _ => true,
+    }
+}
+
 /// How the ledger's entries are written: Fava's `currency-column` is where the currency starts, after a space.
-fn style(book: &Book) -> Style {
+pub fn style(book: &Book) -> Style {
     match book.fava.currency_column {
         Some(c) if c > 2 => Style {
             amount_column: c - 2,
@@ -218,7 +228,11 @@ impl Desk<'_> {
     }
 
     /// The entry a page names, as it still is.
-    fn entry<'b>(&self, book: &'b Book, v: &Value) -> Result<(usize, &'b str, Range<usize>), No> {
+    pub fn entry<'b>(
+        &self,
+        book: &'b Book,
+        v: &Value,
+    ) -> Result<(usize, &'b str, Range<usize>), No> {
         let found = id_of(v).and_then(|id| entry_source(book, id));
         let (i, file, span, now) = found.ok_or(No::NotThere)?;
         if mark(&now) != text(v, "was") {
@@ -279,6 +293,41 @@ impl Desk<'_> {
         done["text"] = new.text.into();
         done["file"] = short(&book, &file).into();
         Ok(done)
+    }
+
+    /// The same change to each of the entries named, all of them or none. `change` gives an entry's edits.
+    pub fn each(
+        &self,
+        book: &Book,
+        v: &Value,
+        change: impl Fn(&Directive, &str, Range<usize>) -> Vec<TextEdit>,
+    ) -> Done {
+        let mut files: Vec<(&str, Vec<TextEdit>)> = Vec::new();
+        let mut seen = Vec::new();
+        for e in v["entries"].as_array().into_iter().flatten() {
+            let (i, file, span) = self.entry(book, e)?;
+            if seen.contains(&i) {
+                continue;
+            }
+            seen.push(i);
+            let src = source(book, file).ok_or(No::NotThere)?;
+            let edits = change(&book.ledger.directives[i], src, span);
+            match files.iter_mut().find(|(f, _)| *f == file) {
+                Some((_, all)) => all.extend(edits),
+                None => files.push((file, edits)),
+            }
+        }
+        files.retain(|(_, edits)| !edits.is_empty());
+        if files.is_empty() {
+            return Err(No::Wrong(self.w().nothing_to_change.to_owned()));
+        }
+        let now = files.into_iter().map(|(file, mut edits)| {
+            edits.sort_by_key(|e| e.range.start);
+            let src = source(book, file).ok_or(No::NotThere)?;
+            Ok((file.to_owned(), apply(src, &edits)))
+        });
+        let now = now.collect::<Result<_, No>>()?;
+        self.write(book, now, Some(v["force"] == true))
     }
 
     /// The ledger's files with new entries in them, in the order given: in `file`, or without one each where it goes.
@@ -662,15 +711,6 @@ struct New {
 
 impl New {
     fn read(v: &Value, style: Style, w: &Words) -> Result<Self, String> {
-        // one field can't bring another line, and with it another entry or an option
-        fn no_line(v: &Value) -> bool {
-            match v {
-                Value::String(s) => !s.contains(['\n', '\r']),
-                Value::Array(a) => a.iter().all(no_line),
-                Value::Object(o) => o.values().all(no_line),
-                _ => true,
-            }
-        }
         if !no_line(v) {
             return Err(w.not_an_entry.to_owned());
         }

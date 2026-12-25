@@ -1,0 +1,352 @@
+"""Check Rava's claims and people pages, and what they write, on random fictional ledgers.
+
+  uv run dues_diff.py ADZUKI [CASES] [--seed N]
+
+For each: the sums the pages show equal an independent reading of the ledger as Beancount loads it; then advances are
+put on claims and taken off, claims paid in full, short, over and in part, categories and vouchers filled in, money
+lent, collected, borrowed and repaid. After each Beancount finds no error, only what was asked changed, and the pages
+agree again. Something not as the page had it: nothing is written.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import html
+import json
+import random
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from decimal import Decimal
+from pathlib import Path
+
+from beancount import loader
+from beancount.core import data
+
+D = Decimal
+DAY = datetime.timedelta(days=1)
+CLAIMS, PERSONAL, LOANS = "Assets:Owed:Work", "Assets:Owed:People", "Liabilities:Borrowed"
+MONEY = ["Assets:Bank", "Assets:Cash", "Liabilities:Card"]
+SPENT = ["Expenses:Food", "Expenses:Travel"]
+PEOPLE = ["五姨", "Wang Wu", "Bo", 'Q "Q"']
+HEAD = f"""2020-01-01 open Assets:Bank
+2020-01-01 open Assets:Cash
+2020-01-01 open Liabilities:Card
+2020-01-01 open Expenses:Food
+2020-01-01 open Expenses:Travel
+2020-01-01 open Income:Difference
+2020-01-01 open {CLAIMS}
+2020-01-01 open {PERSONAL}
+2020-01-01 open {PERSONAL}:Old
+  name: "老张"
+2020-01-01 open {LOANS}:Bo
+2020-01-01 open {LOANS}:LiSi
+  name: "李四"
+2020-01-01 custom "adzuki-report" "claims" {CLAIMS}
+2020-01-01 custom "adzuki-report" "claims-difference" Income:Difference
+2020-01-01 custom "adzuki-report" "people" {PERSONAL}
+2020-01-01 custom "adzuki-report" "loans" {LOANS}
+option "operating_currency" "USD"
+"""
+
+
+def s(text: str) -> str:
+    return '"' + text.replace('"', '\\"') + '"'
+
+
+def make(rng: random.Random, today: datetime.date) -> str:
+    out = []
+    money = lambda: D(rng.randrange(100, 50000)) / 100
+    links = [f"reimburse-{i}" for i in range(3)] + ["float-1", "salary-1"]
+    of = {x: rng.choice(["USD", "USD", "EUR"]) for x in links}
+    for _ in range(rng.randrange(5, 40)):
+        day, r, link = today - DAY * rng.randrange(400), rng.random(), rng.choice(links)
+        on = rng.random() < 0.6
+        cur, n = of[link] if on else rng.choice(["USD", "USD", "EUR"]), money()
+        payee, mark = rng.choice(["Rail", "Café", "Hotel"]), f" ^{link}" if on else ""
+        if r < 0.45:
+            meta = f'\n    category: "{rng.choice(SPENT)}"' if rng.random() < 0.3 else ""
+            meta += '\n    voucher: "发票"' if rng.random() < 0.3 else ""
+            two = f"\n  {CLAIMS}  1.00 {cur}" if rng.random() < 0.1 else ""
+            tail = " ; kept" if rng.random() < 0.2 else ""
+            out.append(f'{day} * "{payee}" "trip"{mark}{tail}\n  {CLAIMS}  {n} {cur}{meta}{two}\n  {rng.choice(MONEY)}')
+        elif r < 0.5:
+            out.append(f'{day} * "{payee}" "back" #refund{mark}\n  {CLAIMS}  -{n / 10:.2f} {cur}\n  Assets:Bank')
+        elif r < 0.6:
+            out.append(f'{day} * "Company" "paid" #reimbursement{mark}\n  {CLAIMS}  -{n} {cur}\n  Assets:Bank  {n} {cur}')
+        elif r < 0.75:
+            who = rng.choice([*PEOPLE, None])
+            person = f"\n    person: {s(who)}" if who else ""
+            account = rng.choice([PERSONAL] * 3 + [f"{PERSONAL}:Old"])
+            out.append(f'{day} * "x" "y"\n  {account}  {rng.choice(["", "-"])}{n} {cur}{person}\n  {rng.choice(MONEY)}')
+        elif r < 0.85:
+            out.append(f'{day} * "x" "y"\n  {LOANS}:{rng.choice(["Bo", "LiSi"])}  {rng.choice(["", "-"])}{n} {cur}\n  Assets:Bank')
+        else:
+            out.append(f'{day} * "{payee}" "own"\n  {rng.choice(SPENT)}  {n} {cur}\n  Assets:Bank')
+    return HEAD + "\n" + "\n\n".join(out) + "\n"
+
+
+def under(a: str, root: str) -> bool:
+    return a == root or a.startswith(root + ":")
+
+
+def of_claims(link: str) -> bool:
+    return link.startswith(("reimburse", "float-"))
+
+
+def reading(entries, today):
+    """(waiting, older, batches) and what each person owes."""
+    waiting, older, batches = [], defaultdict(D), defaultdict(lambda: [D(), D()])
+    names = {e.account: e.meta.get("name") for e in entries if isinstance(e, data.Open)}
+    net = defaultdict(lambda: defaultdict(D))
+    for a in names:
+        if a.startswith(LOANS + ":"):
+            net[names[a] or a.split(":")[-1]]
+    for t in entries:
+        if not isinstance(t, data.Transaction):
+            continue
+        claimed = [x for x in t.links if of_claims(x)]
+        for p in t.postings:
+            n, c = p.units
+            if under(p.account, CLAIMS):
+                for x in claimed:
+                    if n > 0 or "refund" in t.tags:
+                        batches[x, c][0] += n
+                    else:
+                        batches[x, c][1] -= n
+                if not claimed and (today - t.date).days > 180:
+                    older[c] += n
+                elif not claimed:
+                    waiting.append((str(t.date), n, c))
+            elif under(p.account, PERSONAL):
+                who = p.meta.get("person") or ("" if p.account == PERSONAL else names[p.account])
+                net[who][c] += n
+            elif under(p.account, LOANS):
+                net[names[p.account] or p.account.split(":")[-1]][c] += n
+    return (sorted(waiting), {c: n for c, n in older.items() if n}, {k: tuple(v) for k, v in batches.items()},
+            {w: {c: n for c, n in m.items() if n} for w, m in net.items()})
+
+
+class Rava:
+    def __init__(self, adzuki: str, ledger: Path):
+        self.p = subprocess.Popen([adzuki, "serve", "--port", "0", str(ledger)], stdout=subprocess.PIPE, text=True)
+        self.base = self.p.stdout.readline().split()[-1].rstrip("/")
+
+    def get(self, path: str) -> str:
+        return urllib.request.urlopen(self.base + path).read().decode()
+
+    def post(self, path: str, body: dict) -> tuple[int, dict]:
+        token = re.search(r'data-token="([^"]*)"', self.get("/claims/"))[1]
+        r = urllib.request.Request(self.base + path, json.dumps(body).encode(), {"X-Rava-Token": token, "Origin": self.base})
+        try:
+            with urllib.request.urlopen(r) as a:
+                return a.status, json.load(a)
+        except urllib.error.HTTPError as e:
+            return e.code, {"error": e.read().decode()}
+
+    def close(self):
+        self.p.kill()
+        self.p.wait()
+
+
+N = r'<span class="n" data-n="([^"]*)" data-currency="([^"]*)"'
+
+
+def shown(rava: Rava):
+    page = rava.get("/claims/")
+    boxes = re.findall(r'data-id="(\d*)" data-was="(\w*)" data-n="([^"]*)" data-currency="(\w+)" aria-label="(\S+)', page)
+    older = re.search(r'class="older">(.*?)</p>', page, re.S)
+    older = {c: D(n) for n, c in re.findall(N, older[1])} if older else {}
+    batches = {}
+    for link, body in re.findall(r'<tbody data-batch="([^"]*)">(.*?)</tbody>', page, re.S):
+        (a, c), (r, _), (o, _) = re.findall(N, body)
+        assert D(o) == D(a) - D(r)
+        batches[link, c] = (D(a), D(r))
+    net = {}
+    for name, summary in re.findall(r'data-person="([^"]*)">\s*<summary>(.*?)</summary>', rava.get("/people/"), re.S):
+        owes, _, owed = summary.partition('class="owed"')
+        net[html.unescape(name)] = {c: D(n) for n, c in re.findall(N, owes)} | {c: -D(n) for n, c in re.findall(N, owed)}
+    return (sorted((d, D(n), c) for _, _, n, c, d in boxes), older, batches, net), boxes
+
+
+def bare(e, *, marks=True):
+    """An entry without where it is; without tags, links and postings' metadata if not `marks`."""
+    if not isinstance(e, data.Transaction):
+        return repr(e._replace(meta=None))
+    meta = lambda m: sorted((k, str(v)) for k, v in (m or {}).items() if k not in ("filename", "lineno", "__automatic__"))
+    ps = [(p.account, p.units, meta(p.meta) if marks else 0) for p in e.postings]
+    return repr((e.date, e.payee, e.narration, ps, marks and sorted(e.tags), marks and sorted(e.links)))
+
+
+def case(job):
+    adzuki, seed, i = job
+    rng, today, seen = random.Random(f"{seed}-{i}"), datetime.date.today(), defaultdict(int)
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp).resolve() / "main.beancount"
+        text = make(rng, today)
+        ending = rng.choice(["\n", "\n", "\r\n"])
+        f.write_bytes(text.replace("\n", ending).encode())
+        rava = Rava(adzuki, f)
+        did = "loaded"
+        try:
+            def check():
+                entries, errors, _ = loader.load_file(str(f))
+                got, boxes = shown(rava)
+                want = reading(entries, today)
+                assert not errors, errors
+                for a, b in zip(got, want):
+                    assert a == b, f"shown {a}\nread  {b}"
+                return entries, boxes, got
+
+            entries, boxes, state = check()
+            for step in range(8):
+                before = f.read_bytes()
+                do = rng.choice(["claim", "claim", "pay", "pay", "fields", "remove", "loan", "loan", "stale"])
+                _, _, batches, net = state
+                chosen = rng.sample(boxes, min(len(boxes), rng.randrange(1, 4)))
+                chosen = [b for b in chosen if b[3] == chosen[0][3]]
+                named = [{"id": b[0], "was": b[1]} for b in chosen]
+                fresh, _, _ = loader.load_file(str(f))
+                old = sorted(map(bare, fresh))
+                if do in ("claim", "stale"):
+                    if not chosen:
+                        continue
+                    mine = [k for k, (a, r) in batches.items() if a != r and k[1] == chosen[0][3]]
+                    mine = [k[0] for k in mine if sum(k[0] == x[0] for x in batches) == 1]
+                    link = rng.choice([*mine, f"reimburse-n{step}"])
+                    if do == "stale":
+                        named[-1]["was"] = "0" * 16
+                        did = f"stale {named}"
+                        code, r = rava.post("/edit/claim", {"do": "claim", "link": link, "entries": named})
+                        assert code == 409 and f.read_bytes() == before, (code, r)
+                        seen["stale"] += 1
+                        continue
+                    did = f"claim {link} {chosen}"
+                    code, r = rava.post("/edit/claim", {"do": "claim", "link": link, "entries": named})
+                    assert code == 200, (code, r)
+                    after, _, _ = loader.load_file(str(f))
+                    assert sorted(bare(e, marks=False) for e in fresh) == sorted(bare(e, marks=False) for e in after)
+                    changed = [e for e in after if bare(e) not in old]
+                    assert all(link in e.links and "reimbursed" in e.tags for e in changed)
+                    assert len(changed) == len({b[0] for b in chosen}), len(changed)
+                    a, b = before.split(b"\n"), f.read_bytes().split(b"\n")
+                    assert len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == len(changed)
+                elif do == "pay":
+                    owed = [(k, a - r) for k, (a, r) in batches.items() if a > r]
+                    if not owed:
+                        continue
+                    (link, cur), left = rng.choice(owed)
+                    got = max(D("0.01"), left + rng.choice([0, 0, D("1.5"), D("-0.75")]))
+                    keep = rng.random() < 0.5
+                    exact = re.search(rf'data-link="{link}" data-owed="([^"]*)" data-currency="{cur}"', rava.get("/claims/"))[1]
+                    did = f"pay {link} {got} of {left} {cur}, keep {keep}"
+                    body = {"do": "pay", "link": link, "currency": cur, "owed": exact, "got": str(got), "keep": keep,
+                            "date": str(today), "payee": 'The "Co"', "account": "Assets:Bank"}
+                    code, r = rava.post("/edit/claim", body | {"owed": exact + "1"})
+                    assert code == 400 and f.read_bytes() == before
+                    code, r = rava.post("/edit/claim", body)
+                    assert code == 200, (code, r)
+                    after, _, _ = loader.load_file(str(f))
+                    now = [e for e in after if bare(e) not in old]
+                    assert len(now) == 1 and len(after) == len(fresh) + 1
+                    bank = [p.units for p in now[0].postings if p.account == "Assets:Bank"]
+                    assert bank == [data.Amount(got, cur)] and now[0].tags == {"reimbursement"} and now[0].links == {link}
+                    a, r = reading(after, today)[2][link, cur]
+                    assert a - r == (left - got if keep and got < left else 0), (a, r)
+                    seen["short" if got < left else "over" if got > left else "full"] += 1
+                elif do in ("fields", "remove"):
+                    if not batches:
+                        continue
+                    link = rng.choice(list(batches))[0]
+                    page = rava.get("/claims/?" + urllib.parse.urlencode({"link": link}))
+                    lines = re.findall(r'<tr data-id="(\d+)" data-was="(\w+)">', page)
+                    if not lines:
+                        continue
+                    named = [dict(zip(("id", "was"), rng.choice(lines)))]
+                    body = {"do": do, "entries": named}
+                    body |= {"link": link} if do == "remove" else {"category": rng.choice([*SPENT, ""]), "voucher": rng.choice(["收据", "无", ""])}
+                    did = f"{body}"
+                    code, r = rava.post("/edit/claim", body)
+                    after, _, _ = loader.load_file(str(f))
+                    changed = [e for e in after if bare(e) not in old]
+                    assert sorted(bare(e, marks=False) for e in fresh) == sorted(bare(e, marks=False) for e in after)
+                    if code == 400:
+                        assert f.read_bytes() == before
+                        continue
+                    assert code == 200 and len(changed) == 1, (code, r)
+                    if do == "remove":
+                        assert link not in changed[0].links
+                    else:
+                        p = next((p for p in changed[0].postings if under(p.account, CLAIMS) and p.units.number > 0))
+                        assert [p.meta.get(k, "") for k in ("category", "voucher")] == [body["category"], body["voucher"]]
+                else:
+                    deal, who = rng.choice(["lend", "collect", "borrow", "repay"]), rng.choice([*PEOPLE, "李四", "赵六"])
+                    sign = 1 if deal in ("lend", "repay") else -1
+                    n, cur = D(rng.randrange(1, 9999)) / 100, rng.choice(["USD", "EUR"])
+                    owes = net.get(who, {})
+                    way = {c: x for c, x in owes.items() if (x > 0) == (deal == "collect")}
+                    full = deal in ("collect", "repay") and rng.random() < 0.5
+                    did = f"{deal} {who} {'full' if full else n} {cur}"
+                    code, r = rava.post("/edit/loan", {
+                        "deal": deal, "name": who, "amount": "" if full else f"{n} {cur}", "account": "Assets:Cash",
+                        "date": str(today), "note": "", "key": {"赵六": "ZhaoLiu", "五姨": "WuYi", PEOPLE[3]: "QQ"}.get(who, "")})
+                    other = rava.post("/edit/loan", {"deal": "borrow", "name": "新人", "amount": "1", "account": "Assets:Cash",
+                                                     "date": str(today), "key": "Bo"})
+                    assert other[0] == 400, "another's account"
+                    if full and len(way) != 1:
+                        assert code == 400 and f.read_bytes() == before, (code, r)
+                        continue
+                    assert code == 200, (code, r)
+                    if full:
+                        (cur, n), = ((c, abs(x)) for c, x in way.items())
+                    after, _, _ = loader.load_file(str(f))
+                    now = reading(after, today)[3].get(who, {})
+                    want = dict(owes)
+                    want[cur] = want.get(cur, D()) + sign * n
+                    assert now == {c: x for c, x in want.items() if x}, (owes, now)
+                    if full:
+                        seen["in full"] += 1
+                if ending == "\r\n":
+                    assert f.read_bytes().count(b"\n") == f.read_bytes().count(b"\r\n"), "line endings"
+                seen[do] += 1
+                entries, boxes, state = check()
+        except AssertionError as e:
+            return f"case {i}, {did}: {e}\n--- ledger\n{f.read_text()}", seen
+        finally:
+            rava.close()
+    return None, seen
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("adzuki")
+    ap.add_argument("cases", nargs="?", type=int, default=150)
+    ap.add_argument("--seed", type=int, default=1)
+    a = ap.parse_args()
+    adzuki = str(Path(a.adzuki).resolve())
+    total, failed = defaultdict(int), []
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        for problem, seen in pool.map(case, ((adzuki, a.seed, i) for i in range(a.cases)), chunksize=4):
+            if problem:
+                failed.append(problem)
+            for k, v in seen.items():
+                total[k] += v
+    for p in failed[:3]:
+        print(p)
+    print(f"{a.cases} ledgers, {len(failed)} differ; " + ", ".join(f"{v} {k}" for k, v in sorted(total.items())))
+    want = {"claim", "stale", "full", "short", "over", "fields", "remove", "loan", "in full"}
+    missing = want - {k for k, v in total.items() if v}
+    if missing and a.cases >= 100:
+        print("never met:", ", ".join(sorted(missing)))
+    return bool(failed or (missing and a.cases >= 100))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

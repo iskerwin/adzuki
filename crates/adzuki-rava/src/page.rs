@@ -359,10 +359,13 @@ pub enum Tool {
     Import,
     Plan,
     History,
+    Sync,
+    Claims,
+    People,
 }
 
 impl Tool {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 16] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -376,6 +379,9 @@ impl Tool {
         Self::Import,
         Self::Plan,
         Self::History,
+        Self::Sync,
+        Self::Claims,
+        Self::People,
     ];
 
     fn path(self) -> &'static str {
@@ -393,6 +399,9 @@ impl Tool {
             Self::Import => "/import/",
             Self::Plan => "/planning/",
             Self::History => "/history/",
+            Self::Sync => "/sync/",
+            Self::Claims => "/claims/",
+            Self::People => "/people/",
         }
     }
 
@@ -411,6 +420,9 @@ impl Tool {
             Self::Import => w.import,
             Self::Plan => w.planning,
             Self::History => w.history,
+            Self::Sync => w.sync,
+            Self::Claims => w.claims,
+            Self::People => w.people,
         }
     }
 }
@@ -698,11 +710,16 @@ pub fn render(
     } else {
         &[Tool::Import]
     };
+    let dues: Vec<Tool> = crate::dues::kept(book);
     let writes = matches!(
         tool,
-        Some(Tool::Add | Tool::Editor | Tool::Import | Tool::Plan)
+        Some(Tool::Add | Tool::Editor | Tool::Import | Tool::Plan | Tool::Claims | Tool::People)
     ) || matches!(place, Place::Entry(_));
-    let whole = writes || matches!(tool, Some(Tool::Errors | Tool::Options | Tool::History));
+    let whole = writes
+        || matches!(
+            tool,
+            Some(Tool::Errors | Tool::Options | Tool::History | Tool::Sync)
+        );
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
     if tool.is_some() || writes {
@@ -750,6 +767,7 @@ pub fn render(
                 name: w.entries,
                 links: std::iter::once(journal)
                     .chain(tools(&[Tool::Plan, Tool::Documents, Tool::Events]))
+                    .chain(tools(&dues))
                     .chain(tools(imports))
                     .collect(),
             },
@@ -763,6 +781,7 @@ pub fn render(
                     Tool::Editor,
                     Tool::Query,
                     Tool::History,
+                    Tool::Sync,
                     Tool::Options,
                     Tool::Errors,
                 ]),
@@ -804,8 +823,8 @@ pub fn render(
     if let Some(count) = site.kept {
         // the ledger is in the browser: there is no git there
         let tools = shell.nav.last_mut().expect("there are groups");
-        let history = Tool::History.name(w);
-        tools.links.retain(|l| l.name != history);
+        let git = [Tool::History.name(w), Tool::Sync.name(w)];
+        tools.links.retain(|l| !git.contains(&&*l.name));
         tools.links.push(Link {
             name: w.kept_here.to_owned(),
             href: "/open/".to_owned(),
@@ -891,6 +910,9 @@ pub fn render(
             Tool::Import => crate::import::render(book, w, shell, &ask, query),
             Tool::Plan => plan::render(book, w, shell, &ask, lang),
             Tool::History => history::render(book, w, shell, &ask, query),
+            Tool::Sync => crate::sync::render(book, w, shell, &ask),
+            Tool::Claims => crate::dues::claims(book, w, shell, &ask, query),
+            Tool::People => crate::dues::people(book, w, shell, &ask),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")

@@ -13,6 +13,24 @@ what is written here is what the phone reads.
 | Who can sync | A person on the page. It isn't in the API or MCP, nor in the browser version, where there is no git |
 | Writing | As everywhere: checked first, refused when a file isn't as the page read it. Several entries are written together or not at all |
 
+## Accounts
+
+The ledger names the accounts, as it does for reports; the pages are there once it does:
+
+```beancount
+2026-01-01 custom "adzuki-report" "claims" Assets:Receivable:Reimbursement
+2026-01-01 custom "adzuki-report" "claims-difference" Income:ReimbExcess
+2026-01-01 custom "adzuki-report" "people" Assets:Receivable:Personal
+2026-01-01 custom "adzuki-report" "loans" Liabilities:Loan
+```
+
+- **Claims**: money put on the claims account waits until its transaction has a `^reimburse-…` link, or petty cash's
+  `^float-…`. Putting it on one adds `#reimbursed` and the link. Money taken off under the link is what came back:
+  `#reimbursement`, the difference on its own account or still owed. `category:` and `voucher:` on the posting are what
+  it was for and what proves it. `#refund` makes an advance less.
+- **People**: each posting on their account says who with `person:`; a loan is on `Liabilities:Loan:NAME`, the `name:`
+  of its `open` being who. What someone owes is the sum of both.
+
 ## Steps
 
 | Step | Scope | Done when |
@@ -27,3 +45,6 @@ what is written here is what the phone reads.
 
 - 2026-12-25: M10b. `oracle/plan_diff.py` makes subscriptions too: 1,000 random ledgers, no difference. Not checked
   against LedgerKit itself, which doesn't build here; the independent reading follows its rules.
+- 2026-12-25: M10a. `cargo test -p adzuki-history --test sync`, on fictional repositories.
+- 2026-12-25: M10c and M10d. `oracle/dues_diff.py`: 500 random ledgers with some 2,000 writes, no difference; Beancount
+  loads each without errors, and only what was asked changed.

@@ -640,3 +640,170 @@ if (find) {
     }));
   }
 }
+
+// ── sync ──
+
+const syncing = document.querySelector("form.sync");
+if (syncing) {
+  const d = syncing.dataset, said = syncing.querySelector(".said"), remote = d.remote === "true";
+  const boxes = [...syncing.querySelectorAll("[name=file]")], all = syncing.querySelector("[data-all]");
+  const go = syncing.querySelector("button.main:not([data-do])"), message = syncing.elements.message;
+  let touched = false;
+  const chosen = () => boxes.filter((b) => b.checked);
+  const show = () => {
+    const n = chosen().length;
+    if (all) {
+      all.checked = n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+    }
+    if (!go) return;
+    go.disabled = !n && !(remote && Number(d.ahead) > 0);
+    if (remote) go.textContent = n ? d.send : d.push;
+  };
+  const tell = (text, bad) => {
+    said.classList.toggle("bad", Boolean(bad));
+    said.replaceChildren(text);
+  };
+  // said after the page is loaded again
+  const later = (text) => { sessionStorage.setItem("synced", text); syncing.removeAttribute("data-dirty"); location.reload(); };
+  const ask = once(async (body, done) => {
+    const buttons = [...syncing.querySelectorAll("button")];
+    buttons.forEach((b) => { b.disabled = true; });
+    tell(d.asking);
+    const r = await send("/edit/sync", body);
+    buttons.forEach((b) => { b.disabled = false; });
+    show();
+    if (r.status !== 200) return tell(r.error, true);
+    done(r);
+  });
+  syncing.addEventListener("change", (e) => {
+    if (e.target === all) boxes.forEach((b) => { b.checked = all.checked; });
+    touched = true;
+    show();
+  });
+  message?.addEventListener("input", () => { touched = true; syncing.toggleAttribute("data-dirty", Boolean(message.value)); });
+  syncing.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!go || go.disabled) return;
+    const files = chosen().map((b) => ({ name: b.value, mark: b.dataset.mark }));
+    ask({ do: "send", files, message: message?.value ?? "" }, (r) => later(r.sent ? d.sent : d.committed));
+  });
+  syncing.querySelector("[data-do=pull]")?.addEventListener("click", () => ask({ do: "pull" }, (r) => {
+    if (!r.query) return later(d.same);
+    sessionStorage.setItem("synced", d.pulled);
+    location.assign(`${base}/history/?${r.query}`);
+  }));
+  show();
+  const before = sessionStorage.getItem("synced");
+  if (before) tell(before);
+  sessionStorage.removeItem("synced");
+  // what the remote has now; the page shows what it had when last asked
+  if (remote) {
+    send("/edit/sync", { do: "fetch" }).then((r) => {
+      if (r.status !== 200) return said.textContent || tell(r.error, true);
+      if (!touched && !under() && (String(r.behind) !== d.behind || String(r.ahead) !== d.ahead)) location.reload();
+    });
+  }
+  function under() { return said.textContent === d.asking; }
+}
+
+// ── claims and people ──
+
+const dues = document.querySelector(".claims, .people");
+if (dues) {
+  const words = dues.dataset;
+  // saved: the page as the ledger is now, and what was written said there
+  const saved = (r) => {
+    sessionStorage.setItem("dues", r.file ? `${words.saved} ${r.file}` : words.saved);
+    for (const f of dues.querySelectorAll("[data-dirty]")) f.removeAttribute("data-dirty");
+    location.reload();
+  };
+  const ask = (path, body, box) => {
+    const go = once(async (force) => {
+      const r = await send(path, { ...body, force });
+      if (r.status === 200) return saved(r);
+      say(box, r, words, () => go(true));
+    });
+    return go(false);
+  };
+  const before = sessionStorage.getItem("dues");
+  if (before) dues.querySelector(".said")?.replaceChildren(before);
+  sessionStorage.removeItem("dues");
+
+  const waiting = dues.querySelector("form.waiting");
+  const boxes = [...(waiting?.querySelectorAll("[name=advance]:not(:disabled)") ?? [])];
+  if (boxes.length) {
+    const all = waiting.querySelector("[data-all]"), go = waiting.querySelector("button.main"), sum = waiting.querySelector("output");
+    const show = () => {
+      const chosen = boxes.filter((b) => b.checked), by = new Map();
+      for (const b of chosen) by.set(b.dataset.currency, (by.get(b.dataset.currency) ?? 0) + Number(b.dataset.n));
+      all.checked = chosen.length === boxes.length;
+      all.indeterminate = chosen.length > 0 && !all.checked;
+      go.disabled = !chosen.length;
+      sum.textContent = [...by].map(([c, n]) => `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${c}`).join("  ");
+    };
+    waiting.addEventListener("change", (e) => {
+      if (e.target === all) boxes.forEach((b) => { b.checked = all.checked; });
+      show();
+    });
+    waiting.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const entries = boxes.filter((b) => b.checked).map((b) => ({ id: b.dataset.id, was: b.dataset.was }));
+      if (entries.length) ask("/edit/claim", { do: "claim", link: waiting.elements.link.value.trim(), entries }, waiting.querySelector(".said"));
+    });
+    show();
+  }
+
+  for (const b of dues.querySelectorAll("[data-pay]")) {
+    const row = b.closest("tbody").querySelector(".pay"), f = row.querySelector("form"), got = f.elements.got;
+    b.addEventListener("click", () => {
+      row.hidden = !row.hidden;
+      b.setAttribute("aria-expanded", String(!row.hidden));
+      if (!row.hidden) got.select();
+    });
+    const less = () => { f.querySelector(".check").hidden = !(Number(got.value.replaceAll(",", "")) < Number(f.dataset.owed)); };
+    f.addEventListener("input", () => { f.toggleAttribute("data-dirty", true); less(); });
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const { link, owed, currency } = f.dataset, x = f.elements;
+      ask("/edit/claim", {
+        do: "pay", link, owed, currency, date: x.date.value, payee: x.payee.value, got: got.value, account: x.account.value, keep: x.keep.checked,
+      }, f.querySelector(".said"));
+    });
+  }
+
+  const sheet = dues.querySelector(".sheet");
+  if (sheet) {
+    const said = sheet.querySelector(".said");
+    sheet.querySelector("[data-print]").addEventListener("click", () => print());
+    sheet.addEventListener("change", (e) => {
+      const { id, was } = e.target.closest("tr").dataset;
+      ask("/edit/claim", { do: "fields", [e.target.name]: e.target.value.trim(), entries: [{ id, was }] }, said);
+    });
+    for (const b of sheet.querySelectorAll("[data-off]")) {
+      b.addEventListener("click", () => {
+        const { id, was } = b.closest("tr").dataset;
+        ask("/edit/claim", { do: "remove", link: sheet.dataset.link, entries: [{ id, was }] }, said);
+      });
+    }
+  }
+
+  const loan = dues.querySelector("form.loan");
+  if (loan) {
+    const x = loan.elements, plain = x.amount.placeholder;
+    const kinds = () => {
+      const deal = x.deal.value;
+      for (const e of loan.querySelectorAll("[data-for]")) e.hidden = e.dataset.for !== deal;
+      x.amount.placeholder = deal === "collect" || deal === "repay" ? x.amount.dataset.full : plain;
+    };
+    loan.addEventListener("input", (e) => { if (e.target.name === "deal") kinds(); else loan.toggleAttribute("data-dirty", true); });
+    loan.addEventListener("submit", (e) => {
+      e.preventDefault();
+      ask("/edit/loan", {
+        deal: x.deal.value, date: x.date.value, name: x.name.value, amount: x.amount.value, account: x.account.value, note: x.note.value,
+        key: x.deal.value === "borrow" ? x.key.value : "", file: x.file.value,
+      }, loan.querySelector(".said"));
+    });
+    kinds();
+  }
+}

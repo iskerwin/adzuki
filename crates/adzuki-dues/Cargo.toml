@@ -1,0 +1,15 @@
+[package]
+name = "adzuki-dues"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "What others owe: claims, petty cash, and money lent and borrowed (docs/daily.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-edit.workspace = true
+adzuki-report.workspace = true

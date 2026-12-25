@@ -1,13 +1,14 @@
 //! How a ledger came to be, read from the git repository it is kept in, and its backup (docs/planning.md).
 //!
-//! The repository is only read, with the `git` command: nothing here commits, checks out or fetches. This crate
-//! starts processes, so the apps' core doesn't depend on it.
+//! The repository is read with the `git` command; only [`sync`] commits, fetches and pushes. This crate starts
+//! processes, so the apps' core doesn't depend on it.
 
 pub mod backup;
 pub mod compare;
 pub mod entry;
 mod git;
 mod source;
+pub mod sync;
 
 pub use compare::{Balance, Change, Compared, Entry, balances, changes, compare, lines};
 pub use entry::{Blamed, Step, Texts, blame, history};
