@@ -1,6 +1,6 @@
 {% extends "shell.html" %}
 {% block content %}
-<div class="grid">
+<div class="grid slim">
 <form class="card whole entry-form" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-income="{{ income }}" autocomplete="off">
 <div class="tabs" role="radiogroup" aria-label="{{ w.kind }}">
 {%- for (value, name) in kinds %}

@@ -1,6 +1,6 @@
 {% extends "shell.html" %}
 {% block content %}
-<div class="grid">
+<div class="grid rows">
 {%- for (place, href, text) in problems %}
 <p class="card whole bad" role="alert"><a href="{{ href }}">{{ place }}</a> {{ text }}</p>
 {%- endfor %}
@@ -51,11 +51,11 @@
 {%- if rules.len() > 0 %}
 <section class="card whole">
 <div class="scroll">
-<table class="plans">
-<thead><tr><th scope="col"><h2>{{ w.recurring }}</h2></th><th scope="col">{{ w.next_one }}</th><th scope="col">{{ w.every }}</th><th scope="col">{{ w.account }}</th><th scope="col">{{ w.amount }}</th><th scope="col">{{ w.a_year }}</th></tr></thead>
+<table class="plans stacked">
+<thead><tr><th scope="col" class="take"><h2>{{ w.recurring }}</h2></th><th scope="col">{{ w.next_one }}</th><th scope="col">{{ w.every }}</th><th scope="col">{{ w.account }}</th><th scope="col">{{ w.amount }}</th><th scope="col">{{ w.a_year }}</th></tr></thead>
 <tbody>
 {%- for r in rules %}
-<tr data-rule="{{ r.name }}"><th scope="row"><a href="{{ r.href }}">{{ r.name }}</a>{% if !r.payee.is_empty() && r.payee != r.name %} <small>{{ r.payee }}</small>{% endif %}</th><td>{{ r.next }}</td><td>{{ r.every }}</td><td class="of">{{ r.accounts }}</td><td>{{ r.amount }}</td><td>{% for a in r.a_year %}{% include "amount.html" %}{% endfor %}</td></tr>
+<tr data-rule="{{ r.name }}"><th scope="row" class="first"><a href="{{ r.href }}">{{ r.name }}</a>{% if !r.payee.is_empty() && r.payee != r.name %} <small>{{ r.payee }}</small>{% endif %}</th><td data-label="{{ w.next_one }}">{{ r.next }}</td><td>{{ r.every }}</td><td class="of">{{ r.accounts }}</td><td class="sum">{{ r.amount }}</td><td data-label="{{ w.a_year }}">{% for a in r.a_year %}{% include "amount.html" %}{% endfor %}</td></tr>
 {%- endfor %}
 </tbody>
 </table>

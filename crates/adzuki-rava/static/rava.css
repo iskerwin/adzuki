@@ -56,13 +56,22 @@
   display: none !important;
 }
 
+/* the bar's height is set by the script when it takes more than a line */
+:root {
+  --bar: 3.25rem;
+  --gutter: 1.25rem;
+  --start: max(var(--gutter), env(safe-area-inset-left));
+  --end: max(var(--gutter), env(safe-area-inset-right));
+  scroll-padding-block: calc(var(--bar) + 0.5rem) 4rem;
+}
+
 body {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: 13rem minmax(0, 1fr);
   background: var(--back);
   color: var(--text);
-  font: 13px/20px -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font: 0.8125rem/1.25rem -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 }
 
 :focus-visible {
@@ -78,29 +87,35 @@ a {
 header {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   overflow: auto;
-  padding: 12px;
-  border-right: 1px solid var(--line);
+  padding: 0.75rem;
+  padding-inline-start: max(0.75rem, env(safe-area-inset-left));
+  border-inline-end: 1px solid var(--line);
   background: var(--paper);
 }
 
+.menu,
+.filters {
+  display: none;
+}
+
 .ledger {
-  padding: 8px;
-  font-size: 14px;
+  padding: 0.5rem;
+  font-size: 0.875rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 nav p {
-  padding: 16px 8px 4px;
+  padding: 1rem 0.5rem 0.25rem;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 nav a {
   display: block;
-  padding: 6px 8px;
+  padding: 0.375rem 0.5rem;
   border-radius: 6px;
 }
 
@@ -114,7 +129,7 @@ details.ledger summary {
 
 details.ledger a {
   display: block;
-  padding: 6px 0 0 14px;
+  padding: 0.375rem 0 0 0.875rem;
   font-weight: 400;
 }
 
@@ -126,9 +141,9 @@ nav a[href*="/events/"] b {
 /* how an account stands */
 [class^="dot-"] {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 4px;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-inline-start: 0.25rem;
   border-radius: 50%;
   vertical-align: 1px;
   background: var(--other);
@@ -141,9 +156,9 @@ nav a[href*="/events/"] b {
 .changed {
   position: fixed;
   z-index: 9;
-  right: 20px;
-  bottom: 20px;
-  padding: 10px 14px;
+  inset-inline-end: 1.25rem;
+  bottom: 1.25rem;
+  padding: 0.625rem 0.875rem;
   border: 1px solid var(--field);
   border-radius: 8px;
   background: var(--paper);
@@ -151,8 +166,8 @@ nav a[href*="/events/"] b {
 }
 
 nav b {
-  float: right;
-  margin-left: 6px;
+  float: inline-end;
+  margin-inline-start: 0.375rem;
   color: var(--bad);
   font-weight: 500;
 }
@@ -169,16 +184,21 @@ nav a[aria-current] {
   top: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 8px 20px;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0.5rem var(--end) 0.5rem var(--start);
   border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
+.more {
+  display: contents;
+}
+
 h1 {
-  margin-right: 8px;
-  font-size: 15px;
+  margin-inline-end: 0.5rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -192,9 +212,9 @@ input,
 select,
 textarea,
 button {
-  height: 32px;
+  height: 2rem;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 0.5rem;
   border: 1px solid var(--field);
   border-radius: 6px;
   background: var(--paper);
@@ -206,9 +226,9 @@ input::placeholder {
   color: var(--muted);
 }
 
-.bar > input {
+.more > input {
   flex: 1;
-  max-width: 220px;
+  max-width: 13.75rem;
 }
 
 .when {
@@ -219,16 +239,16 @@ input::placeholder {
 }
 
 .when input {
-  width: 92px;
-  height: 30px;
+  width: 5.75rem;
+  height: 1.875rem;
   border: 0;
   text-align: center;
 }
 
 .when a {
-  width: 28px;
-  font-size: 17px;
-  line-height: 28px;
+  width: 1.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
   text-align: center;
 }
 
@@ -252,8 +272,9 @@ button.quiet:not(:focus-visible) {
 
 .problem,
 .nothing {
-  margin: 16px 20px;
-  padding: 16px;
+  max-width: 48rem;
+  margin: 1rem var(--end) 1rem var(--start);
+  padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
@@ -264,29 +285,41 @@ button.quiet:not(:focus-visible) {
 }
 
 .problem ul {
-  padding: 8px 0 0 20px;
+  padding: 0.5rem 0 0 1.25rem;
   overflow-wrap: anywhere;
 }
 
+/* twelve columns; a page of rows, or of fields, is no wider than it reads well */
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 12px;
-  max-width: 1600px;
-  padding: 16px 20px 48px;
+  align-items: start;
+  gap: 0.75rem;
+  max-width: 100rem;
+  padding: 1rem var(--end) 3rem var(--start);
+}
+
+.grid.rows {
+  max-width: 76rem;
+}
+
+.grid.slim {
+  max-width: 50rem;
 }
 
 .card {
   grid-column: span 6;
   min-width: 0;
-  padding: 16px;
+  padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
 }
 
 .stats,
-.chart {
+.chart,
+.stacks,
+.whole {
   grid-column: 1 / -1;
 }
 
@@ -296,41 +329,55 @@ button.quiet:not(:focus-visible) {
   grid-column: span 8;
 }
 
-.below {
-  grid-column: span 4;
-}
-
-.whole {
-  grid-column: 1 / -1;
-}
-
+.below,
 #side {
   grid-column: span 4;
 }
 
-.flow .section:has(+ .section + .others) {
-  grid-row: span 2;
+/* beside its chart a card is as tall */
+.chart,
+#side {
+  align-self: stretch;
+}
+
+/* the sections of a report, each under the one before in its own column: no holes, whatever is unfolded */
+.stacks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(27rem, 50% - 0.75rem)), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.stack {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.stack > .card {
+  grid-column: auto;
+  overflow-x: auto;
 }
 
 .stats {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 1px;
+  overflow: hidden;
   padding: 0;
+  background: var(--line);
 }
 
 .stats > div {
-  padding: 14px 16px;
-}
-
-.stats > div + div {
-  border-left: 1px solid var(--line);
+  padding: 0.875rem 1rem;
+  background: var(--paper);
+  overflow-wrap: anywhere;
 }
 
 .stats p,
 .stats small {
   color: var(--second);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .stats .n {
@@ -339,18 +386,18 @@ button.quiet:not(:focus-visible) {
 
 .stats b {
   display: block;
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 600;
-  line-height: 32px;
+  line-height: 2rem;
 }
 
 .stats b + b {
-  font-size: 15px;
-  line-height: 24px;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
 }
 
 h2 {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -362,7 +409,7 @@ table {
 
 th {
   font-weight: 400;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
@@ -370,20 +417,20 @@ td,
 th[scope="col"]:not(:first-child) {
   /* as wide as its numbers: the names get the rest */
   width: 1px;
-  padding-left: 20px;
-  text-align: right;
+  padding-inline-start: 1.25rem;
+  text-align: end;
   white-space: nowrap;
 }
 
 thead th,
 thead td {
-  padding-bottom: 10px;
+  padding-bottom: 0.625rem;
   vertical-align: baseline;
 }
 
 thead th {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 thead h2 {
@@ -391,14 +438,14 @@ thead h2 {
 }
 
 thead td {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
 tbody th,
 tbody td {
-  padding-top: 6px;
-  padding-bottom: 6px;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
   border-top: 1px solid var(--line);
 }
 
@@ -426,21 +473,21 @@ tbody tr:hover {
   color: var(--bad);
 }
 
-/* 20px of the first column are the fold button's */
+/* 1.25rem of the first column are the fold button's */
 tbody [data-depth] > th,
 [data-depth] > th {
   position: relative;
-  padding-left: 20px;
+  padding-inline-start: 1.25rem;
 }
 
-[data-depth].d1 > th { padding-left: 36px; }
-[data-depth].d2 > th { padding-left: 52px; }
-[data-depth].d3 > th { padding-left: 68px; }
-[data-depth].d4 > th { padding-left: 84px; }
-[data-depth].d5 > th { padding-left: 100px; }
-[data-depth].d6 > th { padding-left: 116px; }
-[data-depth].d7 > th { padding-left: 132px; }
-[data-depth].d8 > th { padding-left: 148px; }
+[data-depth].d1 > th { padding-inline-start: 2.25rem; }
+[data-depth].d2 > th { padding-inline-start: 3.25rem; }
+[data-depth].d3 > th { padding-inline-start: 4.25rem; }
+[data-depth].d4 > th { padding-inline-start: 5.25rem; }
+[data-depth].d5 > th { padding-inline-start: 6.25rem; }
+[data-depth].d6 > th { padding-inline-start: 7.25rem; }
+[data-depth].d7 > th { padding-inline-start: 8.25rem; }
+[data-depth].d8 > th { padding-inline-start: 9.25rem; }
 
 .own th {
   color: var(--muted);
@@ -448,10 +495,10 @@ tbody [data-depth] > th,
 
 th button {
   position: absolute;
-  top: 4px;
-  width: 24px;
-  height: 24px;
-  margin-left: -24px;
+  top: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: -1.5rem;
   padding: 0;
   border: 0;
   background: none;
@@ -460,9 +507,9 @@ th button {
 th button::before {
   content: "";
   display: block;
-  width: 5px;
-  height: 5px;
-  margin: 8px auto;
+  width: 0.3125rem;
+  height: 0.3125rem;
+  margin: 0.5rem auto;
   border: solid var(--second);
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-1px) rotate(45deg);
@@ -473,14 +520,14 @@ th button[aria-expanded="false"]::before {
 }
 
 .meter {
-  width: 88px;
-  min-width: 88px;
+  width: 5.5rem;
+  min-width: 5.5rem;
 }
 
 .meter svg {
   display: block;
   width: 100%;
-  height: 6px;
+  height: 0.375rem;
 }
 
 .c0 { --c: var(--accent); }
@@ -521,7 +568,7 @@ path.limit {
 
 .wide .limit {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .limit.over,
@@ -544,24 +591,24 @@ path.limit {
 
 .budgets th:first-child {
   width: 24%;
-  text-align: left;
+  text-align: start;
 }
 
 .budgets td,
 .budgets th:last-child {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
 .budgets .meter {
   width: 44%;
-  padding: 0 16px;
+  padding: 0 1rem;
 }
 
 .budgets .meter svg {
   display: block;
   width: 100%;
-  height: 8px;
+  height: 0.5rem;
 }
 
 .budgets .meter rect { --c: var(--accent); }
@@ -570,19 +617,19 @@ path.limit {
 
 /* the figures behind a chart */
 .figures {
-  margin-top: 8px;
+  margin-top: 0.5rem;
   color: var(--second);
 }
 
 .figures[open] {
   overflow: auto;
-  max-height: 420px;
+  max-height: 26.25rem;
 }
 
 summary {
-  width: max-content;
+  width: fit-content;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .points thead th {
@@ -602,26 +649,26 @@ summary {
 .list td,
 .list th[scope="col"] {
   width: auto;
-  padding-left: 20px;
-  text-align: left;
+  padding-inline-start: 1.25rem;
+  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .list td:first-child,
 .list th[scope="col"]:first-child {
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 
 .list .num,
 .list th[scope="col"].num {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
   overflow-wrap: normal;
 }
 
 .list td {
-  min-width: 64px;
+  min-width: 4rem;
   vertical-align: top;
 }
 
@@ -661,13 +708,16 @@ summary {
   color: var(--muted);
 }
 
+.accounts td:nth-child(2),
+.events td:first-child,
+.pairs td:nth-child(3),
 .options td:first-child {
   white-space: nowrap;
 }
 
 .files {
   display: flex;
-  gap: 12px;
+  gap: 0.75rem;
   color: var(--second);
 }
 
@@ -677,21 +727,21 @@ summary {
 
 pre {
   overflow-x: auto;
-  font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: 0.75rem/1.125rem ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 .ask {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .ask textarea {
   height: auto;
-  min-height: 88px;
-  padding: 8px;
-  font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  min-height: 5.5rem;
+  padding: 0.5rem;
+  font: 0.8125rem/1.25rem ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   resize: vertical;
 }
 
@@ -703,21 +753,21 @@ pre {
 
 .saved,
 .recent {
-  margin-top: 12px;
+  margin-top: 0.75rem;
 }
 
 .recent a {
   display: block;
   overflow: hidden;
-  padding: 4px 0;
+  padding: 0.25rem 0;
   color: var(--second);
-  font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: 0.75rem/1.125rem ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .wrong {
-  margin-top: 12px;
+  margin-top: 0.75rem;
   color: var(--bad);
 }
 
@@ -733,13 +783,13 @@ main a:hover {
 }
 
 #entries > .tabs {
-  margin-bottom: 8px;
-  padding-bottom: 12px;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--line);
 }
 
 .show {
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 
 .show .order {
@@ -748,24 +798,24 @@ main a:hover {
 
 .journal td.date,
 .journal td.flag {
-  padding-left: 0;
-  text-align: left;
+  padding-inline-start: 0;
+  text-align: start;
   vertical-align: top;
 }
 
 .journal td.flag {
-  padding-left: 12px;
+  padding-inline-start: 0.75rem;
   color: var(--muted);
 }
 
 .journal th[scope="col"]:first-child,
 .journal th[scope="col"]:nth-child(3) {
-  text-align: left;
+  text-align: start;
 }
 
 .journal tbody th {
   position: relative;
-  padding-left: 36px;
+  padding-inline-start: 2.25rem;
   vertical-align: top;
 }
 
@@ -778,7 +828,7 @@ main a:hover {
 
 .journal thead th:nth-child(3) {
   width: auto;
-  padding-left: 36px;
+  padding-inline-start: 2.25rem;
 }
 
 .journal td {
@@ -786,7 +836,7 @@ main a:hover {
 }
 
 .journal .payee {
-  margin-right: 6px;
+  margin-inline-end: 0.375rem;
   font-weight: 500;
 }
 
@@ -802,7 +852,7 @@ main a:hover {
 
 .journal .mark {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .journal tr:not(.inside):has(th button) {
@@ -811,13 +861,13 @@ main a:hover {
 
 .journal .inside td {
   padding-top: 0;
-  padding-bottom: 12px;
+  padding-bottom: 0.75rem;
   border-top: 0;
 }
 
 .journal .inside td:last-child {
-  padding-left: 36px;
-  text-align: left;
+  padding-inline-start: 2.25rem;
+  text-align: start;
   white-space: normal;
 }
 
@@ -828,7 +878,7 @@ main a:hover {
 .inside ul {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
-  gap: 4px 16px;
+  gap: 0.25rem 1rem;
   padding: 0;
   color: var(--second);
   list-style: none;
@@ -839,7 +889,7 @@ main a:hover {
 }
 
 .inside li > i {
-  min-width: 8px;
+  min-width: 0.5rem;
   font-style: normal;
 }
 
@@ -850,7 +900,7 @@ main a:hover {
 .inside .units,
 .inside .cost,
 .inside .price {
-  text-align: right;
+  text-align: end;
 }
 
 .inside .units {
@@ -872,12 +922,12 @@ main a:hover {
 .inside dl {
   grid-column: 2 / -1;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .inside dl > div {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .inside dd {
@@ -892,14 +942,14 @@ main a:hover {
 .pager {
   display: flex;
   justify-content: center;
-  gap: 16px;
-  padding-top: 16px;
+  gap: 1rem;
+  padding-top: 1rem;
   color: var(--second);
   font-variant-numeric: tabular-nums;
 }
 
 .none {
-  padding-top: 8px;
+  padding-top: 0.5rem;
 }
 
 .scroll {
@@ -910,8 +960,8 @@ main a:hover {
 .wide thead td:first-child {
   position: sticky;
   z-index: 1;
-  left: 0;
-  min-width: 180px;
+  inset-inline-start: 0;
+  min-width: 11.25rem;
   background: var(--paper);
 }
 
@@ -925,30 +975,35 @@ main a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  min-height: 28px;
-  margin-bottom: 12px;
+  gap: 0.5rem 0.75rem;
+  min-height: 1.75rem;
+  margin-bottom: 0.75rem;
 }
 
-.tools > :last-child:not(:first-child) {
-  margin-left: auto;
+.tools > :last-child:not(:first-child),
+.tools > .legend {
+  margin-inline-start: auto;
+}
+
+.tools > .legend + .every {
+  margin-inline-start: 0;
 }
 
 .tabs {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .tabs a {
-  padding: 4px 8px;
+  padding: 0.25rem 0.5rem;
   border-radius: 6px;
   color: var(--second);
 }
 
 .tabs button {
-  height: 28px;
+  height: 1.75rem;
   border: 0;
   background: none;
   color: var(--second);
@@ -964,32 +1019,33 @@ main a:hover {
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 0.25rem 0.875rem;
   color: var(--second);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .swatch {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.375rem;
   border-radius: 2px;
   background: var(--c);
 }
 
 .plot {
   overflow: hidden;
-  min-height: 272px;
+  min-height: 17rem;
 }
 
 .plot svg {
   display: block;
+  direction: ltr;
 }
 
 .plot text {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1052,8 +1108,9 @@ main a:hover {
 
 .preview {
   position: sticky;
-  top: 64px;
-  height: calc(100vh - 80px);
+  top: calc(var(--bar) + 0.75rem);
+  height: calc(100dvh - var(--bar) - 1.5rem);
+  min-height: 16rem;
   display: flex;
   flex-direction: column;
 }
@@ -1067,20 +1124,20 @@ main a:hover {
 
 .plot text.on-tile {
   fill: var(--text);
-  font-size: 12px;
+  font-size: 0.75rem;
   pointer-events: none;
 }
 
 .rank {
   display: grid;
-  grid-template-columns: fit-content(45%) minmax(40px, 1fr) auto;
-  gap: 10px 12px;
+  grid-template-columns: fit-content(45%) minmax(2.5rem, 1fr) auto;
+  gap: 0.625rem 0.75rem;
   align-items: center;
   font-variant-numeric: tabular-nums;
 }
 
 .rank > :nth-child(3n) {
-  text-align: right;
+  text-align: end;
 }
 
 .rank > :nth-child(3n + 1) {
@@ -1090,7 +1147,7 @@ main a:hover {
 .rank svg {
   display: block;
   width: 100%;
-  height: 8px;
+  height: 0.5rem;
 }
 
 #side .tools a {
@@ -1100,13 +1157,13 @@ main a:hover {
 .tip {
   position: fixed;
   z-index: 9;
-  min-width: 140px;
-  padding: 8px 12px;
+  min-width: 8.75rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--field);
   border-radius: 6px;
   background: var(--paper);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -1121,12 +1178,12 @@ main a:hover {
 }
 
 .tip b {
-  margin-left: auto;
-  padding-left: 20px;
+  margin-inline-start: auto;
+  padding-inline-start: 1.25rem;
   font-weight: 500;
 }
 
-@media (max-width: 1180px) {
+@media screen and (max-width: 73.99rem) {
   .card,
   .chart:has(+ #side:not([hidden])),
   .chart.beside,
@@ -1139,7 +1196,8 @@ main a:hover {
   }
 }
 
-@media (max-width: 720px) {
+/* no room for the pages at the side: a button opens them, and one the filters */
+@media screen and (max-width: 59.99rem) {
   body {
     display: block;
   }
@@ -1147,81 +1205,190 @@ main a:hover {
   header {
     position: static;
     height: auto;
+    padding: 0.375rem var(--end) 0.375rem var(--start);
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .head {
     display: flex;
-    flex-wrap: wrap;
-    padding: 8px 12px;
-    border-right: 0;
+    align-items: flex-start;
+    gap: 0.5rem;
   }
 
-  nav {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-  }
-
-  .ledger {
-    flex: 1 0 100%;
-  }
-
-  nav p {
-    display: none;
-  }
-
-  nav a {
+  .menu,
+  .filters {
+    display: block;
     flex: none;
   }
 
-  .bar {
-    position: static;
+  .menu {
+    position: relative;
+    width: 2.5rem;
+    height: 2.25rem;
+    padding: 0;
+  }
+
+  .menu svg {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  /* something in there wants looking at */
+  header:has(nav a:not([href*="/events/"]) b) .menu[aria-expanded="false"]::after {
+    content: "";
+    position: absolute;
+    top: 0.25rem;
+    inset-inline-end: 0.25rem;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--bad);
+  }
+
+  .head .ledger {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0;
+  }
+
+  .head .add {
+    flex: none;
+    margin: 0;
+    padding: 0.4375rem 0.875rem;
+  }
+
+  .pages {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 8px 12px 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+    gap: 0 1rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .head:has(.menu[aria-expanded="false"]) + .pages,
+  .filters[aria-expanded="false"] + .more {
+    display: none;
+  }
+
+  .bar h1 {
+    flex: 1 1 8rem;
+    margin: 0;
+  }
+
+  .more {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 0.5rem;
+  }
+
+  .more > input {
+    max-width: none;
+  }
+
+  .filters.on {
+    border-color: var(--accent);
+    background: var(--pick);
+  }
+
+  @media (scripting: none) {
+    .menu,
+    .filters {
+      display: none;
+    }
+
+    .head:has(.menu) + .pages,
+    .filters + .more {
+      display: grid !important;
+    }
+  }
+}
+
+/* a finger needs more room than a pointer */
+@media (pointer: coarse) {
+  input,
+  select,
+  button,
+  .menu,
+  .when input {
+    height: 2.75rem;
   }
 
   /* smaller text makes iOS zoom in on a field */
   input,
   select,
+  textarea,
   .when input {
-    width: 100%;
-    max-width: none;
-    height: 40px;
-    font-size: 16px;
+    font-size: max(1rem, 16px);
+  }
+
+  nav a,
+  .head .add {
+    padding-block: 0.75rem;
+  }
+
+  .menu {
+    width: 2.75rem;
   }
 
   .when a {
-    flex: none;
-    width: 36px;
+    width: 2.25rem;
+    line-height: 2.5rem;
+  }
+
+  .tabs a,
+  .tabs button {
+    height: auto;
+    padding-block: 0.625rem;
+  }
+}
+
+/* little height: what stays in sight would leave no room for the page */
+@media (max-height: 30rem) {
+  .bar,
+  .batch,
+  .review .foot {
+    position: static;
+  }
+}
+
+@media screen and (max-width: 44.99rem) {
+  :root {
+    --gutter: 0.75rem;
   }
 
   .grid {
-    padding: 12px;
+    padding-block-start: 0.75rem;
   }
 
+  /* two at a time, and the first by itself if they are odd */
   .stats {
-    grid-auto-flow: row;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 34%)), 1fr));
   }
 
-  .stats > div + div {
-    border-left: 0;
+  .stats > :first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
   }
 
-  .stats > div:nth-child(even) {
-    border-left: 1px solid var(--line);
-  }
-
-  .stats > div:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+  .problem,
+  .nothing {
+    margin-block: 0.75rem;
   }
 
   .card:not(.stats) {
     overflow-x: auto;
-    padding: 12px;
+    padding: 0.75rem;
   }
 
   td,
   th[scope="col"]:not(:first-child) {
-    padding-left: 10px;
+    padding-inline-start: 0.625rem;
   }
 
   .tree .meter {
@@ -1230,19 +1397,15 @@ main a:hover {
 
   .wide th:first-child,
   .wide thead td:first-child {
-    min-width: 120px;
+    min-width: 7.5rem;
   }
 
   .holds td:first-child {
-    min-width: 150px;
+    min-width: 9.375rem;
   }
 
   .ask {
     grid-template-columns: 1fr;
-  }
-
-  .ask textarea {
-    font-size: 16px;
   }
 
   .journal thead {
@@ -1258,8 +1421,8 @@ main a:hover {
   .journal tr {
     display: grid;
     grid-template-columns: auto 1fr auto;
-    gap: 0 8px;
-    padding: 8px 0;
+    gap: 0 0.5rem;
+    padding: 0.5rem 0;
     border-top: 1px solid var(--line);
   }
 
@@ -1271,12 +1434,12 @@ main a:hover {
 
   .journal tbody th {
     grid-area: 1 / 1 / 2 / 3;
-    padding-left: 20px;
+    padding-inline-start: 1.25rem;
   }
 
   .journal th button {
     top: -2px;
-    margin-left: -22px;
+    margin-inline-start: -1.375rem;
   }
 
   .journal .change {
@@ -1285,13 +1448,13 @@ main a:hover {
 
   .journal td.date {
     grid-area: 2 / 1;
-    padding-left: 20px;
+    padding-inline-start: 1.25rem;
     color: var(--second);
   }
 
   .journal td.flag {
     grid-area: 2 / 2;
-    padding-left: 0;
+    padding-inline-start: 0;
   }
 
   .journal .balance {
@@ -1307,7 +1470,7 @@ main a:hover {
 
   .journal .inside td:last-child {
     display: block;
-    padding-left: 20px;
+    padding-inline-start: 1.25rem;
   }
 
   .journal .inside td:empty {
@@ -1316,7 +1479,7 @@ main a:hover {
 
   .inside ul {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 4px 8px;
+    gap: 0.25rem 0.5rem;
   }
 
   .inside .cost,
@@ -1331,9 +1494,11 @@ main a:hover {
 
 @media print {
   header,
+  .bar,
   form,
   .files,
   th button,
+  .every,
   .figures {
     display: none;
   }
@@ -1351,8 +1516,8 @@ main a:hover {
 /* writing */
 header .add {
   display: block;
-  margin: 8px 0 0;
-  padding: 6px 8px;
+  margin: 0.5rem 0 0;
+  padding: 0.375rem 0.5rem;
   border: 1px solid var(--field);
   border-radius: 6px;
   color: var(--accent);
@@ -1385,24 +1550,23 @@ button:disabled {
 }
 
 .said ul {
-  padding: 4px 0 8px 18px;
+  padding: 0.25rem 0 0.5rem 1.125rem;
 }
 
 .entry-form,
 .entry-source {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0.875rem;
 }
 
 .entry-form {
-  max-width: 760px;
 }
 
 .entry-form .tabs label {
   position: relative;
   display: inline-block;
-  padding: 4px 10px;
+  padding: 0.25rem 0.625rem;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -1426,8 +1590,8 @@ button:disabled {
 
 .fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(9rem, 40%)), 1fr));
+  gap: 0.625rem 0.75rem;
 }
 
 .fields:has(> [data-for]) {
@@ -1438,11 +1602,11 @@ button:disabled {
 .put label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   color: var(--second);
 }
 
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.375rem; }
 .chips button[aria-pressed="true"] { background: var(--pick); border-color: var(--accent); }
 
 .fields .wide {
@@ -1452,14 +1616,10 @@ button:disabled {
 .fields .check {
   flex-direction: row;
   align-items: center;
-  height: 32px;
+  height: 2rem;
 }
 
-.fields .check input {
-  height: auto;
-}
-
-.fields input,
+.fields input:not([type="checkbox"]),
 .fields select,
 .put input,
 .put select {
@@ -1469,40 +1629,36 @@ button:disabled {
 
 .put [type="file"] {
   height: auto;
-  padding: 6px 0;
+  padding: 0.375rem 0;
   border: 0;
-}
-
-.fields .check input {
-  width: auto;
 }
 
 .posting-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 180px) 32px;
-  gap: 8px;
-  margin-bottom: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 11.25rem) 2rem;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 
 .posting-row input + input {
-  text-align: right;
+  text-align: end;
 }
 
 .look {
   overflow: auto;
-  padding: 12px;
+  padding: 0.75rem;
   border-radius: 8px;
   background: var(--back);
-  font: 12px/18px ui-monospace, Menlo, monospace;
+  font: 0.75rem/1.125rem ui-monospace, Menlo, monospace;
 }
 
 .entry-source textarea {
   width: 100%;
   height: auto;
-  padding: 10px;
+  padding: 0.625rem;
   white-space: pre;
   overflow: auto;
-  font: 12px/18px ui-monospace, Menlo, monospace;
+  font: 0.75rem/1.125rem ui-monospace, Menlo, monospace;
 }
 
 .context {
@@ -1512,22 +1668,22 @@ button:disabled {
 
 .context th,
 .context td {
-  padding: 6px 0 6px 8px;
+  padding: 0.375rem 0 0.375rem 0.5rem;
   border-bottom: 1px solid var(--line);
-  text-align: right;
+  text-align: end;
   font-weight: 400;
   overflow-wrap: anywhere;
 }
 
 .context th:first-child {
-  padding-left: 0;
-  text-align: left;
+  padding-inline-start: 0;
+  text-align: start;
 }
 
 .put {
-  width: min(420px, calc(100vw - 32px));
+  width: min(26.25rem, calc(100vw - 2rem));
   margin: auto;
-  padding: 20px;
+  padding: 1.25rem;
   border: 1px solid var(--field);
   border-radius: 12px;
   background: var(--paper);
@@ -1537,7 +1693,7 @@ button:disabled {
 .put form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .put::backdrop {
@@ -1551,26 +1707,48 @@ button:disabled {
 }
 
 .documents .move {
-  float: right;
+  float: inline-end;
   height: auto;
   border: 0;
   background: none;
   color: var(--accent);
 }
 
-.editor {
+main:has(> .editor) {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 52px);
-  padding: 12px 20px 16px;
-  gap: 10px;
+  height: 100dvh;
+  min-height: 24rem;
+}
+
+@media screen and (max-width: 59.99rem) {
+  body:has(.editor) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  main:has(> .editor) {
+    flex: 1 0 24rem;
+    height: auto;
+  }
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem var(--end) 1rem var(--start);
 }
 
 .editor .code {
   position: relative;
   flex: 1;
-  min-height: 200px;
+  min-height: 8rem;
   overflow: hidden;
+  direction: ltr;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
@@ -1581,9 +1759,9 @@ button:disabled {
   position: absolute;
   inset: 0;
   margin: 0;
-  padding: 0 12px 0 60px;
+  padding: 0 0.75rem 0 3.75rem;
   border: 0;
-  font: 13px/20px ui-monospace, Menlo, monospace;
+  font: 0.8125rem/1.25rem ui-monospace, Menlo, monospace;
   tab-size: 8;
   white-space: pre;
 }
@@ -1595,15 +1773,15 @@ button:disabled {
 
 .editor pre div {
   position: relative;
-  height: 20px;
+  height: 1.25rem;
 }
 
 .editor pre div::before {
   content: attr(data-n);
   position: absolute;
-  left: -60px;
-  width: 44px;
-  text-align: right;
+  left: -3.75rem;
+  width: 2.75rem;
+  text-align: end;
   color: var(--muted);
 }
 
@@ -1647,10 +1825,10 @@ button:disabled {
 .offers {
   position: absolute;
   z-index: 3;
-  min-width: 220px;
-  max-height: 200px;
+  min-width: 13.75rem;
+  max-height: 12.5rem;
   overflow: auto;
-  padding: 4px;
+  padding: 0.25rem;
   border: 1px solid var(--field);
   border-radius: 8px;
   background: var(--paper);
@@ -1658,7 +1836,7 @@ button:disabled {
 }
 
 .offers li {
-  padding: 3px 8px;
+  padding: 0.1875rem 0.5rem;
   border-radius: 5px;
   cursor: pointer;
   white-space: nowrap;
@@ -1670,7 +1848,7 @@ button:disabled {
 }
 
 .editor .errors {
-  max-height: 160px;
+  max-height: 10rem;
   overflow: auto;
   padding: 0;
   list-style: none;
@@ -1682,14 +1860,14 @@ button:disabled {
 
 .editor .errors button {
   height: auto;
-  padding: 3px 6px;
+  padding: 0.1875rem 0.375rem;
   border: 0;
   background: none;
-  text-align: left;
+  text-align: start;
 }
 
 .editor .errors span {
-  margin-left: 10px;
+  margin-inline-start: 0.625rem;
   color: var(--bad);
 }
 
@@ -1698,11 +1876,11 @@ button:disabled {
 }
 
 .elsewhere {
-  padding: 3px 6px;
+  padding: 0.1875rem 0.375rem;
   color: var(--second);
 }
 
-@media (max-width: 1100px) {
+@media screen and (max-width: 73.99rem) {
   .entry-source.beside {
     grid-column: 1 / -1;
   }
@@ -1712,14 +1890,9 @@ button:disabled {
   }
 }
 
-@media (max-width: 700px) {
+@media screen and (max-width: 44.99rem) {
   .posting-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 120px) 32px;
-  }
-
-  .editor {
-    height: 80vh;
-    padding: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem) 2rem;
   }
 
   .editor .tools {
@@ -1731,7 +1904,7 @@ button:disabled {
 .review {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .proposals,
@@ -1743,10 +1916,10 @@ button:disabled {
 
 .proposals tr:first-child > *,
 .inbox tr > * {
-  padding: 6px 8px 6px 0;
+  padding: 0.375rem 0.5rem 0.375rem 0;
   border-top: 1px solid var(--line);
   font-weight: 400;
-  text-align: left;
+  text-align: start;
 }
 
 .proposals tbody:first-child tr:first-child > *,
@@ -1755,16 +1928,15 @@ button:disabled {
 }
 
 .proposals .take {
-  width: 28px;
+  width: 1.75rem;
 }
 
 .proposals .take input {
   display: block;
-  height: auto;
 }
 
 .proposals .date {
-  width: 96px;
+  width: 6rem;
   white-space: nowrap;
   color: var(--second);
   font-variant-numeric: tabular-nums;
@@ -1778,7 +1950,7 @@ button:disabled {
   padding: 0;
   border: 0;
   background: none;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
@@ -1793,9 +1965,9 @@ button:disabled {
 }
 
 .proposals tr:first-child > .amount {
-  width: 130px;
-  padding-right: 0;
-  text-align: right;
+  width: 8.125rem;
+  padding-inline-end: 0;
+  text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1822,12 +1994,12 @@ button:disabled {
   position: static;
   width: auto;
   height: auto;
-  margin-left: 12px;
+  margin-inline-start: 0.75rem;
   padding: 0;
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .proposals .skip::before {
@@ -1858,7 +2030,7 @@ button:disabled {
   color: var(--bad);
 }
 
-@media (max-width: 700px) {
+@media screen and (max-width: 44.99rem) {
   .goals .meter,
   .goals thead td {
     display: none;
@@ -1870,7 +2042,7 @@ button:disabled {
   }
 
   .goals td {
-    padding-left: 12px;
+    padding-inline-start: 0.75rem;
   }
 }
 
@@ -1881,10 +2053,10 @@ button:disabled {
 
 .plans th,
 .plans td {
-  padding: 6px 20px 6px 0;
+  padding: 0.375rem 1.25rem 0.375rem 0;
   border-top: 1px solid var(--line);
   font-weight: 400;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -1898,26 +2070,26 @@ button:disabled {
 }
 
 .plans small {
-  margin-left: 8px;
+  margin-inline-start: 0.5rem;
   color: var(--muted);
 }
 
 .plans thead th[scope="col"]:nth-child(-n + 4) {
-  padding-left: 0;
-  text-align: left;
+  padding-inline-start: 0;
+  text-align: start;
 }
 
 .plans :is(th, td):nth-child(n + 5) {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
 .plans :is(th, td):last-child {
-  padding-right: 0;
+  padding-inline-end: 0;
 }
 
 .proposals .same {
-  margin-left: 12px;
+  margin-inline-start: 0.75rem;
   color: var(--muted);
 }
 
@@ -1928,10 +2100,10 @@ button:disabled {
 .proposals textarea {
   width: 100%;
   height: auto;
-  margin: 0 0 8px;
-  padding: 10px;
+  margin: 0 0 0.5rem;
+  padding: 0.625rem;
   white-space: pre;
-  font: 12px/18px ui-monospace, Menlo, monospace;
+  font: 0.75rem/1.125rem ui-monospace, Menlo, monospace;
 }
 
 .review .foot {
@@ -1941,20 +2113,20 @@ button:disabled {
 
 .review .foot .tools {
   margin: 0;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .inbox .do {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
 .inbox .do > * + * {
-  margin-left: 8px;
+  margin-inline-start: 0.5rem;
 }
 
 .inbox td:not(.do) {
-  padding-right: 24px;
+  padding-inline-end: 1.5rem;
 }
 
 .inbox td {
@@ -1962,10 +2134,10 @@ button:disabled {
 }
 
 .statements details {
-  margin-top: 12px;
+  margin-top: 0.75rem;
 }
 
-@media (max-width: 700px) {
+@media screen and (max-width: 44.99rem) {
   .proposals,
   .proposals tbody {
     display: block;
@@ -1977,9 +2149,10 @@ button:disabled {
 
   .proposals tr:first-child {
     display: grid;
-    grid-template-columns: 28px 1fr auto;
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+    column-gap: 0.25rem;
     border-top: 1px solid var(--line);
-    padding: 6px 0;
+    padding: 0.375rem 0;
   }
 
   .proposals tr:first-child > *,
@@ -2014,7 +2187,7 @@ button:disabled {
   .inbox tr {
     display: grid;
     grid-template-columns: 1fr;
-    padding: 8px 0;
+    padding: 0.5rem 0;
     border-top: 1px solid var(--line);
   }
 
@@ -2025,7 +2198,7 @@ button:disabled {
   }
 
   .inbox .do {
-    text-align: left;
+    text-align: start;
   }
 }
 
@@ -2034,8 +2207,14 @@ button:disabled {
 }
 
 .history {
-  grid-template-columns: minmax(0, 1fr) 300px;
-  align-items: start;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+}
+
+.versions {
+  position: sticky;
+  top: calc(var(--bar) + 0.75rem);
+  max-height: calc(100dvh - var(--bar) - 1.5rem);
+  overflow: auto;
 }
 
 .history > .main,
@@ -2043,21 +2222,21 @@ button:disabled {
 
 .history .main {
   display: grid;
-  gap: 16px;
+  gap: 1rem;
   min-width: 0;
 }
 
 .history article {
-  padding: 12px 0;
+  padding: 0.75rem 0;
   border-top: 1px solid var(--line);
 }
 
 .history article > p {
-  margin: 0 0 8px;
+  margin: 0 0 0.5rem;
 }
 
 .history article b {
-  margin-right: 8px;
+  margin-inline-end: 0.5rem;
   font-weight: 500;
 }
 
@@ -2075,12 +2254,12 @@ button:disabled {
   margin: 0;
   overflow-x: auto;
   color: var(--second);
-  font: 12px/18px ui-monospace, Menlo, monospace;
+  font: 0.75rem/1.125rem ui-monospace, Menlo, monospace;
 }
 
 .versions > a {
   display: block;
-  padding: 8px;
+  padding: 0.5rem;
   border-radius: 6px;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -2093,35 +2272,37 @@ button:disabled {
   display: block;
 }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 59.99rem) {
   .history { grid-template-columns: minmax(0, 1fr); }
+  .versions { position: static; max-height: 15rem; }
+  .sync .versions { max-height: none; }
 }
 
-.history .context { margin-bottom: 16px; }
+.history .context { margin-bottom: 1rem; }
 
 .history .context th + th,
-.history .context td { padding-left: 24px; white-space: nowrap; }
+.history .context td { padding-inline-start: 1.5rem; white-space: nowrap; }
 
 .history .kept {
-  margin-top: 8px;
-  padding: 12px 8px 0;
+  margin-top: 0.5rem;
+  padding: 0.75rem 0.5rem 0;
   border-top: 1px solid var(--line);
 }
 
-.history [role="alert"] + .kept { padding-left: 0; }
+.history [role="alert"] + .kept { padding-inline-start: 0; }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 59.99rem) {
   .history .context th + th,
-  .history .context td { padding-left: 12px; }
+  .history .context td { padding-inline-start: 0.75rem; }
 }
 
-.find input { width: min(280px, 100%); }
+.find input { width: min(17.5rem, 100%); }
 .find .said.bad { color: var(--bad); }
 .documents small { color: var(--muted); }
 .belongs > div { padding: 2px 0; }
 .belongs .link {
   height: auto;
-  margin-left: 8px;
+  margin-inline-start: 0.5rem;
   padding: 0;
   border: 0;
   background: none;
@@ -2129,20 +2310,20 @@ button:disabled {
   white-space: nowrap;
 }
 
-@media (max-width: 700px) {
-  .documents thead { display: none; }
+@media screen and (max-width: 44.99rem) {
 
   .documents tbody tr {
     display: grid;
     grid-template-columns: 1fr auto;
-    padding: 8px 0;
+    gap: 0 0.75rem;
+    padding: 0.5rem 0;
     border-top: 1px solid var(--line);
   }
 
   .documents tbody td {
     padding: 2px 0;
     border: 0;
-    text-align: left;
+    text-align: start;
     overflow-wrap: anywhere;
   }
 
@@ -2153,16 +2334,17 @@ button:disabled {
   .documents tbody td:nth-child(4) { grid-area: 1 / 2; }
 }
 
+.sync article:first-of-type { padding-top: 0; border-top: 0; }
 .sync label { display: block; overflow-wrap: anywhere; }
-.sync label.all { padding-bottom: 12px; }
-.sync article b { margin-right: 4px; }
-.sync article > p { margin: 4px 0 0 24px; }
-.sync summary { width: 24px; color: var(--muted); }
+.sync label.all { padding-bottom: 0.75rem; }
+.sync article b { margin-inline-end: 0.25rem; }
+.sync article > p { margin: 0.25rem 0 0 1.5rem; }
+.sync summary { width: 1.5rem; color: var(--muted); }
 .diff .apart { color: var(--muted); }
 
 .sync .versions {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .sync .versions > * { margin: 0; }
@@ -2171,7 +2353,7 @@ button:disabled {
 .sync .route { font-weight: 500; overflow-wrap: anywhere; }
 
 /* boxes to choose with, in rows and lists */
-:is(.claims .take, .sync, .journal, .batch) input[type="checkbox"] { width: auto; height: auto; padding: 0; vertical-align: middle; }
+:is(.claims .take, .sync, .journal, .batch) input[type="checkbox"] { vertical-align: middle; }
 .claims .take input { margin: 0; }
 .sync .versions button { display: flex; align-items: center; justify-content: center; }
 
@@ -2180,41 +2362,40 @@ button:disabled {
 .people .plans { font-variant-numeric: tabular-nums; }
 
 .claims .plans :is(thead, tbody, tfoot) :is(th, td):nth-child(n),
-.people .plans td:nth-child(n) { padding-left: 0; text-align: left; }
+.people .plans td:nth-child(n) { padding-inline-start: 0; text-align: start; }
 .claims .plans thead :is(th, td) { border-top: 0; }
 .claims .plans :is(thead, tbody, tfoot) .num:nth-child(n),
-.people .plans .num:nth-child(n) { text-align: right; }
+.people .plans .num:nth-child(n) { text-align: end; }
 
-.claims .take { width: 32px; }
-.claims .plans [data-pay] { margin-left: 12px; }
-.claims .plans tbody .pay td:nth-child(n) { white-space: normal; padding: 12px 0; border-top: 0; }
+.claims .take { width: 2rem; }
+.claims .plans [data-pay] { margin-inline-start: 0.75rem; }
+.claims .plans tbody .pay td:nth-child(n) { white-space: normal; padding: 0.75rem 0; border-top: 0; }
 /* the table may be wider than the page: the form isn't */
-.claims .pay form { position: sticky; left: 0; max-width: min(720px, calc(100vw - 50px)); }
-.claims .waiting .tools { align-items: center; margin-top: 12px; }
-.claims .waiting [name="link"] { width: 220px; }
-.claims .older { margin: 12px 0 0; color: var(--second); }
+.claims .pay form { position: sticky; inset-inline-start: 0; max-width: min(45rem, calc(100vw - 3.125rem)); }
+.claims .waiting .tools { align-items: center; margin-top: 0.75rem; }
+.claims .waiting [name="link"] { width: 13.75rem; }
+.claims .older { margin: 0.75rem 0 0; color: var(--second); }
 .claims .sheet .tools { justify-content: space-between; align-items: center; }
 .claims .sheet .tools a { color: var(--accent); }
-.claims .sheet h2 { margin: 16px 0 4px; }
-.claims .sheet .plans input { width: 100%; min-width: 96px; border-color: transparent; background: none; }
+.claims .sheet h2 { margin: 1rem 0 0.25rem; }
+.claims .sheet .plans input { width: 100%; min-width: 6rem; border-color: transparent; background: none; }
 .claims .sheet .plans tr:hover input,
 .claims .sheet .plans input:focus { border-color: var(--field); }
-.claims .sheet .plans [name="category"] { min-width: 180px; }
+.claims .sheet .plans [name="category"] { min-width: 11.25rem; }
 .claims .sheet tfoot th { font-weight: 500; }
 .claims .sheet .back { color: var(--second); }
 
 .people .person { border-top: 1px solid var(--line); }
 .people section > .person:first-child { border-top: 0; }
-.people .person > summary { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 0; }
+.people .person > summary { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; padding: 0.625rem 0; }
 .people .person b { font-weight: 500; }
 .people .person .last { color: var(--muted); }
-.people .person .net { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.people .person .net { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .people .person .net > span { color: var(--second); }
 .people .person .net .n { display: inline; color: var(--text); }
 .people .employer .n { display: inline; }
-.people .loan { max-width: 720px; }
-.people .person .plans { margin: 0 0 12px; }
-.people .person .plans td { white-space: normal; }
+.people .person .plans { margin: 0 0 0.75rem; }
+.people .plans td:not(.num) { white-space: normal; }
 
 @media print {
   .claims .sheet .tools,
@@ -2222,14 +2403,132 @@ button:disabled {
   .claims .sheet .said { display: none; }
   .claims .sheet { border: 0; padding: 0; }
   .claims .sheet .scroll { overflow: visible; }
-  .claims .sheet .plans :is(th, td) { white-space: normal; padding-right: 8px; }
+  .claims .sheet .plans :is(th, td) { white-space: normal; padding-inline-end: 0.5rem; }
   .claims .sheet .plans input { min-width: 0; padding: 0; border: 0; }
+  .claims .sheet .plans :is(thead th, td:first-child) { white-space: nowrap; }
+  .claims .sheet .plans [name="voucher"] { min-width: 3.5rem; }
   .claims .sheet .plans input::placeholder { color: transparent; }
 }
 
 /* many entries at once */
-.pick { margin: 0 8px 0 0; }
+.pick { margin: 0 0.5rem 0 0; }
 .journal:not(.picking) .pick { display: none; }
-.batch { position: sticky; bottom: 12px; margin-top: 12px; box-shadow: 0 2px 12px rgb(0 0 0 / 12%); }
+.batch { position: sticky; bottom: 0.75rem; margin-top: 0.75rem; box-shadow: 0 2px 12px rgb(0 0 0 / 12%); }
 .batch .tools { align-items: center; }
-.batch .tools input { width: 220px; }
+.batch .tools input { width: 13.75rem; }
+
+.batch { bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+
+/* a card that ends in its button */
+.review > .card { padding-bottom: 0.75rem; }
+.review.one { gap: 0; }
+.review.one > .card:first-child { border-block-end: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
+.review.one > .foot { border-block-start: 0; border-start-start-radius: 0; border-start-end-radius: 0; }
+
+@media screen and (max-width: 51.99rem) {
+  /* a claim, an advance and a rule on lines of their own: what and how much, then the rest */
+  .stacked,
+  .stacked tbody,
+  .stacked tfoot { display: block; }
+
+  /* of the heads only the box for all of them does anything */
+  .stacked thead { display: block; }
+  .stacked thead:not(:has(.take)) { display: none; }
+  .stacked thead tr:nth-child(n) { padding-block: 0.25rem 0.5rem; border-top: 0; }
+  .stacked thead :is(th, td):nth-child(n):not(.take) { display: none; }
+  .stacked thead h2 { display: block; }
+  .stacked thead .take:nth-child(n) { display: flex; align-items: center; width: auto; margin-inline-end: 0; }
+  .stacked thead .take::after { content: attr(data-label); margin-inline-start: 0.875rem; white-space: nowrap; }
+
+  .stacked tr:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.75rem;
+    padding: 0.625rem 0;
+    border-top: 1px solid var(--line);
+  }
+
+  /* ends the first line */
+  .stacked tr::before {
+    content: "";
+    order: -1;
+    flex: 0 0 100%;
+  }
+
+  .stacked tbody:first-of-type tr:first-child { border-top: 0; }
+
+  .stacked :is(th, td):nth-child(n) {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .stacked .first:nth-child(n) { order: -3; flex: 1 1 50%; }
+  .stacked .sum:nth-child(n) { order: -2; text-align: end; }
+  .stacked td:empty { display: none; }
+  .stacked td:not(.first, .sum, .pay *) { color: var(--second); }
+  .stacked .num .n { display: inline; }
+  .stacked td[data-label]:not(.take)::before { content: attr(data-label) " "; color: var(--muted); }
+  .stacked td:has(> input:not([type="checkbox"])) { flex: 1 1 8rem; }
+  .stacked .pay td:nth-child(n) { flex: 1 0 100%; padding: 0; }
+
+  .stacked tr:has(> .take) { padding-inline-start: 1.75rem; }
+  .stacked .take:nth-child(n) { order: -4; width: 1.75rem; margin-inline-start: -1.75rem; margin-inline-end: -0.75rem; }
+
+  /* the button comes after what it is about */
+  .stacked .sum:has(> [data-pay]) { display: contents; }
+  .stacked .sum:has(> [data-pay]) > .n { order: -2; }
+  .claims .stacked [data-pay] { order: 1; margin: 0; margin-inline-start: auto; }
+  .claims .pay form { position: static; max-width: none; }
+}
+
+@media screen and (max-width: 44.99rem) {
+  /* the heads sort */
+  :is(.accounts, .errors-list, .options, .documents) thead { display: block; }
+  :is(.accounts, .errors-list, .options, .documents) thead tr { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0 0 0.25rem; border: 0; }
+  :is(.accounts, .errors-list, .options, .documents) thead th:nth-child(n) { padding: 0; }
+
+  .accounts tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  .accounts td:nth-child(n) { padding: 0; border: 0; }
+  .accounts td:nth-child(2) { grid-area: 2 / 1; color: var(--second); }
+  .accounts td:nth-child(3) { grid-area: 1 / 2; }
+
+  .errors-list tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  .errors-list td:nth-child(n) { padding: 0; border: 0; }
+  .errors-list td:nth-child(3) { text-align: end; }
+  .errors-list td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
+
+  /* an option's name over its value */
+  .options, .options tbody { display: block; }
+  .options tbody tr { display: block; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  .options td { display: block; padding: 0; border: 0; }
+  .options td:first-child { color: var(--second); }
+
+  /* the names stay while the numbers are looked through */
+  .holds :is(th, td):first-child {
+    position: sticky;
+    z-index: 1;
+    inset-inline-start: 0;
+    background: var(--paper);
+  }
+}
+
+/* very large text on a narrow window: a line for each thing */
+@media screen and (max-width: 19.99rem) {
+  .head { flex-wrap: wrap; }
+  .head .ledger { order: 1; flex: 1 0 100%; }
+  .head .add { margin-inline-start: auto; }
+  .employer tr { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+  .employer td:nth-child(n) { padding: 0; border: 0; white-space: normal; }
+  .proposals tr:first-child { grid-template-columns: 1.75rem minmax(0, 1fr); }
+  .posting-row { grid-template-columns: minmax(0, 1fr) 2rem; }
+  .posting-row > :first-child { grid-column: 1 / -1; }
+  .proposals tr:first-child > .date { grid-column: 2 / -1; }
+  .proposals tr:first-child > .amount { grid-column: 2 / -1; grid-row: 4; text-align: start; }
+}
+
+input:is([type="checkbox"], [type="radio"]):not(.tabs *) { width: 0.875rem; height: 0.875rem; flex: none; padding: 0; accent-color: var(--accent); }

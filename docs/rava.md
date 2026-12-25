@@ -17,6 +17,22 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 | Interface | Its URLs and HTML are Rava's own and may change; the versioned HTTP API is M8's |
 | Words | English and Chinese, from `--lang`, the ledger's `language` option or the browser's language |
 
+## Layout
+
+What fits decides, not the device. The breakpoints are in `rem`, so larger text switches earlier, and nothing is taken away in a narrow window, only put behind a button.
+
+| Window | What changes |
+|---|---|
+| under 74rem | Cards stand under each other; a document opens in its own tab instead of beside the list |
+| under 60rem | The sidebar becomes a row with a menu button (a dot says that something in it wants looking at); the filters but for the time open on a button, which is coloured while they are set |
+| under 52rem | Claims, advances and recurring transactions have a line for what and how much, and the rest under it |
+| under 45rem | The journal, documents, errors, options and statistics do too; their heads stay, to sort by |
+| under 20rem (a phone with text at 200%) | A line for each field |
+
+- *Reports* have two columns of sections, each as long as it is: what is owned or spent, and where it comes from. The interval is chosen at the chart it changes.
+- *Lists* are at most 76rem wide and *forms* 50rem, so that a name and its amount stay together. *A list and what is chosen in it* (history, sync) has the list first. The *editor* fills the window.
+- Directions are logical (`inline-start`), text containers have no fixed height, and what is sticky lets go in a window under 30rem high.
+
 ## Steps
 
 Each has its own Done-when; together they are M5's.

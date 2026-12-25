@@ -235,8 +235,8 @@ pub struct Shell<'a> {
 struct Page<'a> {
     w: &'a Words,
     shell: Shell<'a>,
-    /// Whether the largest section stands beside the others.
-    flow: bool,
+    /// How many of the sections, or which roots, stand in the first column.
+    leading: Vec<String>,
     /// The period before, which the changes are since.
     since: Option<String>,
     stats: Vec<Stat>,
@@ -259,7 +259,21 @@ struct Budgeted {
     over: bool,
 }
 
+impl Shell<'_> {
+    /// Whether less than everything is shown, or it is shown at other than cost: what the closed filters say.
+    pub fn narrowed(&self) -> bool {
+        !self.account.is_empty()
+            || !self.filter.is_empty()
+            || self.conversions.iter().skip(1).any(|c| c.selected)
+    }
+}
+
 impl Page<'_> {
+    /// The sections of one of the two columns.
+    fn stack(&self, first: bool) -> impl Iterator<Item = &Section> {
+        (self.sections.iter()).filter(move |s| self.leading.contains(&s.account) == first)
+    }
+
     fn sheet(&self) -> Sheet {
         let currencies: Vec<String> = (self.stats.first())
             .map(|s| s.amounts.iter().map(|a| a.currency.clone()).collect())
@@ -879,7 +893,7 @@ pub fn render(
             let mut page = Page {
                 w,
                 shell,
-                flow: *report == Report::IncomeStatement,
+                leading: Vec::new(),
                 since: None,
                 stats: Vec::new(),
                 points: Vec::new(),
@@ -1139,6 +1153,18 @@ fn fill(
         // the longer list first, the other currencies under the shorter
         page.sections.reverse();
     }
+    // what is owned and spent on one side, where it comes from on the other
+    page.leading = match report {
+        Report::TrialBalance => {
+            let [assets, _, _, _, expenses] = book.ledger.options.root_names();
+            vec![assets.to_string(), expenses.to_string()]
+        }
+        _ => (page.sections.iter().take(1))
+            .map(|s| s.account.clone())
+            .collect(),
+    };
+    let leading = &page.leading;
+    (page.sections).sort_by_key(|s| !leading.contains(&s.account));
     match (report, roots.as_slice(), profit) {
         (Report::IncomeStatement, [income, expenses], Some(net)) => {
             let old = before.map(|(_, f)| income_statement(f, conversion));

@@ -1,7 +1,7 @@
 {% extends "shell.html" %}
 {% block content %}
 {%- if let Some(l) = list %}
-<div class="grid"><div class="card whole">{% include "list.html" %}</div></div>
+<div class="grid rows"><div class="card whole">{% include "list.html" %}</div></div>
 {%- else %}
 <p class="nothing">{{ w.nothing }}</p>
 {%- endif %}

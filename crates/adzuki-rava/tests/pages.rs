@@ -1273,7 +1273,7 @@ fn what_is_due_is_offered_and_written() {
     assert_eq!(status, 200, "{done}");
     let (_, html) = get(&r, "/planning/");
     assert!(!html.contains("data-offer=") && html.contains("data-rule="));
-    assert!(html.contains("<td>2021-06-30</td>"), "{html}");
+    assert!(html.contains(">2021-06-30</td>"), "{html}");
 }
 
 #[test]
@@ -1477,4 +1477,24 @@ fn a_document_of_another_account_is_linked_by_its_path() {
         "{html}"
     );
     assert!(!html.contains("data-was="));
+}
+
+#[test]
+fn a_narrow_window_has_everything_behind_two_buttons() {
+    let l = Ledger::new("narrow", TEXT);
+    let r = l.rava();
+    let (_, html) = get(&r, "/income-statement/");
+    // closed as they come, so that nothing jumps when the script starts
+    assert_eq!(
+        html.matches("aria-expanded=\"false\" aria-controls=")
+            .count(),
+        2
+    );
+    let at = |s: &str| html.find(s).unwrap_or_else(|| panic!("{s} in {html}"));
+    assert!(at("id=\"pages\"") < at("<nav") && at("id=\"more\"") < at("name=\"account\""));
+    // the interval is chosen by the chart, and sent with the filters
+    assert!(at("id=\"chart\"") < at("form=\"bar\" name=\"interval\""));
+    assert!(!html.contains("class=\"filters on\""));
+    let (_, html) = get(&r, "/income-statement/?account=Expenses");
+    assert!(html.contains("class=\"filters on\""));
 }

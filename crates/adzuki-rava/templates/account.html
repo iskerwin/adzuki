@@ -4,6 +4,7 @@
 {% include "stats.html" %}
 {%- if tracks.len() > 0 %}
 <div class="card chart{% if below.is_some() %} beside{% endif %}" id="chart" data-balance="{{ w.balance }}" data-change="{{ w.changes }}">
+{% include "every.html" %}
 {%- for t in tracks %}
 <details class="figures"><summary>{{ w.figures }} · {% if t.kind == "balance" %}{{ w.balance }}{% else %}{{ w.changes }}{% endif %}</summary>
 <table class="points" data-kind="{{ t.kind }}" data-interval="{{ t.interval }}">

@@ -1,4 +1,4 @@
-<form class="whole review" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-write="{{ w.write_entries }}" data-back="{{ shell.path }}" autocomplete="off">
+<form class="whole review{% if offers.len() == 1 %} one{% endif %}" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-write="{{ w.write_entries }}" data-back="{{ shell.path }}" autocomplete="off">
 {%- for (name, list) in offers %}
 <section class="card">
 <h2>{{ name }}</h2>
