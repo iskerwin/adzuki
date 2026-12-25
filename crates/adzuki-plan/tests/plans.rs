@@ -12,7 +12,7 @@ fn ledger(text: &str) -> Parsed {
 }
 
 fn plans(l: &Parsed) -> Plans {
-    Plans::new(l.directives.iter().map(|d| &**d))
+    Plans::new(l.directives.iter().map(|d| &**d), "Expenses")
 }
 
 fn on(y: i64, m: i64, d: i64) -> Date {

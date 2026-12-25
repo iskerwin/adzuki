@@ -6,9 +6,9 @@ use std::sync::Arc;
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
 use adzuki_edit::Style;
-use adzuki_edit::intent::{quoted, render as written};
+use adzuki_edit::intent::render as written;
 use adzuki_plan::rules::Wrong;
-use adzuki_plan::{Every, Occurrence, Plans, Rule, State, Step, new_txn, occurrences};
+use adzuki_plan::{Every, Occurrence, Plans, Rule, State, Step, new_txn, occurrences, skip};
 use askama::Template;
 
 use crate::Response;
@@ -19,7 +19,8 @@ use crate::page::{Amount, Ask, Rows, Shell, html};
 use crate::words::Words;
 
 fn plans(book: &Book) -> Plans {
-    Plans::new(book.ledger.directives.iter().map(|d| &**d))
+    let [.., expenses] = book.ledger.options.root_names();
+    Plans::new(book.ledger.directives.iter().map(|d| &**d), expenses)
 }
 
 /// How many occurrences are due.
@@ -118,6 +119,10 @@ fn wrong(kind: &Wrong, lang: Lang) -> String {
         Wrong::Meta(k) => format!("{k} 应为文字"),
         Wrong::NothingToSkip(n) => format!("定期交易“{n}”在这一天没有可跳过的一期"),
         Wrong::SameDay(n) => format!("另一条定期交易“{n}”也从这一天开始"),
+        Wrong::SubscriptionForm => "应为 custom \"subscription\" 名称 周期 金额".to_owned(),
+        Wrong::SubscriptionAccounts => {
+            "订阅要写明 account（记到哪个支出账户）和 funding（从哪个账户付）".to_owned()
+        }
     }
 }
 
@@ -189,11 +194,7 @@ fn due_offer(rows: &Rows, w: &Words, o: &Occurrence) -> Offer {
         accounts,
         rows: text.lines().count() + 1,
         text,
-        skip: format!(
-            "{} custom \"recurring-skip\" {}\n",
-            o.date,
-            quoted(&o.rule.name)
-        ),
+        skip: skip(o),
         taken: true,
     }
 }
@@ -360,7 +361,7 @@ pub fn render<'a>(
     let mut before = "";
     for r in plans.rules.iter().filter(|r| r.goes_on(today)) {
         // one that takes over later is not in force yet
-        if std::mem::replace(&mut before, &r.name) == r.name {
+        if r.sub.is_none() && std::mem::replace(&mut before, &r.name) == r.name {
             continue;
         }
         let next = (found.iter()).find(|o| std::ptr::eq(o.rule, r) && o.open() && o.date > today);

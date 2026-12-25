@@ -9,6 +9,7 @@ use adzuki_edit::intent::quoted;
 
 use crate::occur::{DAY, Occurrence, State, looks_like};
 use crate::rules::{Every, Plans, Step};
+use crate::subs::is_charge;
 
 /// How many of the last ones are looked at.
 const LAST: usize = 6;
@@ -145,7 +146,7 @@ pub fn suggest(
         shape.sort_unstable();
         let key = (payee, if payee.is_some() { "" } else { name }, shape);
         let g = groups.entry(key).or_default();
-        g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some();
+        g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some() || is_charge(d, None);
         g.1.push(Seen {
             at: i,
             date: d.date,

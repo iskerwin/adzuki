@@ -123,6 +123,7 @@ dependencies = [
  "adzuki-report",
  "adzuki-syntax",
  "glob",
+ "tempfile",
  "zip",
 ]
 
@@ -175,6 +176,7 @@ dependencies = [
  "adzuki-edit",
  "adzuki-engine",
  "adzuki-report",
+ "adzuki-syntax",
 ]
 
 [[package]]

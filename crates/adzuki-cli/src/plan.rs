@@ -80,7 +80,8 @@ struct Ready {
 
 fn ready(c: Common) -> Option<Ready> {
     let ledger = crate::load_whole(&c.ledger, "plan")?;
-    let plans = Plans::new(ledger.directives.iter().map(|d| &**d));
+    let [.., expenses] = ledger.options.root_names();
+    let plans = Plans::new(ledger.directives.iter().map(|d| &**d), expenses);
     for p in &plans.problems {
         eprintln!("{}:{}: {}", p.file, p.line, p.kind);
     }
@@ -206,7 +207,7 @@ fn list(r: &Ready) -> ExitCode {
     let mut before = "";
     for rule in r.plans.rules.iter().filter(|x| x.goes_on(r.today)) {
         // one that takes over later is not in force yet
-        if std::mem::replace(&mut before, &rule.name) == rule.name {
+        if rule.sub.is_none() && std::mem::replace(&mut before, &rule.name) == rule.name {
             continue;
         }
         let next = (found.iter())
@@ -301,18 +302,17 @@ fn due(r: &Ready, found: &[Occurrence]) -> ExitCode {
     let rows: Vec<Vec<String>> = (found.iter())
         .map(|o| {
             let (word, entry) = state(o);
-            let first = &o.rule.legs[0];
+            // a subscription that is over may not say its accounts
+            let first = o.rule.legs.first();
             vec![
                 o.date.to_string(),
                 word.to_owned(),
                 o.rule.name.clone(),
-                format!(
-                    "{}{} {}",
-                    if o.rule.varies { "~" } else { "" },
-                    first.number,
-                    first.currency
-                ),
-                first.account.clone(),
+                first.map_or_else(String::new, |l| {
+                    let about = if o.rule.varies { "~" } else { "" };
+                    format!("{about}{} {}", l.number, l.currency)
+                }),
+                first.map_or_else(String::new, |l| l.account.clone()),
                 entry.map(place).unwrap_or_default(),
             ]
         })
