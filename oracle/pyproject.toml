@@ -17,3 +17,11 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+api = [
+    "mcp==2.4.1",
+]
+dev = [
+    "pyte>=0.8.2",
+]

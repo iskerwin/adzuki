@@ -449,6 +449,8 @@ pub enum ErrorKind {
     CoherentCostError,
     CommodityError,
     MatchBasisError,
+    /// A WASM plugin's own (docs/extensions.md).
+    PluginError,
 }
 
 impl ErrorKind {
@@ -479,6 +481,7 @@ impl ErrorKind {
             Self::CoherentCostError => "CoherentCostError",
             Self::CommodityError => "CommodityError",
             Self::MatchBasisError => "MatchBasisError",
+            Self::PluginError => "PluginError",
         }
     }
 }

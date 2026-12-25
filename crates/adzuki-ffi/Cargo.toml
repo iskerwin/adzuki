@@ -11,6 +11,7 @@ name = "adzuki_ffi"
 
 [dependencies]
 adzuki-core.workspace = true
+adzuki-edit.workspace = true
 adzuki-engine.workspace = true
 adzuki-syntax.workspace = true
 rustc-hash = "2.1.3"

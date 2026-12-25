@@ -15,7 +15,7 @@
       {
         "id": "beancount",
         "aliases": ["Beancount"],
-        "extensions": [".beancount", ".bean"],
+        "extensions": [".beancount", ".bean", ".adzuki"],
         "configuration": "./language-configuration.json"
       }
     ],

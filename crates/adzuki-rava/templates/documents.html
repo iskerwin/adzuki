@@ -4,7 +4,7 @@
 <p class="nothing">{{ w.nothing }}</p>
 {%- else %}
 <div class="grid">
-<div class="card whole" data-preview="{{ w.close }}">
+<div class="card whole" data-preview="{{ w.close }}">{% if searched %}
 <form class="tools find" action="{{ shell.path }}" method="get">
 {%- for (k, v) in kept %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <input type="search" name="text" value="{{ asked }}" placeholder="{{ w.search_text }}" aria-label="{{ w.search_text }}" autocomplete="off" spellcheck="false">
@@ -12,7 +12,7 @@
 <button type="button" class="read" data-reading="{{ w.reading }}">{{ w.read_text }} ({{ unread }})</button>
 {%- endif %}
 <span class="said" role="status"></span>
-</form>
+</form>{% endif %}
 {%- if papers.is_empty() %}
 <p>{{ w.not_found }}</p>
 {%- else %}

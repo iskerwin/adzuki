@@ -11,6 +11,15 @@ use adzuki_core::data::{
 /// The entries one after another, a blank line before each transaction and commodity and wherever the kind of
 /// entry changes.
 pub fn entries<'a>(entries: impl IntoIterator<Item = &'a Directive>, commas: bool) -> String {
+    entries_with(entries, commas, false)
+}
+
+/// `exact`: an empty payee is written too, which Beancount's printer leaves out.
+fn entries_with<'a>(
+    entries: impl IntoIterator<Item = &'a Directive>,
+    commas: bool,
+    exact: bool,
+) -> String {
     let mut out = String::new();
     let mut entries = entries.into_iter().peekable();
     let mut previous = entries.peek().map(|d| d.type_name());
@@ -20,7 +29,7 @@ pub fn entries<'a>(entries: impl IntoIterator<Item = &'a Directive>, commas: boo
             out.push('\n');
             previous = Some(kind);
         }
-        out.push_str(&entry(d, commas));
+        out.push_str(&entry_with(d, commas, exact));
     }
     out
 }
@@ -29,7 +38,7 @@ pub fn entries<'a>(entries: impl IntoIterator<Item = &'a Directive>, commas: boo
 /// notes, events, queries, custom entries, documents and lots as they are, which ends the text early.
 pub fn ledger<'a>(all: impl IntoIterator<Item = &'a Directive>) -> String {
     let all: Vec<Directive> = all.into_iter().map(quoted).collect();
-    entries(&all, false)
+    entries_with(&all, false, true)
 }
 
 fn quoted(d: &Directive) -> Directive {
@@ -68,6 +77,10 @@ fn quoted(d: &Directive) -> Directive {
 
 /// One entry, ending with a newline.
 pub fn entry(d: &Directive, commas: bool) -> String {
+    entry_with(d, commas, false)
+}
+
+fn entry_with(d: &Directive, commas: bool, exact: bool) -> String {
     let n = |x: Decimal| number(x, commas);
     let amount = |a: &Amount| amount_text(a, &n);
     let date = d.date;
@@ -89,6 +102,7 @@ pub fn entry(d: &Directive, commas: bool) -> String {
                 links,
                 postings,
                 commas,
+                exact,
             );
         }
         Kind::Balance {
@@ -190,15 +204,17 @@ fn transaction(
     links: &std::collections::BTreeSet<String>,
     postings: &[Posting],
     commas: bool,
+    exact: bool,
 ) -> String {
     let n = |x: Decimal| number(x, commas);
     let mut words = Vec::new();
-    if let Some(p) = payee.filter(|p| !p.is_empty()) {
+    let payee = payee.filter(|p| exact || !p.is_empty());
+    if let Some(p) = payee {
         words.push(format!("\"{}\"", escape(p)));
     }
     if !narration.is_empty() {
         words.push(format!("\"{}\"", escape(narration)));
-    } else if payee.is_some_and(|p| !p.is_empty()) {
+    } else if payee.is_some() {
         words.push("\"\"".to_owned());
     }
     words.extend(tags.iter().map(|t| format!("#{t}")));

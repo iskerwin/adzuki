@@ -2,8 +2,10 @@
 
 pub mod format;
 pub mod intent;
+pub mod lines;
 pub mod print;
 pub mod text;
 
 pub use format::{Style, format, format_edits};
+pub use lines::{LineEdit, edit_lines};
 pub use text::{TextEdit, apply, shift};

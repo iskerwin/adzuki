@@ -14,7 +14,8 @@ use askama::Template;
 use crate::Response;
 use crate::book::Book;
 use crate::grid::{self, Cell, Grid, head, held};
-use crate::page::{Ask, Asked, Link, Rows, Shell, Stat, find, html};
+use crate::page::{Ask, Asked, Link, Rows, Shell, Stat, find};
+use crate::sheet::{self, Block, Line, Sheet};
 use crate::words::Words;
 
 /// How many rows of a result a page shows; a download has them all.
@@ -25,13 +26,18 @@ const DEEPEST: usize = 200;
 /// Enough for the deepest query that long.
 const STACK: usize = 1 << 29;
 
-enum Answer {
+pub enum Answer {
     Table(Table),
     /// What a PRINT writes.
     Text(String),
 }
 
-fn run(entries: &[Arc<Directive>], book: &Book, query: &str, w: &Words) -> Result<Answer, String> {
+pub fn run(
+    entries: &[Arc<Directive>],
+    book: &Book,
+    query: &str,
+    w: &Words,
+) -> Result<Answer, String> {
     let (mut depth, mut deepest) = (0_usize, 0);
     for c in query.chars() {
         match c {
@@ -64,6 +70,10 @@ fn run(entries: &[Arc<Directive>], book: &Book, query: &str, w: &Words) -> Resul
         let commas = options.truthy("render_commas");
         Ok(Answer::Text(adzuki_edit::print::entries(entries, commas)))
     };
+    // in a browser there are no threads, and one that nests too deep ends the run, which begins anew
+    if cfg!(target_family = "wasm") {
+        return work();
+    }
     // a query may nest deeper than a server's thread can follow
     std::thread::scope(|s| {
         let thread = std::thread::Builder::new().stack_size(STACK);
@@ -116,6 +126,46 @@ struct Page<'a> {
     chart: &'static str,
     csv: String,
     xlsx: String,
+}
+
+impl Page<'_> {
+    fn sheet(&self) -> Sheet {
+        let printed = self.printed.iter().map(|text| Block {
+            heads: vec![sheet::wide("")],
+            rows: (text.lines().enumerate())
+                .map(|(i, l)| Line {
+                    cells: vec![l.to_owned()],
+                    key: i.to_string(),
+                    ..Line::default()
+                })
+                .collect(),
+            ..Block::default()
+        });
+        let result = self.grid.iter().map(|g| Block {
+            place: self
+                .cut
+                .then(|| format!("{} / {}", g.rows.len(), self.total)),
+            ..sheet::of_grid(g, "")
+        });
+        // before anything is asked, what the ledger keeps
+        let saved = (self.query.trim().is_empty() && !self.saved.is_empty()).then(|| Block {
+            heads: vec![sheet::wide("")],
+            rows: (self.saved.iter())
+                .map(|l| Line {
+                    cells: vec![l.name.clone()],
+                    key: l.name.clone(),
+                    href: Some(l.href.clone()),
+                    ..Line::default()
+                })
+                .collect(),
+            ..Block::default()
+        });
+        Sheet {
+            problem: self.problem.clone(),
+            blocks: printed.chain(result).chain(saved).collect(),
+            ..Sheet::default()
+        }
+    }
 }
 
 pub fn query(
@@ -181,7 +231,7 @@ pub fn query(
             }
         }
     }
-    html(status, &page)
+    sheet::give(status, &page, &page.shell, || page.sheet())
 }
 
 pub const CSV: &str = "/query/result.csv";
@@ -333,7 +383,11 @@ pub fn holdings(
             _ => return Response::text(500, "Internal error"),
         }
     }
-    html(status, &page)
+    sheet::give(status, &page, &page.shell, || Sheet {
+        figures: sheet::figures(&page.stats),
+        blocks: (page.grid.iter()).map(|g| sheet::of_grid(g, "")).collect(),
+        ..Sheet::default()
+    })
 }
 
 fn fill(page: &mut Holdings, book: &Book, asked: &Asked, t: &Table) {

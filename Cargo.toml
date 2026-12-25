@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "editors/tree-sitter-beancount"]
-exclude = ["editors/zed"]
+exclude = ["editors/zed", "plugins", "oracle/plugins"]
 
 [workspace.package]
-version = "0.6.0-m2"
+version = "0.7.0-m9"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -20,11 +20,14 @@ adzuki-report = { path = "crates/adzuki-report" }
 adzuki-lsp = { path = "crates/adzuki-lsp" }
 adzuki-price = { path = "crates/adzuki-price" }
 adzuki-rava = { path = "crates/adzuki-rava" }
+adzuki-tui = { path = "crates/adzuki-tui" }
 adzuki-xlsx = { path = "crates/adzuki-xlsx" }
 adzuki-import = { path = "crates/adzuki-import" }
 adzuki-plan = { path = "crates/adzuki-plan" }
+adzuki-plugins = { path = "crates/adzuki-plugins" }
 adzuki-papers = { path = "crates/adzuki-papers" }
 adzuki-history = { path = "crates/adzuki-history" }
+adzuki-convert = { path = "crates/adzuki-convert" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -35,3 +38,11 @@ all = { level = "warn", priority = -1 }
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# what a browser has to load (scripts/build-web.sh)
+[profile.web]
+inherits = "release"
+lto = true
+opt-level = "s"
+strip = true
+panic = "abort"

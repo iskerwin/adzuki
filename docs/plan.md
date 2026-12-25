@@ -56,7 +56,7 @@ Everything a bookkeeping tool needs, each with the milestone that brings it; lat
 | Apps | Ledger X loads and checks through the core (loading, booking, validation, error mapping); editing stays on LedgerKit | M9a |
 | Apps | Ledger X edits through the core (incremental engine and edit API) on iOS and macOS | M9b |
 
-Until export to plain Beancount lands (M8), `.adzuki` extensions are added sparingly: each is written into `docs/extensions.md` before it is built, and a ledger using it can't yet be handed back to Beancount.
+`.adzuki` extensions are added sparingly: each is written into `docs/extensions.md` before it is built, with what `adzuki export` makes of it, so that a ledger can always be handed back to Beancount.
 
 ## Foundation
 
@@ -67,7 +67,7 @@ Hard to change later, so settled and versioned in M2 before the tools are built 
 - **Edits:** one API turns an intent (add, change, move, rename) into text edits on the lossless tree, formatted as `format` would; nothing writes text any other way.
 - **Diagnostics:** one model (code, severity, spans, message key, fixes as edits), localized through a message catalog.
 - **Queries and reports:** one typed query layer under BQL, the reports, Rava and the apps.
-- **Plugins:** a WASM component interface, versioned, sandboxed, with no file or network access unless granted.
+- **Plugins:** a WASM component interface, versioned, sandboxed, with no file or network access (nothing grants any yet).
 - **APIs:** the Rust library first; the CLI, the language server, Rava's server, the FFI and WASM are thin layers on it, each versioned.
 
 ## Milestones
@@ -85,13 +85,13 @@ Hard to change later, so settled and versioned in M2 before the tools are built 
 | **M6** | `adzuki import` (CSV, OFX, QIF first, then camt.053 and PDF, all in this milestone), rules, duplicate detection, review before writing; reconcile; `adzuki price` | Replaces the importers and price fetching used today on the real ledger |
 | **M5** ([rava.md](rava.md)) | Rava, assembled from what exists: report pages on M4, the source editor on the language server, quick entry on M2's edit API | Every page Fava has shows Fava's numbers for the same ledger; the real ledger's pages render in under 100 ms |
 | **M7** | Planning, history, documents: steps M7a to M7c in `docs/planning.md` | Each step's own |
-| **M8** | WASM plugins, HTTP API, terminal app, agent/MCP, WASM, interop (with export to plain Beancount), natural-language entry | Planned in detail once M7 is done |
+| **M8** | In five steps (split 2026-12-24): **M8a** the versioned API over HTTP and `adzuki mcp` for agents (docs/api.md); **M8b** `docs/extensions.md`, WASM plugins (in `.adzuki` files only; a build without them refuses such a ledger) and export to plain Beancount; **M8c** hledger and ledger import; **M8d** the terminal app; **M8e** WASM in the browser and natural-language entry | M8a: over HTTP and MCP every report and query says what the command says, and writes change nothing but what was asked for. M8b: a plugin that gives every entry back leaves the dump as it was, and those that add, replace, remove and report equal the same in Python; Beancount reads each export as the same entries and errors, or it is refused with nothing written; an endless, greedy, broken or asking plugin is an error and changes nothing. M8a and M8b done 2026-12-24, on local `m8b`. M8c: `docs/convert.md`; random journals in each dialect either become ledgers whose every transaction Beancount reads with the dates, amounts and worth hledger or ledger gives it, or are refused with the place and no file left; what differs in ledger's own test journals is listed with its reason. Done 2026-12-24, on local `m8c`. M8d: `docs/terminal.md`; the rows of its reports have the amounts of Rava's pages on every oracle ledger; no number is cut at any width; through a pseudo-terminal, what is confirmed is written once, a changed entry is never written over, and the terminal is left as it was after quitting, a signal, Ctrl+Z and a closed window. Done 2026-12-25, on local `m8d`. M8e: `docs/browser.md`; in a browser with no server every page is the one `adzuki serve` gives, but for what docs/browser.md names; what is written outlives the browser and comes out in the download; nothing is asked of another address. That part done 2026-12-25, on local `m8e`; natural-language entry waits for a decision, as `adzuki mcp --write` already lets an agent do it with the engine's checks |
 | **M9b** | Ledger X edits through the core: its incremental engine and edit API, through UniFFI | LedgerKit tests and fixtures pass; `sameTxn` round-trip and 59-column formatting unchanged; real ledger under 100 ms on iPhone; under 5 MB per architecture |
 
 ## Architecture
 
 ```
-cli · lsp · rava (server) · ffi (Swift) · wasm · http
+cli · lsp · rava (server, http api, mcp) · ffi (Swift) · wasm
 query · report · edit · diag · import · price · plugin host        (M2 onward)
                  │  load(root, &dyn FileSource) -> Ledger
 engine   parse each file, following its includes → sort → book → plugins → validate
@@ -104,6 +104,9 @@ core     types and errors; no IO, no global state
 | `adzuki-core` | Spans, line index, `Decimal`, paths, the ledger types (`data`) |
 | `adzuki-syntax` | Lexer, options, parser (LALR tables generated by bison from `grammar/beancount.y`, see `scripts/gen-parser-tables.py`) |
 | `adzuki-engine` | `FileSource`, loading (`load_parsed`), then booking and validation. `fs` feature (default) adds `FsSource` |
+| `adzuki-tui` | The terminal app, over Rava's pages without their HTML (docs/terminal.md) |
+| `adzuki-web` | Rava as a WASM module for a browser with no server (docs/browser.md) |
+| `adzuki-plugins` | Runs WASM plugins (wasmtime, needs Rust 1.98); only `adzuki-cli` has it, so the FFI refuses them |
 | `adzuki-cli` | The `adzuki` command |
 | `adzuki-ffi` | UniFFI bindings, static library for the XCFramework |
 | `uniffi-bindgen` | Generates the Swift bindings; separate so the app never links the generator |
@@ -177,6 +180,16 @@ Started first, as M2, then put after the standalone tools on 2026-11-29: the wor
 | Size | The engine adds 2.75 MB to Ledger X's stripped iOS arm64 binary (preview 77.4 against 77.3: 13.51 → 16.27 MB; the IPA grows 1.22 MB), under the 5 MB limit. About 3.6 MB on a stripped macOS arm64 binary |
 | Release | `.github/workflows/release.yml`; v0.1.0 (no packed reader), v0.2.0 |
 | Ledger X | PR #220 (`adzuki-parity`): `tools/adzuki/Parity`, a separate Swift package that loads LedgerKit's fixtures with both and lists differences in final balances, failing balance assertions and error lines; pinned to v0.2.0 by `tools/adzuki/release.json`, run by the `Adzuki Parity` workflow. First run: 12 differences, all LedgerKit departing from Beancount (6 causes). Decided not to fix them in LedgerKit: the switch replaces its parsing, booking and validation. Measured on Kerwin's iPhone with the real ledger (2026-11-29, preview 77.4, branch `adzuki-measure`, not merged): both read 16 files and 8,798 directives with no errors; adzuki 54 ms from memory (median of 5), 112 ms on its first run from the app's cache, which also pays the first file reads; LedgerKit 156 ms. PR #225 (`adzuki-adapter`): `loadLedgerAdzuki` builds LedgerKit's `Ledger` from adzuki's full load; entries keep the text as written (LedgerKit's parser stays for drafts, `checkText` and `EntryLocator`; only a posting with a cost or price has its line read again). A field-by-field test on 6 fixture sets has no unlisted differences; the listed ones are Beancount's answers, each checked with 3.2.0. CI big ledger: adapter 2.56 s (adzuki 1.45 s, conversion about 1.1 s) against LedgerKit 5.95 s. All 622 LedgerKit tests through the adapter: 21 fail, none in editing round-trips; they are error mapping (next step), Beancount's verified answers, and two Ledger X bugs bean-check would also report (a duplicate include on save, an unescaped backslash). PR #228: errors in the app's words (`AdzukiErrors`, `Said`), the pre-save check reports other errors on a balance directive, attachments just written count as in the repository; with all tests through adzuki 8 fail, each an answer to take from Beancount 3.2.3. PR #229: the conversion about 20% faster (CI big ledger 0.70 → 0.56 s over adzuki). A switch branch (`adzuki-switch`, local only) was begun and stopped. Left for the switch: Beancount 3.2.3 answers for those 8 tests, the demo ledgers through adzuki, timing on the phone |
+
+M9b, started 2026-12-25 (branch `m9b` from `m8e`, Ledger X `adzuki-edit`):
+
+- **What moved:** the edits of Ledger X's queue, as `adzuki_edit::lines` (`edit_lines`, `count_account`, `count_payee` in the FFI, 0.7.0). They name what they change by its text and line, not by an entry's id, because the queue is kept on the phone and applied again to whatever another device has pushed; an undo or a new order of a day covers a stretch of lines, not one entry. So the entry edits of `intent.rs` don't fit, and the rules are the app's, to the byte.
+- **What stays in LedgerKit:** drafts, `formatTxn`, `orderedPostings`, `sameTxn`, and which file an entry goes to.
+- **The engine:** the everyday rebuild and the check before a save share one `LedgerDb`.
+- **Checked here:** Ledger X's 16 frozen answers for these edits; the Swift smoke test; the library grows by 0.17 MB over v0.6.0-m2 (stripped, macOS arm64); the real ledger after one amount changed: `load_delta` 8.8 ms, as in v0.6.0-m2.
+- **Against v0.6.0-m2**, which Ledger X was measured with: 526 ledgers (its fixtures, the oracle's, the corpus) load to the same entries, errors and options. 40,000 random edits and texts: none panics.
+- **On the Mac** the edits go through adzuki, but each change still reads the folder whole, before and after: not in the criteria, left for later.
+- **Left:** the release, then in Ledger X's CI the random comparison with the code this replaces (`AdzukiEditTests`) and all LedgerKit tests, then the measurements on the iPhone.
 
 ## M4 status
 

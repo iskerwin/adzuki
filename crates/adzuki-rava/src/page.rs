@@ -18,10 +18,11 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::sheet::{Block, Line, Sheet};
 use crate::url;
 use crate::words::{self, Words};
 use crate::{account, forms, journal, links, lists, plan, queries};
-use crate::{history, papers};
+use crate::{history, papers, sheet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -184,6 +185,10 @@ pub struct Choice {
 
 /// What is around every page: the navigation and the filters.
 pub struct Shell<'a> {
+    /// Whether the ledger is kept in a browser, where there is no git.
+    pub local: bool,
+    /// Where the page is put if it is wanted without its HTML.
+    pub tray: Option<&'a sheet::Tray>,
     pub title: &'a str,
     /// The other ledgers served.
     pub others: Vec<(String, String)>,
@@ -252,6 +257,72 @@ struct Budgeted {
     /// How much of the bar is full, of 100.
     share: String,
     over: bool,
+}
+
+impl Page<'_> {
+    fn sheet(&self) -> Sheet {
+        let currencies: Vec<String> = (self.stats.first())
+            .map(|s| s.amounts.iter().map(|a| a.currency.clone()).collect())
+            .unwrap_or_default();
+        let w = self.w;
+        let mut blocks: Vec<Block> = (self.sections.iter())
+            .map(|s| sheet::section(s, &currencies, w.gain))
+            .collect();
+        if !self.budgets.is_empty() {
+            let line = |b: &Budgeted| Line {
+                cells: vec![
+                    b.name.clone(),
+                    format!("{} {}", b.spent.text, b.spent.currency),
+                    b.budget.text.clone(),
+                    b.left.text.clone(),
+                ],
+                key: format!("{} {}", b.account, b.budget.currency),
+                href: b.href.clone(),
+                ..Line::default()
+            };
+            blocks.push(Block {
+                title: w.budget.to_owned(),
+                heads: vec![
+                    sheet::wide(""),
+                    sheet::head(w.expenses, true),
+                    sheet::head(w.budget, true),
+                    sheet::head(w.left, true),
+                ],
+                rows: self.budgets.iter().map(line).collect(),
+                ..Block::default()
+            });
+        }
+        if let Some(o) = &self.others {
+            let line = |r: &OtherRow| {
+                let cell =
+                    |a: &Option<Amount>| a.as_ref().map_or(String::new(), |a| a.text.clone());
+                Line {
+                    cells: std::iter::once(r.name.clone())
+                        .chain(r.cells.iter().map(cell))
+                        .collect(),
+                    depth: usize::from(!r.parent),
+                    parent: r.parent,
+                    key: format!("{} {}", r.currency, r.account),
+                    href: r.href.clone(),
+                    ..Line::default()
+                }
+            };
+            blocks.push(Block {
+                title: w.other_currencies.to_owned(),
+                heads: std::iter::once(sheet::wide(""))
+                    .chain(o.columns.iter().map(|c| sheet::head(c, true)))
+                    .collect(),
+                rows: o.rows.iter().map(line).collect(),
+                ..Block::default()
+            });
+        }
+        Sheet {
+            since: self.since.clone(),
+            figures: sheet::figures(&self.stats),
+            blocks,
+            ..Sheet::default()
+        }
+    }
 }
 
 /// What a path shows.
@@ -534,6 +605,8 @@ pub fn html(status: u16, page: &impl Template) -> Response {
 
 /// Where a ledger's pages are among the server's.
 pub struct Site<'a> {
+    pub kept: Option<usize>,
+    pub tray: Option<&'a sheet::Tray>,
     pub base: &'a str,
     /// The other ledgers' names and first pages.
     pub others: Vec<(String, String)>,
@@ -645,6 +718,8 @@ pub fn render(
         hidden.extend(kept.map(|(k, v)| (k, v.to_owned())));
     }
     let mut shell = Shell {
+        local: site.kept.is_some(),
+        tray: site.tray,
         title: &book.title,
         heading: match place {
             Place::Report(r) => r.name(w).to_owned(),
@@ -726,6 +801,18 @@ pub fn render(
         account: ask.account.clone(),
         filter: ask.filter.clone(),
     };
+    if let Some(count) = site.kept {
+        // the ledger is in the browser: there is no git there
+        let tools = shell.nav.last_mut().expect("there are groups");
+        let history = Tool::History.name(w);
+        tools.links.retain(|l| l.name != history);
+        tools.links.push(Link {
+            name: w.kept_here.to_owned(),
+            href: "/open/".to_owned(),
+            current: false,
+            count,
+        });
+    }
     let own_links = links::sidebar(&book.links, &ask, place);
     if !own_links.is_empty() {
         shell.nav.push(Group {
@@ -785,7 +872,7 @@ pub fn render(
                 let before = before().filter(|_| *report == Report::IncomeStatement);
                 fill(&mut page, book, *report, asked, f, before.as_ref());
             }
-            html(status, &page)
+            sheet::give(status, &page, &page.shell, || page.sheet())
         }
         Place::Account(name) => account::render(book, name, w, shell, status, seen, &|| before()),
         Place::Journal => journal::render(book, w, shell, status, seen),
@@ -822,7 +909,7 @@ fn upcoming(book: &Book, today: Date) -> usize {
 }
 
 /// The entries the page is about, or what is wrong with what was asked.
-fn filtered<'a>(
+pub fn filtered<'a>(
     book: &'a Book,
     time: &str,
     account: &str,

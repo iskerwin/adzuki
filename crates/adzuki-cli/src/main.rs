@@ -1,8 +1,10 @@
 mod add;
 mod check;
+mod convert;
 mod doctor;
 mod documents;
 mod dump;
+mod export;
 mod history;
 mod import;
 mod lint;
@@ -156,13 +158,22 @@ enum Command {
     Report(report::Report),
     /// Check a ledger against the rules beyond Beancount's validation that it turns on (docs/lint.md).
     Lint(lint::Lint),
+    /// Make a plain Beancount copy of a ledger that has adzuki's extensions (docs/extensions.md)
+    Export(export::Args),
+    /// Make a Beancount ledger from an hledger or ledger journal (docs/convert.md).
+    Convert(convert::Args),
     /// Rava, the web interface, on this machine only (docs/rava.md).
     Serve(serve::Args),
+    /// The ledger in the terminal: reports, accounts, journal, queries, and entries added and changed (docs/terminal.md)
+    Tui(serve::Tui),
+    /// The ledger as tools for an agent, over MCP on stdin and stdout; read only unless told otherwise (docs/api.md)
+    Mcp(serve::Mcp),
     /// The language server, on stdin and stdout (docs/editor.md).
     Lsp,
 }
 
 fn main() -> ExitCode {
+    adzuki_plugins::register();
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
         Command::Check {
@@ -180,7 +191,11 @@ fn main() -> ExitCode {
         Command::Tokens { file } => tokens(&file),
         Command::Report(r) => report::run(&r),
         Command::Lint(l) => lint::run(&l),
+        Command::Export(a) => export::run(&a),
+        Command::Convert(a) => convert::run(&a),
         Command::Serve(a) => serve::run(&a),
+        Command::Tui(a) => serve::tui(&a),
+        Command::Mcp(a) => serve::mcp(&a),
         Command::Lsp => match adzuki_lsp::run(FsSource) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

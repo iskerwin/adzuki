@@ -4,14 +4,7 @@ use std::process::ExitCode;
 
 use adzuki_core::Date;
 use adzuki_query::render::json_string;
-use adzuki_report::filter::Filters;
-use adzuki_report::inventory::Conversion;
-use adzuki_report::options::FavaOptions;
-use adzuki_report::period::{self, Interval};
-use adzuki_report::{
-    Filtered, account_journal, balance_sheet, balances, income_statement, trees_json, trial_balance,
-};
-use adzuki_report::{cashflow, charts, gains, holdings, register, returns, stats};
+use adzuki_report::named::{Options, Reports};
 
 /// `adzuki report`'s arguments.
 #[derive(clap::Args)]
@@ -49,15 +42,6 @@ pub struct Report {
     account_filter: Option<String>,
 }
 
-/// The reports computed by queries over the whole ledger, which the entry filters don't reach.
-const UNFILTERED: [&str; 5] = [
-    "holdings",
-    "register",
-    "capital-gains",
-    "cash-flow",
-    "returns",
-];
-
 pub fn run(args: &Report) -> ExitCode {
     let today = match args.today.as_deref() {
         None => Date::today_utc(),
@@ -72,42 +56,25 @@ pub fn run(args: &Report) -> ExitCode {
     let Some(parsed) = crate::load_whole(&args.ledger, "adzuki report") else {
         return ExitCode::FAILURE;
     };
-    let fava = FavaOptions::new(parsed.directives.iter().map(|d| &**d));
-    let range = match args.period.as_deref() {
-        None => None,
-        Some(p) => match period::parse(p, fava.fiscal_year_end, today) {
-            Ok(r) => Some(r),
-            Err(e) => {
-                eprintln!("adzuki report: --period {p}: {e:?}");
-                return ExitCode::FAILURE;
-            }
-        },
+    let options = Options {
+        period: args.period.as_deref(),
+        conversion: Some(&args.conversion),
+        interval: Some(&args.interval),
+        account: args.account.as_deref(),
+        accounts: args.accounts.as_deref(),
+        filter: args.filter.as_deref(),
+        account_filter: args.account_filter.as_deref(),
     };
-    let filters = match Filters::new(args.account_filter.as_deref(), args.filter.as_deref()) {
-        Ok(f) => f,
+    let reports = match Reports::new(&parsed, options, today) {
+        Ok(r) => r,
         Err(e) => {
             eprintln!("adzuki report: {e}");
             return ExitCode::FAILURE;
         }
     };
-    if !filters.is_empty()
-        && let Some(n) = args.name.split(',').find(|n| UNFILTERED.contains(n))
-    {
-        eprintln!("adzuki report {n}: --filter and --account-filter don't apply to this report");
-        return ExitCode::FAILURE;
-    }
-    let filtered = Filtered::with(&parsed, &filters, range);
-    let conversion = Conversion::parse(&args.conversion);
-    let Some(interval) = charts::interval(&args.interval, fava.fiscal_year_end) else {
-        eprintln!(
-            "adzuki report: --interval {} is not an interval",
-            args.interval
-        );
-        return ExitCode::FAILURE;
-    };
     let mut out = Vec::new();
     for n in args.name.split(',') {
-        match report(n, &filtered, &conversion, interval, today, args) {
+        match reports.json(n) {
             Ok(json) => out.push((n, json)),
             Err(e) => {
                 eprintln!("adzuki report {n}: {e}");
@@ -125,44 +92,6 @@ pub fn run(args: &Report) -> ExitCode {
         println!("{{{}}}", items.join(","));
     }
     ExitCode::SUCCESS
-}
-
-/// The report `name` as JSON, or why there is none.
-fn report(
-    name: &str,
-    f: &Filtered,
-    conversion: &Conversion,
-    interval: Interval,
-    today: Date,
-    args: &Report,
-) -> Result<String, String> {
-    let account = || args.account.as_deref().ok_or("--account is needed");
-    let given: Option<Vec<&str>> = args.accounts.as_deref().map(|a| a.split(',').collect());
-    Ok(match name {
-        "trial-balance" => trial_balance(f, conversion).json(),
-        "balances" => balances(f, conversion),
-        "balance-sheet" => trees_json(&balance_sheet(f, conversion)),
-        "income-statement" => trees_json(&income_statement(f, conversion)),
-        "journal" => account_journal(f, account()?, conversion),
-        "net-worth" => charts::net_worth(f, interval, conversion),
-        "budgets" => charts::budgets(f, interval),
-        "statistics" => stats::statistics(f, today),
-        "holdings" => holdings::holdings(f),
-        "register" => register::register(f, args.account.as_deref(), conversion),
-        "capital-gains" => gains::capital_gains(f),
-        "cash-flow" => cashflow::cash_flow(f, given.as_deref())?,
-        "returns" => returns::returns(f, conversion, given.as_deref())?,
-        "interval-totals" => {
-            let accounts = given.as_deref().ok_or("--accounts is needed")?;
-            charts::interval_totals(f, interval, accounts, conversion)
-        }
-        // the period's range, to check against Fava's parse
-        "period" => match f.range {
-            Some(r) => format!("{{\"begin\":\"{}\",\"end\":\"{}\"}}", r.begin, r.end),
-            None => "null".to_owned(),
-        },
-        _ => return Err("there is no such report".into()),
-    })
 }
 
 pub(crate) fn date(s: &str) -> Option<Date> {

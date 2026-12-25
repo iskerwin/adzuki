@@ -1,0 +1,226 @@
+// Rava in a browser (build/web) says what `adzuki serve` says, page by page, and keeps what is written.
+//
+//   node web_check.mjs ADZUKI [LEDGER...]     by default the ledgers in ledgers/
+//
+// The module runs here over files in memory, as in the service worker; `adzuki serve` over the same files on disk.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import vm from "node:vm";
+
+const here = import.meta.dirname;
+const web = join(here, "../build/web");
+vm.runInThisContext(readFileSync(join(web, "open/engine.js"), "utf8"));
+const { Files, Engine } = globalThis.Adzuki;
+const module = new WebAssembly.Module(readFileSync(join(web, "open/adzuki.wasm")));
+const [program, ...named] = process.argv.slice(2);
+const ledgers = named.length ? named.map((p) => resolve(p))
+  : readdirSync(join(here, "ledgers")).filter((n) => n.endsWith(".beancount")).map((n) => join(here, "ledgers", n));
+
+const d = new Date();
+const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+const said = { language: "en", today, kept: 0 };
+const text = (b) => new TextDecoder().decode(b);
+const folder = realpathSync(mkdtempSync(join(tmpdir(), "adzuki-web-")));
+
+const under = (at) => readdirSync(at, { recursive: true }).map((n) => join(at, n)).filter((p) => statSync(p).isFile());
+
+async function engine(main, version, token) {
+  const files = new Files(under(dirname(main)).map((p) => [p, new Uint8Array(readFileSync(p))]));
+  const e = await Engine.start(module, files);
+  e.ask({ do: "open", ledger: main, token, version, ...said });
+  return e;
+}
+
+const PAGES = ["income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
+  "documents/", "options/", "errors/", "planning/", "editor/", "add/", "query/"];
+const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week"];
+const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",
+  "SELECT account, sum(number) WHERE year = 2025 GROUP BY 1 ORDER BY 2 DESC"];
+
+// what has to differ: the token, and the link to what the browser keeps where history was; and texts
+// of documents aren't read in a browser
+const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/data-version="[^"]*"/, "")
+  .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
+  .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
+  .replace(/<a href="\/history\/[^"]*">[^<]*<\/a>/, "");
+
+const LEDGER = `option "operating_currency" "EUR"
+option "documents" "papers"
+include "more.beancount"
+2026-01-01 custom "fava-option" "import-config" "import.toml"
+2026-01-01 custom "fava-option" "import-dirs" "statements"
+2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Cash
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Fun
+
+2026-02-01 * "Shop" "Lunch"  ; kept
+  Expenses:Food   7.50 EUR
+  Assets:Cash    -7.50 EUR
+`;
+const MORE = `2026-03-01 * "Streamly" "Music"\r\n  Expenses:Fun  9 EUR\r\n  Assets:Bank\r\n`;
+const CONFIG = `[[importer]]
+name = "bank"
+files = "*.csv"
+account = "Assets:Bank"
+currency = "EUR"
+[importer.columns]
+date = { column = "Date" }
+amount = { column = "Amount" }
+narration = "Text"
+`;
+
+// the same requests to the server and to the module, on copies of one ledger: the same answers and the same files
+async function writes(at) {
+  const { mkdirSync } = await import("node:fs");
+  for (const d of ["papers/Expenses/Food", "statements"]) mkdirSync(join(at, d), { recursive: true });
+  for (const [n, t] of [["main.beancount", LEDGER], ["more.beancount", MORE], ["import.toml", CONFIG],
+    ["papers/Expenses/Food/2026-02-01 lunch.txt", "a"]]) writeFileSync(join(at, n), t);
+  const main = join(at, "main.beancount");
+  const e = await engine(main, 1, "t".repeat(32));
+  const server = spawn(program, ["serve", main, "--port", "0", "--today", today], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const base = await new Promise((done) => server.stdout.once("data", (b) => done(String(b).trim().replace(/\/$/, ""))));
+    const sides = [
+      { get: async (t) => text(e.ask({ do: "get", target: t, ...said }).body),
+        post: async (t, body) => { const r = e.ask({ do: "post", target: t, token: "t".repeat(32), ...said }, body); return [r.status, text(r.body)]; } },
+      { get: async (t) => (await fetch(base + t, { headers: { "Accept-Language": "en" } })).text(),
+        post: async (t, body) => {
+          const token = /data-token="([^"]*)"/.exec(await sides[1].get("/journal/"))[1];
+          const r = await fetch(base + t, { method: "POST", body, headers: { "Accept-Language": "en", "X-Rava-Token": token, Origin: base } });
+          return [r.status, await r.text()];
+        } },
+    ];
+    // an entry's number is each run's own
+    const entry = async (side, payee) => {
+      const id = /\/entry\/(\d+)/.exec(await side.get(`/journal/?filter=${encodeURIComponent(`payee:"${payee}"`)}`))[1];
+      return { id, was: JSON.parse(await side.get(`/was?id=${id}`)).was };
+    };
+    const source = async (side, name) => JSON.parse(await side.get(`/source?file=${encodeURIComponent(join(at, name))}`));
+    const paper = "papers/Expenses/Food/2026-02-01 lunch.txt";
+    const shop = { kind: "transaction", date: "2026-02-10", flag: "*", payee: "Market", narration: "番茄", marks: "#a ^b",
+      postings: [{ account: "Expenses:Food", amount: "3 EUR" }, { account: "Assets:Cash", amount: "" }] };
+    const steps = {
+      "look at a new entry": () => ["/edit/add", { ...shop, look: true }],
+      "add": () => ["/edit/add", shop],
+      "add to another file": () => ["/edit/add", { ...shop, date: "2026-03-02", file: join(at, "more.beancount") }],
+      "add with an error": () => ["/edit/add", { ...shop, postings: [shop.postings[0], { account: "Assets:None", amount: "" }] }],
+      "add a balance": () => ["/edit/add", { kind: "balance", date: "2026-04-01", account: "Assets:Cash", amount: "-13.50 EUR" }],
+      "add a note": () => ["/edit/add", { kind: "note", date: "2026-04-02", account: "Assets:Cash", comment: "counted" }],
+      "change": async (s) => { const x = await entry(s, "Streamly"); return ["/edit/entry", { ...x, text: '2026-03-01 * "Streamly" "Films"\n  Expenses:Fun  9 EUR\n  Assets:Bank\n' }]; },
+      "delete": async (s) => ["/edit/delete", { ...(await entry(s, "Market")), force: true }],
+      "save a source": async (s) => { const x = await source(s, "main.beancount"); return ["/edit/source", { file: join(at, "main.beancount"), was: x.was, text: `${x.text}\n; the end\n` }]; },
+      "ask the editor": async (s) => { const x = await source(s, "main.beancount"); return ["/edit/ask", { file: join(at, "main.beancount"), text: `${x.text}2026-05-01 open Bad\n`, what: "check" }]; },
+      "add a document": () => ["/edit/document?account=Expenses%3AFood&date=2026-02-10&name=bill.txt", "bytes"],
+      "move a document": () => ["/edit/move", { file: join(at, paper), name: "2026-02-02 moved.txt", account: "Expenses:Fun", folder: "papers", date: "" }],
+      // never offered in a browser, as texts aren't read there; the request is the same
+      "link a document": async (s) => ["/edit/link", { file: join(at, "papers/Expenses/Food/2026-02-10 bill.txt"), ...(await entry(s, "Shop")) }],
+      "add a recurring entry": () => ["/edit/import", { entries: ['2026-03-01 custom "recurring" "Music" "monthly" Assets:Bank -9 EUR Expenses:Fun\n'], file: "" }],
+      "put in a statement": () => ["/edit/statement?name=jan.csv", "Date,Text,Amount\n2026-01-20,Tea,-2.50\n"],
+      "import": () => ["/edit/import", { entries: ['2026-01-20 * "Tea"\n  Assets:Bank  -2.50 EUR\n  Expenses:Food\n'], file: "" }],
+      "file the statement": () => ["/edit/move", { file: join(at, "statements/jan.csv"), name: "jan.csv", account: "Assets:Bank", folder: "papers", date: "2026-01-31" }],
+    };
+    let written = 0;
+    for (const [name, step] of Object.entries(steps)) {
+      const answers = [];
+      for (const side of sides) {
+        const [target, v] = await step(side);
+        const [status, body] = await side.post(target, new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)));
+        answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
+      }
+      assert.deepEqual(answers[0], answers[1], name);
+      const want = { "add with an error": 422 }[name] ?? 200;
+      assert.equal(answers[0][0], want, `${name}: ${answers[0][1]}`);
+      const disk = new Map(under(at).map((p) => [p, readFileSync(p).toString("latin1")]));
+      const ours = new Map([...e.files.all.keys()].sort().map((p) => [p, Buffer.from(e.files.bytes(p)).toString("latin1")]));
+      assert.deepEqual([...ours], [...disk].sort(([a], [b]) => (a < b ? -1 : 1)), name);
+      assert.equal(plain(await sides[0].get("/import/")), plain(await sides[1].get("/import/")), name);
+      if (name === "put in a statement") {
+        const review = `/import/?file=${encodeURIComponent(join(at, "statements/jan.csv"))}`;
+        const [a, b] = [await sides[0].get(review), await sides[1].get(review)];
+        assert.ok(a.includes("Tea") && a.includes("<textarea"), a.slice(a.indexOf("<main")));
+        assert.equal(plain(a), plain(b), review);
+      }
+      written += 1;
+    }
+    console.log(`${written} writes, the same files`);
+  } finally {
+    server.kill();
+  }
+}
+
+let same = 0;
+try {
+  for (const [i, ledger] of ledgers.entries()) {
+    const at = join(folder, String(i));
+    cpSync(ledger, join(at, basename(ledger)));
+    const beside = join(dirname(ledger), "rava-documents");
+    if (!named.length) cpSync(beside, join(at, "rava-documents"), { recursive: true });
+    const main = join(at, basename(ledger));
+    const server = spawn(program, ["serve", main, "--port", "0", "--today", today], { stdio: ["ignore", "pipe", "inherit"] });
+    try {
+      const base = await new Promise((done) => server.stdout.once("data", (b) => done(String(b).trim().replace(/\/$/, ""))));
+      const e = await engine(main, 1, "t".repeat(32));
+      const asked = ["/", ...PAGES.flatMap((p) => QUERIES.map((q) => `/${p}${q}`)), ...BQL.map((q) => `/query/?query_string=${encodeURIComponent(q)}`)];
+      const journal = text(e.ask({ do: "get", target: "/journal/", ...said }).body);
+      asked.push(...[...journal.matchAll(/href="(\/entry\/\d+[^"]*)"/g)].slice(0, 5).map((m) => m[1].replaceAll("&amp;", "&")));
+      asked.push(...[...journal.matchAll(/href="(\/account\/[^"]*)"/g)].slice(0, 5).map((m) => m[1].replaceAll("&amp;", "&")));
+      for (const target of asked) {
+        const ours = e.ask({ do: "get", target, ...said });
+        const r = await fetch(base + target, { headers: { "Accept-Language": "en" }, redirect: "manual" });
+        const theirs = await r.text();
+        assert.equal(ours.status, r.status, `${ledger} ${target}`);
+        assert.equal(plain(text(ours.body)), plain(theirs), `${ledger} ${target}`);
+        for (const [name, value] of ours.headers) assert.equal(r.headers.get(name), value, `${target} ${name}`);
+        same += 1;
+      }
+    } finally {
+      server.kill();
+    }
+  }
+  console.log(`${ledgers.length} ledgers, ${same} pages the same`);
+
+  await writes(join(folder, "writes"));
+
+  // what is written, and what is left after the worker was ended
+  const main = join(folder, "main.beancount");
+  writeFileSync(main, 'include "more.beancount"\n2026-01-01 open Assets:Cash\n2026-01-01 open Expenses:Food\n');
+  writeFileSync(join(folder, "more.beancount"), '2026-02-01 * "Shop" "食物"\n  Expenses:Food  25.50 EUR\n  Assets:Cash\n');
+  const files = new Files([main, join(folder, "more.beancount")].map((p) => [p, new Uint8Array(readFileSync(p))]));
+  const token = "a".repeat(32);
+  let e = await Engine.start(module, files);
+  e.ask({ do: "open", ledger: main, token, version: 41, ...said });
+  const get = (target) => text(e.ask({ do: "get", target, ...said }).body);
+  const post = (target, v, t = token) => e.ask({ do: "post", target, token: t, ...said }, new TextEncoder().encode(JSON.stringify(v)));
+  assert.equal(get("/version"), "42");
+  const id = /\/entry\/(\d+)/.exec(get("/journal/"))[1];
+  const { was } = JSON.parse(get(`/was?id=${id}`));
+  const now = '2026-02-01 * "Shop" "食物"\n  Expenses:Food  26.50 EUR\n  Assets:Cash\n';
+  assert.equal(post("/edit/entry", { id, was, text: now }, "wrong").status, 403);
+  assert.equal(files.written.size, 0);
+  // as long as it was: only its time says it changed
+  const done = post("/edit/entry", { id, was, text: now });
+  assert.equal(done.status, 200, text(done.body));
+  assert.equal(done.version, 43);
+  assert.deepEqual([...files.written], [join(folder, "more.beancount")]);
+  assert.equal(text(files.bytes(join(folder, "more.beancount"))), now);
+  assert.ok(get("/journal/").includes("26.50"));
+  e = await Engine.start(module, new Files([...files.all.keys()].map((p) => [p, files.bytes(p).slice()])));
+  e.ask({ do: "open", ledger: main, token, version: 42, ...said });
+  assert.equal(get("/version"), "43");
+  assert.equal(JSON.parse(get(`/was?id=${id}`)).was.length > 0, true);
+  // too deep a query ends the run or is refused; the next run is whole
+  try { e.ask({ do: "get", target: `/query/?query_string=SELECT+${"(".repeat(20000)}1${")".repeat(20000)}`, ...said }); } catch { /* it ended */ }
+  // a ledger that names a plugin says it can't run here
+  const plugged = new Files([["/l/main.adzuki", new TextEncoder().encode('plugin "p.wasm"\n')], ["/l/p.wasm", new Uint8Array(8)]]);
+  e = await Engine.start(module, plugged);
+  e.ask({ do: "open", ledger: "/l/main.adzuki", token, version: 1, ...said });
+  console.log(get("/errors/").match(/[^<>]*plugin[^<>]*/i)?.[0]);
+  console.log("written and read again: ok");
+} finally {
+  rmSync(folder, { recursive: true });
+}

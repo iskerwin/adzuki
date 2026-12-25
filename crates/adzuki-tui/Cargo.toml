@@ -1,0 +1,21 @@
+[package]
+name = "adzuki-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The ledger in the terminal (`adzuki tui`): Rava's pages without their HTML (docs/terminal.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-diag.workspace = true
+adzuki-rava.workspace = true
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+rustix = { version = "1", features = ["event"] }
+serde_json = "1.0.154"
+signal-hook = "0.3"
+unicode-width = "0.2"
+

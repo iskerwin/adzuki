@@ -2,10 +2,10 @@
 # Checked by scripts/check-interfaces.py; record a change with --bump NAME VERSION.
 
 [interface.engine]
-version = "0.9.0"
+version = "0.10.0"
 files = ["crates/adzuki-core/src/data.rs", "crates/adzuki-engine/src/loader.rs", "crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs", "crates/adzuki-engine/src/write.rs"]
 pattern = '^pub (?!struct EntryId|fn locate|fn (change|delete|move)_entry)'
-hash = "dc8cd9809996c9e4"
+hash = "1cad97344e01e23f"
 
 [interface.identity]
 version = "0.2.0"
@@ -14,9 +14,9 @@ pattern = 'EntryId|fn locate'
 hash = "0e4f892db4119c07"
 
 [interface.edit]
-version = "0.5.0"
-files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/format.rs", "crates/adzuki-edit/src/print.rs"]
-hash = "7743b8e1ce3ca115"
+version = "0.6.0"
+files = ["crates/adzuki-edit/src/text.rs", "crates/adzuki-edit/src/intent.rs", "crates/adzuki-edit/src/lines.rs", "crates/adzuki-edit/src/format.rs", "crates/adzuki-edit/src/print.rs"]
+hash = "cf7588129847c484"
 
 [interface.diagnostics]
 version = "0.3.0"
@@ -34,6 +34,11 @@ files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "
 hash = "527fe1209731670c"
 
 [interface.report]
-version = "0.14.0"
-files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/cashflow.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/filter.rs", "crates/adzuki-report/src/gains.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/returns.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
-hash = "af60826e26f7f887"
+version = "0.15.0"
+files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/cashflow.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/filter.rs", "crates/adzuki-report/src/gains.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/named.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/returns.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
+hash = "a7cd94294d5f10cd"
+
+[interface.api]
+version = "1.0.0"
+files = ["crates/adzuki-rava/src/api.rs", "crates/adzuki-rava/src/mcp.rs"]
+hash = "777e0449c7dfd49b"

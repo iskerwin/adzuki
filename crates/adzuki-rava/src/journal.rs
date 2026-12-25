@@ -14,7 +14,8 @@ use crate::Response;
 use crate::book::Book;
 use crate::lists::document_href;
 use crate::money::exact;
-use crate::page::{Amount, Asked, Rows, Shell, entry_path, html};
+use crate::page::{Amount, Asked, Rows, Shell, entry_path};
+use crate::sheet::{self, Sheet};
 use crate::words::Words;
 
 /// How many entries a page has.
@@ -156,7 +157,16 @@ pub fn render(
         }
         (list.total > 0).then_some(list)
     });
-    html(status, &Page { w, shell, list })
+    let page = Page { w, shell, list };
+    sheet::give(status, &page, &page.shell, || {
+        let heads = [w.date, w.description, w.amount, w.balance];
+        Sheet {
+            blocks: (page.list.iter())
+                .map(|l| sheet::list(l, "", heads))
+                .collect(),
+            ..Sheet::default()
+        }
+    })
 }
 
 /// The entries shown as a ledger that loads by itself, to the same balances: with the transactions that sum up what

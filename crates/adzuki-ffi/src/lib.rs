@@ -8,9 +8,11 @@
 use std::sync::Arc;
 
 mod ledger;
+mod lines;
 mod pack;
 
 pub use ledger::*;
+pub use lines::*;
 
 uniffi::setup_scaffolding!();
 

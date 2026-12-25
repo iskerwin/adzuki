@@ -41,6 +41,10 @@ impl<B: FileSource> FileSource for Overlay<B> {
             .map_or_else(|| self.base.read(path), |t| Ok(t.clone()))
     }
 
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        self.base.read_bytes(path)
+    }
+
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
         let mut out = self.base.glob(pattern)?;
         // as Python's glob: wildcards stay within a path component and skip names starting with a dot

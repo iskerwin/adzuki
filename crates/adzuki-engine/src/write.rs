@@ -180,7 +180,8 @@ fn undo(w: &Write) {
 fn replace(w: &Write) -> Result<(), WriteError> {
     let io = |p: &Path, e: std::io::Error| WriteError::Io(format!("{}: {e}", p.display()));
     // a link stays one: what it leads to is written
-    let path = if w.was.is_some() {
+    // (in a browser there are no links, process ids or permissions)
+    let path = if w.was.is_some() && cfg!(not(target_family = "wasm")) {
         std::fs::canonicalize(&w.path).map_err(|e| io(Path::new(&w.path), e))?
     } else {
         PathBuf::from(&w.path)
@@ -189,11 +190,16 @@ fn replace(w: &Write) -> Result<(), WriteError> {
     std::fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let temporary = dir.join(format!(".adzuki-{}-{n}.tmp", std::process::id()));
+    let id = if cfg!(target_family = "wasm") {
+        0
+    } else {
+        std::process::id()
+    };
+    let temporary = dir.join(format!(".adzuki-{id}-{n}.tmp"));
     let written = (|| {
         let mut f = std::fs::File::create_new(&temporary)?;
         f.write_all(w.now.as_bytes())?;
-        if w.was.is_some() {
+        if w.was.is_some() && cfg!(not(target_family = "wasm")) {
             f.set_permissions(std::fs::metadata(&path)?.permissions())?;
         }
         f.sync_all()?;

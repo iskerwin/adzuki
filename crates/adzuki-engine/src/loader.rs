@@ -9,6 +9,7 @@ use adzuki_core::display::DisplayPrecision;
 use adzuki_syntax::options::{OptValue, Options};
 use adzuki_syntax::{Token, parse};
 
+use crate::ops::wasm;
 use crate::{FileSource, SourceError, path};
 
 /// One source file as it was read.
@@ -40,6 +41,8 @@ pub struct Parsed {
     pub options: Options,
     /// The fractional digits of every amount in all files, by currency (`options["dcontext"]`).
     pub display: DisplayPrecision,
+    /// The WASM plugins that ran, in order.
+    pub plugins: Vec<crate::ops::wasm::Ran>,
 }
 
 impl Parsed {
@@ -117,13 +120,14 @@ pub(crate) fn finish(root: &str, src: &dyn FileSource, mut out: Parsed, stage: S
             fs: src,
             balanced: None,
         };
-        let (entries, errors) = crate::ops::finish(
+        let (entries, errors, plugins) = crate::ops::finish(
             std::mem::take(&mut out.directives),
             std::mem::take(&mut out.errors),
             &ctx,
         );
         out.directives = entries;
         out.errors = errors;
+        out.plugins = plugins;
     }
     out
 }
@@ -339,6 +343,19 @@ pub(crate) fn discover(root: &str, files: &mut dyn Files) -> Discovered {
         }
         if top.is_none() {
             top = Some(parsed.options.clone());
+        } else if wasm::extended(&file)
+            && let Some(OptValue::List(list)) = parsed.options.get("plugin")
+        {
+            // Beancount passes over an included file's plugins; one of adzuki's own is never passed over in silence
+            for p in list {
+                if let OptValue::Plugin(name, _) = p
+                    && wasm::is_wasm(name)
+                {
+                    out.errors.push(load_error(format!(
+                        "Plugin \"{name}\" in \"{file}\" isn't run: only the main file's are"
+                    )));
+                }
+            }
         }
         out.files.push(SourceFile {
             id,
@@ -380,6 +397,7 @@ pub(crate) fn assemble(found: Discovered) -> Parsed {
         unread: found.unread,
         options: found.options,
         display,
+        plugins: Vec::new(),
     }
 }
 

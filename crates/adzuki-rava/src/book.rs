@@ -201,6 +201,9 @@ impl FileSource for Noted {
     fn read(&self, path: &str) -> Result<String, SourceError> {
         FsSource.read(path)
     }
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        FsSource.read_bytes(path)
+    }
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
         let found = FsSource.glob(pattern);
         let paths = found.clone().unwrap_or_default();
@@ -277,6 +280,11 @@ impl Shelf {
         self.book.as_ref().expect("just loaded")
     }
 
+    /// Counts on from the versions of an earlier run, whose pages may still be open.
+    pub fn after(&mut self, version: usize) {
+        self.version = version;
+    }
+
     pub fn root(&self) -> &str {
         self.db.root()
     }
@@ -290,7 +298,9 @@ impl Shelf {
 
 /// The files a load read or couldn't, and the document folders.
 fn watched(ledger: &Parsed, root: &str) -> BTreeSet<PathBuf> {
-    let paths = ledger.files.iter().map(|f| &f.path).chain(&ledger.unread);
+    let paths = (ledger.files.iter().map(|f| &f.path))
+        .chain(&ledger.unread)
+        .chain(ledger.plugins.iter().map(|p| &p.path));
     let mut out: BTreeSet<PathBuf> = paths.map(PathBuf::from).collect();
     let base = Path::new(root).parent().unwrap_or(Path::new("/"));
     if let Some(OptValue::List(v)) = ledger.options.get("documents") {

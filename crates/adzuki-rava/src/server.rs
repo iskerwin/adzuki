@@ -100,7 +100,11 @@ impl Head {
                 return Err(bad());
             }
             let name = name.to_ascii_lowercase();
-            if matches!(&*name, "host" | "origin" | "content-length") && head.has(&name) {
+            if matches!(
+                &*name,
+                "host" | "origin" | "authorization" | "content-length"
+            ) && head.has(&name)
+            {
                 return Err(bad());
             }
             head.headers.push((name, value.trim().to_owned()));
@@ -211,10 +215,33 @@ impl Server {
         if !self.is_own_host(host) {
             return Ok(Response::text(403, "Open Rava at the address it printed"));
         }
+        let own = format!("http://{host}");
+        let bearer = head
+            .header("authorization")
+            .strip_prefix("Bearer ")
+            .unwrap_or("");
+        // a program sends no Origin; a page of another site does
+        if head.has("origin") && head.header("origin") != own && rava.api_path(&head.target) {
+            return Ok(Response::text(403, "Not from a page of another site"));
+        }
+        if rava.api_path(&head.target) {
+            if head.length > LARGEST {
+                return Ok(Response::text(413, "Too large"));
+            }
+            let mut all = Vec::new();
+            if head.method == "POST" {
+                body.read_to_end(&mut all)?;
+                if all.len() as u64 != head.length {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+            }
+            let answer = rava.api(&head.method, &head.target, bearer, &all);
+            return Ok(answer.unwrap_or_else(|| Response::text(404, "Not found")));
+        }
         Ok(match &*head.method {
             "GET" | "HEAD" => rava.respond(&head.target, language),
             // another site's page can send this server a request, but not from this address
-            "POST" if head.header("origin") != format!("http://{host}") => {
+            "POST" if head.header("origin") != own => {
                 Response::text(403, "Not from a page of Rava")
             }
             "POST" => {
@@ -247,35 +274,13 @@ impl Server {
 }
 
 fn send(mut to: &TcpStream, r: Response, whole: bool, stays: bool) -> io::Result<()> {
-    let policy = if r.framed {
-        // a document, which a page of ours shows beside its list
-        "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
-         base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
-    } else {
-        "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; \
-         form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-    };
     let length = r.body.len().to_string();
-    let headers = [
-        ("Content-Type", r.content_type),
-        ("Content-Length", &length),
-        ("Connection", if stays { "keep-alive" } else { "close" }),
-        ("Cache-Control", "no-store"),
-        ("X-Content-Type-Options", "nosniff"),
-        ("Referrer-Policy", "no-referrer"),
-        ("Content-Security-Policy", policy),
-    ];
-    let more = [
-        ("Location", r.location.as_deref()),
-        ("Content-Disposition", r.disposition.as_deref()),
-    ];
-    let more = more.into_iter().filter_map(|(n, v)| Some((n, v?)));
+    let connection = if stays { "keep-alive" } else { "close" };
+    let own = [("Content-Length", &*length), ("Connection", connection)];
+    let headers = r.headers();
     let mut out = format!("HTTP/1.1 {} {}\r\n", r.status, reason(r.status));
-    for (name, value) in headers.into_iter().chain(more) {
-        // a line break in a value would begin a header of its own
-        if !value.contains(|c: char| c.is_control()) {
-            out += &format!("{name}: {value}\r\n");
-        }
+    for (name, value) in own.into_iter().chain(headers) {
+        out += &format!("{name}: {value}\r\n");
     }
     let mut out = (out + "\r\n").into_bytes();
     if whole {

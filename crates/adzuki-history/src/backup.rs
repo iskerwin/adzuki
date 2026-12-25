@@ -25,6 +25,7 @@ pub fn contents(ledger: &Parsed) -> Contents {
             all.insert(path::normalize(filename));
         }
     }
+    all.extend(ledger.plugins.iter().map(|p| p.path.clone()));
     let fava = FavaOptions::new(ledger.directives.iter().map(|d| &**d));
     if let Some(c) = fava.import_config.filter(|c| !c.is_empty()) {
         let named = path::join(path::dirname(root), &c);

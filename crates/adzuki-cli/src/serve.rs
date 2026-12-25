@@ -47,6 +47,12 @@ pub fn run(args: &Args) -> ExitCode {
         .lang
         .as_deref()
         .map(|l| if l == "zh" { Lang::Zh } else { Lang::En });
+    // not an argument: those every program on the machine can read
+    let token = std::env::var("ADZUKI_API_TOKEN").ok();
+    if token.as_ref().is_some_and(|t| t.len() < 16) {
+        eprintln!("adzuki serve: ADZUKI_API_TOKEN is shorter than 16 characters");
+        return ExitCode::from(2);
+    }
     let server = match bind(args.port) {
         Ok(s) => s,
         Err(e) => {
@@ -61,10 +67,92 @@ pub fn run(args: &Args) -> ExitCode {
         });
     }
     println!("http://127.0.0.1:{}/", server.port());
-    server.run(Rava::new(&ledgers, lang, move || {
-        today.unwrap_or_else(local_today)
-    }));
+    let mut rava = Rava::new(&ledgers, lang, move || today.unwrap_or_else(local_today));
+    if let Some(t) = token {
+        rava = rava.with_api_token(t);
+    }
+    server.run(rava);
     ExitCode::SUCCESS
+}
+
+#[derive(clap::Args)]
+pub struct Mcp {
+    /// The ledger.
+    ledger: String,
+    /// Let the agent add, change and delete entries, not only read.
+    #[arg(long)]
+    write: bool,
+}
+
+/// `adzuki mcp`.
+pub fn mcp(args: &Mcp) -> ExitCode {
+    let path = crate::absolute(&args.ledger);
+    if !std::path::Path::new(&path).is_file() {
+        eprintln!("adzuki mcp: {} is not a file", args.ledger);
+        return ExitCode::from(2);
+    }
+    let rava = Rava::new(&[path], Some(Lang::En), local_today);
+    let (from, to) = (std::io::stdin().lock(), std::io::stdout().lock());
+    match adzuki_rava::mcp::run(&rava, args.write, from, to) {
+        Ok(()) => ExitCode::SUCCESS,
+        // the client is gone
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("adzuki mcp: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[derive(clap::Args)]
+pub struct Tui {
+    /// The ledger.
+    ledger: String,
+    /// `en` or `zh`; the ledger's `language` option, or else the terminal's language, if left out.
+    #[arg(long, value_parser = ["en", "zh"])]
+    lang: Option<String>,
+    /// The day relative periods (month-1, ...) are taken around; today (local time) if left out.
+    #[arg(long)]
+    today: Option<String>,
+}
+
+/// `adzuki tui`.
+pub fn tui(args: &Tui) -> ExitCode {
+    let no = |why: String| {
+        eprintln!("adzuki tui: {why}");
+        ExitCode::from(2)
+    };
+    let path = crate::absolute(&args.ledger);
+    if !std::path::Path::new(&path).is_file() {
+        return no(format!("{} is not a file", args.ledger));
+    }
+    let today = match args.today.as_deref().map(crate::report::date) {
+        Some(None) => return no("--today is not a date".to_owned()),
+        d => d.flatten(),
+    };
+    let set = |k| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let said = set("LC_ALL")
+        .or_else(|| set("LC_MESSAGES"))
+        .or_else(|| set("LANG"));
+    let zh = |l: &str| {
+        if l.starts_with("zh") {
+            Lang::Zh
+        } else {
+            Lang::En
+        }
+    };
+    let rava = Rava::new(&[path], args.lang.as_deref().map(zh), move || {
+        today.unwrap_or_else(local_today)
+    });
+    let today = today.unwrap_or_else(local_today);
+    let lang = (rava.lang(0)).unwrap_or_else(|| said.as_deref().map_or(Lang::En, zh));
+    match adzuki_tui::run(rava, lang, today) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("adzuki tui: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn local_today() -> Date {

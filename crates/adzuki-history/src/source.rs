@@ -115,10 +115,13 @@ impl GitSource {
         self.files.keys()
     }
 
-    fn object(&self, id: &str) -> Result<String, SourceError> {
+    fn bytes(&self, id: &str) -> Result<Vec<u8>, SourceError> {
         let mut o = self.objects.lock().unwrap_or_else(PoisonError::into_inner);
-        let bytes = o.get(id).map_err(|e| SourceError::Other(e.to_string()))?;
-        String::from_utf8(bytes)
+        o.get(id).map_err(|e| SourceError::Other(e.to_string()))
+    }
+
+    fn object(&self, id: &str) -> Result<String, SourceError> {
+        String::from_utf8(self.bytes(id)?)
             .map_err(|_| SourceError::Other("stream did not contain valid UTF-8".into()))
     }
 
@@ -141,6 +144,10 @@ impl GitSource {
 impl FileSource for GitSource {
     fn read(&self, path: &str) -> Result<String, SourceError> {
         self.object(self.find(path).ok_or(SourceError::NotFound)?)
+    }
+
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        self.bytes(self.find(path).ok_or(SourceError::NotFound)?)
     }
 
     fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {

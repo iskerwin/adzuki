@@ -16,8 +16,9 @@ use crate::Response;
 use crate::book::Book;
 use crate::journal::{List, entry};
 use crate::page::{
-    Amount, Asked, Link, Rows, Section, Shell, Stat, View, find, html, interval_name, time_of,
+    Amount, Asked, Link, Rows, Section, Shell, Stat, View, find, interval_name, time_of,
 };
+use crate::sheet::{self, Sheet};
 use crate::words::Words;
 
 /// What a chart of the account draws, by currency.
@@ -77,6 +78,24 @@ struct Page<'a> {
     wide: Option<Wide>,
 }
 
+impl Page<'_> {
+    fn sheet(&self) -> Sheet {
+        let w = self.w;
+        let below = self
+            .below
+            .iter()
+            .map(|s| sheet::section(s, &self.currencies, w.gain));
+        let heads = [w.date, w.description, w.change, w.balance];
+        let list = self.list.iter().map(|l| sheet::list(l, w.journal, heads));
+        Sheet {
+            since: self.since.clone(),
+            figures: sheet::figures(&self.stats),
+            blocks: below.chain(list).collect(),
+            ..Sheet::default()
+        }
+    }
+}
+
 pub fn render<'b>(
     book: &Book,
     name: &str,
@@ -105,7 +124,7 @@ pub fn render<'b>(
             page.shell.problem = Some(format!("{} {name}", w.no_account));
         }
     }
-    html(status, &page)
+    crate::sheet::give(status, &page, &page.shell, || page.sheet())
 }
 
 fn fill<'b>(
