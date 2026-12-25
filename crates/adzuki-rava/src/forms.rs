@@ -38,12 +38,51 @@ pub fn editor_href(book: &Book, ask: &Ask, file: &str, line: u32) -> String {
 struct Add<'a> {
     w: &'a Words,
     shell: Shell<'a>,
-    kinds: [(&'static str, &'static str); 3],
+    kinds: [(&'static str, &'static str); 4],
+    /// Spent on most lately, and paid from most.
+    common: [(&'static str, Vec<(&'a str, &'a str)>); 2],
+    income: &'a str,
     today: Date,
     currency: &'a str,
     /// The ones used most come first.
     payees: Vec<&'a str>,
     files: Vec<(&'a str, String)>,
+}
+
+fn most(used: HashMap<&str, usize>, n: usize) -> Vec<(&str, &str)> {
+    let mut all: Vec<_> = used.into_iter().collect();
+    all.sort_by_key(|(a, n)| (std::cmp::Reverse(*n), *a));
+    let name = |a| (a, str::split_once(a, ':').map_or(a, |x| x.1));
+    all.into_iter().take(n).map(|(a, _)| name(a)).collect()
+}
+
+/// The accounts spent on most in the last year, and those paid from most, each with its name below the root.
+fn common(book: &Book, today: Date) -> [(&'static str, Vec<(&str, &str)>); 2] {
+    let [assets, liabilities, _, _, expenses] = book.ledger.options.root_names();
+    let under = |a: &str, root: &str| a.strip_prefix(root).is_some_and(|r| r.starts_with(':'));
+    let mut spent: HashMap<&str, usize> = HashMap::new();
+    let mut paid: HashMap<&str, usize> = HashMap::new();
+    for d in &book.ledger.directives {
+        let Kind::Transaction { postings, .. } = &d.kind else {
+            continue;
+        };
+        if today.ordinal() - d.date.ordinal() > 365
+            || !postings.iter().any(|p| under(&p.account, expenses))
+        {
+            continue;
+        }
+        for p in postings
+            .iter()
+            .filter(|p| book.accounts.contains(&p.account))
+        {
+            if under(&p.account, expenses) {
+                *spent.entry(&p.account).or_default() += 1;
+            } else if under(&p.account, assets) || under(&p.account, liabilities) {
+                *paid.entry(&p.account).or_default() += 1;
+            }
+        }
+    }
+    [("category", most(spent, 8)), ("from", most(paid, 4))]
 }
 
 pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
@@ -62,10 +101,13 @@ pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
             shell,
             kinds: [
                 ("transaction", w.transaction),
+                ("quick", w.quick),
                 ("balance", w.k_balance),
                 ("note", w.k_note),
             ],
             today,
+            common: common(book, today),
+            income: book.ledger.options.root_names()[3],
             currency: book.operating_currencies.first().map_or("", |c| c),
             payees: payees.into_iter().map(|(p, _)| p).collect(),
             files: files(book),

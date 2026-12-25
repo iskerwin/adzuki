@@ -1442,6 +1442,9 @@ button:disabled {
   color: var(--second);
 }
 
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips button[aria-pressed="true"] { background: var(--pick); border-color: var(--accent); }
+
 .fields .wide {
   grid-column: 1 / -1;
 }
@@ -2208,6 +2211,7 @@ button:disabled {
 .people .person .net { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
 .people .person .net > span { color: var(--second); }
 .people .person .net .n { display: inline; color: var(--text); }
+.people .employer .n { display: inline; }
 .people .loan { max-width: 720px; }
 .people .person .plans { margin: 0 0 12px; }
 .people .person .plans td { white-space: normal; }

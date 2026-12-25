@@ -19,11 +19,19 @@ class Page: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDo
     init(size: NSSize) {
         let c = WKWebViewConfiguration()
         c.preferences.isElementFullscreenEnabled = false
+        // a web view does nothing for a page's own print()
+        let printing = Printing()
+        c.userContentController.add(printing, name: "print")
+        c.userContentController.addUserScript(
+            WKUserScript(
+                source: "window.print = () => webkit.messageHandlers.print.postMessage(null)",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: c)
         window = NSWindow(
             contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
             defer: false)
         super.init()
+        printing.page = self
         window.isReleasedWhenClosed = false
         window.contentView = web
         window.minSize = NSSize(width: 360, height: 400)
@@ -273,10 +281,14 @@ class Page: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDo
     @objc func zoomOut(_ sender: Any?) { zoom = max(zoom / 1.1, 0.5) }
     @objc func actualSize(_ sender: Any?) { zoom = 1 }
     @objc func printPage(_ sender: Any?) {
-        let job = web.printOperation(with: .shared)
+        let job = web.printOperation(with: printInfo)
         job.view?.frame = web.bounds
+        job.showsPrintPanel = printInfo.jobDisposition != .save
         job.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
+
+    /// The smoke test prints to a file.
+    var printInfo: NSPrintInfo { .shared }
 
     private var zoom: CGFloat {
         get { max(defaults.double(forKey: "zoom"), 0) == 0 ? 1 : defaults.double(forKey: "zoom") }
@@ -331,5 +343,14 @@ class LedgerPage: Page {
     override func windowWillClose(_ notification: Notification) {
         super.windowWillClose(notification)
         engine.stop()
+    }
+}
+
+/// The page's `print()`. The web view keeps what it tells, so this doesn't keep the page.
+@MainActor
+private class Printing: NSObject, WKScriptMessageHandler {
+    weak var page: Page?
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        page?.printPage(nil)
     }
 }

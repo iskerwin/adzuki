@@ -7,7 +7,7 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::Sums;
 use adzuki_dues::claims::{self as claim, Claims, Payment};
-use adzuki_dues::people::{Accounts, Deal, Lacks, Loan, people as everyone};
+use adzuki_dues::people::{Accounts, Deal, Lacks, Loan, employer, people as everyone};
 use adzuki_edit::intent;
 use adzuki_edit::marks;
 use adzuki_syntax::parse_date;
@@ -28,7 +28,8 @@ pub fn kept(book: &Book) -> Vec<Tool> {
     if !claim::accounts(entries).is_empty() {
         out.push(Tool::Claims);
     }
-    if Accounts::read(entries).any() {
+    let people = Accounts::read(entries);
+    if people.any() || people.employer.is_some() {
         out.push(Tool::People);
     }
     out
@@ -95,6 +96,8 @@ struct SheetRow {
     category: String,
     usual: String,
     voucher: String,
+    /// What it was for can be filled in: a refund or what a plugin made can't be.
+    fill: bool,
     a: Amount,
 }
 
@@ -136,7 +139,8 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
         all: ask.link("/claims/", &[]),
     };
     let mut totals = Sums::new();
-    for l in claim::sheet(&book.ledger.directives, accounts, link) {
+    let [.., income, expenses] = book.ledger.options.root_names();
+    for l in claim::sheet(&book.ledger.directives, accounts, [income, expenses], link) {
         let row = row(book, ask, l.entry);
         let last = |a: String| a.rsplit(':').next().unwrap_or("").to_owned();
         if l.back {
@@ -155,6 +159,7 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
             &mut out.lines
         };
         list.push(SheetRow {
+            fill: !row.id.is_empty() && !l.number.is_sign_negative(),
             row,
             other: l.other.map(last).unwrap_or_default(),
             category: l.category.unwrap_or_default(),
@@ -168,7 +173,7 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
 }
 
 /// Who paid last, and where it came in.
-fn last_payment(entries: &[Arc<Directive>], accounts: &[String]) -> (String, String) {
+fn last_payment(entries: &[Arc<Directive>], accounts: &[String], assets: &str) -> (String, String) {
     let found = entries.iter().rev().find_map(|d| {
         let Kind::Transaction {
             payee,
@@ -182,7 +187,7 @@ fn last_payment(entries: &[Arc<Directive>], accounts: &[String]) -> (String, Str
         let into = postings.iter().find(|p| {
             let n = p.units.as_ref().and_then(|u| u.number.as_option());
             !accounts.contains(&p.account)
-                && p.account.starts_with("Assets:")
+                && (p.account.strip_prefix(assets)).is_some_and(|r| r.starts_with(':'))
                 && n.is_some_and(|n| !n.is_sign_negative())
         })?;
         (tags.contains("reimbursement"))
@@ -247,7 +252,7 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
     }
     page.older = amounts(&rows, &all.older);
     page.next = next_link(entries, ask.today);
-    (page.payer, page.into) = last_payment(entries, &accounts);
+    (page.payer, page.into) = last_payment(entries, &accounts, book.ledger.options.root_names()[0]);
     for b in all.batches {
         let open = b.open();
         let settled = b.settled();
@@ -293,6 +298,9 @@ struct PeoplePage<'a> {
     currency: String,
     /// Who owes or is owed, then the settled.
     people: [(&'static str, Vec<Theirs>); 2],
+    /// The months open with an employer: the link, where it is read, the day, and what is owed or owed back.
+    employer: Vec<(String, String, Date, bool, Amount)>,
+    lending: bool,
     files: Vec<(&'a str, String)>,
 }
 
@@ -306,7 +314,9 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     let mut page = PeoplePage {
         w,
         shell,
-        unset: !accounts.any(),
+        unset: !accounts.any() && accounts.employer.is_none(),
+        lending: accounts.any(),
+        employer: Vec::new(),
         today: ask.today,
         deals: [
             ("lend", w.lend),
@@ -326,6 +336,18 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     };
     if page.unset || !book.ledger.unread.is_empty() {
         return html(200, &page);
+    }
+    for d in (accounts.employer.iter()).flat_map(|a| employer(entries, a)) {
+        let owed = d.number.is_sign_negative();
+        let link = d.link.unwrap_or_default();
+        let filter = format!("^{link}");
+        let href = if link.is_empty() {
+            String::new()
+        } else {
+            ask.link("/journal/", &[("filter", &filter)])
+        };
+        let a = rows.named(d.number.abs(), &d.currency);
+        page.employer.push((link, href, d.last, owed, a));
     }
     for p in everyone(entries, &accounts) {
         let settled = p.settled();
@@ -410,29 +432,42 @@ impl Desk<'_> {
                 let link = format!("^{link}");
                 self.each(&book, v, |_, src, span| marks::unmark(src, span, &link))
             }
-            "fields" => self.each(&book, v, |d, src, span| {
-                let Kind::Transaction { postings, .. } = &d.kind else {
-                    return Vec::new();
-                };
-                let own = postings.iter().filter(|p| mine(&p.account));
-                let own = own.filter(|p| {
-                    let n = p.units.as_ref().and_then(|u| u.number.as_option());
-                    n.is_some_and(|n| !n.is_sign_negative())
-                });
-                let Some(p) = own.into_iter().next() else {
-                    return Vec::new();
-                };
-                let mut out = Vec::new();
-                for key in [claim::CATEGORY, claim::VOUCHER] {
-                    if let Some(new) = v[key].as_str() {
-                        let new = Some(new);
-                        let edit =
-                            marks::set_posting_meta(src, span.clone(), p.span.range(), key, new);
-                        out.extend(edit);
-                    }
+            "fields" => {
+                let category = text(v, claim::CATEGORY);
+                let expenses = book.ledger.options.root_names()[4];
+                let spent = |a: &str| a.strip_prefix(expenses).is_some_and(|r| r.starts_with(':'));
+                if !category.is_empty() && !(spent(category) && book.accounts.contains(category)) {
+                    return Err(No::Wrong(format!("{} {category}", w.no_expense)));
                 }
-                out
-            }),
+                self.each(&book, v, |d, src, span| {
+                    let Kind::Transaction { postings, .. } = &d.kind else {
+                        return Vec::new();
+                    };
+                    let own = postings.iter().filter(|p| mine(&p.account));
+                    let own = own.filter(|p| {
+                        let n = p.units.as_ref().and_then(|u| u.number.as_option());
+                        n.is_some_and(|n| !n.is_sign_negative())
+                    });
+                    let Some(p) = own.into_iter().next() else {
+                        return Vec::new();
+                    };
+                    let mut out = Vec::new();
+                    for key in [claim::CATEGORY, claim::VOUCHER] {
+                        if let Some(new) = v[key].as_str() {
+                            let new = Some(new);
+                            let edit = marks::set_posting_meta(
+                                src,
+                                span.clone(),
+                                p.span.range(),
+                                key,
+                                new,
+                            );
+                            out.extend(edit);
+                        }
+                    }
+                    out
+                })
+            }
             "pay" => {
                 let currency = text(v, "currency");
                 let found = (all().batches.into_iter())

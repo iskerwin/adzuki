@@ -5,9 +5,22 @@
 <div class="card whole statements">
 <p>{{ w.people_unset }}</p>
 <pre>{{ today }} custom "adzuki-report" "people" Assets:Receivable:Personal
-{{ today }} custom "adzuki-report" "loans" Liabilities:Loan</pre>
+{{ today }} custom "adzuki-report" "loans" Liabilities:Loan
+{{ today }} custom "adzuki-report" "employer" Assets:Receivable:Employer</pre>
 </div>
 {%- else %}
+{%- if !employer.is_empty() %}
+<section class="card whole">
+<h2>{{ w.employer }}</h2>
+<table class="plans employer">
+<tbody>
+{%- for (link, href, last, owed, a) in employer %}
+<tr data-month="{{ link }}"><td>{% if href.is_empty() %}{{ w.unnamed }}{% else %}<a href="{{ href }}">{{ link }}</a>{% endif %}</td><td>{{ last }}</td><td class="num">{% if *owed %}{{ w.you_owe }}{% else %}{{ w.owes_you }}{% endif %} {% include "amount.html" %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</section>
+{%- endif %}
 {%- for (name, list) in people %}
 {%- if !list.is_empty() %}
 <section class="card whole">
@@ -29,6 +42,7 @@
 </section>
 {%- endif %}
 {%- endfor %}
+{%- if lending %}
 <form class="card whole entry-form loan" autocomplete="off">
 <div class="tabs" role="radiogroup">
 {%- for (value, name) in deals %}
@@ -48,6 +62,7 @@
 <div class="tools"><button class="main">{{ w.save }}</button></div>
 <datalist id="people">{% for (_, list) in people %}{% for p in list %}{% if !p.name.is_empty() %}<option value="{{ p.name }}"></option>{% endif %}{% endfor %}{% endfor %}</datalist>
 </form>
+{%- endif %}
 {%- endif %}
 </div>
 {% endblock %}

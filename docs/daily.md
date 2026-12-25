@@ -22,6 +22,7 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 2026-01-01 custom "adzuki-report" "claims-difference" Income:ReimbExcess
 2026-01-01 custom "adzuki-report" "people" Assets:Receivable:Personal
 2026-01-01 custom "adzuki-report" "loans" Liabilities:Loan
+2026-01-01 custom "adzuki-report" "employer" Assets:Receivable:Employer
 ```
 
 - **Claims**: money put on the claims account waits until its transaction has a `^reimburse-…` link, or petty cash's
@@ -30,6 +31,8 @@ The ledger names the accounts, as it does for reports; the pages are there once 
   it was for and what proves it. `#refund` makes an advance less.
 - **People**: each posting on their account says who with `person:`; a loan is on `Liabilities:Loan:NAME`, the `name:`
   of its `open` being who. What someone owes is the sum of both.
+- **Employer**: pay that came short or over, by its month's `^salary-…` link. A payment naming several months closes the
+  one it equals. The page only shows what is open; the payment is entered like any other.
 
 ## Steps
 
@@ -40,6 +43,14 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 | **M10c** | Claims: what waits to be claimed, claims and petty cash, money paid back, a sheet to print | On random ledgers the sums equal an independent reading's; what is written loads without errors and settles the claim |
 | **M10d** | People: who owes whom, lending and paying back | The same |
 | **M10e** | Many entries at once: account, tag, link | One entry not as it was shown: nothing is written. Untouched bytes stay |
+| **M10f** | A quick form: amount, category, account, with the usual ones to choose | What is spent, earned and moved are each written as they are, once; without an amount nothing is |
+
+## Left out
+
+- What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
+  accounts, balances checked one account after another, undo, a claim as CSV, petty cash handed back.
+- LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
+  readings in `oracle/` were written from them.
 
 ## Progress
 
@@ -50,3 +61,7 @@ The ledger names the accounts, as it does for reports; the pages are there once 
   loads each without errors, and only what was asked changed.
 - 2026-12-25: M10e. The journal's and an account's entries can be chosen, and an account changed or a tag or link added
   or taken off. In `oracle/dues_diff.py` too: 400 ledgers, no difference; with one entry not as shown, nothing is written.
+- 2026-12-25: M10f and the employer. `oracle/dues_diff.py` spreads its ledgers over up to three files: 450 ledgers, no
+  difference; a stale entry in the last file leaves the others as they were. Clicked through in Chromium and WebKit.
+  The Mac app prints a claim's sheet with the page's button and pushes with the Finder's environment
+  (`scripts/app-smoke.sh`).

@@ -18,6 +18,8 @@ pub const PERSON: &str = "person";
 pub struct Accounts {
     pub receivable: Option<String>,
     pub loans: Option<String>,
+    /// What an employer paid short or over.
+    pub employer: Option<String>,
 }
 
 impl Accounts {
@@ -30,9 +32,11 @@ impl Accounts {
         Self {
             receivable: one("people"),
             loans: one("loans"),
+            employer: one("employer"),
         }
     }
 
+    /// Whether money between people has a place.
     pub fn any(&self) -> bool {
         self.receivable.is_some() || self.loans.is_some()
     }
@@ -163,6 +167,63 @@ pub fn people(entries: &[Arc<Directive>], accounts: &Accounts) -> Vec<Person> {
         })
         .collect();
     out.sort_by_key(|p| (p.settled(), std::cmp::Reverse(p.last)));
+    out
+}
+
+/// What is open with an employer for one month's pay, or for what names no month.
+#[derive(Clone, Debug)]
+pub struct Difference {
+    /// The month's `^salary-…`.
+    pub link: Option<String>,
+    pub currency: String,
+    /// More than nothing is owed by them.
+    pub number: Decimal,
+    pub last: Date,
+}
+
+/// The months not settled with an employer, in the order they came up. A payment that names several months closes the
+/// one it equals, or else goes to the first.
+pub fn employer(entries: &[Arc<Directive>], account: &str) -> Vec<Difference> {
+    let mut out: Vec<Difference> = Vec::new();
+    for d in entries {
+        let Kind::Transaction {
+            links, postings, ..
+        } = &d.kind
+        else {
+            continue;
+        };
+        let mut months: Vec<&String> = links.iter().filter(|l| l.starts_with("salary-")).collect();
+        months.sort_unstable();
+        let mut closed: Vec<&String> = Vec::new();
+        for p in postings.iter().filter(|p| under(&p.account, account)) {
+            let Some((n, c)) = units(p) else {
+                continue;
+            };
+            let closes = |l: &&&String| {
+                let of = |x: &&Difference| x.link.as_ref() == Some(**l) && x.currency == c;
+                !closed.contains(*l)
+                    && out
+                        .iter()
+                        .find(of)
+                        .is_some_and(|x| (x.number + n).is_zero())
+            };
+            let exact = (months.len() > 1)
+                .then(|| months.iter().find(closes))
+                .flatten();
+            closed.extend(exact);
+            let link = exact.or(months.first()).map(|l| (*l).clone());
+            match out.iter_mut().find(|x| x.link == link && x.currency == c) {
+                Some(x) => (x.number, x.last) = (x.number + n, d.date),
+                None => out.push(Difference {
+                    link,
+                    currency: c.to_owned(),
+                    number: n,
+                    last: d.date,
+                }),
+            }
+        }
+    }
+    out.retain(|x| !x.number.is_zero());
     out
 }
 

@@ -57,7 +57,15 @@ if (adding) {
   const box = adding.querySelector(".postings"), look = adding.querySelector(".look"), said = adding.querySelector(".said");
   const f = adding.elements;
   const kind = () => adding.querySelector("[name=kind]:checked").value;
-  const rows = () => [...box.children].map((r) => ({ account: r.children[0].value.trim(), amount: r.children[1].value.trim() }));
+  // a number alone is in the usual currency
+  const full = (n) => (/^-?[\d,]*\.?\d+$/.test(n.trim()) && box.dataset.currency ? `${n.trim()} ${box.dataset.currency}` : n.trim());
+  const rows = () => {
+    if (kind() !== "quick") return [...box.children].map((r) => ({ account: r.children[0].value.trim(), amount: r.children[1].value.trim() }));
+    // spent, or moved to another account; what is earned comes into the account
+    const category = f.category.value.trim(), from = f.from.value.trim(), amount = full(f.sum.value);
+    const to = [{ account: category, amount }, { account: from, amount: "" }];
+    return category.startsWith(`${adding.dataset.income}:`) ? [{ account: from, amount }, { account: category, amount: "" }] : to;
+  };
   const row = (account = "", amount = "") => {
     const a = html("input"), n = html("input"), x = html("button", "", "×"), r = html("div", "posting-row", a, n, x);
     a.setAttribute("list", "accounts");
@@ -71,26 +79,27 @@ if (adding) {
     x.type = "button";
     x.setAttribute("aria-label", box.dataset.remove);
     x.addEventListener("click", () => { r.remove(); more(); preview(); });
-    // a number alone is in the usual currency
-    n.addEventListener("change", () => { if (/^-?[\d,]*\.?\d+$/.test(n.value.trim()) && box.dataset.currency) n.value = `${n.value.trim()} ${box.dataset.currency}`; });
+    n.addEventListener("change", () => { n.value = full(n.value); });
     box.append(r);
   };
   // there is always an empty row, and two to begin with
-  const more = () => { while (box.children.length < 2 || (rows().at(-1).account || rows().at(-1).amount)) row(); };
+  const more = () => { while (box.children.length < 2 || [...box.lastChild.querySelectorAll("input")].some((i) => i.value.trim())) row(); };
   const kinds = () => {
     for (const e of adding.querySelectorAll("[data-for]")) {
       e.hidden = !e.dataset.for.split(" ").includes(kind());
       for (const i of e.querySelectorAll("input")) i.disabled = e.hidden;
     }
+    for (const c of adding.querySelectorAll(".chips button")) c.setAttribute("aria-pressed", String(f[c.parentElement.dataset.into].value === c.dataset.account));
   };
   const entry = () => ({
-    kind: kind(), date: f.date.value, payee: f.payee.value, narration: f.narration.value, marks: f.marks.value,
+    kind: kind() === "quick" ? "transaction" : kind(), date: f.date.value, payee: f.payee.value, narration: f.narration.value, marks: f.marks.value,
     flag: f.flag.checked ? "!" : "*", account: f.account.value, amount: f.amount.value, comment: f.comment.value,
     postings: rows(), file: f.file.value,
   });
   const filled = () => {
     const e = entry();
-    return Boolean(e.payee || e.narration || e.account || e.amount || e.comment || e.postings.some((p) => p.account || p.amount));
+    const typed = kind() === "quick" ? f.sum.value || f.category.value : e.postings.some((p) => p.account || p.amount);
+    return Boolean(e.payee || e.narration || e.account || e.amount || e.comment || typed);
   };
   let timer, asked = 0;
   const preview = () => {
@@ -99,7 +108,7 @@ if (adding) {
     timer = setTimeout(async () => {
       const mine = (asked += 1);
       const e = entry();
-      const enough = e.kind === "transaction" ? e.postings.filter((p) => p.account).length > 1 : e.account && (e.amount || e.comment);
+      const enough = kind() === "quick" ? f.sum.value.trim() && f.category.value && f.from.value : e.kind === "transaction" ? e.postings.filter((p) => p.account).length > 1 : e.account && (e.amount || e.comment);
       const r = enough ? await send("/edit/add", { ...e, look: true }) : {};
       if (mine !== asked) return;
       look.hidden = !r.text;
@@ -107,23 +116,37 @@ if (adding) {
     }, 300);
   };
   const save = once(async (force) => {
+    // without an amount it would be written as nothing spent
+    if (kind() === "quick" && !f.sum.value.trim()) return f.sum.focus();
     const r = await send("/edit/add", { ...entry(), force });
     say(said, r, adding.dataset, () => save(true));
     if (r.status !== 200) return;
     clearTimeout(timer);
     asked += 1;
-    for (const n of ["payee", "narration", "marks", "account", "amount", "comment"]) f[n].value = "";
+    for (const n of ["payee", "narration", "marks", "account", "amount", "comment", "sum", "category"]) f[n].value = "";
     f.flag.checked = false;
     box.replaceChildren();
     more();
     look.hidden = true;
     adding.removeAttribute("data-dirty");
-    (kind() === "transaction" ? f.payee : f.account).focus();
+    kinds();
+    ({ transaction: f.payee, quick: f.sum }[kind()] ?? f.account).focus();
   });
   adding.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
-  adding.addEventListener("input", (e) => { if (e.target.name === "kind") kinds(); more(); said.replaceChildren(); preview(); });
+  adding.addEventListener("input", (e) => { if (e.target.name === "kind") localStorage.setItem("kind", kind()); kinds(); more(); said.replaceChildren(); preview(); });
   // the last transaction with the payee fills what is still empty
   f.payee.addEventListener("change", async () => {
+    if (kind() === "quick") {
+      if (!f.payee.value || f.category.value) return;
+      const last = (await load(`/last?payee=${encodeURIComponent(f.payee.value)}`))?.postings;
+      if (last?.length !== 2 || f.category.value) return;
+      const [from, to] = last[0].amount.startsWith("-") || !last[0].amount ? last : [last[1], last[0]];
+      const earned = from.account.startsWith(`${adding.dataset.income}:`);
+      f.category.value = (earned ? from : to).account;
+      f.from.value = (earned ? to : from).account;
+      kinds();
+      return preview();
+    }
     if (!f.payee.value || rows().some((p) => p.account || p.amount)) return;
     const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`);
     if (!last || rows().some((p) => p.account || p.amount)) return;
@@ -133,8 +156,19 @@ if (adding) {
     more();
     preview();
   });
+  for (const c of adding.querySelectorAll(".chips button")) {
+    c.addEventListener("click", () => {
+      const into = f[c.parentElement.dataset.into];
+      into.value = c.dataset.account;
+      into.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  f.from.value = adding.querySelector("[data-into=from] button")?.dataset.account ?? "";
+  const usual = adding.querySelector(`[name=kind][value="${localStorage.getItem("kind")}"]`);
+  if (usual) usual.checked = true;
   more();
   kinds();
+  if (kind() === "quick") f.sum.focus();
 }
 
 // ── one entry ──

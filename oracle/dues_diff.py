@@ -33,6 +33,7 @@ from beancount.core import data
 D = Decimal
 DAY = datetime.timedelta(days=1)
 CLAIMS, PERSONAL, LOANS = "Assets:Owed:Work", "Assets:Owed:People", "Liabilities:Borrowed"
+EMPLOYER = "Assets:Owed:Pay"
 MONEY = ["Assets:Bank", "Assets:Cash", "Liabilities:Card"]
 SPENT = ["Expenses:Food", "Expenses:Travel"]
 PEOPLE = ["五姨", "Wang Wu", "Bo", 'Q "Q"']
@@ -44,6 +45,7 @@ HEAD = f"""2020-01-01 open Assets:Bank
 2020-01-01 open Income:Difference
 2020-01-01 open {CLAIMS}
 2020-01-01 open {PERSONAL}
+2020-01-01 open {EMPLOYER}
 2020-01-01 open {PERSONAL}:Old
   name: "老张"
 2020-01-01 open {LOANS}:Bo
@@ -53,6 +55,7 @@ HEAD = f"""2020-01-01 open Assets:Bank
 2020-01-01 custom "adzuki-report" "claims-difference" Income:Difference
 2020-01-01 custom "adzuki-report" "people" {PERSONAL}
 2020-01-01 custom "adzuki-report" "loans" {LOANS}
+2020-01-01 custom "adzuki-report" "employer" {EMPLOYER}
 option "operating_currency" "USD"
 """
 
@@ -61,7 +64,7 @@ def s(text: str) -> str:
     return '"' + text.replace('"', '\\"') + '"'
 
 
-def make(rng: random.Random, today: datetime.date) -> str:
+def make(rng: random.Random, today: datetime.date) -> tuple[str, list[str]]:
     out = []
     money = lambda: D(rng.randrange(100, 50000)) / 100
     links = [f"reimburse-{i}" for i in range(3)] + ["float-1", "salary-1"]
@@ -88,9 +91,17 @@ def make(rng: random.Random, today: datetime.date) -> str:
             out.append(f'{day} * "x" "y"\n  {account}  {rng.choice(["", "-"])}{n} {cur}{person}\n  {rng.choice(MONEY)}')
         elif r < 0.85:
             out.append(f'{day} * "x" "y"\n  {LOANS}:{rng.choice(["Bo", "LiSi"])}  {rng.choice(["", "-"])}{n} {cur}\n  Assets:Bank')
+        elif r < 0.93:
+            months = rng.sample(["salary-1", "salary-2", "salary-3"], rng.choice([0, 1, 1, 2]))
+            n, marks = rng.choice([10, 20, -10, -20, n]), "".join(f" ^{m}" for m in months)
+            two = f"\n  {EMPLOYER}  {rng.choice([10, -10])} {cur}" if rng.random() < 0.3 else ""
+            out.append(f'{day} * "Company" "pay"{marks}\n  {EMPLOYER}  {n} {cur}{two}\n  Assets:Bank')
         else:
             out.append(f'{day} * "{payee}" "own"\n  {rng.choice(SPENT)}  {n} {cur}\n  Assets:Bank')
-    return HEAD + "\n" + "\n\n".join(out) + "\n"
+    # in the main file and up to two that it includes
+    parts = [out[k::3] for k in range(3)] if rng.random() < 0.6 else [out, [], []]
+    parts = ["\n\n".join(x) + "\n" for x in parts]
+    return HEAD + 'include "a.beancount"\ninclude "b/b.beancount"\n\n' + parts[0], parts[1:]
 
 
 def under(a: str, root: str) -> bool:
@@ -101,8 +112,29 @@ def of_claims(link: str) -> bool:
     return link.startswith(("reimburse", "float-"))
 
 
+def pay(entries):
+    """What is open with the employer, by month and currency."""
+    open_ = {}
+    for t in entries:
+        if not isinstance(t, data.Transaction):
+            continue
+        months, closed = sorted(x for x in t.links if x.startswith("salary-")), set()
+        for p in t.postings:
+            if not under(p.account, EMPLOYER):
+                continue
+            n, c = p.units
+            month = months[0] if months else ""
+            if len(months) > 1:
+                exact = [m for m in months if m not in closed and (m, c) in open_ and open_[m, c] == -n]
+                if exact:
+                    month = exact[0]
+                    closed.add(month)
+            open_[month, c] = open_.get((month, c), D()) + n
+    return {k: n for k, n in open_.items() if n}
+
+
 def reading(entries, today):
-    """(waiting, older, batches) and what each person owes."""
+    """(waiting, older, batches), what each person owes, and the employer."""
     waiting, older, batches = [], defaultdict(D), defaultdict(lambda: [D(), D()])
     names = {e.account: e.meta.get("name") for e in entries if isinstance(e, data.Open)}
     net = defaultdict(lambda: defaultdict(D))
@@ -131,7 +163,7 @@ def reading(entries, today):
             elif under(p.account, LOANS):
                 net[names[p.account] or p.account.split(":")[-1]][c] += n
     return (sorted(waiting), {c: n for c, n in older.items() if n}, {k: tuple(v) for k, v in batches.items()},
-            {w: {c: n for c, n in m.items() if n} for w, m in net.items()})
+            {w: {c: n for c, n in m.items() if n} for w, m in net.items()}, pay(entries))
 
 
 class Rava:
@@ -170,10 +202,15 @@ def shown(rava: Rava):
         assert D(o) == D(a) - D(r)
         batches[link, c] = (D(a), D(r))
     net = {}
-    for name, summary in re.findall(r'data-person="([^"]*)">\s*<summary>(.*?)</summary>', rava.get("/people/"), re.S):
+    people = rava.get("/people/")
+    owing = {}
+    for month, row in re.findall(r'<tr data-month="([^"]*)">(.*?)</tr>', people, re.S):
+        (n, c), = re.findall(N, row)
+        owing[month, c] = D(n) if "Owes you" in row else -D(n)
+    for name, summary in re.findall(r'data-person="([^"]*)">\s*<summary>(.*?)</summary>', people, re.S):
         owes, _, owed = summary.partition('class="owed"')
         net[html.unescape(name)] = {c: D(n) for n, c in re.findall(N, owes)} | {c: -D(n) for n, c in re.findall(N, owed)}
-    return (sorted((d, D(n), c) for _, _, n, c, d in boxes), older, batches, net), boxes
+    return (sorted((d, D(n), c) for _, _, n, c, d in boxes), older, batches, net, owing), boxes
 
 
 def bare(e, *, marks=True):
@@ -190,9 +227,13 @@ def case(job):
     rng, today, seen = random.Random(f"{seed}-{i}"), datetime.date.today(), defaultdict(int)
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp).resolve() / "main.beancount"
-        text = make(rng, today)
+        text, others = make(rng, today)
+        files = [f, f.with_name("a.beancount"), f.parent / "b" / "b.beancount"]
+        files[2].parent.mkdir()
         ending = rng.choice(["\n", "\n", "\r\n"])
-        f.write_bytes(text.replace("\n", ending).encode())
+        for path, t in zip(files, [text, *others]):
+            path.write_bytes(t.replace("\n", ending).encode())
+        whole = lambda: b"\0".join(path.read_bytes() for path in files)
         rava = Rava(adzuki, f)
         did = "loaded"
         try:
@@ -207,9 +248,9 @@ def case(job):
 
             entries, boxes, state = check()
             for step in range(8):
-                before = f.read_bytes()
+                before = whole()
                 do = rng.choice(["claim", "claim", "pay", "pay", "fields", "remove", "loan", "loan", "stale", "batch", "batch"])
-                _, _, batches, net = state
+                _, _, batches, net, _ = state
                 chosen = rng.sample(boxes, min(len(boxes), rng.randrange(1, 4)))
                 chosen = [b for b in chosen if b[3] == chosen[0][3]]
                 named = [{"id": b[0], "was": b[1]} for b in chosen]
@@ -224,8 +265,9 @@ def case(job):
                     if do == "stale":
                         named[-1]["was"] = "0" * 16
                         did = f"stale {named}"
+                        seen["stale, after some"] += len(named) > 1
                         code, r = rava.post("/edit/claim", {"do": "claim", "link": link, "entries": named})
-                        assert code == 409 and f.read_bytes() == before, (code, r)
+                        assert code == 409 and whole() == before, (code, r)
                         seen["stale"] += 1
                         continue
                     did = f"claim {link} {chosen}"
@@ -236,7 +278,7 @@ def case(job):
                     changed = [e for e in after if bare(e) not in old]
                     assert all(link in e.links and "reimbursed" in e.tags for e in changed)
                     assert len(changed) == len({b[0] for b in chosen}), len(changed)
-                    a, b = before.split(b"\n"), f.read_bytes().split(b"\n")
+                    a, b = before.split(b"\n"), whole().split(b"\n")
                     assert len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == len(changed)
                 elif do == "pay":
                     owed = [(k, a - r) for k, (a, r) in batches.items() if a > r]
@@ -250,7 +292,7 @@ def case(job):
                     body = {"do": "pay", "link": link, "currency": cur, "owed": exact, "got": str(got), "keep": keep,
                             "date": str(today), "payee": 'The "Co"', "account": "Assets:Bank"}
                     code, r = rava.post("/edit/claim", body | {"owed": exact + "1"})
-                    assert code == 400 and f.read_bytes() == before
+                    assert code == 400 and whole() == before
                     code, r = rava.post("/edit/claim", body)
                     assert code == 200, (code, r)
                     after, _, _ = loader.load_file(str(f))
@@ -278,7 +320,7 @@ def case(job):
                     changed = [e for e in after if bare(e) not in old]
                     assert sorted(bare(e, marks=False) for e in fresh) == sorted(bare(e, marks=False) for e in after)
                     if code == 400:
-                        assert f.read_bytes() == before
+                        assert whole() == before
                         continue
                     assert code == 200 and len(changed) == 1, (code, r)
                     if do == "remove":
@@ -294,13 +336,13 @@ def case(job):
                     mark = rng.choice(["#many", "^salary-1", "^reimburse-1", "#reimbursement"])
                     body = {"do": what, "from": old_account, "to": new if what == "account" else mark, "entries": named}
                     did = f"batch {body}"
-                    code, r = rava.post("/edit/batch", body | {"entries": [*named, named[0] | {"id": "1"}]})
-                    assert code in (404, 409) and f.read_bytes() == before, (code, r)
+                    code, r = rava.post("/edit/batch", body | {"entries": [*named, named[0] | {"id": "999999"}]})
+                    assert code in (404, 409) and whole() == before, (code, r)
                     code, r = rava.post("/edit/batch", body)
                     after, errors, _ = loader.load_file(str(f))
                     changed = [e for e in after if bare(e) not in old]
                     if code == 400:
-                        assert f.read_bytes() == before
+                        assert whole() == before
                         continue
                     assert code == 200 and 0 < len(changed) <= r["changed"] <= len(named), (code, r, len(changed))
                     for e in changed:
@@ -313,7 +355,7 @@ def case(job):
                     else:
                         moved = lambda e: bare(e).replace(repr(old_account), repr(new)) if bare(e) not in {bare(x) for x in after} else bare(e)
                         assert sorted(map(moved, fresh)) == sorted(map(bare, after))
-                    a, b = before.split(b"\n"), f.read_bytes().split(b"\n")
+                    a, b = before.split(b"\n"), whole().split(b"\n")
                     assert len(a) == len(b)
                 else:
                     deal, who = rng.choice(["lend", "collect", "borrow", "repay"]), rng.choice([*PEOPLE, "李四", "赵六"])
@@ -330,7 +372,7 @@ def case(job):
                                                      "date": str(today), "key": "Bo"})
                     assert other[0] == 400, "another's account"
                     if full and len(way) != 1:
-                        assert code == 400 and f.read_bytes() == before, (code, r)
+                        assert code == 400 and whole() == before, (code, r)
                         continue
                     assert code == 200, (code, r)
                     if full:
@@ -343,11 +385,11 @@ def case(job):
                     if full:
                         seen["in full"] += 1
                 if ending == "\r\n":
-                    assert f.read_bytes().count(b"\n") == f.read_bytes().count(b"\r\n"), "line endings"
+                    assert whole().count(b"\n") == whole().count(b"\r\n"), "line endings"
                 seen[do] += 1
                 entries, boxes, state = check()
         except AssertionError as e:
-            return f"case {i}, {did}: {e}\n--- ledger\n{f.read_text()}", seen
+            return f"case {i}, {did}: {e}\n--- ledger\n{whole().decode()}", seen
         finally:
             rava.close()
     return None, seen

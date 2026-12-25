@@ -202,8 +202,14 @@ pub struct Line {
     pub voucher: Option<String>,
 }
 
-/// What is under a claim's link: each entry once a currency, the advances and the money that came back.
-pub fn sheet(entries: &[Arc<Directive>], accounts: &[String], link: &str) -> Vec<Line> {
+/// What is under a claim's link: each entry once a currency, the advances and the money that came back. `income` and
+/// `expenses` are the ledger's names of those roots.
+pub fn sheet(
+    entries: &[Arc<Directive>],
+    accounts: &[String],
+    [income, expenses]: [&str; 2],
+    link: &str,
+) -> Vec<Line> {
     let mut usual: BTreeMap<&str, &str> = BTreeMap::new();
     let mut out: Vec<Line> = Vec::new();
     for (entry, d) in entries.iter().enumerate() {
@@ -217,7 +223,7 @@ pub fn sheet(entries: &[Arc<Directive>], accounts: &[String], link: &str) -> Vec
         else {
             continue;
         };
-        let spent = postings.iter().find(|p| p.account.starts_with("Expenses:"));
+        let spent = postings.iter().find(|p| under(&p.account, expenses));
         if let (Some(payee), Some(p)) = (payee, spent) {
             usual.insert(payee, &p.account);
         }
@@ -247,7 +253,7 @@ pub fn sheet(entries: &[Arc<Directive>], accounts: &[String], link: &str) -> Vec
             let other = postings.iter().find(|q| {
                 let m = units(q).map(|(m, _)| m);
                 !on(q, accounts)
-                    && !q.account.starts_with("Income:")
+                    && !under(&q.account, income)
                     && m.is_some_and(|m| m.is_sign_negative() != n.is_sign_negative())
             });
             out.push(Line {

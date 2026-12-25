@@ -49,6 +49,7 @@ Each has its own Done-when; together they are M5's.
 | Import | M5d, done | `adzuki-import` |
 | (none in Fava) Planning | M7a, done (docs/planning.md) | `adzuki-plan` |
 | (none in Fava) Documents: search, the entry each belongs to | M7c, done (docs/planning.md) | `adzuki-papers` |
+| (none in Fava) Sync, claims, people, many entries at once, quick entry | M10, done (docs/daily.md) | `adzuki-history`, `adzuki-dues`, `adzuki-edit` |
 | (none in Fava) History, backup | M7b, done (docs/planning.md) | `adzuki-history` |
 | Help | Rava's own, once there is something to explain | |
 | Hierarchy charts (treemap, sunburst), stacked bars by account, budgets in the bars, charts of query results and prices | M5b, done | Trees, interval totals, budgets |
