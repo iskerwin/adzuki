@@ -15,7 +15,7 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 | Safety | 127.0.0.1 only; a request naming another host is refused, so another site's name can't be pointed at it; a strict content policy (nothing inline, nothing from elsewhere). Writes will also need a same-origin request with a token. Documents: only those the ledger names |
 | Incomplete ledgers | A ledger with an unread file shows which, and no numbers (deviation 21) |
 | Interface | Its URLs and HTML are Rava's own and may change; the versioned HTTP API is M8's |
-| Words | English and Chinese, from `--lang`, the ledger's `language` option or the browser's language |
+| Words | English and Chinese: the one chosen on the options page, or else from `--lang`, the ledger's `language` option or the browser's language. The choice is kept by the browser (a cookie, for every ledger and port; in the browser version its database) and never in the ledger; in the desktop app the menu follows it |
 
 ## Layout
 

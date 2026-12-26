@@ -40,7 +40,7 @@ final class Engine {
     private func launch(port: Int, done: @escaping (Result<URL, Failure>) -> Void) {
         let p = Process(), out = Pipe(), err = Pipe(), hold = Pipe()
         p.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/adzuki")
-        p.arguments = ["serve", ledger.path, "--port", String(port), "--with-parent", "--lang", chinese ? "zh" : "en"]
+        p.arguments = ["serve", ledger.path, "--port", String(port), "--with-parent"]
         // the Finder starts apps without the shell's PATH, and pdftotext is found through it
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
@@ -104,5 +104,22 @@ private final class Lines: @unchecked Sendable {
     }
 }
 
-let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") ?? false
-func t(_ en: String, _ zh: String) -> String { chinese ? zh : en }
+/// The menu's and the panels' language: the system's, or the one chosen on the options page.
+@MainActor private(set) var chinese = Locale.preferredLanguages.first?.hasPrefix("zh") ?? false
+
+/// Takes `zh`, `en`, or `auto` for the system's, now and the next time the app starts.
+@MainActor func speak(_ language: String) {
+    let own = UserDefaults.standard, key = "AppleLanguages"
+    switch language {
+    case "zh":
+        own.set(["zh-Hans"], forKey: key)
+        chinese = true
+    case "en":
+        own.set(["en"], forKey: key)
+        chinese = false
+    default:
+        own.removeObject(forKey: key)
+        chinese = own.stringArray(forKey: key)?.first?.hasPrefix("zh") ?? false
+    }
+}
+@MainActor func t(_ en: String, _ zh: String) -> String { chinese ? zh : en }

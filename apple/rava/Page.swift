@@ -22,6 +22,7 @@ class Page: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDo
         // a web view does nothing for a page's own print()
         let printing = Printing()
         c.userContentController.add(printing, name: "print")
+        c.userContentController.add(Speaking(), name: "language")
         c.userContentController.addUserScript(
             WKUserScript(
                 source: "window.print = () => webkit.messageHandlers.print.postMessage(null)",
@@ -352,5 +353,15 @@ private class Printing: NSObject, WKScriptMessageHandler {
     weak var page: Page?
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         page?.printPage(nil)
+    }
+}
+
+/// The language chosen on the options page.
+@MainActor
+private class Speaking: NSObject, WKScriptMessageHandler {
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let language = message.body as? String else { return }
+        speak(language)
+        (NSApp.delegate as? App)?.speakMenu()
     }
 }

@@ -77,6 +77,8 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // ── the menu ──
 
+    func speakMenu() { NSApp.mainMenu = menu() }
+
     private func menu() -> NSMenu {
         let bar = NSMenu()
         func add(_ title: String, _ items: [NSMenuItem]) -> NSMenu {

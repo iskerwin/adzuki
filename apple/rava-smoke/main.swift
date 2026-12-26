@@ -264,6 +264,23 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await until("new server") { p.engine.pid != nil && p.engine.pid != old && p.engine.address != nil }
     await p.at("/documents/")
 
+    // the language: of the pages, the menu, and the next launch
+    func speaks(_ press: String, _ page: String, _ file: String) async {
+        await p.go("/options/")
+        await p.js("document.querySelector('[data-language=\(press)]').click()")
+        await until("\(page) after \(press)") {
+            (try? await p.web.callAsyncJavaScript("return document.documentElement.lang", contentWorld: .page)) as? String == page
+                && NSApp.mainMenu?.items[1].submenu?.title == file
+        }
+    }
+    await speaks("zh", "zh-CN", "文件")
+    check(defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleLanguages"] as? [String] == ["zh-Hans"], "kept")
+    await speaks("en", "en", "File")
+    await p.js("document.querySelector('[data-language=auto]').click()")
+    await until("the system's language") {
+        defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleLanguages"] == nil
+    }
+
     // a second ledger has its own; closing it ends that
     app.open(other)
     let q = app.ledgers[1]

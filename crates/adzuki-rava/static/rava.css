@@ -2568,3 +2568,8 @@ main:has(> .editor) {
 }
 
 input:is([type="checkbox"], [type="radio"]):not(.tabs *) { width: 0.875rem; height: 0.875rem; flex: none; padding: 0; accent-color: var(--accent); }
+
+/* by itself in its card */
+.tools.language {
+  margin-bottom: 0;
+}

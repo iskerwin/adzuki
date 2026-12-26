@@ -67,6 +67,51 @@ struct Ledger {
     editor: Editor,
 }
 
+/// The language a request wants its page in.
+#[derive(Clone, Copy, Default)]
+pub struct Wish<'a> {
+    /// The one chosen on the options page: before `--lang` and what the ledger says.
+    pub chosen: Option<Lang>,
+    /// Its `Accept-Language`.
+    pub accepts: &'a str,
+}
+
+impl<'a> From<&'a str> for Wish<'a> {
+    fn from(accepts: &'a str) -> Self {
+        let chosen = None;
+        Self { chosen, accepts }
+    }
+}
+
+impl<'a> Wish<'a> {
+    /// `cookies` are the request's, where a choice is kept.
+    pub fn new(cookies: &str, accepts: &'a str) -> Self {
+        let mut cookies = cookies.split(';').map(str::trim);
+        let kept = cookies.find_map(|c| c.strip_prefix("rava-language="));
+        Self::of(kept.unwrap_or(""), accepts)
+    }
+
+    /// `chosen` is `zh`, `en` or anything else for none.
+    pub fn of(chosen: &str, accepts: &'a str) -> Self {
+        let chosen = words::named(chosen);
+        Self { chosen, accepts }
+    }
+}
+
+/// Keeps the language in the browser, for every ledger; `auto` forgets it.
+fn choose(v: &serde_json::Value) -> Response {
+    let choice = match v["language"].as_str() {
+        Some("zh") => "rava-language=zh; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly",
+        Some("en") => "rava-language=en; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly",
+        Some("auto") => "rava-language=; Path=/; Max-Age=0; SameSite=Strict; HttpOnly",
+        _ => return Response::text(400, "Not a language"),
+    };
+    Response {
+        choice: Some(choice),
+        ..Response::new(200, "application/json", "{}")
+    }
+}
+
 pub struct Response {
     pub status: u16,
     pub content_type: &'static str,
@@ -77,6 +122,8 @@ pub struct Response {
     pub disposition: Option<String>,
     /// Whether a page of ours may show it in a frame.
     pub framed: bool,
+    /// The language chosen for later pages, for the browser to keep.
+    pub choice: Option<&'static str>,
 }
 
 impl Response {
@@ -88,6 +135,7 @@ impl Response {
             location: None,
             disposition: None,
             framed: false,
+            choice: None,
         }
     }
 
@@ -109,6 +157,7 @@ impl Response {
             ("Content-Security-Policy", policy),
         ];
         all.extend(self.location.as_deref().map(|l| ("Location", l)));
+        all.extend(self.choice.map(|c| ("Set-Cookie", c)));
         let disposition = self.disposition.as_deref();
         all.extend(disposition.map(|d| ("Content-Disposition", d)));
         // a line break in a value would begin a header of its own
@@ -223,7 +272,8 @@ impl Rava {
     }
 
     /// The answer to a GET of `target` (a path and its query).
-    pub fn respond(&self, target: &str, accept_language: &str) -> Response {
+    pub fn respond<'a>(&self, target: &str, wish: impl Into<Wish<'a>>) -> Response {
+        let wish = wish.into();
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         match path {
             "/static/rava.css" => {
@@ -256,10 +306,8 @@ impl Rava {
             _ => return Response::text(404, "Not found"),
         };
         // a bug in one page mustn't take the server down with it
-        std::panic::catch_unwind(AssertUnwindSafe(|| {
-            self.answer(ledger, path, query, accept_language)
-        }))
-        .unwrap_or_else(|_| Response::text(500, "Internal error"))
+        std::panic::catch_unwind(AssertUnwindSafe(|| self.answer(ledger, path, query, wish)))
+            .unwrap_or_else(|_| Response::text(500, "Internal error"))
     }
 
     /// The ledger an address is of, and the rest of it.
@@ -270,10 +318,10 @@ impl Rava {
         })
     }
 
-    fn lang_of(&self, book: &Book, accept_language: &str) -> Lang {
+    fn lang_of(&self, book: &Book, wish: Wish) -> Lang {
         let said = book.fava.language.as_deref().and_then(words::named);
-        let lang = self.lang.or(said);
-        lang.unwrap_or_else(|| words::accepted(accept_language))
+        let lang = wish.chosen.or(self.lang).or(said);
+        lang.unwrap_or_else(|| words::accepted(wish.accepts))
     }
 
     /// Goes on from an earlier run, whose pages may still be open: its token, and its last version of the first
@@ -340,6 +388,7 @@ impl Rava {
             others: Vec::new(),
             version: 0,
             token: "",
+            chosen: None,
             kept: None,
             cache: None,
         };
@@ -451,7 +500,14 @@ impl Rava {
     }
 
     /// The answer to a POST: the only requests that write, each with the server's token.
-    pub fn post(&self, target: &str, token: &str, body: &[u8], accept_language: &str) -> Response {
+    pub fn post<'a>(
+        &self,
+        target: &str,
+        token: &str,
+        body: &[u8],
+        wish: impl Into<Wish<'a>>,
+    ) -> Response {
+        let wish = wish.into();
         if token != self.token {
             return Response::text(403, "This page is of another run of Rava: load it again");
         }
@@ -465,7 +521,7 @@ impl Rava {
                 let book = Arc::clone(shelf.current());
                 (book, shelf.version(), shelf.root().to_owned())
             };
-            let lang = self.lang_of(&book, accept_language);
+            let lang = self.lang_of(&book, wish);
             let desk = Desk {
                 ledger,
                 lang,
@@ -480,6 +536,9 @@ impl Rava {
             let Ok(v) = serde_json::from_slice(body) else {
                 return Response::text(400, "Not JSON");
             };
+            if path == "/edit/language" {
+                return choose(&v);
+            }
             let done = match path {
                 "/edit/entry" => desk.change_entry(&v),
                 "/edit/delete" => desk.delete_entry(&v),
@@ -507,7 +566,7 @@ impl Rava {
         .unwrap_or_else(|_| Response::text(500, "Internal error"))
     }
 
-    fn answer(&self, ledger: &Ledger, path: &str, query: &str, accept_language: &str) -> Response {
+    fn answer(&self, ledger: &Ledger, path: &str, query: &str, wish: Wish) -> Response {
         if path == "/version" {
             return Response::text(200, &lock(&ledger.shelf).version().to_string());
         }
@@ -529,7 +588,7 @@ impl Rava {
             today: (self.today)(),
         };
         let w = |lang| words::of(lang);
-        let lang = self.lang_of(&book, accept_language);
+        let lang = self.lang_of(&book, wish);
         match path {
             history::BACKUP => return history::download(&book, (self.today)()),
             "/source" => {
@@ -560,6 +619,7 @@ impl Rava {
                 .collect(),
             version,
             token: &self.token,
+            chosen: wish.chosen,
             kept: self.kept,
             cache: self.cache.as_ref(),
         };
