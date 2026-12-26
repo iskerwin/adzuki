@@ -127,9 +127,48 @@ struct EntryPage<'a> {
     place: String,
     editor: String,
     history: String,
+    /// The form filled with the same again, and with its refund.
+    like: Option<String>,
+    refund: Option<String>,
     journal: String,
+    /// The transactions of its day and file, as they are in it: each one's id, mark, words and whether it is this one.
+    day: Vec<(u64, String, String, bool)>,
     /// Each account's balance before the entry and after it.
     context: Vec<(Text, String, String)>,
+}
+
+/// The transactions written on the day and in the file of the one at `i`; none when it is alone.
+fn same_day(book: &Book, i: usize) -> Vec<(u64, String, String, bool)> {
+    let me = &book.ledger.directives[i];
+    let all = book.ledger.directives.iter().zip(&book.ids).enumerate();
+    let mut day: Vec<_> = all
+        .filter(|(_, (d, _))| d.date == me.date && d.span.file == me.span.file)
+        .filter_map(|(j, (d, id))| {
+            let Kind::Transaction {
+                payee, narration, ..
+            } = &d.kind
+            else {
+                return None;
+            };
+            let words = [payee.as_deref().unwrap_or(""), narration];
+            let words: Vec<&str> = words.into_iter().filter(|x| !x.is_empty()).collect();
+            let row = (
+                (*id)?.0,
+                crate::edit::was(book, d),
+                words.join(" · "),
+                i == j,
+            );
+            Some((d.span.range().start, row))
+        })
+        .collect();
+    let mine = matches!(me.kind, Kind::Transaction { .. });
+    day.sort_by_key(|(at, _)| *at);
+    let rows: Vec<_> = day.into_iter().map(|(_, row)| row).collect();
+    if mine && rows.len() > 1 {
+        rows
+    } else {
+        Vec::new()
+    }
 }
 
 pub fn entry(book: &Book, id: EntryId, w: &Words, shell: Shell, ask: &Ask) -> Response {
@@ -146,6 +185,7 @@ pub fn entry(book: &Book, id: EntryId, w: &Words, shell: Shell, ask: &Ask) -> Re
     } else {
         Vec::new()
     };
+    let day = same_day(book, i);
     let shown = plain(&text);
     html(
         200,
@@ -159,7 +199,12 @@ pub fn entry(book: &Book, id: EntryId, w: &Words, shell: Shell, ask: &Ask) -> Re
             place: format!("{}:{}", short(book, file), d.meta.line),
             editor: editor_href(book, ask, file, d.meta.line),
             journal: ask.link("/journal/", &[]),
+            like: matches!(d.kind, Kind::Transaction { .. })
+                .then(|| ask.link("/add/", &[("like", &id.0.to_string())])),
+            refund: crate::again::draft(book, id, true, w)
+                .map(|_| ask.link("/add/", &[("refund", &id.0.to_string())])),
             history: ask.link("/history/", &[("entry", &id.0.to_string())]),
+            day,
             context: context
                 .into_iter()
                 .map(|c| {

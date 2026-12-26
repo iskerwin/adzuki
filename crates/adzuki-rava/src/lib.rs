@@ -2,6 +2,7 @@
 //! socket, so tests read the pages without one; [`serve`] puts it on a loopback port.
 
 mod account;
+mod again;
 pub mod api;
 mod book;
 mod dues;
@@ -67,6 +68,8 @@ struct Ledger {
     base: String,
     shelf: Mutex<Shelf>,
     editor: Editor,
+    /// What the pages wrote, the latest last, to be taken back.
+    written: Mutex<Vec<edit::Written>>,
 }
 
 /// The language a request wants its page in.
@@ -254,6 +257,7 @@ impl Rava {
                 name,
                 shelf: Mutex::new(Shelf::new(path)),
                 editor: Editor::default(),
+                written: Mutex::default(),
             });
         }
         Self {
@@ -562,6 +566,8 @@ impl Rava {
                 "/edit/batch" => desk.batch(&v),
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
+                "/edit/order" => desk.order(&v),
+                "/edit/undo" => desk.undo(),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }
@@ -608,6 +614,12 @@ impl Rava {
             "/last" => {
                 let last = desk(lang).last_of(&url::get(query, "payee"));
                 return edit::reply(Ok(last), w(lang));
+            }
+            "/like" => {
+                let id = url::get(query, "id").parse().ok().map(EntryId);
+                let refund = url::get(query, "refund") == "1";
+                let draft = id.and_then(|id| again::draft(&book, id, refund, w(lang)));
+                return edit::reply(draft.ok_or(edit::No::NotThere), w(lang));
             }
             "/was" => {
                 let id = url::get(query, "id").parse().ok().map(EntryId);

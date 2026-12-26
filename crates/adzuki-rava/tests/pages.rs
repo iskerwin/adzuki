@@ -700,7 +700,9 @@ fn entry_of(r: &Rava, text: &str) -> (String, String) {
     for id in ids {
         let (status, page) = get(r, &format!("/entry/{id}/"));
         assert_eq!(status, 200);
-        if page.split("<textarea").nth(1).unwrap().contains(text) {
+        let written = page.split("<textarea").nth(1).unwrap();
+        let written = written.split("</textarea>").next().unwrap();
+        if written.contains(text) {
             let was = page
                 .split("data-was=\"")
                 .nth(1)
@@ -1529,4 +1531,132 @@ fn many_currencies_leave_room_for_the_names() {
     };
     assert_eq!(cells(2), 3, "two side by side");
     assert_eq!(cells(3), 2, "three one under another");
+}
+
+const BOUGHT: &str = "2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n2021-01-01 open Assets:Shares\n\n\
+2021-01-05 * \"Corner Shop\" \"Lunch\" #trip ^sub-1 ; with Ann\n  document: \"a.pdf\"\n  Expenses:Food  12.50 USD @ 0.90 EUR\n  Assets:Bank\n\n\
+; between\n2021-01-05 * \"Second\"\n  Expenses:Food  1+2 EUR\n  Assets:Bank\n\n\
+2021-01-05 * \"Third\"\n  Assets:Shares  1 HOOL {5 EUR}\n  Assets:Bank";
+
+#[test]
+fn an_entry_is_copied_as_it_is_written() {
+    let l = Ledger::new("copy", BOUGHT);
+    let r = l.rava();
+    let like = |text: &str, more: &str| {
+        let (status, v) = get(&r, &format!("/like?id={}{more}", entry_of(&r, text).0));
+        (
+            status,
+            serde_json::from_str::<serde_json::Value>(&v).unwrap(),
+        )
+    };
+    let (_, v) = like("Lunch", "");
+    assert_eq!(v["marks"], "#trip");
+    assert_eq!(
+        v["postings"][0],
+        json!({"account": "Expenses:Food", "amount": "12.50 USD @ 0.90 EUR"})
+    );
+    assert_eq!(
+        v["postings"][1],
+        json!({"account": "Assets:Bank", "amount": ""})
+    );
+    assert!(v["refund"].is_null());
+    assert_eq!(
+        like("Third", "").1["postings"][0]["amount"],
+        "1 HOOL {5 EUR}"
+    );
+    // not spent on anything, or not a number to turn
+    assert_eq!(like("Third", "&refund=1").0, 404);
+    assert_eq!(like("Second", "&refund=1").0, 404);
+}
+
+#[test]
+fn a_refund_and_what_it_refunds_are_linked_and_undone_together() {
+    let l = Ledger::new("refund", BOUGHT);
+    let r = l.rava();
+    let (id, _) = entry_of(&r, "Lunch");
+    let (_, v) = get(&r, &format!("/like?id={id}&refund=1"));
+    let mut v: serde_json::Value = serde_json::from_str(&v).unwrap();
+    assert_eq!(v["marks"], "#trip #refund ^refund-corner-shop-20210105");
+    assert_eq!(v["narration"], "Lunch (refund)");
+    assert_eq!(v["postings"][0]["amount"], "-12.50 USD @ 0.90 EUR");
+    v["kind"] = "transaction".into();
+    v["date"] = "2021-01-06".into();
+    let (status, done) = post(&r, "/edit/add", &v);
+    assert_eq!(status, 200, "{done}");
+    let now = l.read("main.bean");
+    assert!(
+        now.contains("#trip ^sub-1 ^refund-corner-shop-20210105 ; with Ann\n"),
+        "{now}"
+    );
+    assert!(now.contains("2021-01-06 * \"Corner Shop\" \"Lunch (refund)\" #trip #refund ^refund-corner-shop-20210105\n"), "{now}");
+    // deleted, the other is linked to nothing
+    let (id, was) = entry_of(&r, "(refund)");
+    assert_eq!(
+        post(&r, "/edit/delete", &json!({"id": id, "was": was})).0,
+        200
+    );
+    assert!(!l.read("main.bean").contains("refund"));
+    assert_eq!(post(&r, "/edit/undo", &json!({})).0, 200);
+    assert_eq!(l.read("main.bean"), now);
+    assert_eq!(post(&r, "/edit/undo", &json!({})).0, 200);
+    assert_eq!(l.read("main.bean"), BOUGHT);
+    assert_eq!(post(&r, "/edit/undo", &json!({})).0, 400);
+    // without its link, what is refunded is left as it is
+    let (id, was) = entry_of(&r, "Lunch");
+    let of = json!({"id": id, "was": was, "link": v["refund"]["link"]});
+    let v = json!({"kind": "transaction", "date": "2021-01-06", "payee": "Corner Shop", "marks": "#refund",
+        "postings": v["postings"], "refund": of});
+    assert_eq!(post(&r, "/edit/add", &v).0, 200);
+    assert!(l.read("main.bean").contains("^sub-1 ; with Ann\n"));
+    // written by something else meanwhile: not undone
+    std::fs::write(l.0.join("main.bean"), format!("{BOUGHT}\n; more\n")).unwrap();
+    assert_eq!(post(&r, "/edit/undo", &json!({})).0, 409);
+    assert!(l.read("main.bean").ends_with("; more\n"));
+}
+
+#[test]
+fn a_days_entries_change_places() {
+    let l = Ledger::new("order", BOUGHT);
+    let r = l.rava();
+    let e = |text| {
+        let (id, was) = entry_of(&r, text);
+        json!({"id": id, "was": was})
+    };
+    let new = json!({"entries": [e("Third"), e("Lunch"), e("Second")]});
+    assert_eq!(post(&r, "/edit/order", &new).0, 200);
+    let now = l.read("main.bean");
+    let at = |t: &str| now.find(t).unwrap();
+    let order = [at("Third"), at("; between"), at("Lunch"), at("Second")];
+    assert!(order.is_sorted(), "{now}");
+    assert!(
+        now.ends_with("Expenses:Food  1+2 EUR\n  Assets:Bank"),
+        "{now}"
+    );
+    assert_eq!(now.len(), BOUGHT.len());
+    assert_eq!(post(&r, "/edit/order", &new).0, 404);
+    let twice = json!({"entries": [e("Third"), e("Third")]});
+    assert_eq!(post(&r, "/edit/order", &twice).0, 404);
+    post(&r, "/edit/undo", &json!({}));
+    assert_eq!(l.read("main.bean"), BOUGHT);
+}
+
+#[test]
+fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
+    let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
+        2021-01-05 * \"=1+1\" \"Taxi, late\" ^reimburse-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\
+        2021-01-06 * \"Taxi\" \"Back\" #refund ^reimburse-1\n  Assets:Owed  -2.50 EUR\n  Assets:Bank\n";
+    let l = Ledger::new("claim-csv", ledger);
+    let (status, csv) = get(&l.rava(), "/claims/?link=reimburse-1&csv=1");
+    assert_eq!(status, 200, "{csv}");
+    let mut lines = csv.lines();
+    assert_eq!(
+        lines.next(),
+        Some("\u{feff}Date,Payee,Narration,Paid with,Category,Voucher,Amount,Currency")
+    );
+    assert_eq!(
+        lines.next(),
+        Some("2021-01-05,'=1+1,\"Taxi, late\",Bank,,,12.50,EUR")
+    );
+    assert_eq!(lines.next(), Some("2021-01-06,Taxi,Back,Bank,,,-2.50,EUR"));
+    assert_eq!(lines.next(), None);
 }

@@ -10,6 +10,7 @@ use adzuki_dues::claims::{self as claim, Claims, Payment};
 use adzuki_dues::people::{Accounts, Deal, Lacks, Loan, employer, people as everyone};
 use adzuki_edit::intent;
 use adzuki_edit::marks;
+use adzuki_query::render::csv_row;
 use adzuki_syntax::parse_date;
 use askama::Template;
 use serde_json::{Value, json};
@@ -108,6 +109,7 @@ struct Sheet {
     totals: Vec<Amount>,
     back: Vec<SheetRow>,
     all: String,
+    csv: String,
 }
 
 #[derive(Template)]
@@ -137,6 +139,7 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
         totals: Vec::new(),
         back: Vec::new(),
         all: ask.link("/claims/", &[]),
+        csv: ask.link("/claims/", &[("link", link), ("csv", "1")]),
     };
     let mut totals = Sums::new();
     let [.., income, expenses] = book.ledger.options.root_names();
@@ -169,6 +172,46 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
         });
     }
     out.totals = amounts(rows, &totals);
+    out
+}
+
+/// What is claimed as a table for Excel, which takes a file for UTF-8 by its mark. A text it would run as a formula
+/// gets a quote before it.
+fn as_csv(s: &Sheet, w: &Words) -> String {
+    let text = |t: &str| {
+        let runs = t.starts_with(['=', '+', '-', '@', '\t', '\r']);
+        if runs { format!("'{t}") } else { t.to_owned() }
+    };
+    let mut out = "\u{feff}".to_owned();
+    let head = [
+        w.date,
+        w.payee,
+        w.narration,
+        w.paid_with,
+        w.category,
+        w.voucher,
+        w.amount,
+        w.currency,
+    ];
+    csv_row(head.into_iter().map(str::to_owned), &mut out);
+    for l in &s.lines {
+        let category = if l.category.is_empty() {
+            &l.usual
+        } else {
+            &l.category
+        };
+        let cells = [
+            l.row.date.to_string(),
+            text(&l.row.payee),
+            text(&l.row.narration),
+            text(&l.other),
+            text(category),
+            text(&l.voucher),
+            l.a.exact.to_string(),
+            l.a.currency.clone(),
+        ];
+        csv_row(cells.into_iter(), &mut out);
+    }
     out
 }
 
@@ -237,6 +280,12 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
         let s = sheet(book, ask, &rows, &accounts, &link);
         if s.lines.is_empty() && s.back.is_empty() {
             return Response::text(404, w.no_such_claim);
+        }
+        if url::get(query, "csv") == "1" {
+            let name = link.replace('/', "-");
+            let csv = as_csv(&s, w);
+            return Response::new(200, "text/csv; charset=utf-8", csv)
+                .named(&format!("{name}.csv"));
         }
         page.sheet = Some(s);
         return html(200, &page);

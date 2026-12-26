@@ -153,7 +153,8 @@ nav a[href*="/events/"] b {
 .dot-bad { background: var(--bad); }
 .dot-open { background: var(--c4); }
 
-.changed {
+.changed,
+.undo {
   position: fixed;
   z-index: 9;
   inset-inline-end: 1.25rem;
@@ -1528,6 +1529,8 @@ main a:hover {
   header,
   .bar,
   form,
+  .undo,
+  .changed,
   .files,
   th button,
   .every,
@@ -2409,6 +2412,7 @@ main:has(> .editor) {
 .claims .older { margin: 0.75rem 0 0; color: var(--second); }
 .claims .sheet .tools { justify-content: space-between; align-items: center; }
 .claims .sheet .tools a { color: var(--accent); }
+.claims .sheet .tools .csv { margin-inline-start: auto; }
 .claims .sheet h2 { margin: 1rem 0 0.25rem; }
 .claims .sheet .plans input { width: 100%; min-width: 6rem; border-color: transparent; background: none; }
 .claims .sheet .plans tr:hover input,
@@ -2572,4 +2576,32 @@ input:is([type="checkbox"], [type="radio"]):not(.tabs *) { width: 0.875rem; heig
 /* by itself in its card */
 .tools.language {
   margin-bottom: 0;
+}
+
+/* what was just written, to be taken back; above what says the ledger changed */
+.undo {
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+}
+.changed ~ .undo,
+body:has(.changed) .undo {
+  bottom: calc(4.25rem + env(safe-area-inset-bottom));
+}
+.day-order ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-order li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.25rem;
+}
+.day-order li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.day-order li[aria-current] span {
+  font-weight: 600;
 }

@@ -10,7 +10,7 @@
 {%- endif %}
 {%- if let Some(s) = sheet %}
 <section class="card whole sheet" data-link="{{ s.link }}">
-<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><button type="button" data-print>{{ w.print }}</button></div>
+<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><a class="csv" href="{{ s.csv }}">CSV</a><button type="button" data-print>{{ w.print }}</button></div>
 <h2>{{ s.link }}</h2>
 {%- if !s.payer.is_empty() %}<p>{{ w.payer }} {{ s.payer }}</p>{% endif %}
 <div class="scroll">
