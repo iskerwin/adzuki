@@ -79,7 +79,8 @@ fn new_link(book: &Book, d: &Directive, payee: &str) -> String {
 }
 
 /// What the form is filled with for the transaction `id` once more, or for its refund. Amounts are as written, costs
-/// and prices with them. Links say which entries belong together and metadata is this one's own: neither is taken over.
+/// and prices with them. Links say which entries belong together, some tags how a claim stands, and metadata is this one's own: none is
+/// taken over.
 pub fn draft(book: &Book, id: EntryId, refund: bool, w: &Words) -> Option<Value> {
     let (i, file, span, text) = entry_source(book, id)?;
     let d = &book.ledger.directives[i];
@@ -102,7 +103,10 @@ pub fn draft(book: &Book, id: EntryId, refund: bool, w: &Words) -> Option<Value>
         postings.push(json!({"account": account, "amount": amount}));
     }
     let mut on = marks::marks(src, span);
-    on.retain(|m| m.starts_with('#'));
+    on.retain(|m| {
+        m.starts_with('#')
+            && (refund || !["#reimbursed", "#reimbursement", "#refund"].contains(&m.as_str()))
+    });
     let payee = payee.as_deref().unwrap_or("");
     let mut narration = narration.clone();
     let mut of = Value::Null;

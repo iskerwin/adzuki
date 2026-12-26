@@ -48,13 +48,13 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 ## One entry again
 
 - **Copy as new** (an entry's page) fills the form with the transaction as it is written, costs and prices with it,
-  dated today. Its links and metadata stay behind: they say what it belongs with.
+  dated today. Its links, metadata and the tags of claims and refunds stay behind: they say what it belongs with.
 - **Refund**, for what was spent or advanced, fills the form with the amounts the other way round, `#refund` and
   `^refund-PAYEE-DATE`. Saving puts the link on what is refunded too, in the same write; an advance's refund stays on
   its claim. When either is deleted the other loses the link, unless more entries have it.
-- **Undo** (a button after a change, or ⌘Z) takes back the last change to entries, up to 50 one after another, while
-  the files are as it left them. It is kept until the server stops, and in a browser until the service worker does. A
-  document put in or moved isn't taken back.
+- **Undo** (a button after a change, or ⌘Z) takes back the last change to entries, once, while nothing came after it
+  and the files are as it left them. It is kept until the server stops, and in a browser until the service worker does.
+  A document put in or moved isn't taken back.
 - **Same day** (an entry's page) puts a day's transactions of one file in another order. They change places; comments
   and other directives between them stay.
 - **CSV** on a claim's sheet: a row for each advance and refund, for Excel. A text it would run as a formula gets `'`

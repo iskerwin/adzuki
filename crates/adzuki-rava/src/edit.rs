@@ -40,9 +40,6 @@ pub type Done = Result<Value, No>;
 /// One change to the ledger's files: each with its text before and after.
 pub type Written = Vec<(String, String, String)>;
 
-/// How many changes can be taken back, one after another.
-const KEPT: usize = 50;
-
 pub fn reply(done: Done, w: &Words) -> Response {
     let (status, v) = match done {
         Ok(v) => (200, v),
@@ -246,21 +243,22 @@ impl Desk<'_> {
             WriteError::Io(e) => No::Wrong(e),
         })?;
         if !written.is_empty() {
-            let mut all = lock(&self.ledger.written);
-            if all.len() == KEPT {
-                all.remove(0);
-            }
-            all.push(written);
+            *lock(&self.ledger.written) = Some(written);
         }
         Ok(json!({"version": self.version()}))
     }
 
-    /// The last change taken back, unless a file it wrote isn't as it left it.
-    pub fn undo(&self) -> Done {
-        let Some(last) = lock(&self.ledger.written).pop() else {
+    /// The last change taken back. `version` is the ledger's with that change: when anything came after it, or a file
+    /// it wrote isn't as it left it, nothing is.
+    pub fn undo(&self, v: &Value) -> Done {
+        let book = self.book();
+        let Some(last) = lock(&self.ledger.written).clone() else {
             return Err(No::Wrong(self.w().nothing_to_undo.to_owned()));
         };
-        let book = self.book();
+        if text(v, "version") != self.version() {
+            let file = last.first().map_or(String::new(), |f| short(&book, &f.0));
+            return Err(No::Changed(file));
+        }
         let writes = last.into_iter().map(|(path, old, now)| Write {
             path,
             was: Some(now),
@@ -271,6 +269,7 @@ impl Desk<'_> {
             WriteError::Changed(p) => No::Changed(short(&book, &p)),
             WriteError::Io(e) => No::Wrong(e),
         })?;
+        *lock(&self.ledger.written) = None;
         Ok(json!({"version": self.version()}))
     }
 

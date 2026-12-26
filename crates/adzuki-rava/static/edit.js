@@ -52,7 +52,7 @@ function offer(now, text) {
   document.body.append(b);
 }
 const undo = once(async () => {
-  const r = await send("/edit/undo", {});
+  const r = await send("/edit/undo", { version });
   offer(null, r.status === 200 ? W_UNDONE : r.error);
   if (r.status === 200 && !unsaved()) {
     sessionStorage.setItem(`${UNDO}-done`, "1");

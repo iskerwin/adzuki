@@ -68,8 +68,8 @@ struct Ledger {
     base: String,
     shelf: Mutex<Shelf>,
     editor: Editor,
-    /// What the pages wrote, the latest last, to be taken back.
-    written: Mutex<Vec<edit::Written>>,
+    /// The last change written, to be taken back.
+    written: Mutex<Option<edit::Written>>,
 }
 
 /// The language a request wants its page in.
@@ -346,7 +346,7 @@ impl Rava {
     pub fn after(self, before: &Self) -> Self {
         if self.token == before.token {
             for (l, old) in self.ledgers.iter().zip(&before.ledgers) {
-                *lock(&l.written) = std::mem::take(&mut *lock(&old.written));
+                *lock(&l.written) = lock(&old.written).take();
             }
         }
         self
@@ -577,7 +577,7 @@ impl Rava {
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
                 "/edit/order" => desk.order(&v),
-                "/edit/undo" => desk.undo(),
+                "/edit/undo" => desk.undo(&v),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }
