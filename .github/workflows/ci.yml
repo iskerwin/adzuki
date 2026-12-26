@@ -18,8 +18,38 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # PDF statements are read through poppler's pdftotext
+      - run: sudo apt-get install -y poppler-utils
       - run: cargo test --workspace
       - run: cargo build -p adzuki-engine --no-default-features
+
+  editors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - run: cargo build --release -p adzuki-cli
+      - name: Neovim starts the server and shows its diagnostic
+        run: |
+          curl -fsSL https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-linux-x86_64.tar.gz | tar xz -C "$RUNNER_TEMP"
+          ADZUKI="$PWD/target/release/adzuki" "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --headless -u NONE -l editors/neovim/test/smoke.lua
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: VS Code starts the server and shows its diagnostic
+        working-directory: editors/vscode
+        run: |
+          npm ci --no-audit --no-fund
+          ADZUKI="$GITHUB_WORKSPACE/target/release/adzuki" xvfb-run -a npm test
+      # Zed loads an extension only from its UI, so no smoke test starts it: what it would load is checked instead
+      - name: Zed's extension builds as Zed builds it, and pins the grammar tested here
+        run: |
+          cargo build --release --target wasm32-wasip2 --manifest-path editors/zed/Cargo.toml
+          rev=$(sed -n 's/^rev = "\(.*\)"/\1/p' editors/zed/extension.toml)
+          git fetch --depth 1 origin "$rev"
+          git diff --exit-code "$rev" HEAD -- editors/tree-sitter-beancount/grammar.js editors/tree-sitter-beancount/src
 
   oracle:
     runs-on: ubuntu-latest
@@ -37,18 +67,94 @@ jobs:
         run: |
           uv run --no-project scripts/gen-parser-tables.py --check "$(scripts/fetch-corpus.sh)"
           git diff --exit-code crates/adzuki-syntax/src/parser/tables.rs
+      - name: The tree-sitter grammar's generated parser is current
+        working-directory: editors/tree-sitter-beancount
+        run: |
+          npx -y tree-sitter-cli@0.27.2 generate
+          git diff --exit-code src
+      - name: The foundation's interfaces change only with a new version
+        working-directory: .
+        run: |
+          git fetch --depth 1 origin main
+          uv run --no-project scripts/check-interfaces.py --base FETCH_HEAD
       - name: Parse-stage dumps match Python Beancount
         run: |
           corpus=$(../scripts/fetch-corpus.sh)
           cargo build --release -p adzuki-cli
           uv run extract_corpus.py "$corpus" "$RUNNER_TEMP/corpus"
           uv run diff_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
-          uv run fuzz_parse.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz"
+          uv run fuzz_parse.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz" --save "$RUNNER_TEMP/parse-cases"
           uv run diff_corpus.py ../target/release/adzuki --stage book "$corpus/examples" "$RUNNER_TEMP/corpus"
           uv run fuzz_book.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-book"
           uv run diff_corpus.py ../target/release/adzuki --stage full "$corpus/examples" "$RUNNER_TEMP/corpus"
-          uv run fuzz_full.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-full"
-          uv run fuzz_plugins.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-plugins"
+          uv run fuzz_full.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-full" --save "$RUNNER_TEMP/full-cases"
+          uv run fuzz_plugins.py ../target/release/adzuki --cases 500 --seed 1 --keep "$RUNNER_TEMP/fuzz-plugins" --save "$RUNNER_TEMP/plugin-cases"
+          uv run report_diff.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/full-cases" "$RUNNER_TEMP/plugin-cases" ledgers
+          # Rava's pages show Fava's numbers for random filters
+          uv run rava_diff.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/full-cases" "$RUNNER_TEMP/plugin-cases" ledgers
+          uv run lsp_diff.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/full-cases" "$RUNNER_TEMP/plugin-cases" ledgers ../crates/adzuki-lsp/tests/codes
+          uv run lsp_bench.py ../target/release/adzuki
+          # adzuki price equals bean-price against a local mock of Yahoo
+          uv run price_diff.py ../target/release/adzuki ledgers/prices
+          # adzuki import equals beangulp's extract on generated fictional statements
+          uv run import_diff.py ../target/release/adzuki 1000
+          # and on generated fictional OFX statements, what ofxtools reads from them
+          uv run ofx_diff.py ../target/release/adzuki 1000
+          # and on generated camt.053 statements, the entries their rules describe, read with Python's XML parser
+          uv run camt_diff.py ../target/release/adzuki 1000
+          # adzuki plan's days, forecasts and goals equal an independent reading of the same plans
+          uv run plan_diff.py ../target/release/adzuki 1000
+          # what the claims and people pages show equals an independent reading, and only what was asked is written
+          uv run dues_diff.py ../target/release/adzuki 300
+          # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
+          uv run history_diff.py ../target/release/adzuki 200
+          # the entry found for each fictional receipt, a PDF or a picture of one, is its own
+          sudo apt-get install -y poppler-utils tesseract-ocr >/dev/null
+          uv run documents_match.py ../target/release/adzuki 40
+          # the HTTP API and MCP say what the commands say, and write what was asked for alone
+          uv run --group api api_diff.py ../target/release/adzuki ledgers --cases 40
+          # WASM plugins do what the same do in Python, and what adzuki export makes of their ledgers is the same to Beancount
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --target wasm32-unknown-unknown --manifest-path plugins/Cargo.toml
+          cargo build --release --target wasm32-unknown-unknown --manifest-path ../plugins/large/Cargo.toml
+          uv run plugins_diff.py ../target/release/adzuki plugins/target/wasm32-unknown-unknown/release/checks.wasm \
+            "$corpus/examples/example.beancount" ledgers "$RUNNER_TEMP/corpus" --sample 100
+          # Rava in a browser says what the server says
+          rustup target add wasm32-wasip1
+          (cd .. && scripts/build-web.sh)
+          node web_check.mjs ../target/release/adzuki
+          node hub_check.mjs
+          # adzuki tui: what it writes, and how it leaves the terminal
+          uv run tui_check.py ../target/release/adzuki
+          # adzuki convert's Beancount says what hledger and ledger read; Ubuntu's own are too old
+          /home/linuxbrew/.linuxbrew/bin/brew install hledger ledger
+          PATH="$PATH:/home/linuxbrew/.linuxbrew/bin" uv run convert_diff.py ../target/release/adzuki --count 400
+          # adzuki reconcile's ledger side is the balance Beancount checks an assertion against
+          uv run reconcile_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/*.beancount --pairs 60
+          # hover and inlay balances equal the reports on the corpus and the generated cases too
+          ADZUKI_LEDGERS="$corpus/examples:$RUNNER_TEMP/corpus:$RUNNER_TEMP/full-cases:$RUNNER_TEMP/plugin-cases" \
+            cargo test -q --release -p adzuki-lsp --test balances -- --nocapture
+          # the tree-sitter grammar reads what adzuki reads
+          ADZUKI_LEDGERS="$corpus/examples:$RUNNER_TEMP/corpus:$RUNNER_TEMP/full-cases:$RUNNER_TEMP/plugin-cases:$RUNNER_TEMP/parse-cases" \
+            cargo test -q --release -p tree-sitter-beancount --test corpus -- --nocapture
+          uv run fmt_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus"
+          uv run print_corpus.py ../target/release/adzuki "$corpus/examples" "$RUNNER_TEMP/corpus" ledgers
+          uv run doctor_context.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 30
+          uv run doctor_region.py ../target/release/adzuki "$corpus/examples/example.beancount" --cases 20
+          uv run query_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" queries.bql --messages --text
+          uv run query_diff.py ../target/release/adzuki ledgers/periods.beancount periods.bql --messages --text
+          uv run query_diff.py ../target/release/adzuki ledgers/periods.beancount functions.bql --messages --text
+          uv run query_diff.py ../target/release/adzuki ledgers/render.beancount render.bql --messages --text
+          uv run query_diff.py ../target/release/adzuki ledgers/print.beancount commas.bql --messages --text
+          uv run xlsx_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" queries.bql
+          uv run xlsx_diff.py ../target/release/adzuki ledgers/periods.beancount periods.bql
+          uv run xlsx_diff.py ../target/release/adzuki ledgers/render.beancount render.bql
+          uv run xlsx_diff.py ../target/release/adzuki ledgers/print.beancount commas.bql
+          uv run gen_printable.py --check
+          uv run gen_pystr.py --check
+          uv run query_diff.py ../target/release/adzuki "$corpus/examples/example.beancount" parse_errors.bql --messages --text
+          uv run fuzz_query.py ../target/release/adzuki "$corpus/examples/example.beancount" ledgers/periods.beancount ledgers/render.beancount ledgers/print.beancount --cases 300 --seed 1 --keep "$RUNNER_TEMP/fuzz-query"
+          uv run query_catalog.py --check ../target/release/adzuki
 
   apple:
     runs-on: macos-latest
@@ -60,3 +166,4 @@ jobs:
       - run: scripts/swift-smoke.sh
       - run: scripts/build-xcframework.sh
       - run: scripts/spm-check.sh
+      - run: scripts/app-smoke.sh

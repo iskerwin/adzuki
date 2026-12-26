@@ -22,7 +22,7 @@ const MAX_DIGITS: usize = 38;
 /// A decimal number as Python's `decimal.Decimal` holds it: sign,
 /// coefficient and exponent, so `4.50` and `4.5` are different values that
 /// compare equal. `==`, `<` and hashing are numeric, as in Python; use
-/// [`Decimal::same_repr`] to compare representations.
+/// [`Decimal::same_repr`] to compare representations, or [`exactly`] to make `==` do so.
 #[derive(Clone, Copy)]
 pub struct Decimal {
     neg: bool,
@@ -77,11 +77,12 @@ impl Decimal {
         })
     }
 
-    /// `Decimal(s)` for finite values: optional sign, digits with an
-    /// optional fraction (`_` allowed between digits), optional exponent.
-    /// Surrounding whitespace is ignored. `NaN` and `Infinity` are refused.
+    /// `Decimal(s)` for finite values, as CPython's `_decimal` reads `s`: optional sign, digits with an optional
+    /// fraction, optional exponent; underscores anywhere dropped, Python's white space stripped at either end, any
+    /// decimal digit (`٣`, `９`) read as its value. `NaN` and `Infinity` are refused.
     pub fn from_python_str(s: &str) -> Option<Self> {
-        let s = s.trim();
+        let s = crate::pystr::numeric_as_ascii(s)?;
+        let s = s.as_str();
         let (neg, s) = match s.as_bytes().first() {
             Some(b'-') => (true, &s[1..]),
             Some(b'+') => (false, &s[1..]),
@@ -92,14 +93,9 @@ impl Decimal {
             None => (s, 0),
         };
         let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-        let clean = |part: &str| -> Option<String> {
-            if part.starts_with('_') || part.ends_with('_') || part.contains("__") {
-                return None;
-            }
-            let out: String = part.chars().filter(|&c| c != '_').collect();
-            out.bytes().all(|b| b.is_ascii_digit()).then_some(out)
-        };
-        let (int, frac) = (clean(int)?, clean(frac)?);
+        if !int.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit()) {
+            return None;
+        }
         if int.is_empty() && frac.is_empty() {
             return None;
         }
@@ -149,6 +145,12 @@ impl Decimal {
 
     /// `x / y`, which fails where Python raises: division by zero, `0 / 0`.
     pub fn checked_div(self, other: Self) -> Result<Self, DecimalError> {
+        self.checked_div_in(other, PRECISION)
+    }
+
+    /// `x / y` in a context of `prec` significant digits (1 to 28), as after `getcontext().prec = prec`.
+    pub fn checked_div_in(self, other: Self, prec: u32) -> Result<Self, DecimalError> {
+        let prec = prec.clamp(1, PRECISION);
         if other.is_zero() {
             return Err(if self.is_zero() {
                 DecimalError::Undefined
@@ -159,10 +161,10 @@ impl Decimal {
         let neg = self.neg != other.neg;
         let ideal = self.exp - other.exp;
         if self.is_zero() {
-            return Ok(fix(neg, BigUint::ZERO, ideal));
+            return Ok(fix_in(neg, BigUint::ZERO, ideal, prec));
         }
         let shift =
-            digits_u128(other.coef) as i32 - digits_u128(self.coef) as i32 + PRECISION as i32 + 1;
+            digits_u128(other.coef) as i32 - digits_u128(self.coef) as i32 + prec as i32 + 1;
         let mut exp = ideal - shift;
         let (a, b) = if shift >= 0 {
             (scaled(self.coef, shift), BigUint::from(other.coef))
@@ -184,7 +186,7 @@ impl Decimal {
                 exp += 1;
             }
         }
-        Ok(fix(neg, q, exp))
+        Ok(fix_in(neg, q, exp, prec))
     }
 
     /// Same sign, coefficient and exponent: `4.50` is not `4.5`.
@@ -293,9 +295,31 @@ impl Decimal {
     }
 }
 
+thread_local! {
+    static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with `==` on decimals comparing representations ([`Decimal::same_repr`]) on this thread, so a
+/// derived `==` on anything holding decimals tells whether the two are written alike: `4.50 != 4.5` inside.
+/// Ordering and hashing stay numeric.
+pub fn exactly<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            EXACT.with(|e| e.set(self.0));
+        }
+    }
+    let _restore = Restore(EXACT.with(|e| e.replace(true)));
+    f()
+}
+
 impl PartialEq for Decimal {
     fn eq(&self, other: &Self) -> bool {
-        self.cmp_value(*other) == Ordering::Equal
+        if EXACT.with(std::cell::Cell::get) {
+            self.same_repr(*other)
+        } else {
+            self.cmp_value(*other) == Ordering::Equal
+        }
     }
 }
 
@@ -356,10 +380,15 @@ fn digits(c: &BigUint) -> u32 {
 /// Round `coef × 10^exp` to [`PRECISION`] digits, half even (Python's `_fix`,
 /// without exponent limits, which no ledger reaches).
 fn fix(neg: bool, coef: BigUint, exp: i32) -> Decimal {
+    fix_in(neg, coef, exp, PRECISION)
+}
+
+/// [`fix`] to `prec` significant digits.
+fn fix_in(neg: bool, coef: BigUint, exp: i32, prec: u32) -> Decimal {
     if let Ok(c) = u128::try_from(&coef) {
-        return fix_u128(neg, c, exp);
+        return fix_u128_in(neg, c, exp, prec);
     }
-    let drop = digits(&coef) - PRECISION;
+    let drop = digits(&coef) - prec;
     let p = BigUint::from(10u32).pow(drop);
     let (q, r) = (&coef / &p, &coef % &p);
     let half = &p / 2u32;
@@ -369,16 +398,20 @@ fn fix(neg: bool, coef: BigUint, exp: i32) -> Decimal {
         Ordering::Equal => q.bit(0),
     };
     let q = u128::try_from(q).expect("28 digits fit in u128");
-    carry(neg, q + u128::from(up), exp + drop as i32)
+    carry(neg, q + u128::from(up), exp + drop as i32, prec)
 }
 
 /// [`fix`] for a coefficient that fits a `u128`: no allocation.
 fn fix_u128(neg: bool, coef: u128, exp: i32) -> Decimal {
+    fix_u128_in(neg, coef, exp, PRECISION)
+}
+
+fn fix_u128_in(neg: bool, coef: u128, exp: i32, prec: u32) -> Decimal {
     let d = digits_u128(coef);
-    if d <= PRECISION {
+    if d <= prec {
         return Decimal { neg, coef, exp };
     }
-    let drop = d - PRECISION;
+    let drop = d - prec;
     let p = 10u128.pow(drop);
     let (q, r) = (coef / p, coef % p);
     let up = match r.cmp(&(p / 2)) {
@@ -386,12 +419,12 @@ fn fix_u128(neg: bool, coef: u128, exp: i32) -> Decimal {
         Ordering::Less => false,
         Ordering::Equal => q % 2 == 1,
     };
-    carry(neg, q + u128::from(up), exp + drop as i32)
+    carry(neg, q + u128::from(up), exp + drop as i32, prec)
 }
 
-/// A rounded-up coefficient that reached 10^28 loses a digit.
-fn carry(neg: bool, coef: u128, exp: i32) -> Decimal {
-    if coef == 10u128.pow(PRECISION) {
+/// A rounded-up coefficient that reached 10^prec loses a digit.
+fn carry(neg: bool, coef: u128, exp: i32, prec: u32) -> Decimal {
+    if coef == 10u128.pow(prec) {
         Decimal {
             neg,
             coef: coef / 10,
@@ -584,10 +617,42 @@ impl fmt::Debug for Decimal {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn division_in_a_smaller_context() {
+        // `getcontext().prec = p; str(Decimal(a) / Decimal(b))` in Python
+        for (a, b, p, want) in [
+            ("1", "3", 5, "0.33333"),
+            ("2", "3", 5, "0.66667"),
+            ("1.0905", "0.85642", 5, "1.2733"),
+            ("162.47", "1.0905", 7, "148.9867"),
+            ("9999.95", "1", 5, "10000"),
+            ("1", "7", 1, "0.1"),
+            ("7.4581", "0.86125", 6, "8.65962"),
+        ] {
+            let d = |t| super::Decimal::from_literal(t).unwrap();
+            assert_eq!(
+                d(a).checked_div_in(d(b), p).unwrap().to_string(),
+                want,
+                "{a} / {b} at {p}"
+            );
+        }
+    }
+
     use super::*;
 
     fn d(s: &str) -> Decimal {
         Decimal::from_literal(s).unwrap()
+    }
+
+    #[test]
+    fn exactly_compares_as_written_and_only_inside() {
+        assert_eq!(d("4.50"), d("4.5"));
+        assert!(exactly(|| d("4.50") != d("4.5") && d("4.50") == d("4.50")));
+        assert!(exactly(|| vec![Some(d("1.0"))] != vec![Some(d("1"))]));
+        assert_eq!(d("4.50"), d("4.5"));
+        // restored after a panic inside too
+        let _ = std::panic::catch_unwind(|| exactly(|| panic!("inside")));
+        assert_eq!(d("1.0"), d("1"));
     }
 
     #[test]
@@ -615,7 +680,17 @@ mod tests {
         assert_eq!(p("1e+0").as_deref(), Some("1"));
         assert_eq!(p("abc"), None);
         assert_eq!(p("."), None);
-        assert_eq!(p("1__0"), None);
+        // CPython's `_decimal` drops every underscore and reads any decimal digit
+        assert_eq!(p("1__0").as_deref(), Some("10"));
+        assert_eq!(p("_1_").as_deref(), Some("1"));
+        assert_eq!(p("1e_1").as_deref(), Some("1E+1"));
+        assert_eq!(p("-１４４９.３３").as_deref(), Some("-1449.33"));
+        assert_eq!(p("\x1c٣.٥\u{85}").as_deref(), Some("3.5"));
+        assert_eq!(p("\u{a0}-1.5").as_deref(), Some("-1.5"));
+        assert_eq!(p("-\u{a0}1"), None);
+        assert_eq!(p("1 0"), None);
+        assert_eq!(p("¹"), None);
+        assert_eq!(p("1\x00"), None);
     }
 
     #[test]

@@ -1,0 +1,1 @@
+../../../tree-sitter-beancount/queries/highlights.scm

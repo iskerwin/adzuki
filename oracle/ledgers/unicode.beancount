@@ -1,0 +1,49 @@
+; Fictional data: Chinese and emoji where an entry's first bytes are read (a date's look-ahead ends at byte 16).
+option "title" "虚构账本 🧾"
+option "operating_currency" "CNY"
+
+2024-01-01 open Assets:Cash CNY
+2024-01-01 open Assets:Bank:Checking CNY
+2024-01-01 open Expenses:Food
+2024-01-01 open Expenses:Transport
+2024-01-01 open Income:Salary
+2024-01-01 open Equity:Opening
+
+2024-01-01 * "期初余额"
+  Assets:Bank:Checking  10000.00 CNY
+  Equity:Opening
+
+2024-01-02 * "午饭"
+  Expenses:Food  25.00 CNY
+  Assets:Cash
+
+2024-01-02 * "早餐店" "豆浆油条 🥟"
+  shop: "街角 🏪"
+  Expenses:Food  8.50 CNY
+  Assets:Cash
+
+2024-01-03 ! "地铁 🚇"
+  Expenses:Transport  4.00 CNY
+  Assets:Cash
+
+2024-01-03 *"晚饭"
+  Expenses:Food  36.00 CNY ; 备注：和朋友
+  Assets:Cash
+
+2024-01-04 * "💰工资"
+  Income:Salary  -8000.00 CNY
+  Assets:Bank:Checking
+
+2024-01-05 txn "取现 💳"
+  Assets:Cash  200.00 CNY
+  Assets:Bank:Checking
+
+2024-01-06 note Assets:Cash "钱包里还有零钱 🪙"
+2024-01-06 event "城市" "杭州"
+2024-01-07 balance Assets:Cash  126.50 CNY
+2024-01-08 price CNY  1 CNY
+
+; an error on an entry whose narration starts within its first 16 bytes: the diagnostic reads the entry's date
+2024-01-09 * "打车回家"
+  Expenses:Taxi  30.00 CNY
+  Assets:Cash

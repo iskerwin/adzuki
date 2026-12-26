@@ -1,0 +1,6 @@
+2024-01-01 open Assets:Cash
+2024-01-01 open Equity:Opening
+2024-01-02 * "Lunch"
+  Assets:Cash  3.00 CNY
+  Equity:Opening
+2024-01-03 balance Assets:Cash  5.00 CNY

@@ -1,6 +1,9 @@
 /target/
+/plugins/*/target/
+/oracle/plugins/target/
 .venv/
 /build/
 *.xcframework
 .DS_Store
 __pycache__/
+*.picklecache

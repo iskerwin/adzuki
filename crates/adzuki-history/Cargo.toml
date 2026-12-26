@@ -1,0 +1,20 @@
+[package]
+name = "adzuki-history"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "How a ledger came to be, read from its git repository, and its backup (docs/planning.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-edit.workspace = true
+adzuki-engine.workspace = true
+adzuki-report.workspace = true
+adzuki-syntax.workspace = true
+tempfile = "3"
+glob = { version = "0.3.4" }
+zip = { version = "9.7.3", default-features = false, features = ["deflate"] }

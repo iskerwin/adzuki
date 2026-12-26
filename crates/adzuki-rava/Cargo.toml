@@ -1,0 +1,32 @@
+[package]
+name = "adzuki-rava"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Rava: the web interface (`adzuki serve`), its pages rendered over the engine and the reports (docs/rava.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-engine.workspace = true
+adzuki-diag.workspace = true
+adzuki-edit.workspace = true
+adzuki-import.workspace = true
+adzuki-lsp.workspace = true
+adzuki-dues.workspace = true
+adzuki-plan.workspace = true
+adzuki-papers.workspace = true
+adzuki-history.workspace = true
+adzuki-query.workspace = true
+adzuki-report.workspace = true
+adzuki-syntax.workspace = true
+adzuki-xlsx.workspace = true
+lsp-server = "0.10.0"
+lsp-types = "0.97.0"
+regex = "1.13.2"
+serde_json = "1.0.154"
+getrandom = "0.4"
+askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }

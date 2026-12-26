@@ -1,0 +1,52 @@
+; Fictional: every source adzuki has, with fallbacks (a source with only the latest price, then one with history),
+; rates turned around after an ECB rate (whose decimal context bean-price leaves behind), a rate missing on some
+; days, a closed fund, a bad ticker.
+option "operating_currency" "EUR"
+
+2023-12-01 commodity BTC
+  price: "USD:coinbase/BTC-USD"
+2023-12-01 commodity ETH
+  price: "USD:coinmarketcap/ETH-USD,coinbase/ETH-USD"
+2023-12-01 commodity CHF
+  price: "EUR:ecbrates/CHF-EUR USD:ecbrates/CHF-USD"
+2023-12-01 commodity ISK
+  price: "USD:ecbrates/ISK-USD"
+2023-12-01 commodity SEK
+  price: "EUR:ecbrates/^EUR-SEK"
+2023-12-01 commodity NOK
+  price: "EUR:ratesapi/NOK-EUR"
+2023-12-01 commodity PLN
+  price: "USD:ratesapi/^USD-PLN"
+2023-12-01 commodity DKK
+  price: "EUR:alphavantage/fx:DKK:EUR,ratesapi/DKK-EUR"
+2023-12-01 commodity ACME
+  price: "USD:alphavantage/price:ACME:USD,yahoo/ACME"
+2023-12-01 commodity GFUND
+  price: "USD:tsp/GFund"
+2023-12-01 commodity LTWO
+  price: "USD:tsp/L2025"
+2023-12-01 commodity XFUND
+  price: "USD:tsp/NoSuchFund,ecbrates/XXX-USD"
+
+2023-12-01 open Assets:Broker
+2023-12-01 open Assets:Bank
+2023-12-01 open Equity:Opening
+
+2024-02-01 * "Opening"
+  Assets:Broker   0.5 BTC {40000.00 USD}
+  Assets:Broker   4 ETH {2500.00 USD}
+  Assets:Broker   10 ACME {80.00 USD}
+  Assets:Broker   100 GFUND {18.0000 USD}
+  Assets:Broker   50 LTWO {12.0000 USD}
+  Assets:Broker   20 XFUND {10.00 USD}
+  Assets:Bank     1000 CHF {1.0500 EUR}
+  Assets:Bank     1000 CHF {1.1300 USD}
+  Assets:Bank     50000 ISK {0.0073 USD}
+  Assets:Bank     5000 SEK {0.0880 EUR}
+  Assets:Bank     5000 NOK {0.0870 EUR}
+  Assets:Bank     4000 PLN {0.2500 USD}
+  Assets:Bank     3000 DKK {0.1341 EUR}
+  Equity:Opening
+
+2024-03-01 price CHF   1.0411 EUR
+2024-03-05 price SEK   0.08891 EUR

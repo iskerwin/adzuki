@@ -1,0 +1,87 @@
+option "title" "Planning"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Checking
+2026-01-01 open Assets:Savings
+2026-01-01 open Liabilities:Card
+2026-01-01 open Income:Salary
+2026-01-01 open Expenses:Rent
+2026-01-01 open Expenses:Power
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Subscriptions
+2026-01-01 open Equity:Opening
+
+2026-01-01 custom "budget" Expenses:Food "monthly" 400 USD
+2026-01-01 custom "budget" Expenses:Rent "monthly" 1200 USD
+
+2026-01-01 custom "goal" "Holiday" Assets:Savings 5000.00 USD 2026-12-31
+2026-01-01 custom "goal" "Clear the card" Liabilities:Card 0.00 USD 2026-06-30
+
+2026-01-05 custom "recurring" "Salary" "monthly" Assets:Checking 3500.00 USD Income:Salary
+  payee: "Northwind"
+
+2026-01-31 custom "recurring" "Rent" "monthly" Assets:Checking -1200.00 USD Expenses:Rent
+  payee: "Landlord"
+
+2026-04-30 custom "recurring" "Rent" "monthly" Assets:Checking -1260.00 USD Expenses:Rent
+  payee: "Landlord"
+
+2026-01-12 custom "recurring" "Electricity" "monthly" Assets:Checking -80.00 USD Expenses:Power
+  payee: "Fernhill Power"
+  every: 2
+  varies: TRUE
+
+2026-01-06 custom "recurring" "To savings" "monthly" Assets:Savings 400.00 USD Assets:Checking
+2026-03-06 custom "recurring-skip" "To savings"
+
+2026-01-01 * "Opening balances"
+  Assets:Checking         2100.00 USD
+  Assets:Savings           600.00 USD
+  Liabilities:Card        -480.00 USD
+  Equity:Opening
+
+2026-01-05 * "Northwind" "Salary"
+  recurring: "Salary"
+  recurring-date: 2026-01-05
+  Assets:Checking         3500.00 USD
+  Income:Salary
+
+2026-01-06 * "To savings"
+  Assets:Savings           400.00 USD
+  Assets:Checking
+
+2026-01-13 * "Fernhill Power" "Bill 1/2026"
+  Expenses:Power            71.35 USD
+  Assets:Checking
+
+2026-01-17 * "Streamly" "Music"
+  Expenses:Subscriptions     9.99 USD
+  Liabilities:Card
+
+2026-01-21 * "Corner Shop" "Groceries"
+  Expenses:Food             64.20 USD
+  Liabilities:Card
+
+2026-01-30 * "Landlord" "Rent for February"
+  Expenses:Rent           1200.00 USD
+  Assets:Checking
+
+2026-02-04 * "Northwind" "Salary"
+  Assets:Checking         3500.00 USD
+  Income:Salary
+
+2026-02-06 * "To savings"
+  Assets:Savings           400.00 USD
+  Assets:Checking
+
+2026-02-11 * "Corner Shop" "Groceries"
+  Expenses:Food             92.75 USD
+  Liabilities:Card
+
+2026-02-17 * "Streamly" "Music"
+  Expenses:Subscriptions     9.99 USD
+  Liabilities:Card
+
+2026-03-17 * "Streamly" "Music"
+  Expenses:Subscriptions     9.99 USD
+  Liabilities:Card

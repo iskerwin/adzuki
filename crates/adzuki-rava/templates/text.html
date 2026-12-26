@@ -1,0 +1,1 @@
+{% if let Some(h) = t.href %}<a href="{{ h }}">{% if h.contains("/account/") %}{% for p in t.text.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}{% else %}{{ t.text }}{% endif %}</a>{% else %}{{ t.text }}{% endif %}

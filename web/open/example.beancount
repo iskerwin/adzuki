@@ -1,0 +1,692 @@
+option "title" "示例 Example"
+option "operating_currency" "CNY"
+
+2026-01-01 open Assets:Bank:Checking
+2026-01-01 open Assets:Bank:Savings
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Fund                  INDEX
+2026-01-01 open Liabilities:Card
+2026-01-01 open Equity:Opening
+2026-01-01 open Income:Salary
+2026-01-01 open Expenses:Rent
+2026-01-01 open Expenses:Food:Groceries
+2026-01-01 open Expenses:Food:Restaurant
+2026-01-01 open Expenses:Transport
+2026-01-01 open Expenses:Fun
+
+2026-01-01 * "Opening balances"
+  Assets:Bank:Checking                              12,000.00 CNY
+  Assets:Bank:Savings                               30,000.00 CNY
+  Equity:Opening
+
+2026-01-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-01-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          113.05 CNY
+  Assets:Cash
+
+2026-01-06 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          36.86 CNY
+  Liabilities:Card
+
+2026-01-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-01-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           84.71 CNY
+  Liabilities:Card
+
+2026-01-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-01-13 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          84.91 CNY
+  Liabilities:Card
+
+2026-01-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-01-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          124.68 CNY
+  Liabilities:Card
+
+2026-01-18 * "定投 Fund plan"
+  Assets:Fund   823.05 INDEX {1.2150 CNY}
+  Assets:Bank:Checking
+
+2026-01-28 price INDEX 1.2350 CNY
+
+2026-01-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         108.13 CNY
+  Liabilities:Card
+
+2026-01-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          166.64 CNY
+  Liabilities:Card
+
+2026-01-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          31.14 CNY
+  Liabilities:Card
+
+2026-02-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-02-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           74.08 CNY
+  Assets:Cash
+
+2026-02-06 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          39.86 CNY
+  Liabilities:Card
+
+2026-02-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-02-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          131.04 CNY
+  Liabilities:Card
+
+2026-02-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-02-13 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          34.68 CNY
+  Liabilities:Card
+
+2026-02-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-02-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          128.51 CNY
+  Liabilities:Card
+
+2026-02-18 * "定投 Fund plan"
+  Assets:Fund   813.01 INDEX {1.2300 CNY}
+  Assets:Bank:Checking
+
+2026-02-28 price INDEX 1.2500 CNY
+
+2026-02-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          61.57 CNY
+  Liabilities:Card
+
+2026-02-21 * "电影院 Cinema" "电影 Film"
+  Expenses:Fun                                     120.00 CNY
+  Liabilities:Card
+
+2026-02-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           71.44 CNY
+  Liabilities:Card
+
+2026-02-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         119.55 CNY
+  Liabilities:Card
+
+2026-03-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-03-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          124.99 CNY
+  Assets:Cash
+
+2026-03-06 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          72.44 CNY
+  Liabilities:Card
+
+2026-03-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-03-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           68.12 CNY
+  Liabilities:Card
+
+2026-03-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-03-13 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          48.63 CNY
+  Liabilities:Card
+
+2026-03-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-03-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           96.22 CNY
+  Liabilities:Card
+
+2026-03-18 * "定投 Fund plan"
+  Assets:Fund   803.21 INDEX {1.2450 CNY}
+  Assets:Bank:Checking
+
+2026-03-28 price INDEX 1.2650 CNY
+
+2026-03-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         118.53 CNY
+  Liabilities:Card
+
+2026-03-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           67.63 CNY
+  Liabilities:Card
+
+2026-03-27 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         116.79 CNY
+  Liabilities:Card
+
+2026-04-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-04-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          171.73 CNY
+  Assets:Cash
+
+2026-04-06 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          86.01 CNY
+  Liabilities:Card
+
+2026-04-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-04-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           89.61 CNY
+  Liabilities:Card
+
+2026-04-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-04-13 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         114.74 CNY
+  Liabilities:Card
+
+2026-04-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-04-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           76.88 CNY
+  Liabilities:Card
+
+2026-04-18 * "定投 Fund plan"
+  Assets:Fund   793.65 INDEX {1.2600 CNY}
+  Assets:Bank:Checking
+
+2026-04-28 price INDEX 1.2800 CNY
+
+2026-04-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         117.46 CNY
+  Liabilities:Card
+
+2026-04-21 * "电影院 Cinema" "电影 Film"
+  Expenses:Fun                                      78.00 CNY
+  Liabilities:Card
+
+2026-04-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          155.28 CNY
+  Liabilities:Card
+
+2026-04-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         126.41 CNY
+  Liabilities:Card
+
+2026-05-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-05-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          141.33 CNY
+  Assets:Cash
+
+2026-05-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         101.28 CNY
+  Liabilities:Card
+
+2026-05-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-05-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          171.47 CNY
+  Liabilities:Card
+
+2026-05-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-05-13 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          84.24 CNY
+  Liabilities:Card
+
+2026-05-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-05-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          147.11 CNY
+  Liabilities:Card
+
+2026-05-18 * "定投 Fund plan"
+  Assets:Fund   784.31 INDEX {1.2750 CNY}
+  Assets:Bank:Checking
+
+2026-05-28 price INDEX 1.2950 CNY
+
+2026-05-20 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          65.70 CNY
+  Liabilities:Card
+
+2026-05-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          130.05 CNY
+  Liabilities:Card
+
+2026-05-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         139.52 CNY
+  Liabilities:Card
+
+2026-06-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-06-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           99.99 CNY
+  Assets:Cash
+
+2026-06-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          81.27 CNY
+  Liabilities:Card
+
+2026-06-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-06-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           73.41 CNY
+  Liabilities:Card
+
+2026-06-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-06-13 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          72.17 CNY
+  Liabilities:Card
+
+2026-06-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-06-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          154.11 CNY
+  Liabilities:Card
+
+2026-06-18 * "定投 Fund plan"
+  Assets:Fund   775.19 INDEX {1.2900 CNY}
+  Assets:Bank:Checking
+
+2026-06-28 price INDEX 1.3100 CNY
+
+2026-06-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          44.34 CNY
+  Liabilities:Card
+
+2026-06-21 * "电影院 Cinema" "电影 Film"
+  Expenses:Fun                                      96.00 CNY
+  Liabilities:Card
+
+2026-06-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          109.19 CNY
+  Liabilities:Card
+
+2026-06-27 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          52.02 CNY
+  Liabilities:Card
+
+2026-07-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-07-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           84.90 CNY
+  Assets:Cash
+
+2026-07-06 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         150.26 CNY
+  Liabilities:Card
+
+2026-07-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-07-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          140.11 CNY
+  Liabilities:Card
+
+2026-07-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-07-13 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          80.72 CNY
+  Liabilities:Card
+
+2026-07-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-07-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          129.09 CNY
+  Liabilities:Card
+
+2026-07-18 * "定投 Fund plan"
+  Assets:Fund   766.28 INDEX {1.3050 CNY}
+  Assets:Bank:Checking
+
+2026-07-28 price INDEX 1.3250 CNY
+
+2026-07-20 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         122.38 CNY
+  Liabilities:Card
+
+2026-07-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           66.42 CNY
+  Liabilities:Card
+
+2026-07-27 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         120.01 CNY
+  Liabilities:Card
+
+2026-08-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-08-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          134.74 CNY
+  Assets:Cash
+
+2026-08-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         139.20 CNY
+  Liabilities:Card
+
+2026-08-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-08-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           71.26 CNY
+  Liabilities:Card
+
+2026-08-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-08-13 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          34.94 CNY
+  Liabilities:Card
+
+2026-08-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-08-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           75.33 CNY
+  Liabilities:Card
+
+2026-08-18 * "定投 Fund plan"
+  Assets:Fund   757.58 INDEX {1.3200 CNY}
+  Assets:Bank:Checking
+
+2026-08-28 price INDEX 1.3400 CNY
+
+2026-08-20 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         131.02 CNY
+  Liabilities:Card
+
+2026-08-21 * "电影院 Cinema" "电影 Film"
+  Expenses:Fun                                     120.00 CNY
+  Liabilities:Card
+
+2026-08-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          104.22 CNY
+  Liabilities:Card
+
+2026-08-27 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          71.62 CNY
+  Liabilities:Card
+
+2026-09-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-09-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          123.20 CNY
+  Assets:Cash
+
+2026-09-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          83.23 CNY
+  Liabilities:Card
+
+2026-09-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-09-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          169.55 CNY
+  Liabilities:Card
+
+2026-09-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-09-13 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         125.09 CNY
+  Liabilities:Card
+
+2026-09-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-09-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          116.85 CNY
+  Liabilities:Card
+
+2026-09-18 * "定投 Fund plan"
+  Assets:Fund   749.06 INDEX {1.3350 CNY}
+  Assets:Bank:Checking
+
+2026-09-28 price INDEX 1.3550 CNY
+
+2026-09-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                         105.88 CNY
+  Liabilities:Card
+
+2026-09-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           63.69 CNY
+  Liabilities:Card
+
+2026-09-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          60.75 CNY
+  Liabilities:Card
+
+2026-10-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-10-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          107.09 CNY
+  Assets:Cash
+
+2026-10-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         106.34 CNY
+  Liabilities:Card
+
+2026-10-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-10-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           81.19 CNY
+  Liabilities:Card
+
+2026-10-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-10-13 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          52.25 CNY
+  Liabilities:Card
+
+2026-10-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-10-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          100.56 CNY
+  Liabilities:Card
+
+2026-10-18 * "定投 Fund plan"
+  Assets:Fund   740.74 INDEX {1.3500 CNY}
+  Assets:Bank:Checking
+
+2026-10-28 price INDEX 1.3700 CNY
+
+2026-10-20 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          90.80 CNY
+  Liabilities:Card
+
+2026-10-21 * "电影院 Cinema" "电影 Film"
+  Expenses:Fun                                      96.00 CNY
+  Liabilities:Card
+
+2026-10-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          125.19 CNY
+  Liabilities:Card
+
+2026-10-27 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          47.43 CNY
+  Liabilities:Card
+
+2026-11-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-11-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          150.14 CNY
+  Assets:Cash
+
+2026-11-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         136.85 CNY
+  Liabilities:Card
+
+2026-11-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-11-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          105.61 CNY
+  Liabilities:Card
+
+2026-11-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-11-13 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          62.80 CNY
+  Liabilities:Card
+
+2026-11-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-11-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          175.73 CNY
+  Liabilities:Card
+
+2026-11-18 * "定投 Fund plan"
+  Assets:Fund   732.60 INDEX {1.3650 CNY}
+  Assets:Bank:Checking
+
+2026-11-28 price INDEX 1.3850 CNY
+
+2026-11-20 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          38.59 CNY
+  Liabilities:Card
+
+2026-11-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          128.04 CNY
+  Liabilities:Card
+
+2026-11-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          49.78 CNY
+  Liabilities:Card
+
+2026-12-01 * "房东 Landlord" "房租 Rent"
+  Expenses:Rent                                  3,200.00 CNY
+  Assets:Bank:Checking
+
+2026-12-03 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           98.00 CNY
+  Assets:Cash
+
+2026-12-06 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                         121.52 CNY
+  Liabilities:Card
+
+2026-12-07 * "取款 ATM" "取现金 Cash"
+  Assets:Cash                                      300.00 CNY
+  Assets:Bank:Checking
+
+2026-12-09 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                          167.89 CNY
+  Liabilities:Card
+
+2026-12-11 * "地铁 Metro" "充值 Top up"
+  Expenses:Transport                               100.00 CNY
+  Liabilities:Card
+
+2026-12-13 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          68.04 CNY
+  Liabilities:Card
+
+2026-12-15 * "公司 Employer" "工资 Pay"
+  Assets:Bank:Checking                           9,800.00 CNY
+  Income:Salary
+
+2026-12-16 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           98.22 CNY
+  Liabilities:Card
+
+2026-12-18 * "定投 Fund plan"
+  Assets:Fund   724.64 INDEX {1.3800 CNY}
+  Assets:Bank:Checking
+
+2026-12-28 price INDEX 1.4000 CNY
+
+2026-12-20 * "小馆 Bistro" "晚饭 Dinner"
+  Expenses:Food:Restaurant                          25.67 CNY
+  Liabilities:Card
+
+2026-12-21 * "电影院 Cinema" "电影 Film"
+  Expenses:Fun                                     120.00 CNY
+  Liabilities:Card
+
+2026-12-24 * "菜市场 Market" "买菜 Groceries"
+  Expenses:Food:Groceries                           61.97 CNY
+  Liabilities:Card
+
+2026-12-27 * "面馆 Noodles" "午饭 Lunch"
+  Expenses:Food:Restaurant                          93.64 CNY
+  Liabilities:Card

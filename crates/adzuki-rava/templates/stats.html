@@ -1,0 +1,9 @@
+{%- if stats.len() > 0 %}
+<div class="card stats">
+{%- for s in stats %}
+<div data-stat="{{ s.key }}"><p>{{ s.name }}</p>
+{%- for a in s.amounts %}<b>{% include "amount.html" %}</b>{% endfor %}
+{%- if s.change.len() > 0 %}<small>{{ w.since }} {{ since.as_deref().unwrap_or("") }}{% for a in s.change %} {% include "amount.html" %}{% endfor %}</small>{% endif %}</div>
+{%- endfor %}
+</div>
+{%- endif %}

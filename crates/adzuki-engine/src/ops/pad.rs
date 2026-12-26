@@ -5,7 +5,7 @@
 //! after an active `pad` (and not yet padded in that currency) gets a
 //! padding transaction for the difference, dated and placed at the pad.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 use adzuki_core::Decimal;
 use adzuki_core::data::{
@@ -13,8 +13,9 @@ use adzuki_core::data::{
 };
 
 use super::balance::{amount_str, tolerance};
-use super::{Context, Outcome, error, is_under};
+use super::{Context, Entries, Outcome, error, is_under};
 use crate::held::Held;
+use std::sync::Arc;
 
 /// What `realization.postings_by_account` files under an account.
 #[derive(Clone, Copy)]
@@ -32,56 +33,58 @@ impl Item {
 }
 
 /// `postings_by_account`, keeping the order accounts first appear in.
-pub(super) fn by_account(entries: &[Directive]) -> Vec<(&str, Vec<Item>)> {
-    let mut index: HashMap<&str, usize> = HashMap::new();
+pub(super) fn by_account(entries: &[Arc<Directive>]) -> Vec<(&str, Vec<Item>)> {
+    fn file<'a>(
+        index: &mut HashMap<&'a str, usize>,
+        out: &mut Vec<(&'a str, Vec<Item>)>,
+        account: &'a str,
+        item: Item,
+    ) {
+        let slot = *index.entry(account).or_insert_with(|| {
+            out.push((account, Vec::new()));
+            out.len() - 1
+        });
+        out[slot].1.push(item);
+    }
+    let mut index: HashMap<&str, usize> = HashMap::default();
     let mut out: Vec<(&str, Vec<Item>)> = Vec::new();
+    let mut file = |account, item| file(&mut index, &mut out, account, item);
     for (i, e) in entries.iter().enumerate() {
-        let accounts: Vec<(&str, Item)> = match &e.kind {
-            Kind::Transaction { postings, .. } => postings
-                .iter()
-                .enumerate()
-                .map(|(j, p)| (p.account.as_str(), Item::Posting(i, j)))
-                .collect(),
+        match &e.kind {
+            Kind::Transaction { postings, .. } => {
+                for (j, p) in postings.iter().enumerate() {
+                    file(&p.account, Item::Posting(i, j));
+                }
+            }
             Kind::Open { account, .. }
             | Kind::Close { account }
             | Kind::Balance { account, .. }
             | Kind::Note { account, .. }
-            | Kind::Document { account, .. } => vec![(account.as_str(), Item::Entry(i))],
+            | Kind::Document { account, .. } => file(account, Item::Entry(i)),
             Kind::Pad {
                 account,
                 source_account,
             } => {
-                vec![
-                    (account.as_str(), Item::Entry(i)),
-                    (source_account.as_str(), Item::Entry(i)),
-                ]
+                file(account, Item::Entry(i));
+                file(source_account, Item::Entry(i));
             }
             Kind::Custom {
                 values: Some(values),
                 ..
-            } => values
-                .iter()
-                .filter_map(|(v, t)| match (v, t) {
-                    (MetaValue::Account(a), CustomType::Account) => {
-                        Some((a.as_str(), Item::Entry(i)))
+            } => {
+                for (v, t) in values {
+                    if let (MetaValue::Account(a), CustomType::Account) = (v, t) {
+                        file(a, Item::Entry(i));
                     }
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
-        for (account, item) in accounts {
-            let slot = *index.entry(account).or_insert_with(|| {
-                out.push((account, Vec::new()));
-                out.len() - 1
-            });
-            out[slot].1.push(item);
+                }
+            }
+            _ => {}
         }
     }
     out
 }
 
-pub(super) fn pad(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Outcome {
+pub(super) fn pad(entries: Entries, ctx: &Context, _: Option<&str>) -> Outcome {
     let mut errors: Vec<Error> = Vec::new();
     let mut padded_accounts: Vec<&str> = entries
         .iter()
@@ -93,7 +96,7 @@ pub(super) fn pad(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Ou
     padded_accounts.sort();
     padded_accounts.dedup();
     let filed = by_account(&entries);
-    let mut new_entries: HashMap<usize, Vec<Directive>> = HashMap::new();
+    let mut new_entries: HashMap<usize, Vec<Directive>> = HashMap::default();
 
     for padded in padded_accounts {
         let mut items: Vec<Item> = filed
@@ -172,12 +175,11 @@ pub(super) fn pad(entries: Vec<Directive>, ctx: &Context, _: Option<&str>) -> Ou
 
     let mut out = Vec::with_capacity(entries.len() + new_entries.len());
     for (i, entry) in entries.into_iter().enumerate() {
-        let is_pad = matches!(entry.kind, Kind::Pad { .. });
-        let meta = entry.meta.clone();
+        let meta = matches!(entry.kind, Kind::Pad { .. }).then(|| entry.meta.clone());
         out.push(entry);
-        if is_pad {
+        if let Some(meta) = meta {
             match new_entries.remove(&i) {
-                Some(list) => out.extend(list),
+                Some(list) => out.extend(list.into_iter().map(Arc::new)),
                 None => errors.push(error(ErrorKind::PadError, &meta, "Unused Pad entry".into())),
             }
         }

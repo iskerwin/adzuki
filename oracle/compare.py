@@ -62,6 +62,7 @@ def compare(exp: dict, act: dict) -> list[str]:
             return [f"{k} {exp.get(k)} != {act.get(k)}"]
     diff(exp["files"], act["files"], "files", out)
     diff(exp["options"], act["options"], "options", out)
+    diff(exp["display"], act["display"], "display", out)
 
     ee, ae = settle_ties(exp["entries"]), settle_ties(act["entries"])
     if len(ee) != len(ae):

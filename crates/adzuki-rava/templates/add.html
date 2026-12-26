@@ -1,0 +1,37 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid slim">
+<form class="card whole entry-form" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-income="{{ income }}" autocomplete="off">
+<div class="tabs" role="radiogroup" aria-label="{{ w.kind }}">
+{%- for (value, name) in kinds %}
+<label><input type="radio" name="kind" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ name }}</label>
+{%- endfor %}
+</div>
+<div class="fields">
+<label class="wide" data-for="quick">{{ w.amount }}<input name="sum" inputmode="decimal" placeholder="100.00 {{ currency }}" spellcheck="false"></label>
+{%- for (name, accounts) in common %}
+<div class="wide" data-for="quick">
+<label>{% if *name == "from" %}{{ w.paid_from }}{% else %}{{ w.quick_for }}{% endif %}<input name="{{ name }}" list="accounts" spellcheck="false"></label>
+<div class="chips" data-into="{{ name }}">{% for (a, short) in accounts %}<button type="button" data-account="{{ a }}" title="{{ a }}">{{ short }}</button>{% endfor %}</div>
+</div>
+{%- endfor %}
+<label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label>
+<label data-for="transaction quick">{{ w.payee }}<input name="payee" list="payees"></label>
+<label class="wide" data-for="transaction quick">{{ w.narration }}<input name="narration"></label>
+<label data-for="transaction quick">{{ w.marks }}<input name="marks" placeholder="#tag ^link" spellcheck="false"></label>
+<label data-for="transaction quick" class="check"><input type="checkbox" name="flag" value="!">{{ w.pending }}</label>
+<label class="wide" data-for="balance note">{{ w.account }}<input name="account" list="accounts" spellcheck="false"></label>
+<label data-for="balance">{{ w.amount }}<input name="amount" placeholder="100.00 {{ currency }}" spellcheck="false"></label>
+<label class="wide" data-for="note">{{ w.narration }}<input name="comment"></label>
+</div>
+<div class="postings" data-for="transaction" data-account="{{ w.account }}" data-amount="{{ w.amount }}" data-currency="{{ currency }}" data-remove="{{ w.remove }}"></div>
+<div class="fields">
+<label class="wide">{{ w.goes_in }}<select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label>
+</div>
+<pre class="look" hidden></pre>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" type="submit">{{ w.save }}</button></div>
+<datalist id="payees">{% for p in payees %}<option value="{{ p }}"></option>{% endfor %}</datalist>
+</form>
+</div>
+{% endblock %}

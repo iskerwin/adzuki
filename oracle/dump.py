@@ -27,11 +27,12 @@ import sys
 from pathlib import Path
 
 import beancount
+from beancount.core.display_context import Precision
 from beancount import loader
 from beancount.core import data, number
 from beancount.parser import booking
 
-FORMAT = 2
+FORMAT = 3
 
 # Options that describe the run rather than the ledger.
 SKIP_OPTIONS = {"filename", "include", "input_hash", "dcontext", "insert_pythonpath", "pythonpath"}
@@ -114,6 +115,16 @@ def load(ledger: Path, stage: str):
     return entries, errors, options
 
 
+def display(dcontext) -> dict:
+    """Each currency's fractional digits: [most common, maximum], as the display context gives them."""
+    out = {}
+    for currency, c in sorted(dcontext.ccontexts.items()):
+        digits = [c.get_fractional(Precision.MOST_COMMON), c.get_fractional(Precision.MAXIMUM)]
+        if currency != "__default__" and digits != [None, None]:
+            out[currency] = digits
+    return out
+
+
 def dump(ledger: Path, stage: str = "full") -> dict:
     entries, errors, options = load(ledger, stage)
     d = Dumper(ledger)
@@ -124,6 +135,7 @@ def dump(ledger: Path, stage: str = "full") -> dict:
         "stage": stage,
         "files": sorted(d.path(p) for p in options["include"]),
         "options": {k: d.value(v) for k, v in sorted(options.items()) if k not in SKIP_OPTIONS},
+        "display": display(options["dcontext"]),
         "entries": [d.record(e) for e in entries],
         "errors": [d.error(e) for e in errors],
     }

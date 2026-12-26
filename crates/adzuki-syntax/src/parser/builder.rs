@@ -249,9 +249,13 @@ impl Act {
 pub struct Builder<'a> {
     pub file: FileId,
     pub filename: &'a str,
+    /// `filename`, shared by the metadata of every entry and posting.
+    shared_name: std::sync::Arc<str>,
     pub options: Options,
     pub errors: Vec<Error>,
     pub entries: Vec<Directive>,
+    /// Every amount's fractional digits, as Python's `_dcupdate` counts them.
+    pub display: adzuki_core::display::DisplayPrecision,
     tags: Vec<String>,
     meta: Vec<(String, Vec<MetaValue>)>,
     /// `options.root_names()`, kept current by `option`.
@@ -263,13 +267,22 @@ pub struct Builder<'a> {
 pub struct Raised(pub String);
 
 impl<'a> Builder<'a> {
+    /// An amount read: its number's fractional digits count under its currency when it has both.
+    fn count(&mut self, number: &Maybe<Decimal>, currency: &Maybe<String>) {
+        if let (Maybe::Some(n), Maybe::Some(c)) = (number, currency) {
+            self.display.update(*n, c);
+        }
+    }
+
     pub fn new(file: FileId, filename: &'a str) -> Self {
         Self {
             file,
             filename,
+            shared_name: filename.into(),
             options: Options::default(),
             errors: Vec::new(),
             entries: Vec::new(),
+            display: Default::default(),
             tags: Vec::new(),
             meta: Vec::new(),
             roots: Options::default().root_names().map(String::from),
@@ -509,30 +522,45 @@ impl<'a> Builder<'a> {
                     loc,
                 )
             }
-            Act::Amount => V::Amount(Amount::new(num(take(0)), string(take(1)))),
+            Act::Amount => {
+                let amount = Amount::new(num(take(0)), string(take(1)));
+                self.count(&amount.number, &amount.currency);
+                V::Amount(amount)
+            }
             Act::AmountTol(with_tolerance) => {
-                if with_tolerance {
+                let (amount, tolerance) = if with_tolerance {
                     let tolerance = num(take(2));
-                    V::AmountTol(Amount::new(num(take(0)), string(take(3))), Some(tolerance))
+                    (Amount::new(num(take(0)), string(take(3))), Some(tolerance))
                 } else {
-                    V::AmountTol(Amount::new(num(take(0)), string(take(1))), None)
-                }
+                    (Amount::new(num(take(0)), string(take(1))), None)
+                };
+                self.count(&amount.number, &amount.currency);
+                V::AmountTol(amount, tolerance)
             }
             Act::Compound(form) => {
-                if form == 0 {
-                    V::Compound(maybe_num(take(0)), None, maybe_str(take(1)))
+                let (per, total, currency) = if form == 0 {
+                    (maybe_num(take(0)), None, maybe_str(take(1)))
                 } else {
-                    V::Compound(
+                    (
                         maybe_num(take(0)),
                         Some(maybe_num(take(2))),
                         maybe_str(take(3)),
                     )
+                };
+                self.count(&per, &currency);
+                if let Some(total) = &total {
+                    self.count(total, &currency);
                 }
+                V::Compound(per, total, currency)
             }
-            Act::Incomplete => V::Amount(Amount {
-                number: maybe_num(take(0)),
-                currency: maybe_str(take(1)),
-            }),
+            Act::Incomplete => {
+                let amount = Amount {
+                    number: maybe_num(take(0)),
+                    currency: maybe_str(take(1)),
+                };
+                self.count(&amount.number, &amount.currency);
+                V::Amount(amount)
+            }
             Act::CostSpec(is_total) => {
                 let comps = match take(1) {
                     V::List(items) => items,
@@ -675,7 +703,7 @@ impl<'a> Builder<'a> {
 
     /// `new_metadata(filename, lineno, kvlist)`: later keys win, silently.
     fn meta_of(&self, line: u32, kvlist: V) -> Meta {
-        let mut meta = Meta::new(self.filename, line);
+        let mut meta = Meta::new(self.shared_name.clone(), line);
         if let V::List(items) = kvlist {
             for item in items {
                 if let V::KeyValue(k, v) = item {
@@ -870,7 +898,7 @@ impl<'a> Builder<'a> {
             cost: cost.map(PostingCost::Spec),
             price,
             flag,
-            meta: Some(Meta::new(self.filename, line)),
+            meta: Some(Meta::new(self.shared_name.clone(), line)),
             span: Span {
                 file: self.file,
                 start: loc.start,
@@ -933,7 +961,7 @@ impl<'a> Builder<'a> {
                         // those keys always collide.
                         let meta = last
                             .meta
-                            .get_or_insert_with(|| Meta::new(self.filename, line));
+                            .get_or_insert_with(|| Meta::new(self.shared_name.clone(), line));
                         let clash = match meta.get(&key) {
                             _ if key == "filename" || key == "lineno" => true,
                             Some(first) => !same_object(first, &value),
@@ -954,7 +982,7 @@ impl<'a> Builder<'a> {
             }
         }
         let tags = self.with_pushed_tags(tags);
-        let mut meta = Meta::new(self.filename, line);
+        let mut meta = Meta::new(self.shared_name.clone(), line);
         for (key, values) in &self.meta {
             if let Some(v) = values.last() {
                 meta.insert(key.clone(), v.clone());

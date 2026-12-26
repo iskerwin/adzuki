@@ -1,0 +1,68 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid slim people" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+{%- if unset %}
+<div class="card whole statements">
+<p>{{ w.people_unset }}</p>
+<pre>{{ today }} custom "adzuki-report" "people" Assets:Receivable:Personal
+{{ today }} custom "adzuki-report" "loans" Liabilities:Loan
+{{ today }} custom "adzuki-report" "employer" Assets:Receivable:Employer</pre>
+</div>
+{%- else %}
+{%- if !employer.is_empty() %}
+<section class="card whole">
+<h2>{{ w.employer }}</h2>
+<table class="plans employer">
+<tbody>
+{%- for (link, href, last, owed, a) in employer %}
+<tr data-month="{{ link }}"><td>{% if href.is_empty() %}{{ w.unnamed }}{% else %}<a href="{{ href }}">{{ link }}</a>{% endif %}</td><td>{{ last }}</td><td class="num">{% if *owed %}{{ w.you_owe }}{% else %}{{ w.owes_you }}{% endif %} {% include "amount.html" %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</section>
+{%- endif %}
+{%- for (name, list) in people %}
+{%- if !list.is_empty() %}
+<section class="card whole">
+{%- if !name.is_empty() %}<details><summary>{{ name }} {{ list.len() }}</summary>{% endif %}
+{%- for p in list %}
+<details class="person" data-person="{{ p.name }}">
+<summary><b>{% if p.name.is_empty() %}{{ w.unnamed }}{% else %}{{ p.name }}{% endif %}</b> <span class="last">{{ p.last }}</span><span class="net">{% if !p.owes.is_empty() %}<span class="owes">{{ w.owes_you }} {% for a in p.owes %}{% include "amount.html" %} {% endfor %}</span>{% endif %}{% if !p.owed.is_empty() %}<span class="owed">{{ w.you_owe }} {% for a in p.owed %}{% include "amount.html" %} {% endfor %}</span>{% endif %}</span></summary>
+<table class="plans">
+<tbody>
+{%- for (r, sums) in p.entries %}
+<tr><td>{% if r.href.is_empty() %}{{ r.date }}{% else %}<a href="{{ r.href }}">{{ r.date }}</a>{% endif %}</td><td>{{ r.payee }}{% if !r.narration.is_empty() %} <small>{{ r.narration }}</small>{% endif %}</td><td class="num">{% for a in sums %}{% include "amount.html" %} {% endfor %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if p.more > 0 %}<p><small>+{{ p.more }}</small></p>{% endif %}
+</details>
+{%- endfor %}
+{%- if !name.is_empty() %}</details>{% endif %}
+</section>
+{%- endif %}
+{%- endfor %}
+{%- if lending %}
+<form class="card whole entry-form loan" autocomplete="off">
+<div class="tabs" role="radiogroup">
+{%- for (value, name) in deals %}
+<label><input type="radio" name="deal" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ name }}</label>
+{%- endfor %}
+</div>
+<div class="fields">
+<label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label>
+<label>{{ w.who }}<input name="name" list="people" required></label>
+<label>{{ w.amount }}<input name="amount" placeholder="100.00 {{ currency }}" data-full="{{ w.in_full }}" spellcheck="false"></label>
+<label class="wide">{{ w.your_account }}<input name="account" list="accounts" spellcheck="false" required></label>
+<label class="wide">{{ w.narration }}<input name="note"></label>
+<label data-for="borrow">{{ w.loan_key }}<input name="key" placeholder="WangWu" spellcheck="false"></label>
+<label class="wide">{{ w.goes_in }}<select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label>
+</div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+<datalist id="people">{% for (_, list) in people %}{% for p in list %}{% if !p.name.is_empty() %}<option value="{{ p.name }}"></option>{% endif %}{% endfor %}{% endfor %}</datalist>
+</form>
+{%- endif %}
+{%- endif %}
+</div>
+{% endblock %}

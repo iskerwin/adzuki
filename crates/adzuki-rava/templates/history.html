@@ -1,0 +1,65 @@
+{% extends "shell.html" %}
+{% macro lines(e) %}
+<pre class="diff">{% for (class, mark, l) in e.lines %}<span{% if !class.is_empty() %} class="{{ class }}"{% endif %}>{{ mark }} {{ l }}
+</span>{% endfor %}</pre>
+{% endmacro %}
+{% macro kept() %}
+<div class="kept"><a href="{{ backup }}" download>{{ w.backup }}</a>
+{%- if !missing.is_empty() %}<p>{{ w.not_backed_up }}{% for f in missing %} {{ f }}{% endfor %}</p>{% endif %}</div>
+{% endmacro %}
+{% block content %}
+<div class="grid history">
+{%- if let Some(p) = problem %}
+<div class="card whole"><p role="alert">{{ p }}</p>{% call kept() %}{% endcall %}</div>
+{%- else if let Some(steps) = steps %}
+<section class="card whole">
+<div class="tools"><h2>{{ heading }}</h2></div>
+{%- for s in steps %}
+<article data-step="{{ s.shown.class }}">
+<p><b class="is-{{ s.shown.class }}">{{ s.shown.word }}</b> {% if let Some((href, c)) = s.commit %}<a href="{{ href }}">{{ c.subject }}</a> <small>{{ c.date }} · {{ c.author }}</small>{% else %}{{ w.uncommitted }}{% endif %}</p>
+{% call lines(s.shown) %}{% endcall %}
+</article>
+{%- endfor %}
+{%- if steps.is_empty() %}<p>{{ w.no_change }}</p>{% endif %}
+</section>
+{%- else %}
+<section class="card versions">
+{%- if let Some(h) = open %}
+<a href="{{ h }}"{% if open_now %} aria-current="true"{% endif %}>{{ w.uncommitted }}</a>
+{%- endif %}
+{%- for v in versions %}
+<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}><span>{{ v.subject }}</span><small>{{ v.date }} · {{ v.author }}</small></a>
+{%- endfor %}
+{%- if newer.is_some() || older.is_some() %}
+<p class="pager">{% if let Some(h) = newer %}<a href="{{ h }}">‹ {{ w.newer }}</a>{% endif %}{% if let Some(h) = older %}<a href="{{ h }}">{{ w.older }} ›</a>{% endif %}</p>
+{%- endif %}
+{% call kept() %}{% endcall %}
+</section>
+<div class="main">
+{%- if !unread.is_empty() %}
+<p class="card" role="alert">{{ w.versions_unread }}{% for f in unread %} {{ f }}{% endfor %}</p>
+{%- endif %}
+<section class="card">
+<div class="tools"><h2>{{ heading }}</h2>{% if let Some(h) = since %}<a href="{{ h }}">{{ w.compare_since }}</a>{% endif %}</div>
+{%- if let Some(all) = balances %}{% if !all.is_empty() %}
+<div class="scroll"><table class="context">
+<thead><tr><th scope="col">{{ w.account }}</th><th scope="col">{{ w.before }}</th><th scope="col">{{ w.after }}</th><th scope="col">{{ w.difference }}</th></tr></thead>
+<tbody>
+{%- for b in all %}
+<tr data-balance="{{ b.account }}"><th scope="row">{% if let Some(h) = b.href %}<a href="{{ h }}">{{ b.account }}</a>{% else %}{{ b.account }}{% endif %}</th><td>{% let a = &b.before %}{% include "amount.html" %}</td><td>{% let a = &b.after %}{% include "amount.html" %}</td><td>{{ b.by }}</td></tr>
+{%- endfor %}
+</tbody>
+</table></div>
+{%- endif %}{% endif %}
+{%- for e in entries %}
+<article data-change="{{ e.class }}">
+<p><b class="is-{{ e.class }}">{{ e.word }}</b> {% if let Some(h) = e.href %}<a href="{{ h }}">{{ e.place }}</a>{% else %}<small>{{ e.place }}</small>{% endif %}</p>
+{% call lines(e) %}{% endcall %}
+</article>
+{%- endfor %}
+{%- if entries.is_empty() %}<p>{{ w.no_change }}</p>{% endif %}
+{%- if more > 0 %}<p>{{ more }} {{ w.more_entries }}</p>{% endif %}
+</section>
+</div>{%- endif %}
+</div>
+{% endblock %}

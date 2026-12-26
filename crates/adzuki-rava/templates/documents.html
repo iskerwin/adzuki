@@ -1,0 +1,34 @@
+{% extends "shell.html" %}
+{% block content %}
+{%- if papers.is_empty() && asked.is_empty() %}
+<p class="nothing">{{ w.nothing }}</p>
+{%- else %}
+<div class="grid">
+<div class="card whole" data-preview="{{ w.close }}">{% if searched %}
+<form class="tools find" action="{{ shell.path }}" method="get">
+{%- for (k, v) in kept %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<input type="search" name="text" value="{{ asked }}" placeholder="{{ w.search_text }}" aria-label="{{ w.search_text }}" autocomplete="off" spellcheck="false">
+{%- if unread > 0 %}
+<button type="button" class="read" data-reading="{{ w.reading }}">{{ w.read_text }} ({{ unread }})</button>
+{%- endif %}
+<span class="said" role="status"></span>
+</form>{% endif %}
+{%- if papers.is_empty() %}
+<p>{{ w.not_found }}</p>
+{%- else %}
+<div class="scroll"><table class="list documents">
+<thead><tr><th scope="col">{{ w.date }}</th><th scope="col">{{ w.file }}</th><th scope="col">{{ w.account }}</th><th scope="col">{{ w.marks }}</th><th scope="col">{{ w.entry }}</th></tr></thead>
+<tbody>
+{%- for p in papers %}
+<tr data-name="{{ p.file }}"><td>{{ p.date }}</td><td><a href="{{ p.href }}">{{ p.name }}</a>{% if let Some(s) = p.said %}<br><small>{{ s }}</small>{% endif %}</td><td>{% if let Some(h) = p.account_href %}<a href="{{ h }}">{{ p.account }}</a>{% else %}{{ p.account }}{% endif %}</td><td>{{ p.marks }}</td><td class="belongs">
+{%- for e in p.entries %}
+<div>{% if let Some(h) = e.href %}<a href="{{ h }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif %}{% if let Some((id, was)) = e.offer %} <button type="button" class="link" data-id="{{ id }}" data-was="{{ was }}">{{ w.link_entry }}</button>{% endif %}</div>
+{%- endfor %}</td></tr>
+{%- endfor %}
+</tbody>
+</table></div>
+{%- endif %}
+</div>
+</div>
+{%- endif %}
+{% endblock %}

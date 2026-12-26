@@ -1,0 +1,73 @@
+option "title" "Lists"
+option "operating_currency" "USD"
+option "operating_currency" "EUR"
+
+; what Rava's pages of lists show: lots, prices both ways, events, documents, saved queries, accounts to check
+2023-01-01 open Assets:Bank
+  fava-uptodate-indication: TRUE
+2023-01-01 open Assets:Failed
+  fava-uptodate-indication: TRUE
+2023-01-01 open Assets:Passed
+  fava-uptodate-indication: TRUE
+2023-01-01 open Assets:Unused
+  fava-uptodate-indication: TRUE
+2023-01-01 open Assets:Closed
+2023-01-01 open Assets:Broker "FIFO"
+2023-01-01 open Assets:Short "NONE"
+2023-01-01 open Liabilities:Card
+2023-01-01 open Income:Pay
+2023-01-01 open Expenses:Food
+
+2023-01-02 * "Employer" "Pay" #work
+  Assets:Bank  50000 USD
+  Assets:Failed  100 EUR
+  Income:Pay
+2023-01-02 * "Passed"
+  Assets:Passed  12.5 EUR
+  Income:Pay
+2023-01-03 balance Assets:Failed  90 EUR
+2023-01-03 balance Assets:Passed  12.5 EUR
+2023-02-01 * "Buy"
+  Assets:Broker  10 HOOL {100.123456789 USD, "first"}
+  Assets:Bank
+2023-08-01 * "Buy more"
+  Assets:Broker  5 HOOL {140 USD}
+  Assets:Broker  7 TECH {33.3 EUR}
+  Assets:Bank
+2024-02-01 * "Sell"
+  Assets:Broker  -4 HOOL {} @ 160 USD
+  Assets:Bank  640 USD
+  Income:Pay
+2024-02-02 * "Short"
+  Assets:Short  -3 TECH {50 EUR}
+  Assets:Bank  150 EUR
+2024-03-05 * "Café \"Noir\"" "Lunch" ^trip
+  document: "2024-03-05.receipt.txt"
+  Liabilities:Card  -20 USD
+  Expenses:Food  20 USD
+2024-03-05 document Liabilities:Card "rava-documents/2024-03-05.receipt.txt" #paper ^trip
+2023-03-05 document Assets:Bank "rava-documents/page.html"
+2024-04-01 close Assets:Closed
+
+2023-01-01 price HOOL 110 USD
+2023-06-30 price HOOL 150 USD
+2023-06-30 price HOOL 151 USD
+2024-06-30 price HOOL 90.5 USD
+2023-06-30 price TECH 40 EUR
+2024-06-30 price TECH 0 EUR
+2023-01-05 price EUR 1.07 USD
+2023-07-05 price EUR 1.1 USD
+2024-01-05 price USD 0.93 EUR
+; as many both ways
+2023-01-05 price AAA 3 BBB
+2024-01-05 price BBB 0.33 AAA
+
+2023-01-01 event "location" "Paris"
+2023-09-01 event "location" "Lyon, France"
+2024-01-01 event "employer" "Hoogle"
+2023-01-01 query "by account" "SELECT account, sum(position) GROUP BY account"
+2023-01-01 query "broken" "SELECT nothing"
+2023-01-01 custom "fava-option" "show-closed-accounts" "true"
+2024-05-01 * "To an account nobody opened"
+  Assets:Nowhere  1 USD
+  Assets:Bank

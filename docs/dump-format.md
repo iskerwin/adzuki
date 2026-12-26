@@ -10,6 +10,7 @@ Both engines write one JSON document per ledger: `oracle/dump.py` for Python Bea
   "stage": "parse",
   "files": ["accounts/assets.bean", "main.bean"],
   "options": { "booking_method": "STRICT", "operating_currency": ["CNY"] },
+  "display": { "CNY": [2, 2] },
   "entries": [ { "type": "Transaction", "meta": {}, "date": "2024-01-31" } ],
   "errors": [ { "type": "BalanceError", "file": "main.bean", "line": 12, "message": "" } ]
 }
@@ -32,8 +33,9 @@ Both engines write one JSON document per ledger: `oracle/dump.py` for Python Bea
 | `files` | Every parsed file, sorted (Python's `options["include"]`) |
 | `meta` | All keys, sorted, internal ones such as `__tolerances__` and `__automatic__` included |
 | Options | All except `filename`, `include`, `input_hash`, `dcontext`, `pythonpath`, `insert_pythonpath`, which describe the run |
+| `display` | Each currency's fractional digits in Python's `options["dcontext"]`: `[most common, maximum]` over every amount the parser read in all files (ties to the larger), or the root file's `display_precision` twice |
 | Errors | Compared by `(type, file, line)` as a multiset; `message` is informational |
 
-`engine` and `version` are not compared. A change to any rule bumps `format`. Format 2 added `stage`, `MISSING` and custom `dtype` names.
+`engine` and `version` are not compared. A change to any rule bumps `format`. Format 2 added `stage`, `MISSING` and custom `dtype` names; format 3 added `display`.
 
 After booking, a transaction's meta has `__tolerances__`, the inferred tolerance per currency as a dict of numbers (the `*` default is not written). A currency still `MISSING` when tolerances were inferred appears under the key `<class 'beancount.core.number.MISSING'>`, as Python prints it. Interpolated postings have `__automatic__: true`. A `Cost` date is `null` only for a lot whose units were interpolated.

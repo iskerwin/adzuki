@@ -1,0 +1,309 @@
+{
+  "operations": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "The ledger: its title, files, operating currencies, how many entries and errors",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "ledger"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "The ledger's errors: where each is, what it means, how to fix it",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "check"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "The accounts, with the days they were opened and closed and their currencies",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "accounts"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Entries as ledger text, the latest first, each with the `id` and `was` that change and delete need",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_filter": {
+            "description": "Only entries with a matching account: a regular expression",
+            "type": "string"
+          },
+          "filter": {
+            "description": "Only matching entries: #tag, ^link, payee:\"regex\", any(account:\"regex\")",
+            "type": "string"
+          },
+          "from": {
+            "description": "How many to skip",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "description": "How many to give: 100, at most 1000",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "period": {
+            "description": "A period: 2026, 2026-Q2, 2026-03 - 2026-06, month-1, year",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "entries"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Runs a BQL query, as beanquery does: SELECT account, sum(position) WHERE account ~ \"Expenses\" AND year = 2026 GROUP BY account ORDER BY account. Amounts are exact decimals",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "The query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "query"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "A report: trial-balance, balances, balance-sheet, income-statement, journal, net-worth, interval-totals, budgets, statistics, holdings, register, capital-gains, cash-flow or returns. Income, liabilities and equity are negative, as in the ledger",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "For the journal and the register",
+            "type": "string"
+          },
+          "account_filter": {
+            "description": "Only entries with a matching account: a regular expression",
+            "type": "string"
+          },
+          "accounts": {
+            "description": "Comma-separated, for interval totals, cash flow and returns",
+            "type": "string"
+          },
+          "conversion": {
+            "description": "at_cost (if left out), at_value, units, or a currency",
+            "type": "string"
+          },
+          "filter": {
+            "description": "Only matching entries: #tag, ^link, payee:\"regex\", any(account:\"regex\")",
+            "type": "string"
+          },
+          "interval": {
+            "description": "For reports over time: year, quarter, month, week or day",
+            "type": "string"
+          },
+          "name": {
+            "description": "Which report",
+            "type": "string"
+          },
+          "period": {
+            "description": "A period: 2026, 2026-Q2, 2026-03 - 2026-06, month-1, year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "report"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Adds a transaction, a balance check or a note where its date belongs. Refused, with the errors, if it would add errors to the ledger. With `look` nothing is written: it says what would be",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "A balance check's or a note's account",
+            "type": "string"
+          },
+          "amount": {
+            "description": "A balance check's amount: 100.00 USD",
+            "type": "string"
+          },
+          "comment": {
+            "description": "A note's text",
+            "type": "string"
+          },
+          "date": {
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          "file": {
+            "description": "One of the ledger's files, as `ledger` names it; chosen if left out",
+            "type": "string"
+          },
+          "flag": {
+            "description": "* or !",
+            "type": "string"
+          },
+          "force": {
+            "description": "Write even if it adds errors to the ledger",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "transaction (if left out), balance or note",
+            "type": "string"
+          },
+          "look": {
+            "description": "Only say what would be written",
+            "type": "boolean"
+          },
+          "marks": {
+            "description": "Tags and links: #trip ^invoice-1",
+            "type": "string"
+          },
+          "narration": {
+            "description": "What it was for",
+            "type": "string"
+          },
+          "payee": {
+            "description": "The payee",
+            "type": "string"
+          },
+          "postings": {
+            "description": "A transaction's postings; one amount may be left out",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "amount": {
+                  "description": "12.50 USD; left out, it is worked out",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "account"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "type": "object"
+      },
+      "name": "add"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Replaces an entry with another text. Refused if it isn't one entry, or adds errors to the ledger",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "description": "Write even if it adds errors to the ledger",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The entry's id, from `entries`",
+            "type": "string"
+          },
+          "text": {
+            "description": "The entry's new text, all of it",
+            "type": "string"
+          },
+          "was": {
+            "description": "The entry's `was`, from `entries`: refused if the entry has changed since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "was",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "change"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Deletes an entry. Refused if that adds errors to the ledger",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "description": "Write even if it adds errors to the ledger",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The entry's id, from `entries`",
+            "type": "string"
+          },
+          "was": {
+            "description": "The entry's `was`, from `entries`: refused if the entry has changed since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "was"
+        ],
+        "type": "object"
+      },
+      "name": "delete"
+    }
+  ],
+  "version": "1.0.0"
+}

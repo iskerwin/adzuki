@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="{{ w.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>{% for l in shell.above %}{{ l.name }}:{% endfor %}{{ shell.heading }} · {{ shell.title }}</title>
+<link rel="stylesheet" href="/static/rava.css">
+<script src="/static/rava.js" defer></script>
+<script src="/static/edit.js" defer></script>
+</head>
+<body data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}" data-token="{{ shell.token }}" data-folders="{{ shell.folders }}" data-attach="{{ w.attach }}" data-move="{{ w.move_document }}" data-words="{{ w.file }}|{{ w.file_name }}|{{ w.date }}|{{ w.account }}|{{ w.folder }}|{{ w.save }}|{{ w.close }}"{% if shell.reload %} data-reload{% endif %}>
+<header>
+<div class="head">
+<button type="button" class="menu" aria-label="{{ w.pages }}" aria-expanded="false" aria-controls="pages"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
+{%- if shell.others.is_empty() %}
+<p class="ledger">{{ shell.title }}</p>
+{%- else %}
+<details class="ledger"><summary>{{ shell.title }}</summary>{% for (name, href) in shell.others %}<a href="{{ href }}">{{ name }}</a>{% endfor %}</details>
+{%- endif %}
+{%- if let Some(l) = shell.add %}
+<a class="add" href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}</a>
+{%- endif %}
+</div>
+<div class="pages" id="pages">
+{%- for g in shell.nav %}
+<nav aria-label="{{ g.name }}">
+<p>{{ g.name }}</p>
+{%- for l in g.links %}
+<a href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}{% if l.count > 0 %}<b>{{ l.count }}</b>{% endif %}</a>
+{%- endfor %}
+</nav>
+{%- endfor %}
+</div>
+</header>
+<main>
+<form class="bar" id="bar" action="{{ shell.path }}" method="get">
+<h1>{% for l in shell.above %}<a href="{{ l.href }}">{{ l.name }}</a>:<wbr>{% endfor %}{{ shell.heading }}{% if let Some(d) = shell.dot %} {% include "dot.html" %}{% endif %}</h1>
+{%- for (k, v) in shell.hidden %}
+<input type="hidden" name="{{ k }}" value="{{ v }}">
+{%- endfor %}
+{%- if shell.timed %}
+<div class="when">
+{%- if let Some(h) = shell.before %}<a href="{{ h }}" aria-label="{{ w.previous }}">‹</a>{% endif -%}
+<input name="time" value="{{ shell.time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}"{% if let Some(r) = shell.range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
+{%- if let Some(h) = shell.after %}<a href="{{ h }}" aria-label="{{ w.next }}">›</a>{% endif -%}
+</div>
+{%- endif %}
+{%- if shell.filtered || shell.conversions.len() > 0 %}
+<button type="button" class="filters{% if shell.narrowed() %} on{% endif %}" aria-expanded="false" aria-controls="more">{{ w.filter }}</button>
+<div class="more" id="more">
+{%- if shell.conversions.len() > 0 %}
+<select name="conversion" aria-label="{{ w.conversion }}">
+{%- for c in shell.conversions %}
+<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
+{%- endfor %}
+</select>
+{%- endif %}
+{%- if shell.filtered %}
+<input name="account" value="{{ shell.account }}" placeholder="{{ w.account }}" aria-label="{{ w.account }}" list="accounts" autocomplete="off" spellcheck="false">
+<input name="filter" value="{{ shell.filter }}" placeholder="{{ w.filter }}" aria-label="{{ w.filter }}" autocomplete="off" spellcheck="false">
+{%- endif %}
+</div>
+{%- endif %}
+<button class="apply">{{ w.apply }}</button>
+<datalist id="times">{% for y in shell.years %}<option value="{{ y }}"></option>{% endfor %}</datalist>
+<datalist id="accounts">{% for a in shell.accounts %}<option value="{{ a }}"></option>{% endfor %}</datalist>
+</form>
+{%- if shell.unread.len() > 0 && !shell.always %}
+<div class="problem" role="alert">
+<p>{{ w.incomplete }}</p>
+<ul>
+{%- for p in shell.unread %}
+<li>{{ p }}</li>
+{%- endfor %}
+</ul>
+</div>
+{%- else if let Some(p) = shell.problem %}
+<p class="problem" role="alert">{{ p }}</p>
+{%- else %}
+{% block content %}{% endblock %}
+{%- endif %}
+</main>
+</body>
+</html>

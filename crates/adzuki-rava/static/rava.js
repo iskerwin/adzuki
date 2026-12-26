@@ -1,0 +1,836 @@
+// Folds accounts, applies the filters as they change, and draws the charts from the page's own tables. The pages work
+// without it, with every account open and the figures as tables. The numbers it shows are the tables' texts; it reads
+// `data-n` only for where to draw.
+"use strict";
+
+// the accounts opened or folded by hand; the others are folded
+const KEY = "rava-open";
+const chosen = new Map(JSON.parse(localStorage.getItem(KEY) ?? "[]"));
+const keyOf = (row) => row.dataset.account ?? (row.dataset.wide ? `=${row.dataset.wide}` : `:${row.dataset.other}`);
+const isOpen = (row) => chosen.get(keyOf(row)) ?? "open" in row.dataset;
+
+// hides the rows under a folded account
+function show(tbody) {
+  let under = Infinity;
+  for (const row of tbody.rows) {
+    const depth = Number(row.dataset.depth);
+    if (depth <= under) under = Infinity;
+    row.hidden = depth > under;
+    if (!row.hidden && "parent" in row.dataset && !isOpen(row)) under = depth;
+  }
+}
+
+for (const row of document.querySelectorAll("tr[data-parent]")) {
+  const key = keyOf(row);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", row.cells[0].textContent);
+  button.setAttribute("aria-expanded", String(isOpen(row)));
+  button.addEventListener("click", () => {
+    chosen.set(key, !isOpen(row));
+    localStorage.setItem(KEY, JSON.stringify([...chosen]));
+    button.setAttribute("aria-expanded", String(isOpen(row)));
+    show(row.parentElement);
+  });
+  row.cells[0].prepend(button);
+}
+document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(show);
+
+const form = document.querySelector(".bar");
+form.querySelector(".apply").classList.add("quiet");
+// the interval stands by its chart, and is the form's all the same
+document.addEventListener("change", (e) => { if (e.target.form === form) form.requestSubmit(); });
+
+// where there is little room the pages and the filters open on a button
+const opens = (b, on) => b.setAttribute("aria-expanded", String(on));
+for (const b of document.querySelectorAll(".menu, .filters")) {
+  b.addEventListener("click", () => opens(b, b.getAttribute("aria-expanded") !== "true"));
+}
+document.addEventListener("keydown", (e) => {
+  const b = e.key === "Escape" && !e.isComposing && (e.target.closest?.("header") ? document.querySelector(".menu") : e.target.closest?.(".bar")?.querySelector(".filters"));
+  if (!b || b.getAttribute("aria-expanded") !== "true") return;
+  opens(b, false);
+  b.focus();
+});
+new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${form.offsetHeight}px`)).observe(form);
+document.querySelector(".versions [aria-current]")?.scrollIntoView({ block: "nearest" });
+// A key an input method takes for itself: Safari sends the Enter that ends a composition after its end, as 229.
+const composing = (e) => e.isComposing || e.keyCode === 229;
+// Whether the arrows are in a field's list of suggestions: Enter takes one then, and is the browser's
+let picking = false;
+document.addEventListener("keydown", (e) => { if (e.target.list && /^Arrow(Up|Down)$/.test(e.key)) picking = true; }, true);
+for (const over of ["input", "focusout"]) document.addEventListener(over, () => { picking = false; }, true);
+// Enter sends the filters: in Safari the open list of suggestions would only close
+form.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || composing(e) || picking || e.target.type !== "text") return;
+  e.preventDefault();
+  form.requestSubmit();
+});
+
+// Fava's keys: `g` and a letter goes to a page, `f` and a letter to a filter
+const PAGES = {
+  "income-statement": "i", "balance-sheet": "b", "trial-balance": "t", journal: "j", query: "q", holdings: "h",
+  prices: "c", documents: "d", events: "e", statistics: "s", options: "o", errors: "x", editor: "E", import: "n",
+};
+const FIELDS = { t: "time", a: "account", f: "filter" };
+const places = new Map();
+for (const a of document.querySelectorAll("nav a")) {
+  const key = PAGES[a.pathname.split("/").at(-2)];
+  if (!key || places.has(key) || a.origin !== location.origin) continue;
+  places.set(key, a);
+  a.title = `g ${key}`;
+}
+for (const [key, name] of Object.entries(FIELDS)) {
+  if (form.elements[name]?.type === "text") form.elements[name].title ||= `f ${key}`;
+}
+let before = "";
+document.addEventListener("keydown", (e) => {
+  const first = before;
+  before = "";
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
+  if (e.key === "n" && !first) document.querySelector(".add")?.click();
+  else if (first === "g") places.get(e.key)?.click();
+  else if (first === "f" && form.elements[FIELDS[e.key]]) {
+    e.preventDefault();
+    const field = form.elements[FIELDS[e.key]];
+    if (field.closest(".more")) opens(form.querySelector(".filters"), true);
+    field.focus();
+  } else before = e.key;
+});
+
+// a ledger changed on disk is shown when asked, or by itself if it says so
+const { base, changed } = document.body.dataset;
+// the version this page shows, or the one its own changes made (edit.js), and how many of those are under way
+let { version } = document.body.dataset, busy = 0;
+const unsaved = () => document.querySelector("[data-dirty]") !== null;
+const look = setInterval(async () => {
+  if (document.hidden || busy) return;
+  const now = await fetch(`${base}/version`).then((r) => (r.ok ? r.text() : version), () => version);
+  if (now === version || busy) return;
+  clearInterval(look);
+  // what is typed and not saved isn't lost to it
+  if ("reload" in document.body.dataset && !unsaved()) return location.reload();
+  const button = html("button", "changed", changed);
+  button.type = "button";
+  button.addEventListener("click", () => location.reload());
+  document.body.append(button);
+}, 3000);
+
+// ── the journal ──
+
+const html = (tag, cls = "", ...kids) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids);
+  return e;
+};
+
+const journal = document.querySelector(".journal");
+if (journal) {
+  const bar = document.querySelector(".show"), words = bar.dataset;
+  const entries = [...journal.tBodies], inside = entries.filter((b) => b.rows.length > 1);
+  const open = (body, on) => {
+    body.rows[1].hidden = !on;
+    body.querySelector("th button").setAttribute("aria-expanded", String(on));
+  };
+  for (const body of inside) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", words.details);
+    body.rows[0].querySelector("th").prepend(button);
+    body.rows[0].addEventListener("click", (e) => {
+      if (!e.target.closest("a") && !String(getSelection())) open(body, body.rows[1].hidden);
+    });
+  }
+  // what is chosen here stays chosen: the kinds of entries hidden, and whether each shows its postings
+  const kept = JSON.parse(localStorage.getItem("rava-journal") ?? '{"hidden":["opened"],"details":false}');
+  const keep = () => localStorage.setItem("rava-journal", JSON.stringify(kept));
+  const box = html("div", "tabs");
+  const toggle = (name, on, go) => {
+    const b = html("button", "", name);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", () => {
+      const now = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", String(now));
+      go(now);
+      keep();
+    });
+    return b;
+  };
+  const groups = ["transactions", "pending", "flagged", "checks", "notes", "documents", "other", "opened"]
+    .filter((g) => entries.some((b) => b.dataset.group === g));
+  const filter = () => entries.forEach((b) => { b.hidden = groups.length > 1 && kept.hidden.includes(b.dataset.group); });
+  if (groups.length > 1) {
+    box.append(...groups.map((g) => toggle(words[g], !kept.hidden.includes(g), (on) => {
+      kept.hidden = kept.hidden.filter((x) => x !== g).concat(on ? [] : [g]);
+      filter();
+    })));
+  }
+  const all = (on) => { kept.details = on; inside.forEach((b) => open(b, on)); };
+  if (inside.length) bar.prepend(html("div", "tabs", toggle(words.details, kept.details, all)));
+  bar.prepend(box);
+  filter();
+  all(kept.details);
+}
+
+// ── drawing ──
+
+const svg = (tag, at = {}, ...kids) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(at)) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+const swatch = (cls) => html("i", `swatch ${cls}`);
+
+const tip = html("div", "tip");
+tip.hidden = true;
+document.body.append(tip);
+const hideTip = () => { tip.hidden = true; };
+function showTip(title, lines, x, y) {
+  tip.replaceChildren(html("strong", "", title), ...lines.map(([cls, name, text]) =>
+    html("div", "", ...(cls ? [swatch(cls)] : []), html("span", "", name), html("b", "", text))));
+  tip.hidden = false;
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 14))}px`;
+  tip.style.top = `${Math.max(8, y - tip.offsetHeight - 14)}px`;
+}
+
+// 1500 → 1.5k: for the axis alone
+function short(n) {
+  const a = Math.abs(n);
+  const [d, unit] = a >= 1e9 ? [1e9, "B"] : a >= 1e6 ? [1e6, "M"] : a >= 1e3 ? [1e3, "k"] : [1, ""];
+  return (n < 0 ? "\u2212" : "") + Number((a / d).toPrecision(4)) + unit;
+}
+function ticks(lo, hi) {
+  const raw = (hi - lo) / 4;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw * 0.999);
+  const out = [];
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) out.push(i * step);
+  return out;
+}
+
+// larger text makes the room around it larger too
+const K = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+const PAD = { l: 52 * K, r: 8, t: 12, b: 26 * K };
+// the axes of a plot, and where its places are
+function frame(w, h, lo, hi, names) {
+  if (!(hi > lo)) hi = lo + 1;
+  const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  const y = (v) => PAD.t + ((hi - v) / (hi - lo)) * (h - PAD.t - PAD.b);
+  for (const t of ticks(lo, hi)) {
+    root.append(svg("line", { x1: PAD.l, x2: w - PAD.r, y1: y(t), y2: y(t), class: t === 0 ? "zero" : "grid-line" }));
+    root.append(svg("text", { x: PAD.l - 8, y: y(t) + 4 * K, "text-anchor": "end" }, short(t)));
+  }
+  const band = (w - PAD.l - PAD.r) / Math.max(1, names.length);
+  const x = (i) => PAD.l + band * (i + 0.5);
+  const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / (68 * K)));
+  names.forEach((s, i) => {
+    if (i % every === 0) root.append(svg("text", { x: x(i), y: h - 6 * K, "text-anchor": "middle" }, s));
+  });
+  return { root, x, y, band, w, h };
+}
+// a place to point at for each interval, with the mouse or the keyboard
+function targets(f, points, say, { pick, seen } = {}) {
+  points.forEach((p, i) => {
+    const [title, lines] = say(p);
+    const r = svg("rect", {
+      x: f.x(i) - f.band / 2, y: 0, width: f.band, height: f.h - PAD.b, class: "hit",
+      tabindex: 0, role: pick ? "button" : "img",
+      "aria-label": `${title} ${lines.map(([, n, t]) => `${n} ${t}`).join(" ")}`,
+    });
+    const at = (e) => {
+      const b = r.getBoundingClientRect();
+      seen?.(i);
+      showTip(title, lines, e.clientX ?? b.left + b.width / 2, e.clientY ?? b.top + 60);
+    };
+    r.addEventListener("pointermove", at);
+    r.addEventListener("focus", at);
+    r.addEventListener("pointerleave", hideTip);
+    r.addEventListener("blur", hideTip);
+    if (pick) {
+      r.addEventListener("click", () => pick(i));
+      r.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        pick(i);
+      });
+    }
+    f.root.append(r);
+  });
+}
+// rounded at the value's end, flat where it stands
+function bar(x, w, from, to) {
+  const s = to < from ? 1 : -1;
+  const r = Math.min(3, w / 2, Math.abs(to - from));
+  return `M${x},${from}V${to + s * r}Q${x},${to} ${x + r},${to}H${x + w - r}Q${x + w},${to} ${x + w},${to + s * r}V${from}Z`;
+}
+
+const cell = (td) => ({ n: Number(td.dataset.n), text: td.textContent });
+function read(table) {
+  const heads = [...table.tHead.rows[0].cells].slice(1);
+  const plain = (th) => th.dataset.key !== "budget" && !("budget" in th.dataset);
+  const columns = heads.filter(plain).map((th) => ({
+    key: th.dataset.key, name: th.textContent, cls: { category: th.className, source: th.className, "other-income": "rest" }[th.dataset.key] ?? th.dataset.key,
+  }));
+  const points = [...table.tBodies[0].rows].map((tr) => ({
+    name: tr.dataset.point, href: tr.querySelector("a")?.href, cells: [...tr.cells].slice(1).filter((_, i) => plain(heads[i])).map(cell),
+    // by currency on an account's page, of all the expenses on the income statement
+    budgets: new Map([...tr.cells].slice(1).flatMap((td, i) => (plain(heads[i]) ? []
+      : [[heads[i].dataset.budget ?? "", { n: Number(td.dataset.budget ?? td.dataset.n), text: td.textContent, name: heads[i].textContent }]]))),
+  }));
+  const sums = table.tFoot ? [...table.tFoot.rows[0].cells].slice(4).map(cell) : [];
+  // income as a positive number, whichever way the ledger shows it
+  return { columns, points, sums, up: "booked" in table.dataset ? -1 : 1, kind: table.dataset.kind, currency: table.dataset.currency };
+}
+
+const label = (name) => (name.length > 10 ? name.slice(5, 10) : name);
+const lineOf = (points, f, at) => points.map((p, i) => `${i ? "L" : "M"}${f.x(i)},${f.y(at(p))}`).join("");
+
+// what the budget allows, across the bar it is for
+const limit = (f, i, width, v) => svg("path", { d: `M${f.x(i) - width / 2 - 4},${f.y(v)}h${width + 8}`, class: "limit" });
+const budgetLine = (b) => (b ? [["limit", b.name, b.text]] : []);
+
+// income above the line, expenses below it, the net profit across
+function drawFlow(d, w, h, picked, pick) {
+  const [income, expenses, net] = [0, 1, 2].map((k) => (p) => p.cells[k].n * (k === 1 ? 1 : d.up));
+  const all = d.points.flatMap((p) => [income(p), -expenses(p), net(p), -(p.budgets.get("")?.n ?? 0), 0]);
+  const f = frame(w, h, Math.min(...all) * 1.05, Math.max(...all) * 1.05, d.points.map((p) => label(p.name)));
+  const width = Math.min(28, f.band * 0.5);
+  d.points.forEach((p, i) => {
+    const faint = picked !== null && picked !== i ? " faint" : "";
+    for (const [v, cls] of [[income(p), "income"], [-expenses(p), "expenses"]]) {
+      if (v) f.root.append(svg("path", { d: bar(f.x(i) - width / 2, width, f.y(0) - Math.sign(v), f.y(v)), class: `fill ${cls}${faint}` }));
+    }
+    const b = p.budgets.get("");
+    if (b?.n) f.root.append(limit(f, i, width, -b.n));
+  });
+  f.root.append(svg("path", { d: lineOf(d.points, f, net), class: "line net" }));
+  if (d.points.length <= 40) d.points.forEach((p, i) => f.root.append(svg("circle", { cx: f.x(i), cy: f.y(net(p)), r: 4, class: "dot net" })));
+  targets(f, d.points, (p) => [p.name, [...d.columns.slice(0, 3).map((c, k) => [c.cls, c.name, p.cells[k].text]), ...budgetLine(p.budgets.get(""))]], { pick });
+  return f.root;
+}
+
+// the columns of the expenses' categories, or of the income's sources: which each is, and its sign
+function parts(d, income) {
+  const keys = income ? ["source", "other-income"] : ["category", "rest"];
+  return d.columns.map((c, k) => ({ ...c, k, up: income ? d.up : 1 })).filter((c) => keys.includes(c.key));
+}
+// those on each other, in the same order and color everywhere; what was given back is below the line
+function drawStack(d, income, w, h, picked, pick) {
+  const cats = parts(d, income), all = income ? 0 : 1;
+  const budget = (p) => (income ? undefined : p.budgets.get(""));
+  const sum = (p, s) => cats.reduce((a, c) => a + Math.max(0, p.cells[c.k].n * c.up * s), 0);
+  const lo = -Math.max(0, ...d.points.map((p) => sum(p, -1))), hi = Math.max(0, ...d.points.map((p) => Math.max(sum(p, 1), budget(p)?.n ?? 0)));
+  const f = frame(w, h, lo * 1.05, hi * 1.05, d.points.map((p) => label(p.name)));
+  const width = Math.min(36, f.band * 0.56);
+  d.points.forEach((p, i) => {
+    const at = { 1: 0, "-1": 0 };
+    cats.forEach((c, k) => {
+      const v = p.cells[c.k].n * c.up;
+      if (!v) return;
+      const s = Math.sign(v), from = f.y(at[s]) - s, to = f.y((at[s] += v));
+      if ((from - to) * s < 1) return;
+      const faint = picked !== null && picked !== i ? " faint" : "";
+      const last = !cats.slice(k + 1).some((x) => p.cells[x.k].n * x.up * s > 0);
+      const left = f.x(i) - width / 2;
+      f.root.append(svg("path", { d: last ? bar(left, width, from, to) : `M${left},${from}V${to}h${width}V${from}Z`, class: `fill ${c.cls}${faint}` }));
+    });
+    const b = budget(p);
+    if (b?.n) f.root.append(limit(f, i, width, b.n));
+  });
+  targets(f, d.points, (p) => [p.name, [...cats.map((c) => [c.cls, c.name, p.cells[c.k]]).filter((l) => l[2].n).reverse().map(([a, b, c]) => [a, b, c.text]), ["", d.columns[all].name, p.cells[all].text], ...budgetLine(budget(p))]], { pick });
+  return f.root;
+}
+
+function drawLine(d, w, h) {
+  const v = (p) => p.cells[0].n, vs = d.points.map(v);
+  const lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
+  const f = frame(w, h, lo * 1.05, hi * 1.05, d.points.map((p) => p.name.slice(0, 7)));
+  const last = d.points.length - 1, path = lineOf(d.points, f, v);
+  const cross = svg("line", { y1: PAD.t, y2: h - PAD.b, class: "cross", visibility: "hidden" });
+  const dot = svg("circle", { r: 4, class: "dot worth" });
+  const put = (i) => { dot.setAttribute("cx", f.x(i)); dot.setAttribute("cy", f.y(vs[i])); };
+  put(last);
+  f.root.append(svg("path", { d: `${path}V${f.y(0)}H${f.x(0)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
+  targets(f, d.points, (p) => [p.name, [["worth", d.columns[0].name, p.cells[0].text]]], {
+    seen: (i) => { put(i); cross.setAttribute("x1", f.x(i)); cross.setAttribute("x2", f.x(i)); cross.setAttribute("visibility", "visible"); },
+  });
+  f.root.addEventListener("pointerleave", () => { put(last); cross.setAttribute("visibility", "hidden"); });
+  return f.root;
+}
+
+// rectangles as square as they get, their areas the numbers (squarified)
+function lay(items, x, y, w, h) {
+  const out = [];
+  const left = items.filter((i) => i.n > 0).sort((a, b) => b.n - a.n);
+  let sum = left.reduce((s, i) => s + i.n, 0);
+  while (left.length && w > 0 && h > 0) {
+    const side = Math.min(w, h), scale = (w * h) / sum;
+    let n = 0, worst = Infinity, held = 0;
+    while (n < left.length) {
+      const s = (held + left[n].n) * scale;
+      const r = Math.max(side * side * left[0].n * scale / (s * s), (s * s) / (side * side * left[n].n * scale));
+      if (r > worst) break;
+      worst = r;
+      held += left[n++].n;
+    }
+    const thick = (held * scale) / side;
+    let at = 0;
+    for (const i of left.splice(0, n)) {
+      const long = (i.n / held) * side;
+      out.push(w >= h ? { i, x, y: y + at, w: thick, h: long } : { i, x: x + at, y, w: long, h: thick });
+      at += long;
+    }
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    sum -= held;
+  }
+  return out;
+}
+// the accounts of a section that hold something themselves, under the top ones
+function leaves(root, currency) {
+  const tops = [];
+  for (const row of document.querySelectorAll(`.tree[data-root="${CSS.escape(root)}"] tbody tr`)) {
+    if (row.dataset.depth === "0") tops.push({ n: 0, items: [] });
+    const n = [...row.querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
+    if ("parent" in row.dataset || !n || !(Number(n.dataset.n) > 0)) continue;
+    const top = tops.at(-1), item = { n: Number(n.dataset.n), text: n.textContent, account: row.dataset.account, cls: row.querySelector("rect").getAttribute("class") };
+    top.items.push(item);
+    top.n += item.n;
+  }
+  return tops;
+}
+// the same accounts as rings, those at the top innermost, each arc as long as what it holds
+function drawRings(root, currency, w, h) {
+  const top = { n: 0, kids: [], account: root }, path = [top];
+  for (const row of document.querySelectorAll(`.tree[data-root="${CSS.escape(root)}"] tbody tr`)) {
+    const depth = Number(row.dataset.depth), n = [...row.querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
+    const parent = "parent" in row.dataset;
+    const held = !parent && n ? Math.max(0, Number(n.dataset.n)) : 0;
+    const node = { n: held, kids: [], account: row.dataset.account, text: n?.textContent ?? "", cls: row.querySelector("rect").getAttribute("class"), href: row.querySelector("a")?.href };
+    path.length = depth + 1;
+    path[depth]?.kids.push(node);
+    path.forEach((p) => { p.n += held; });
+    path.push(node);
+  }
+  const out = svg("svg", { width: w, height: h, viewBox: `${-w / 2} ${-h / 2} ${w} ${h}` });
+  const deep = (n) => 1 + Math.max(0, ...n.kids.filter((k) => k.n > 0).map(deep));
+  const rings = deep(top) - 1, size = Math.min(w, h) / 2 - 2, hole = size * 0.32, thick = (size - hole) / Math.max(1, rings);
+  const at = (r, a) => `${r * Math.sin(a)},${-r * Math.cos(a)}`;
+  const draw = (node, from, to, ring) => {
+    let a = from;
+    for (const k of node.kids.filter((x) => x.n > 0).sort((x, y) => y.n - x.n)) {
+      // a whole circle has no two ends to draw an arc between
+      const b = a + Math.min((k.n / node.n) * (to - from), Math.PI * 2 - 1e-4), big = b - a > Math.PI ? 1 : 0;
+      const r = hole + ring * thick, s = r + thick - 1;
+      const arc = svg("path", { d: `M${at(r, a)}L${at(s, a)}A${s},${s} 0 ${big} 1 ${at(s, b)}L${at(r, b)}A${r},${r} 0 ${big} 0 ${at(r, a)}Z`, class: `tile ring ${k.cls}`, role: "img", "aria-label": `${k.account} ${k.text}` });
+      arc.addEventListener("pointermove", (e) => showTip(k.account, [["", "", k.text]], e.clientX, e.clientY));
+      arc.addEventListener("pointerleave", hideTip);
+      if (k.href) arc.addEventListener("click", () => { location.href = k.href; });
+      out.append(arc);
+      const name = k.account.split(":").at(-1), middle = (a + b) / 2, c = r + thick / 2;
+      if ((b - a) * c > 16 && thick > name.length * 7 + 6) {
+        const turn = (middle * 180) / Math.PI - 90;
+        out.append(svg("text", { transform: `rotate(${turn}) translate(${c},0)${turn > 90 ? " rotate(180)" : ""}`, y: 4, "text-anchor": "middle", class: "on-tile" }, name));
+      }
+      draw(k, a, b, ring + 1);
+      a = b;
+    }
+  };
+  draw(top, 0, Math.PI * 2, 0);
+  return out;
+}
+function drawTiles(tops, w, h) {
+  const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  for (const g of lay(tops, 0, 0, w, h)) {
+    for (const c of lay(g.i.items, g.x, g.y, g.w, g.h)) {
+      const { account, text, cls } = c.i, name = account.split(":").at(-1);
+      const r = svg("rect", { x: c.x + 1, y: c.y + 1, width: Math.max(0, c.w - 2), height: Math.max(0, c.h - 2), rx: 2, class: `tile ${cls}`, role: "img", "aria-label": `${account} ${text}` });
+      r.addEventListener("pointermove", (e) => showTip(account, [["", "", text]], e.clientX, e.clientY));
+      r.addEventListener("pointerleave", hideTip);
+      root.append(r);
+      const wide = [...name].reduce((s, ch) => s + (ch > "\u2e7f" ? 12 : 7.5) * K, 18);
+      if (c.w > wide && c.h > 24 * K) root.append(svg("text", { x: c.x + 9, y: c.y + 19 * K, class: "on-tile" }, name));
+      if (c.w > Math.max(wide, text.length * 7 * K + 18) && c.h > 44 * K) root.append(svg("text", { x: c.x + 9, y: c.y + 36 * K, class: "on-tile" }, text));
+    }
+  }
+  return root;
+}
+
+// ── the chart's card and the one beside it ──
+
+function tabs(names, first, go) {
+  const box = html("div", "tabs");
+  names.forEach((name, i) => {
+    const b = html("button", "", name);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(i === first));
+    b.addEventListener("click", () => {
+      [...box.children].forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      go(i);
+    });
+    box.append(b);
+  });
+  return box;
+}
+
+// draws again when its box gets another width
+function plot(draw) {
+  const box = html("div", "plot");
+  let width = 0;
+  const go = (again) => {
+    const w = box.clientWidth;
+    if (!w || (w === width && !again)) return;
+    width = w;
+    hideTip();
+    box.replaceChildren(draw(w, 272 * K));
+  };
+  new ResizeObserver(() => go(false)).observe(box);
+  return { box, again: () => go(true) };
+}
+
+// a dot for each event, a line for each kind of them
+function drawEvents(kinds, w) {
+  const row = 36 * K, h = kinds.length * row + PAD.b, left = Math.min(140 * K, w * 0.3);
+  const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  const days = kinds.flatMap((k) => k.items.map((i) => dayOf(i.day)));
+  const from = Math.min(...days), span = Math.max(1, Math.max(...days) - from), wide = w - left - 24;
+  const x = (day) => left + 12 + ((day - from) / span) * wide;
+  const marks = Math.max(2, Math.min(7, Math.floor(wide / (90 * K))));
+  for (let i = 0; i < marks; i++) {
+    const day = from + (span * i) / (marks - 1);
+    root.append(svg("text", { x: x(day), y: h - 6 * K, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, new Date(Math.round(day) * 864e5).toISOString().slice(0, span > 200 ? 7 : 10)));
+  }
+  kinds.forEach((k, at) => {
+    const y = at * row + row / 2;
+    root.append(svg("line", { x1: left, x2: w, y1: y, y2: y, class: "grid-line" }));
+    root.append(svg("text", { x: 0, y: y + 4 }, k.name.length > 18 ? `${k.name.slice(0, 17)}…` : k.name));
+    for (const i of k.items) {
+      const dot = svg("circle", { cx: x(dayOf(i.day)), cy: y, r: 5, class: "dot worth", tabindex: 0, role: "img", "aria-label": `${i.day} ${k.name} ${i.text}` });
+      const say = (e) => { const b = dot.getBoundingClientRect(); showTip(i.day, [["", i.text, ""]], e.clientX ?? b.left, e.clientY ?? b.top); };
+      for (const on of ["pointermove", "focus"]) dot.addEventListener(on, say);
+      for (const off of ["pointerleave", "blur"]) dot.addEventListener(off, hideTip);
+      root.append(dot);
+    }
+  });
+  return { root, h };
+}
+
+// the charts of plain tables: holdings, prices, events and a query's result
+function drawList(kind) {
+  const table = document.querySelector(".list"), rows = [...(table?.tBodies[0].rows ?? [])];
+  if (kind === "events") {
+    const kinds = [...document.querySelectorAll("[data-event]")].map((c) => ({
+      name: c.dataset.event,
+      items: [...c.querySelectorAll("tbody tr")].map((r) => ({ day: r.dataset.name, text: r.cells[1].textContent })),
+    }));
+    card.hidden = false;
+    const box = html("div", "plot");
+    box.style.minHeight = `${kinds.length * 36 * K + PAD.b}px`;
+    card.append(box);
+    new ResizeObserver(() => { if (box.clientWidth) box.replaceChildren(drawEvents(kinds, box.clientWidth).root); }).observe(box);
+    return;
+  }
+  if (kind === "prices") {
+    const points = [...card.querySelectorAll("tr[data-point]")].map((r) => ({ name: r.dataset.point, cells: [cell(r.cells[1])] }));
+    const chart = plot((w, h) => drawSteps(points, card.dataset.pair, w, h, true));
+    card.querySelector(".tools").after(chart.box);
+    return;
+  }
+  const column = kind === "holdings" ? [...table.tHead.rows[0].cells].findIndex((c) => c.dataset.key === "market_value") : 1;
+  const amount = (row, at, currency) => {
+    const n = [...row.cells[at].querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
+    return n && { n: Number(n.dataset.n), text: n.textContent };
+  };
+  const counts = new Map();
+  for (const row of rows) for (const n of row.cells[column].querySelectorAll(".n")) counts.set(n.dataset.currency, (counts.get(n.dataset.currency) ?? 0) + 1);
+  const first = document.querySelector('[data-stat="value"] .n')?.dataset.currency;
+  const currencies = [...counts.keys()].sort((a, b) => (b === first) - (a === first) || counts.get(b) - counts.get(a)).slice(0, 6);
+  if (!currencies.length) return;
+  let currency = currencies[0];
+  const items = (at) => rows.map((r) => ({ account: r.dataset.name, cls: "c0", ...amount(r, at, currency) })).filter((i) => i.n);
+  const chart = plot((w, h) => {
+    if (kind === "steps") return drawSteps(items(column).map((i) => ({ name: i.account, cells: [i] })).sort((a, b) => (a.name < b.name ? -1 : 1)), currency, w, h);
+    const all = items(column), turned = all.every((i) => i.n < 0);
+    return drawTiles(all.map((i) => ({ ...i, n: turned ? -i.n : i.n })).map((i) => ({ n: i.n, items: [i] })), w, h);
+  });
+  const again = () => {
+    chart.again();
+    if (kind !== "holdings") return;
+    const gains = items(column + 1).sort((a, b) => b.n - a.n), most = Math.max(...gains.map((i) => Math.abs(i.n)), 0);
+    side.hidden = !gains.length;
+    card.classList.toggle("beside", gains.length > 0);
+    side.replaceChildren(html("div", "tools", html("h2", "", side.dataset.gain)), html("div", "rank", ...gains.flatMap((i) => [
+      html("span", "", i.account.split(":").at(-1)),
+      svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.n > 0 ? "c0" : "c8" })),
+      html("span", "", i.text),
+    ])));
+  };
+  const tools = html("div", "tools");
+  if (card.dataset.makeup) tools.append(html("h2", "", card.dataset.makeup));
+  if (currencies.length > 1) tools.append(tabs(currencies, 0, (i) => { currency = currencies[i]; again(); }));
+  card.hidden = false;
+  card.append(...(tools.childNodes.length ? [tools] : []), chart.box);
+  again();
+}
+
+// a click on a column's name sorts by it
+for (const table of document.querySelectorAll(".list")) {
+  const body = table.tBodies[0];
+  if (body.rows.length < 2) continue;
+  [...table.tHead.rows[0].cells].forEach((th, at) => {
+    const button = html("button", "", th.textContent);
+    button.type = "button";
+    th.replaceChildren(button);
+    button.addEventListener("click", () => {
+      const number = th.classList.contains("num");
+      const down = th.ariaSort ? th.ariaSort === "ascending" : number;
+      for (const other of table.tHead.rows[0].cells) other.removeAttribute("aria-sort");
+      th.setAttribute("aria-sort", down ? "descending" : "ascending");
+      const key = (row) => {
+        const n = row.cells[at].querySelector("[data-n]");
+        return number ? (n ? Number(n.dataset.n) : null) : row.cells[at].textContent;
+      };
+      const total = [...body.rows].filter((r) => r.dataset.name === "total" && table.classList.contains("types"));
+      const rows = [...body.rows].filter((r) => !total.includes(r)).map((r) => [key(r), r]);
+      // what has no number stays last
+      rows.sort(([a], [b]) => (a === null) - (b === null) || (a < b ? -1 : a > b ? 1 : 0) * (down ? -1 : 1));
+      body.append(...rows.map((r) => r[1]), ...total);
+    });
+  });
+}
+
+const ask = document.querySelector(".ask");
+if (ask) {
+  const field = ask.elements.query_string;
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask.requestSubmit(); }
+  });
+  // the queries run in this browser, the last first
+  const KEPT = "rava-queries", now = field.defaultValue.trim();
+  let recent = JSON.parse(localStorage.getItem(KEPT) ?? "[]");
+  if (now && !document.querySelector(".wrong")) {
+    recent = [now, ...recent.filter((q) => q !== now)].slice(0, 20);
+    localStorage.setItem(KEPT, JSON.stringify(recent));
+  }
+  const others = recent.filter((q) => q !== now);
+  if (others.length) {
+    ask.parentElement.append(html("details", "recent", html("summary", "", ask.dataset.recent), ...others.map((q) => {
+      const a = html("a", "", q), to = new URL(location.href);
+      to.searchParams.set("query_string", q);
+      a.href = to;
+      return a;
+    })));
+  }
+}
+
+const card = document.getElementById("chart");
+const side = document.getElementById("side");
+// an account: its balance as it changed, day by day, and its change in each interval
+function track([balance, change]) {
+  let c = 0, view = 0;
+  const tools = html("div", "tools");
+  // the points there is a number at
+  const of = (d) => d.points.map((p) => ({ ...p, cells: [p.cells[c]], budget: p.budgets.get(d.columns[c].name) }));
+  const chart = plot((w, h) => (view ? drawBars(of(change), change.columns[c].name, w, h)
+    : drawSteps(of(balance).filter((p) => p.cells[0].text), balance.columns[c].name, w, h)));
+  tools.append(tabs([card.dataset.balance, card.dataset.change], 0, (i) => { view = i; chart.again(); }));
+  if (balance.columns.length > 1) tools.append(tabs(balance.columns.map((x) => x.name), 0, (i) => { c = i; chart.again(); }));
+  tools.append(...card.querySelectorAll(".every"));
+  card.prepend(tools, chart.box);
+  chart.again();
+}
+
+const dayOf = (s) => Date.parse(`${s}T00:00:00Z`) / 864e5;
+// the axis starts at nothing unless it is `near`: a price is read against itself
+function drawSteps(points, name, w, h, near = false) {
+  const root = () => svg("svg", { width: w, height: h });
+  if (!points.length) return root();
+  const v = points.map((p) => p.cells[0].n), t = points.map((p) => dayOf(p.name));
+  const low = Math.min(...v), high = Math.max(...v), room = (high - low) * 0.08 || Math.abs(high) * 0.08;
+  const f = near ? frame(w, h, low - room, high + room, []) : frame(w, h, Math.min(0, low) * 1.05, Math.max(0, high) * 1.05, []);
+  const floor = near ? h - PAD.b : f.y(0);
+  const from = t[0], span = Math.max(1, t.at(-1) - from), wide = w - PAD.l - PAD.r - 8;
+  const x = (day) => PAD.l + ((day - from) / span) * wide;
+  const marks = Math.max(2, Math.min(7, Math.floor(wide / (90 * K))));
+  if (t.length > 1) {
+    for (let i = 0; i < marks; i++) {
+      const day = from + (span * i) / (marks - 1), s = new Date(Math.round(day) * 864e5).toISOString();
+      f.root.append(svg("text", { x: x(day), y: h - 6 * K, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, s.slice(0, span > 200 ? 7 : 10)));
+    }
+  }
+  const path = points.map((p, i) => (i ? `H${x(t[i])}V${f.y(v[i])}` : `M${x(t[0])},${f.y(v[0])}`)).join("");
+  const cross = svg("line", { y1: PAD.t, y2: h - PAD.b, class: "cross", visibility: "hidden" });
+  const dot = svg("circle", { r: 4, class: "dot worth" });
+  const last = points.length - 1;
+  let at = last;
+  const put = (i) => {
+    at = i;
+    dot.setAttribute("cx", x(t[i]));
+    dot.setAttribute("cy", f.y(v[i]));
+    cross.setAttribute("x1", x(t[i]));
+    cross.setAttribute("x2", x(t[i]));
+  };
+  put(last);
+  f.root.append(svg("path", { d: `${path}V${floor}H${x(from)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
+  // one place to point at: the day before the pointer that changed it, or the arrow keys
+  const hit = svg("rect", { x: PAD.l, y: 0, width: wide + 8, height: h - PAD.b, class: "hit", tabindex: 0, role: "slider", "aria-label": name, "aria-valuemin": 0, "aria-valuemax": last });
+  const say = (i, px, py) => {
+    put(i);
+    cross.setAttribute("visibility", "visible");
+    const text = points[i].cells[0].text;
+    hit.setAttribute("aria-valuenow", i);
+    hit.setAttribute("aria-valuetext", `${points[i].name} ${text}`);
+    const b = f.root.getBoundingClientRect();
+    showTip(points[i].name, [["worth", name, text]], px ?? b.left + x(t[i]), py ?? b.top + f.y(v[i]));
+  };
+  const leave = () => { hideTip(); put(last); cross.setAttribute("visibility", "hidden"); };
+  hit.addEventListener("pointermove", (e) => {
+    const day = from + ((e.clientX - f.root.getBoundingClientRect().left - PAD.l) / wide) * span;
+    let lo = 0, hi = last;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t[m] <= day) lo = m; else hi = m - 1; }
+    say(lo, e.clientX, e.clientY);
+  });
+  hit.addEventListener("pointerleave", leave);
+  hit.addEventListener("focus", () => say(at));
+  hit.addEventListener("blur", leave);
+  hit.addEventListener("keydown", (e) => {
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    say(Math.max(0, Math.min(last, to)));
+  });
+  f.root.append(hit);
+  return f.root;
+}
+
+// a bar for each interval; one leads to that interval's page
+function drawBars(points, name, w, h) {
+  const v = points.map((p) => p.cells[0].n || 0);
+  const all = [0, ...v, ...points.map((p) => p.budget?.n ?? 0)];
+  const f = frame(w, h, Math.min(...all) * 1.05, Math.max(...all) * 1.05, points.map((p) => label(p.name)));
+  const width = Math.min(36, f.band * 0.56);
+  v.forEach((n, i) => {
+    if (n) f.root.append(svg("path", { d: bar(f.x(i) - width / 2, width, f.y(0) - Math.sign(n), f.y(n)), class: `fill ${n > 0 ? "income" : "expenses"}` }));
+    if (points[i].budget?.n) f.root.append(limit(f, i, width, points[i].budget.n));
+  });
+  targets(f, points, (p) => [p.name, [["", name, p.cells[0].text || "0"], ...budgetLine(p.budget)]], { pick: (i) => { location.href = points[i].href; } });
+  return f.root;
+}
+
+function start(all) {
+  let d = all[0], view = 0, picked = null;
+  const text = card.dataset, tools = html("div", "tools"), legend = html("div", "legend");
+  const flow = d.kind === "flow";
+  const pick = (i) => { picked = picked === i ? null : i; again(); };
+  const chart = plot((w, h) => {
+    if (!flow) return drawLine(d, w, h);
+    if (view === 3) return shape(w, h);
+    return view ? drawStack(d, view === 2, w, h, picked, pick) : drawFlow(d, w, h, picked, pick);
+  });
+  // the makeup of the first section, as tiles or as rings, whichever was chosen last
+  let rings = localStorage.getItem("rava-makeup") === "rings";
+  const shape = (w, h) => (rings ? drawRings(expensesRoot(), d.currency, w, h) : drawTiles(leaves(expensesRoot(), d.currency), w, h));
+  const shapes = tabs([text.tiles, text.rings], Number(rings), (i) => {
+    rings = i === 1;
+    localStorage.setItem("rava-makeup", rings ? "rings" : "tiles");
+    again();
+  });
+  const makeup = plot(shape);
+
+  function again() {
+    legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : parts(d, view === 2)).map((c) => html("span", "", swatch(c.cls), c.name)) : []),
+      ...(flow && view < 2 && d.points.some((p) => p.budgets.get("")?.n) ? [html("span", "", swatch("limit"), d.points[0].budgets.get("").name)] : []));
+    if (flow) shapes.hidden = view !== 3;
+    chart.again();
+    if (flow) rank();
+    else makeup.again();
+  }
+  // the categories of the interval picked, or of them all; beside the income, its sources
+  function rank() {
+    const p = picked === null ? null : d.points[picked];
+    const items = parts(d, view === 2).map((c) => ({ ...c, ...(p ? p.cells[c.k] : d.sums[c.k - 3]) })).filter((i) => i.n).sort((a, b) => b.n * b.up - a.n * a.up);
+    const title = view === 2 ? side.dataset.income : side.dataset.expenses;
+    const most = Math.max(...items.map((i) => Math.abs(i.n)), 0);
+    const head = html("div", "tools", html("h2", "", p ? `${p.name} ${title}` : title));
+    if (p) {
+      const open = html("a", "", side.dataset.open), whole = html("button", "", side.dataset.whole);
+      open.href = p.href;
+      whole.type = "button";
+      whole.addEventListener("click", () => pick(picked));
+      head.append(html("div", "tabs", whole, open));
+    }
+    side.replaceChildren(head, html("div", "rank", ...items.flatMap((i) => [
+      html("span", "", i.name),
+      svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.cls })),
+      html("span", "", i.text),
+    ])));
+    side.hidden = !items.length && !p;
+  }
+
+  if (flow) tools.append(tabs([text.flow, text.category, text.source, text.makeup], 0, (i) => { view = i; if (i === 3) picked = null; again(); }));
+  else tools.append(html("h2", "", text.worth));
+  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
+  if (flow) tools.append(shapes);
+  tools.append(legend, ...card.querySelectorAll(".every"));
+  if (!flow) {
+    side.append(html("div", "tools", html("h2", "", side.dataset.makeup), shapes), makeup.box);
+    side.hidden = !leaves(document.querySelector(".tree")?.dataset.root ?? "", d.currency).some((t) => t.n);
+  }
+  card.prepend(tools, chart.box);
+  again();
+}
+function expensesRoot() {
+  return document.querySelector(".tree").dataset.root;
+}
+
+// the balance at the end of each month to come: as planned, and with the budgets spent too
+function ahead(all) {
+  let d = all[0];
+  const tools = html("div", "tools", html("h2", "", card.dataset.title)), legend = html("div", "legend");
+  const chart = plot((w, h) => {
+    const v = d.points.flatMap((p) => p.cells.map((c) => c.n));
+    const f = frame(w, h, Math.min(0, ...v) * 1.05, Math.max(0, ...v) * 1.05, d.points.map((p, i) => (i ? p.name.slice(2, 7) : p.name.slice(5))));
+    d.columns.forEach((c, k) => f.root.append(svg("path", { d: lineOf(d.points, f, (p) => p.cells[k].n), class: `line ${c.cls}` })));
+    d.columns.forEach((c, k) => d.points.forEach((p, i) => f.root.append(svg("circle", { cx: f.x(i), cy: f.y(p.cells[k].n), r: 4, class: `dot ${c.cls}` }))));
+    targets(f, d.points, (p) => [p.name, d.columns.map((c, k) => [c.cls, c.name, p.cells[k].text])]);
+    return f.root;
+  });
+  const again = () => {
+    legend.replaceChildren(...(d.columns.length > 1 ? d.columns.map((c) => html("span", "", swatch(c.cls), c.name)) : []));
+    chart.again();
+  };
+  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; again(); }));
+  tools.append(legend);
+  card.prepend(tools, chart.box);
+  again();
+}
+
+// a document opens beside the list
+const list = document.querySelector("[data-preview]");
+if (list) {
+  const pane = html("div", "card preview"), title = html("h2"), frame = html("iframe"), close = html("button", "", list.dataset.preview);
+  close.type = "button";
+  close.addEventListener("click", () => { pane.remove(); list.classList.add("whole"); });
+  pane.append(html("div", "tools", title, close), frame);
+  list.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href*="/document/"]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(a.textContent) || !matchMedia("(min-width: 74rem)").matches) return;
+    e.preventDefault();
+    title.textContent = a.textContent;
+    frame.title = a.textContent;
+    frame.src = a.href;
+    list.classList.remove("whole");
+    list.after(pane);
+  });
+}
+
+if (card?.dataset.draw) {
+  drawList(card.dataset.draw);
+} else if (card) {
+  const all = [...card.querySelectorAll(".points")].map(read).filter((d) => d.points.length);
+  if (all[0]?.kind === "forecast") ahead(all);
+  else if (all[0]?.kind === "balance") track(all);
+  else if (all.length) start(all);
+}

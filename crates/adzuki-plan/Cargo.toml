@@ -1,0 +1,17 @@
+[package]
+name = "adzuki-plan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "What is still to come: recurring transactions, forecasts and goals (docs/planning.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-edit.workspace = true
+adzuki-engine.workspace = true
+adzuki-report.workspace = true
+adzuki-syntax.workspace = true

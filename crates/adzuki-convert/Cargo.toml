@@ -1,0 +1,16 @@
+[package]
+name = "adzuki-convert"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "hledger and ledger journals as Beancount (docs/convert.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-engine.workspace = true
+adzuki-syntax.workspace = true
+regex = "1.13.2"

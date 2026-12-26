@@ -1,0 +1,61 @@
+; A fictional ledger with a fiscal year ending March 31 of the next calendar year (month 15) (Fava's fiscal-year-end option), for oracle/report_diff.py.
+; An invalid option first, then the underscore spelling of the key: Fava keeps the last valid one.
+
+2019-01-01 custom "fava-option" "fiscal-year-end" "02-30"
+2019-01-01 custom "fava-option" "fiscal_year_end" "15-31"
+2019-01-01 custom "fava-option" "account_journal_include_children" "False"
+2019-01-02 custom "fava-option" "account-journal-include-children" "True"
+
+2019-01-01 open Assets:Bank:Checking   EUR
+2019-01-01 open Assets:Broker          "STRICT"
+2019-01-01 open Income:Salary          EUR
+2019-01-01 open Income:Gains           EUR
+2019-01-01 open Expenses:Rent          EUR
+2019-01-01 open Expenses:Food          EUR
+2019-01-01 open Equity:Opening-Balances
+
+2019-01-02 * "Opening"
+  Assets:Bank:Checking   5000.00 EUR
+  Equity:Opening-Balances
+
+2019-03-29 * "Lumen Works" "Salary"
+  Assets:Bank:Checking   2400.00 EUR
+  Income:Salary
+
+2019-03-31 * "Rent"
+  Expenses:Rent          900.00 EUR
+  Assets:Bank:Checking
+
+2019-04-01 * "Groceries"
+  Expenses:Food           63.40 EUR
+  Assets:Bank:Checking
+
+2019-06-14 * "Buy"
+  Assets:Broker          10 KITE {42.50 EUR}
+  Assets:Bank:Checking
+
+2019-06-30 price KITE 44.10 EUR
+2019-09-30 price KITE 39.75 EUR
+
+2019-10-01 * "Lumen Works" "Salary"
+  Assets:Bank:Checking   2400.00 EUR
+  Income:Salary
+
+2019-12-31 * "Rent"
+  Expenses:Rent          900.00 EUR
+  Assets:Bank:Checking
+
+2020-02-03 * "Sell"
+  Assets:Broker          -4 KITE {42.50 EUR} @ 47.00 EUR
+  Assets:Bank:Checking   188.00 EUR
+  Income:Gains           -18.00 EUR
+
+2020-03-31 price KITE 47.00 EUR
+
+2020-04-01 * "Groceries"
+  Expenses:Food           71.15 EUR
+  Assets:Bank:Checking
+
+2020-07-15 * "Lumen Works" "Salary"
+  Assets:Bank:Checking   2450.00 EUR
+  Income:Salary

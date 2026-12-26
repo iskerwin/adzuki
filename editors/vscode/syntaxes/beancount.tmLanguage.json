@@ -1,0 +1,19 @@
+{
+  "scopeName": "source.beancount",
+  "name": "Beancount",
+  "patterns": [
+    { "name": "comment.line.semicolon.beancount", "match": ";.*$" },
+    { "name": "markup.heading.beancount", "match": "^\\*+ .*$" },
+    { "name": "string.quoted.double.beancount", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.beancount", "match": "\\\\." }] },
+    { "name": "constant.numeric.date.beancount", "match": "\\b\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}\\b" },
+    { "name": "keyword.other.beancount", "match": "\\b(txn|balance|open|close|commodity|pad|event|query|custom|price|note|document)\\b" },
+    { "name": "keyword.control.directive.beancount", "match": "^(pushtag|poptag|pushmeta|popmeta|option|plugin|include)\\b" },
+    { "name": "variable.other.account.beancount", "match": "(?:[A-Z]|[^\\x00-\\x7F])[A-Za-z0-9\\-]*(?::(?:[A-Z0-9]|[^\\x00-\\x7F])(?:[A-Za-z0-9\\-]|[^\\x00-\\x7F])*)+" },
+    { "name": "entity.name.tag.beancount", "match": "[#^][A-Za-z0-9\\-_/.]+" },
+    { "name": "variable.other.key.beancount", "match": "^\\s+[a-z][A-Za-z0-9\\-_]*(?=:)" },
+    { "name": "constant.numeric.beancount", "match": "-?\\b\\d[\\d,]*(?:\\.\\d*)?" },
+    { "name": "entity.name.type.currency.beancount", "match": "\\b[A-Z][A-Z0-9'._\\-]*[A-Z0-9]\\b" },
+    { "name": "constant.language.beancount", "match": "\\b(TRUE|FALSE|NULL)\\b" },
+    { "name": "keyword.operator.flag.beancount", "match": "(?<=^\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}\\s)[*!&?%#A-Z]|^\\s+[!*]" }
+  ]
+}

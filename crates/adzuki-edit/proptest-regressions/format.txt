@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ab2c56621e7eea06ac8043a46022165fd40c6a26dc42e7a27eeae561502d1b81 # shrinks to lines = ["2024-01-02 * \"A\" \"B\""], end = ""
+cc ef5b5d9792168e364c87f3a48dab3d9e0b828b2408224952c1b1f87b84e02acc # shrinks to lines = [" Expenses:Food 12.50 CNY", " ", " id: \"x\""], end = ""

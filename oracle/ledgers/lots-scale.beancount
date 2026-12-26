@@ -1,0 +1,21 @@
+; A lot sold to nothing leaves the balance at the other lot's scale: 5, not 1.0 + 5 - 1.0 = 5.0.
+option "operating_currency" "USD"
+
+2024-01-01 open Assets:Broker
+2024-01-01 open Assets:Cash
+2024-01-01 commodity KITE
+
+2024-01-02 * "Buy"
+  Assets:Broker  1.0 KITE {10 USD}
+  Assets:Cash
+
+2024-01-03 * "Buy"
+  Assets:Broker  5 KITE {11 USD}
+  Assets:Cash
+
+2024-01-04 * "Sell the first lot"
+  Assets:Broker  -1.0 KITE {10 USD} @ 12 USD
+  Assets:Cash  12 USD
+  Income:Gains
+
+2024-01-01 open Income:Gains

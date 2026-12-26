@@ -9,6 +9,7 @@
 //! bison's documented `yyparse` algorithm on those tables.
 
 mod builder;
+mod reparse;
 #[rustfmt::skip]
 mod tables;
 
@@ -16,17 +17,21 @@ use adzuki_core::data::{Directive, Error, ErrorKind};
 use adzuki_core::{Date, Decimal, FileId};
 
 use self::builder::{Act, Builder, Loc, V};
+pub use self::reparse::{Prior, Splice, reparse, shift, splice};
 use self::tables::*;
 use crate::lexer::{Token, TokenKind, lex, parse_date, unescape};
 use crate::options::Options;
+use adzuki_core::display::DisplayPrecision;
 
 /// One file, parsed.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Parsed {
     /// Entries in `entry_sortkey` order.
     pub directives: Vec<Directive>,
     pub errors: Vec<Error>,
     pub options: Options,
+    /// The fractional digits of every amount read, by currency (Python's `options["dcontext"]` as the parser fills it).
+    pub display: DisplayPrecision,
     /// Every token, trivia included: the lossless view of the file.
     pub tokens: Vec<Token>,
 }
@@ -44,6 +49,7 @@ pub fn parse(file: FileId, filename: &str, src: &str) -> Parsed {
         directives,
         errors: builder.errors,
         options: builder.options,
+        display: builder.display,
         tokens,
     }
 }

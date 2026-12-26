@@ -1,0 +1,9 @@
+; A fictional ledger whose second half is in a file that isn't there: anything reported from it is short.
+include "missing.beancount"
+
+2020-01-01 open Assets:Cash
+2020-01-01 open Equity:Opening
+
+2020-02-01 * "Opening"
+  Assets:Cash      5.00 EUR
+  Equity:Opening

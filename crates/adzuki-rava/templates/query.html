@@ -1,0 +1,32 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid rows">
+<div class="card whole">
+<form class="ask" action="{{ shell.path }}" method="get" data-recent="{{ w.recent }}">
+{%- for (k, v) in kept %}
+<input type="hidden" name="{{ k }}" value="{{ v }}">
+{%- endfor %}
+<textarea name="query_string" rows="4" aria-label="{{ w.query }}" placeholder="SELECT account, sum(position) GROUP BY account" spellcheck="false" autocapitalize="off" maxlength="8000">
+{{ query }}</textarea>
+<button>{{ w.run }}</button>
+</form>
+{%- if saved.len() > 0 %}
+<div class="tabs saved">{% for v in saved %}<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}</div>
+{%- endif %}
+{%- if let Some(p) = problem %}
+<p class="wrong" role="alert">{{ p }}</p>
+{%- endif %}
+</div>
+{%- if let Some(p) = printed %}
+<div class="card whole"><pre>{{ p }}</pre></div>
+{%- else if let Some(g) = grid %}
+{%- if !chart.is_empty() %}
+<div class="card chart" id="chart" data-draw="{{ chart }}" hidden></div>
+{%- endif %}
+<div class="card whole">
+<div class="tools"><span class="count">{{ total }} {{ w.rows }}{% if cut %} · {{ w.first_rows }}{% endif %}</span><div class="files">{% include "downloads.html" %}</div></div>
+{% include "grid.html" %}
+</div>
+{%- endif %}
+</div>
+{% endblock %}

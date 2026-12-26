@@ -1,0 +1,26 @@
+[package]
+name = "tree-sitter-beancount"
+description = "Beancount's syntax for tree-sitter, as adzuki reads it"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "bindings/rust/build.rs"
+include = ["bindings/rust/*", "grammar.js", "queries/*", "src/*", "tree-sitter.json"]
+
+[lib]
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1.5"
+
+[build-dependencies]
+cc = "1.2.30"
+
+[dev-dependencies]
+tree-sitter = "0.27.2"
+adzuki-core.workspace = true
+adzuki-syntax.workspace = true
+
+[lints]
+workspace = true
