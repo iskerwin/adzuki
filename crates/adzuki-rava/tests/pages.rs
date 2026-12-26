@@ -1498,3 +1498,35 @@ fn a_narrow_window_has_everything_behind_two_buttons() {
     let (_, html) = get(&r, "/income-statement/?account=Expenses");
     assert!(html.contains("class=\"filters on\""));
 }
+
+#[test]
+fn many_currencies_leave_room_for_the_names() {
+    let ledger = |n: usize| {
+        let mut text = "2020-01-01 open Assets:Bank\n2020-01-01 open Equity:Start\n".to_owned();
+        for c in &["CNY", "HKD", "USD"][..n] {
+            text += &format!(
+                "option \"operating_currency\" \"{c}\"\n\
+                 2020-01-02 * \"start\"\n  Assets:Bank  10 {c}\n  Equity:Start\n"
+            );
+        }
+        text + "2020-01-03 * \"start\"\n  Assets:Bank  10 JPY\n  Equity:Start\n"
+    };
+    // cells of the account's row: its name, its bar, its amounts
+    let cells = |n: usize| {
+        let l = Ledger::new(&format!("currencies{n}"), &ledger(n));
+        let html = get(&l.rava(), "/trial-balance/").1;
+        // the other currencies have a column for each root there: not in half the width
+        assert!(
+            html.contains("</div>\n<div class=\"card others\">"),
+            "{html}"
+        );
+        let row = html
+            .split("<tr ")
+            .find(|r| r.contains("data-account=\"Assets:Bank\""));
+        let row = row.unwrap().split("</tr>").next().unwrap();
+        assert_eq!(row.matches("data-n=").count(), n);
+        row.matches("<td").count()
+    };
+    assert_eq!(cells(2), 3, "two side by side");
+    assert_eq!(cells(3), 2, "three one under another");
+}
