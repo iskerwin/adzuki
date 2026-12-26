@@ -646,6 +646,8 @@ pub struct Site<'a> {
     pub version: usize,
     pub cache: Option<&'a adzuki_papers::Cache>,
     pub token: &'a str,
+    /// The language the browser keeps, if one was chosen.
+    pub chosen: Option<Lang>,
 }
 
 pub fn render(
@@ -923,7 +925,7 @@ pub fn render(
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
             Tool::Query => queries::query(book, w, shell, status, seen, &ask),
-            Tool::Options => lists::options(book, w, shell),
+            Tool::Options => lists::options(book, w, shell, site.chosen),
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
             Tool::Add => forms::add(book, w, shell, today),
             Tool::Editor => forms::editor(book, w, shell, query),

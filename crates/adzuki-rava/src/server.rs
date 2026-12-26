@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::{Rava, Response};
+use crate::{Rava, Response, Wish};
 
 /// The most connections at once; a browser opens six to an address.
 const CONNECTIONS: usize = 256;
@@ -211,7 +211,8 @@ impl Server {
     }
 
     fn answer(&self, rava: &Rava, head: &Head, body: &mut impl Read) -> io::Result<Response> {
-        let (host, language) = (head.header("host"), head.header("accept-language"));
+        let host = head.header("host");
+        let language = Wish::new(head.header("cookie"), head.header("accept-language"));
         if !self.is_own_host(host) {
             return Ok(Response::text(403, "Open Rava at the address it printed"));
         }

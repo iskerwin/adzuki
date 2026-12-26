@@ -909,3 +909,18 @@ if (batch) {
   sessionStorage.removeItem("batch");
   if (before) { choose.click(); said.replaceChildren(before); }
 }
+
+// the language of the pages: kept by the server's cookie, for the page that opens ledgers in a browser too, and the
+// desktop app's menu
+for (const b of document.querySelectorAll("[data-language]")) {
+  b.addEventListener("click", async () => {
+    const language = b.dataset.language;
+    const r = await send("/edit/language", { language });
+    if (r.status !== 200) return;
+    try {
+      if (language === "auto") localStorage.removeItem("rava-language"); else localStorage.setItem("rava-language", language);
+    } catch { /* kept without it */ }
+    globalThis.webkit?.messageHandlers?.language?.postMessage(language);
+    location.reload();
+  });
+}

@@ -37,6 +37,9 @@ const Store = {
   // { id, main, token, version, changed, removed, added, github }: the three lists are of paths, since they were last
   // given back or committed; `token` is Rava's own, and `github` is { repo, branch }
   about: async () => (await stored("readonly", (_, l) => [l.get("ledger")]))[0],
+  // the one chosen for the pages, if any
+  language: async () => (await stored("readonly", (_, l) => [l.get("language")]))[0],
+  choose: (language) => stored("readwrite", (_, l) => { l.put(language, "language"); }),
   files: async () => {
     const [names, all] = await stored("readonly", (f) => [f.getAllKeys(), f.getAll()]);
     return names.map((n, i) => [n, all[i]]);
@@ -49,7 +52,9 @@ const Store = {
   // a new ledger in place of the old one, and of its key
   replace: (about, files, remote = {}) => stored("readwrite", (f, l) => {
     f.clear();
-    l.clear();
+    // all but the language
+    l.delete(IDBKeyRange.upperBound("language", true));
+    l.delete(IDBKeyRange.lowerBound("language", true));
     if (about) l.put(about, "ledger");
     for (const k in remote) l.put(remote[k], k);
     for (const [path, bytes] of files) f.put(bytes, path);

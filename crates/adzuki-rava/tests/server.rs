@@ -163,3 +163,55 @@ fn a_request_cut_short_writes_nothing() {
     s.read_to_end(&mut rest).unwrap();
     assert!(rest.is_empty());
 }
+
+#[test]
+fn a_chosen_language_is_kept_in_a_cookie() {
+    let (port, token) = server("language");
+    let host = format!("Host: localhost:{port}\r\n");
+    let page = |cookie: &str| {
+        let mut s = connect(port);
+        let get = format!("GET /options/ HTTP/1.1\r\n{host}Cookie: {cookie}\r\n\r\n");
+        s.write_all(get.as_bytes()).unwrap();
+        let html = String::from_utf8(answer(&mut s).2).unwrap();
+        let pressed = html
+            .split("<button type=\"button\" data-language=\"")
+            .skip(1);
+        let pressed: Vec<&str> = pressed
+            .filter(|b| {
+                b.split('>')
+                    .next()
+                    .unwrap()
+                    .contains("aria-pressed=\"true\"")
+            })
+            .map(|b| b.split('"').next().unwrap())
+            .collect();
+        (html.contains("<html lang=\"zh-CN\""), pressed.join(" "))
+    };
+    // before the server's own `--lang`, which is English
+    assert_eq!(page("a=b; rava-language=zh; c=d"), (true, "zh".into()));
+    assert_eq!(page("rava-language=en"), (false, "en".into()));
+    for none in ["", "a=b", "rava-language=xx", "x-rava-language=zh"] {
+        assert_eq!(page(none), (false, "auto".into()), "{none}");
+    }
+    let choose = |body: &str| {
+        let mut s = connect(port);
+        let n = body.len();
+        let post = format!(
+            "POST /edit/language HTTP/1.1\r\n{host}Origin: http://localhost:{port}\r\n\
+             X-Rava-Token: {token}\r\nContent-Length: {n}\r\n\r\n{body}"
+        );
+        s.write_all(post.as_bytes()).unwrap();
+        let (status, head, _) = answer(&mut s);
+        let cookie = head.split("Set-Cookie: ").nth(1);
+        let cookie = cookie.map(|c| c.split("\r\n").next().unwrap().to_owned());
+        (status, cookie.unwrap_or_default())
+    };
+    let (status, cookie) = choose(r#"{"language":"zh"}"#);
+    assert_eq!(status, 200);
+    assert!(
+        cookie.starts_with("rava-language=zh; Path=/; Max-Age=31536000;"),
+        "{cookie}"
+    );
+    assert!(choose(r#"{"language":"auto"}"#).1.contains("Max-Age=0"));
+    assert_eq!(choose(r#"{"language":"fr"}"#), (400, String::new()));
+}

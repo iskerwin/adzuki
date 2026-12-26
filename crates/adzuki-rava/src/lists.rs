@@ -147,6 +147,8 @@ struct Tables<'a> {
     shell: Shell<'a>,
     /// Each with its title; one without a title is the whole page.
     grids: Vec<(String, Grid)>,
+    /// To choose from, on the options page: each with its name, and whether it is the one.
+    languages: Vec<(&'static str, &'a str, bool)>,
     /// What there is instead of tables.
     nothing: &'a str,
     /// `balance` directives to copy.
@@ -169,6 +171,7 @@ pub fn statistics(
         w,
         shell,
         grids: Vec::new(),
+        languages: Vec::new(),
         nothing: w.nothing,
         to_check: String::new(),
     };
@@ -271,7 +274,7 @@ fn written(v: &OptValue) -> String {
     }
 }
 
-pub fn options(book: &Book, w: &Words, shell: Shell) -> Response {
+pub fn options(book: &Book, w: &Words, shell: Shell, chosen: Option<Lang>) -> Response {
     let grid = |rows: Vec<(String, String)>| Grid {
         class: "options",
         columns: vec![head("name", w.name, false), head("value", w.value, false)],
@@ -317,6 +320,11 @@ pub fn options(book: &Book, w: &Words, shell: Shell) -> Response {
         w,
         shell,
         grids,
+        languages: vec![
+            ("auto", w.automatic, chosen.is_none()),
+            ("zh", "中文", chosen == Some(Lang::Zh)),
+            ("en", "English", chosen == Some(Lang::En)),
+        ],
         nothing: "",
         to_check: String::new(),
     };
@@ -379,6 +387,7 @@ pub fn errors(book: &Book, w: &Words, shell: Shell, ask: &Ask, lang: Lang) -> Re
         w,
         shell,
         grids,
+        languages: Vec::new(),
         nothing: w.no_errors,
         to_check: String::new(),
     };

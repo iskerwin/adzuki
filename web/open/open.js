@@ -2,7 +2,8 @@
 // commits it there.
 "use strict";
 
-const zh = /^zh/i.test(navigator.language);
+// the language chosen on Rava's options page, or else the browser's
+const zh = /^zh/i.test(localStorage.getItem("rava-language") ?? navigator.language);
 const W = zh ? {
   title: "打开账本", what: "账本只在这个浏览器里打开。从本机选的不会上传，原来的文件也不会改动：在这里改的内容要下载，再放回原来的文件夹。",
   folder: "选文件夹", files: "选文件", example: "试用示例账本", main: "哪个是主文件？", none: "没有找到 .beancount 或 .bean 文件。",

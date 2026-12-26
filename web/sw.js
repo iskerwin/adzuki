@@ -98,13 +98,17 @@ async function once(request, url, body, lost) {
     const r = await current(lost);
     if (!r) return request.mode === "navigate" ? Response.redirect("/open/", 302) : plain(404, "No ledger is open");
     const target = url.pathname + url.search;
+    const chosen = await AdzukiStore.language();
     const said = r.files.wanted.size ? undefined : r.engine.ask({
       do: body ? "post" : "get", target, token: request.headers.get("X-Rava-Token") ?? "",
-      language: navigator.language, today: today(), kept: count(r.about),
+      language: navigator.language, chosen, today: today(), kept: count(r.about),
     }, body);
     if (r.files.wanted.size) {
       running = undefined;
       return [...r.files.wanted];
+    }
+    if (body && said.status === 200 && url.pathname.endsWith("/edit/language")) {
+      await AdzukiStore.choose(JSON.parse(new TextDecoder().decode(body)).language);
     }
     if (r.files.written.size || r.files.removed.size) await keep(r, said.version);
     // what was read without a file isn't read the same with it

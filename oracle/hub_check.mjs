@@ -23,6 +23,9 @@ class Store {
   alone = (work) => (this.#queue = this.#queue.catch(() => {}).then(work));
   about = async () => structuredClone(this.#rest.ledger);
   files = async () => [...this.#files];
+  #language;
+  language = async () => this.#language;
+  choose = async (l) => { this.#language = l; };
   remote = async () => structuredClone({ base: this.#rest.base, sending: this.#rest.sending, key: this.#rest.key });
   replace = async (about, files, remote = {}) => {
     this.#files = new Map(files);
@@ -306,6 +309,14 @@ const checks = {
     const page = (await ask("/editor/")).text;
     const [, token] = /data-token="([^"]*)"/.exec(page);
     assert.equal(token, "t");
+    // the language chosen there, which changes no file
+    const speak = (language) => ask("/edit/language", { method: "POST", headers: { "X-Rava-Token": token }, body: JSON.stringify({ language }) });
+    assert.equal((await speak("zh")).status, 200);
+    assert((await ask("/options/")).text.includes('<html lang="zh-CN"'));
+    assert.equal((await speak("xx")).status, 400);
+    await speak("auto");
+    assert((await ask("/options/")).text.includes('<html lang="en"'));
+    assert.deepEqual((await store.about()).changed, []);
     const { was } = JSON.parse((await ask(`/source?file=${encodeURIComponent(MAIN_AT)}`)).text);
     const text = `${MAIN}; from the phone\n`;
     const saved = await ask("/edit/source", { method: "POST", headers: { "X-Rava-Token": token }, body: JSON.stringify({ file: MAIN_AT, was, text }) });
