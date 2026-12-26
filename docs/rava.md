@@ -15,7 +15,23 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 | Safety | 127.0.0.1 only; a request naming another host is refused, so another site's name can't be pointed at it; a strict content policy (nothing inline, nothing from elsewhere). Writes will also need a same-origin request with a token. Documents: only those the ledger names |
 | Incomplete ledgers | A ledger with an unread file shows which, and no numbers (deviation 21) |
 | Interface | Its URLs and HTML are Rava's own and may change; the versioned HTTP API is M8's |
-| Words | English and Chinese, from `--lang`, the ledger's `language` option or the browser's language |
+| Words | English and Chinese: the one chosen on the options page, or else from `--lang`, the ledger's `language` option or the browser's language. The choice is kept by the browser (a cookie, for every ledger and port; in the browser version its database) and never in the ledger; in the desktop app the menu follows it |
+
+## Layout
+
+What fits decides, not the device. The breakpoints are in `rem`, so larger text switches earlier, and nothing is taken away in a narrow window, only put behind a button.
+
+| Window | What changes |
+|---|---|
+| under 74rem | Cards stand under each other; a document opens in its own tab instead of beside the list |
+| under 60rem | The sidebar becomes a row with a menu button (a dot says that something in it wants looking at); the filters but for the time open on a button, which is coloured while they are set |
+| under 52rem | Claims, advances and recurring transactions have a line for what and how much, and the rest under it |
+| under 45rem | The journal, documents, errors, options and statistics do too; their heads stay, to sort by |
+| under 20rem (a phone with text at 200%) | A line for each field |
+
+- *Reports* have two columns of sections, each as long as it is: what is owned or spent, and where it comes from. The interval is chosen at the chart it changes.
+- *Lists* are at most 76rem wide and *forms* 50rem, so that a name and its amount stay together. *A list and what is chosen in it* (history, sync) has the list first. The *editor* fills the window.
+- Directions are logical (`inline-start`), text containers have no fixed height, and what is sticky lets go in a window under 30rem high.
 
 ## Steps
 

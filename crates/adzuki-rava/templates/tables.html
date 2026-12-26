@@ -2,6 +2,9 @@
 {% block content %}
 {%- if grids.len() > 0 %}
 <div class="grid">
+{%- if languages.len() > 0 %}
+<div class="card whole"><div class="tools language"><h2>{{ w.language }}</h2><div class="tabs">{% for (key, name, is) in languages %}<button type="button" data-language="{{ key }}"{% if *key != "auto" %} lang="{{ key }}"{% endif %} aria-pressed="{{ is }}">{{ name }}</button>{% endfor %}</div></div></div>
+{%- endif %}
 {%- for (name, g) in grids %}
 <div class="card{% if name.is_empty() %} whole{% endif %}"{% if g.class == "documents" %} data-preview="{{ w.close }}"{% endif %}>
 {%- if !name.is_empty() %}

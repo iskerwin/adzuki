@@ -222,6 +222,10 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     let paper = await p.js("const a = document.querySelector('a[href$=\".pdf\"]'); a.click(); return a.getAttribute('href')") as! String
     try? await Task.sleep(for: .milliseconds(1000))
     await p.picture("documents.png")
+    // where the window is narrow, as on a small screen, it takes the page's place
+    let beside = await p.js("return document.querySelector('.preview iframe') !== null") as? Bool == true
+    check(beside || p.web.url?.path() == "/document/", "the document is open: \(p.web.url!)")
+    if !beside { await p.go("/documents/") }
     await p.js("const a = document.createElement('a'); a.href = '\(paper)'; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click()")
     await until("window for the document") { p.opened.count == 1 && p.opened[0].web.url != nil && !p.opened[0].web.isLoading }
     try? await Task.sleep(for: .milliseconds(700))
@@ -259,6 +263,23 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await until("word of the server's end") { !asked.isEmpty }
     await until("new server") { p.engine.pid != nil && p.engine.pid != old && p.engine.address != nil }
     await p.at("/documents/")
+
+    // the language: of the pages, the menu, and the next launch
+    func speaks(_ press: String, _ page: String, _ file: String) async {
+        await p.go("/options/")
+        await p.js("document.querySelector('[data-language=\(press)]').click()")
+        await until("\(page) after \(press)") {
+            (try? await p.web.callAsyncJavaScript("return document.documentElement.lang", contentWorld: .page)) as? String == page
+                && NSApp.mainMenu?.items[1].submenu?.title == file
+        }
+    }
+    await speaks("zh", "zh-CN", "文件")
+    check(defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleLanguages"] as? [String] == ["zh-Hans"], "kept")
+    await speaks("en", "en", "File")
+    await p.js("document.querySelector('[data-language=auto]').click()")
+    await until("the system's language") {
+        defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)?["AppleLanguages"] == nil
+    }
 
     // a second ledger has its own; closing it ends that
     app.open(other)

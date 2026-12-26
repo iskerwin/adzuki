@@ -79,8 +79,11 @@ async function answer(request, url) {
       const target = url.pathname + url.search;
       const said = r.engine.ask({
         do: body ? "post" : "get", target, token: request.headers.get("X-Rava-Token") ?? "",
-        language: navigator.language, today: today(), kept: count(r.about),
+        language: navigator.language, chosen: await AdzukiStore.language(), today: today(), kept: count(r.about),
       }, body);
+      if (body && said.status === 200 && url.pathname.endsWith("/edit/language")) {
+        await AdzukiStore.choose(JSON.parse(new TextDecoder().decode(body)).language);
+      }
       if (r.files.written.size || r.files.removed.size) await keep(r, said.version);
       return new Response(said.body, { status: said.status, headers: said.headers });
     } catch (e) {

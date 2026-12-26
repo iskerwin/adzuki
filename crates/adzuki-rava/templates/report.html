@@ -3,10 +3,11 @@
 {%- if sections.is_empty() && others.is_none() %}
 <p class="nothing">{{ w.nothing }}</p>
 {%- else %}
-<div class="grid{% if flow %} flow{% endif %}">
+<div class="grid">
 {% include "stats.html" %}
 {%- if points.len() > 0 %}
 <div class="card chart" id="chart" data-tiles="{{ w.tiles }}" data-rings="{{ w.rings }}" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-source="{{ w.by_source }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
+{% include "every.html" %}
 {%- for t in points %}
 <details class="figures"><summary>{{ w.figures }}{% if points.len() > 1 %} {{ t.currency }}{% endif %}</summary>
 <table class="points" data-kind="{{ t.kind }}" data-currency="{{ t.currency }}" data-interval="{{ t.interval }}"{% if t.booked %} data-booked{% endif %}>
@@ -40,24 +41,25 @@
 </table>
 </div>
 {%- endif %}
-{%- for s in sections %}
+<div class="stacks">
+{%- for leading in [true, false] %}
+{%- if self.stack(leading.clone()).next().is_some() || (!leading && others.is_some() && !self.wide_others()) %}
+<div class="stack">
+{%- for s in self.stack(leading.clone()) %}
 <div class="card section">
 {% include "section.html" %}
 </div>
 {%- endfor %}
-{%- if let Some(o) = others %}
-<div class="card others">
-<table>
-<thead><tr><th scope="col"><h2>{{ w.other_currencies }}</h2></th>{% for c in o.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
-<tbody>
-{%- for r in o.rows %}
-<tr class="d{% if r.parent %}0{% else %}1{% endif %}" data-other="{{ r.currency }}" data-holder="{{ r.account }}" data-depth="{% if r.parent %}0{% else %}1{% endif %}"{% if r.parent %} data-parent{% endif %}><th scope="row"{% if !r.parent %} title="{{ r.account }}"{% endif %}><span>{% if let Some(h) = r.href %}<a href="{{ h }}">{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}</a>{% else %}{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}{% endif %}</span></th>
-{%- for cell in r.cells %}<td>{% if let Some(a) = cell %}<span class="n" data-n="{{ a.exact }}" data-currency="{{ a.currency }}">{{ a.text }}</span>{% endif %}</td>{% endfor %}</tr>
-{%- endfor %}
-</tbody>
-</table>
+{%- if !leading %}{% if let Some(o) = others %}{% if !self.wide_others() %}
+{% include "others.html" %}
+{%- endif %}{% endif %}{% endif %}
 </div>
 {%- endif %}
+{%- endfor %}
+{%- if let Some(o) = others %}{% if self.wide_others() %}
+{% include "others.html" %}
+{%- endif %}{% endif %}
+</div>
 </div>
 {%- endif %}
 {% endblock %}

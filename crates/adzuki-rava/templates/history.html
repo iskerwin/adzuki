@@ -23,6 +23,18 @@
 {%- if steps.is_empty() %}<p>{{ w.no_change }}</p>{% endif %}
 </section>
 {%- else %}
+<section class="card versions">
+{%- if let Some(h) = open %}
+<a href="{{ h }}"{% if open_now %} aria-current="true"{% endif %}>{{ w.uncommitted }}</a>
+{%- endif %}
+{%- for v in versions %}
+<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}><span>{{ v.subject }}</span><small>{{ v.date }} · {{ v.author }}</small></a>
+{%- endfor %}
+{%- if newer.is_some() || older.is_some() %}
+<p class="pager">{% if let Some(h) = newer %}<a href="{{ h }}">‹ {{ w.newer }}</a>{% endif %}{% if let Some(h) = older %}<a href="{{ h }}">{{ w.older }} ›</a>{% endif %}</p>
+{%- endif %}
+{% call kept() %}{% endcall %}
+</section>
 <div class="main">
 {%- if !unread.is_empty() %}
 <p class="card" role="alert">{{ w.versions_unread }}{% for f in unread %} {{ f }}{% endfor %}</p>
@@ -48,19 +60,6 @@
 {%- if entries.is_empty() %}<p>{{ w.no_change }}</p>{% endif %}
 {%- if more > 0 %}<p>{{ more }} {{ w.more_entries }}</p>{% endif %}
 </section>
-</div>
-<section class="card versions">
-{%- if let Some(h) = open %}
-<a href="{{ h }}"{% if open_now %} aria-current="true"{% endif %}>{{ w.uncommitted }}</a>
-{%- endif %}
-{%- for v in versions %}
-<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}><span>{{ v.subject }}</span><small>{{ v.date }} · {{ v.author }}</small></a>
-{%- endfor %}
-{%- if newer.is_some() || older.is_some() %}
-<p class="pager">{% if let Some(h) = newer %}<a href="{{ h }}">‹ {{ w.newer }}</a>{% endif %}{% if let Some(h) = older %}<a href="{{ h }}">{{ w.older }} ›</a>{% endif %}</p>
-{%- endif %}
-{% call kept() %}{% endcall %}
-</section>
-{%- endif %}
+</div>{%- endif %}
 </div>
 {% endblock %}

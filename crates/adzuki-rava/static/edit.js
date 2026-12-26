@@ -300,7 +300,7 @@ if (site.folders) {
 
 const editor = document.querySelector(".editor");
 if (editor) {
-  const LINE = 20, words = editor.dataset;
+  const LINE = parseFloat(getComputedStyle(editor.querySelector("textarea")).lineHeight), words = editor.dataset;
   const area = editor.querySelector("textarea"), under = editor.querySelector("pre"), offers = editor.querySelector(".offers");
   const pick = editor.querySelector(".file"), save = editor.querySelector(".save"), said = editor.querySelector(".said"), list = editor.querySelector(".errors");
   let was = "", saved = "", file = pick.value, errors = [], lines = [""], asked = 0, timer;
@@ -310,13 +310,13 @@ if (editor) {
   function colored(text, n) {
     const out = [];
     let at = 0;
-    if (/^\*/.test(text)) return [html("span", "t-comment", text)];
-    for (const m of text.matchAll(RULE)) {
+        // a heading of an outline is read as nothing
+    for (const m of /^\*/.test(text) ? [] : text.matchAll(RULE)) {
       out.push(text.slice(at, m.index), html("span", `t-${KINDS[m.slice(1).findIndex((x) => x !== undefined)]}`, m[0]));
       at = m.index + m[0].length;
     }
     out.push(text.slice(at));
-    const line = html("div", errors.some((e) => e.range.start.line === n) ? "faulty" : "", ...out);
+    const line = html("div", errors.some((e) => e.range.start.line === n) ? "faulty" : /^\*/.test(text) ? "t-comment" : "", ...out);
     line.dataset.n = n + 1;
     return [line];
   }
@@ -440,7 +440,7 @@ if (editor) {
     const p = items[0].textEdit.range.start;
     pen.font = getComputedStyle(area).font;
     const x = parseFloat(getComputedStyle(area).paddingLeft) + pen.measureText(lines[p.line].slice(0, p.character)).width - area.scrollLeft;
-    offers.style.left = `${Math.max(0, Math.min(x, area.clientWidth - 240))}px`;
+    offers.style.left = `${Math.max(0, Math.min(x, area.clientWidth - offers.offsetWidth - 8))}px`;
     const y = (p.line + 1) * LINE - area.scrollTop;
     const up = y + offers.offsetHeight > area.clientHeight && y > offers.offsetHeight;
     offers.style.top = `${up ? y - LINE - offers.offsetHeight : y}px`;
@@ -810,6 +810,8 @@ if (dues) {
   if (sheet) {
     const said = sheet.querySelector(".said");
     sheet.querySelector("[data-print]").addEventListener("click", () => print());
+    // on paper a field is text, which wraps
+    sheet.addEventListener("input", (e) => { if (e.target.parentElement.dataset.text !== undefined) e.target.parentElement.dataset.text = e.target.value; });
     sheet.addEventListener("change", (e) => {
       const { id, was } = e.target.closest("tr").dataset;
       ask("/edit/claim", { do: "fields", [e.target.name]: e.target.value.trim(), entries: [{ id, was }] }, said);
@@ -906,4 +908,19 @@ if (batch) {
   const before = sessionStorage.getItem("batch");
   sessionStorage.removeItem("batch");
   if (before) { choose.click(); said.replaceChildren(before); }
+}
+
+// the language of the pages: kept by the server's cookie, for the page that opens ledgers in a browser too, and the
+// desktop app's menu
+for (const b of document.querySelectorAll("[data-language]")) {
+  b.addEventListener("click", async () => {
+    const language = b.dataset.language;
+    const r = await send("/edit/language", { language });
+    if (r.status !== 200) return;
+    try {
+      if (language === "auto") localStorage.removeItem("rava-language"); else localStorage.setItem("rava-language", language);
+    } catch { /* kept without it */ }
+    globalThis.webkit?.messageHandlers?.language?.postMessage(language);
+    location.reload();
+  });
 }

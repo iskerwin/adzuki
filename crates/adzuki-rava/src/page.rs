@@ -235,8 +235,8 @@ pub struct Shell<'a> {
 struct Page<'a> {
     w: &'a Words,
     shell: Shell<'a>,
-    /// Whether the largest section stands beside the others.
-    flow: bool,
+    /// How many of the sections, or which roots, stand in the first column.
+    leading: Vec<String>,
     /// The period before, which the changes are since.
     since: Option<String>,
     stats: Vec<Stat>,
@@ -259,7 +259,26 @@ struct Budgeted {
     over: bool,
 }
 
+impl Shell<'_> {
+    /// Whether less than everything is shown, or it is shown at other than cost: what the closed filters say.
+    pub fn narrowed(&self) -> bool {
+        !self.account.is_empty()
+            || !self.filter.is_empty()
+            || self.conversions.iter().skip(1).any(|c| c.selected)
+    }
+}
+
 impl Page<'_> {
+    /// Whether the other currencies have too many columns for half the width.
+    fn wide_others(&self) -> bool {
+        self.others.as_ref().is_some_and(|o| o.columns.len() > 3)
+    }
+
+    /// The sections of one of the two columns.
+    fn stack(&self, first: bool) -> impl Iterator<Item = &Section> {
+        (self.sections.iter()).filter(move |s| self.leading.contains(&s.account) == first)
+    }
+
     fn sheet(&self) -> Sheet {
         let currencies: Vec<String> = (self.stats.first())
             .map(|s| s.amounts.iter().map(|a| a.currency.clone()).collect())
@@ -626,6 +645,8 @@ pub struct Site<'a> {
     pub version: usize,
     pub cache: Option<&'a adzuki_papers::Cache>,
     pub token: &'a str,
+    /// The language the browser keeps, if one was chosen.
+    pub chosen: Option<Lang>,
 }
 
 pub fn render(
@@ -879,7 +900,7 @@ pub fn render(
             let mut page = Page {
                 w,
                 shell,
-                flow: *report == Report::IncomeStatement,
+                leading: Vec::new(),
                 since: None,
                 stats: Vec::new(),
                 points: Vec::new(),
@@ -903,7 +924,7 @@ pub fn render(
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
             Tool::Query => queries::query(book, w, shell, status, seen, &ask),
-            Tool::Options => lists::options(book, w, shell),
+            Tool::Options => lists::options(book, w, shell, site.chosen),
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
             Tool::Add => forms::add(book, w, shell, today),
             Tool::Editor => forms::editor(book, w, shell, query),
@@ -1139,6 +1160,18 @@ fn fill(
         // the longer list first, the other currencies under the shorter
         page.sections.reverse();
     }
+    // what is owned and spent on one side, where it comes from on the other
+    page.leading = match report {
+        Report::TrialBalance => {
+            let [assets, _, _, _, expenses] = book.ledger.options.root_names();
+            vec![assets.to_string(), expenses.to_string()]
+        }
+        _ => (page.sections.iter().take(1))
+            .map(|s| s.account.clone())
+            .collect(),
+    };
+    let leading = &page.leading;
+    (page.sections).sort_by_key(|s| !leading.contains(&s.account));
     match (report, roots.as_slice(), profit) {
         (Report::IncomeStatement, [income, expenses], Some(net)) => {
             let old = before.map(|(_, f)| income_statement(f, conversion));
@@ -1313,7 +1346,8 @@ impl<'a> Rows<'a> {
         Some(Section {
             title: self.root_name(&root.account),
             href: self.href(&root.account),
-            stacked: false,
+            // more than two side by side leave the names no room
+            stacked: self.main.len() > 2,
             gains: rows
                 .iter()
                 .flat_map(|r| &r.cells)

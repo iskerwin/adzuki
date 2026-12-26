@@ -37,8 +37,23 @@ for (const row of document.querySelectorAll("tr[data-parent]")) {
 document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(show);
 
 const form = document.querySelector(".bar");
-form.querySelector("button").classList.add("quiet");
-form.addEventListener("change", () => form.requestSubmit());
+form.querySelector(".apply").classList.add("quiet");
+// the interval stands by its chart, and is the form's all the same
+document.addEventListener("change", (e) => { if (e.target.form === form) form.requestSubmit(); });
+
+// where there is little room the pages and the filters open on a button
+const opens = (b, on) => b.setAttribute("aria-expanded", String(on));
+for (const b of document.querySelectorAll(".menu, .filters")) {
+  b.addEventListener("click", () => opens(b, b.getAttribute("aria-expanded") !== "true"));
+}
+document.addEventListener("keydown", (e) => {
+  const b = e.key === "Escape" && !e.isComposing && (e.target.closest?.("header") ? document.querySelector(".menu") : e.target.closest?.(".bar")?.querySelector(".filters"));
+  if (!b || b.getAttribute("aria-expanded") !== "true") return;
+  opens(b, false);
+  b.focus();
+});
+new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${form.offsetHeight}px`)).observe(form);
+document.querySelector(".versions [aria-current]")?.scrollIntoView({ block: "nearest" });
 // A key an input method takes for itself: Safari sends the Enter that ends a composition after its end, as 229.
 const composing = (e) => e.isComposing || e.keyCode === 229;
 // Whether the arrows are in a field's list of suggestions: Enter takes one then, and is the browser's
@@ -77,7 +92,9 @@ document.addEventListener("keydown", (e) => {
   else if (first === "g") places.get(e.key)?.click();
   else if (first === "f" && form.elements[FIELDS[e.key]]) {
     e.preventDefault();
-    form.elements[FIELDS[e.key]].focus();
+    const field = form.elements[FIELDS[e.key]];
+    if (field.closest(".more")) opens(form.querySelector(".filters"), true);
+    field.focus();
   } else before = e.key;
 });
 
@@ -194,7 +211,9 @@ function ticks(lo, hi) {
   return out;
 }
 
-const PAD = { l: 52, r: 8, t: 12, b: 26 };
+// larger text makes the room around it larger too
+const K = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+const PAD = { l: 52 * K, r: 8, t: 12, b: 26 * K };
 // the axes of a plot, and where its places are
 function frame(w, h, lo, hi, names) {
   if (!(hi > lo)) hi = lo + 1;
@@ -202,13 +221,13 @@ function frame(w, h, lo, hi, names) {
   const y = (v) => PAD.t + ((hi - v) / (hi - lo)) * (h - PAD.t - PAD.b);
   for (const t of ticks(lo, hi)) {
     root.append(svg("line", { x1: PAD.l, x2: w - PAD.r, y1: y(t), y2: y(t), class: t === 0 ? "zero" : "grid-line" }));
-    root.append(svg("text", { x: PAD.l - 8, y: y(t) + 4, "text-anchor": "end" }, short(t)));
+    root.append(svg("text", { x: PAD.l - 8, y: y(t) + 4 * K, "text-anchor": "end" }, short(t)));
   }
   const band = (w - PAD.l - PAD.r) / Math.max(1, names.length);
   const x = (i) => PAD.l + band * (i + 0.5);
-  const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / 68));
+  const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / (68 * K)));
   names.forEach((s, i) => {
-    if (i % every === 0) root.append(svg("text", { x: x(i), y: h - 6, "text-anchor": "middle" }, s));
+    if (i % every === 0) root.append(svg("text", { x: x(i), y: h - 6 * K, "text-anchor": "middle" }, s));
   });
   return { root, x, y, band, w, h };
 }
@@ -431,9 +450,9 @@ function drawTiles(tops, w, h) {
       r.addEventListener("pointermove", (e) => showTip(account, [["", "", text]], e.clientX, e.clientY));
       r.addEventListener("pointerleave", hideTip);
       root.append(r);
-      const wide = [...name].reduce((s, ch) => s + (ch > "\u2e7f" ? 12 : 7.5), 18);
-      if (c.w > wide && c.h > 24) root.append(svg("text", { x: c.x + 9, y: c.y + 19, class: "on-tile" }, name));
-      if (c.w > Math.max(wide, text.length * 7 + 18) && c.h > 44) root.append(svg("text", { x: c.x + 9, y: c.y + 36, class: "on-tile" }, text));
+      const wide = [...name].reduce((s, ch) => s + (ch > "\u2e7f" ? 12 : 7.5) * K, 18);
+      if (c.w > wide && c.h > 24 * K) root.append(svg("text", { x: c.x + 9, y: c.y + 19 * K, class: "on-tile" }, name));
+      if (c.w > Math.max(wide, text.length * 7 * K + 18) && c.h > 44 * K) root.append(svg("text", { x: c.x + 9, y: c.y + 36 * K, class: "on-tile" }, text));
     }
   }
   return root;
@@ -465,7 +484,7 @@ function plot(draw) {
     if (!w || (w === width && !again)) return;
     width = w;
     hideTip();
-    box.replaceChildren(draw(w, 272));
+    box.replaceChildren(draw(w, 272 * K));
   };
   new ResizeObserver(() => go(false)).observe(box);
   return { box, again: () => go(true) };
@@ -473,15 +492,15 @@ function plot(draw) {
 
 // a dot for each event, a line for each kind of them
 function drawEvents(kinds, w) {
-  const row = 36, h = kinds.length * row + PAD.b, left = Math.min(140, w * 0.3);
+  const row = 36 * K, h = kinds.length * row + PAD.b, left = Math.min(140 * K, w * 0.3);
   const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
   const days = kinds.flatMap((k) => k.items.map((i) => dayOf(i.day)));
   const from = Math.min(...days), span = Math.max(1, Math.max(...days) - from), wide = w - left - 24;
   const x = (day) => left + 12 + ((day - from) / span) * wide;
-  const marks = Math.max(2, Math.min(7, Math.floor(wide / 90)));
+  const marks = Math.max(2, Math.min(7, Math.floor(wide / (90 * K))));
   for (let i = 0; i < marks; i++) {
     const day = from + (span * i) / (marks - 1);
-    root.append(svg("text", { x: x(day), y: h - 6, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, new Date(Math.round(day) * 864e5).toISOString().slice(0, span > 200 ? 7 : 10)));
+    root.append(svg("text", { x: x(day), y: h - 6 * K, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, new Date(Math.round(day) * 864e5).toISOString().slice(0, span > 200 ? 7 : 10)));
   }
   kinds.forEach((k, at) => {
     const y = at * row + row / 2;
@@ -508,7 +527,7 @@ function drawList(kind) {
     }));
     card.hidden = false;
     const box = html("div", "plot");
-    box.style.minHeight = `${kinds.length * 36 + PAD.b}px`;
+    box.style.minHeight = `${kinds.length * 36 * K + PAD.b}px`;
     card.append(box);
     new ResizeObserver(() => { if (box.clientWidth) box.replaceChildren(drawEvents(kinds, box.clientWidth).root); }).observe(box);
     return;
@@ -618,6 +637,7 @@ function track([balance, change]) {
     : drawSteps(of(balance).filter((p) => p.cells[0].text), balance.columns[c].name, w, h)));
   tools.append(tabs([card.dataset.balance, card.dataset.change], 0, (i) => { view = i; chart.again(); }));
   if (balance.columns.length > 1) tools.append(tabs(balance.columns.map((x) => x.name), 0, (i) => { c = i; chart.again(); }));
+  tools.append(...card.querySelectorAll(".every"));
   card.prepend(tools, chart.box);
   chart.again();
 }
@@ -633,11 +653,11 @@ function drawSteps(points, name, w, h, near = false) {
   const floor = near ? h - PAD.b : f.y(0);
   const from = t[0], span = Math.max(1, t.at(-1) - from), wide = w - PAD.l - PAD.r - 8;
   const x = (day) => PAD.l + ((day - from) / span) * wide;
-  const marks = Math.max(2, Math.min(7, Math.floor(wide / 90)));
+  const marks = Math.max(2, Math.min(7, Math.floor(wide / (90 * K))));
   if (t.length > 1) {
     for (let i = 0; i < marks; i++) {
       const day = from + (span * i) / (marks - 1), s = new Date(Math.round(day) * 864e5).toISOString();
-      f.root.append(svg("text", { x: x(day), y: h - 6, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, s.slice(0, span > 200 ? 7 : 10)));
+      f.root.append(svg("text", { x: x(day), y: h - 6 * K, "text-anchor": i === 0 ? "start" : i === marks - 1 ? "end" : "middle" }, s.slice(0, span > 200 ? 7 : 10)));
     }
   }
   const path = points.map((p, i) => (i ? `H${x(t[i])}V${f.y(v[i])}` : `M${x(t[0])},${f.y(v[0])}`)).join("");
@@ -753,7 +773,7 @@ function start(all) {
   else tools.append(html("h2", "", text.worth));
   if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
   if (flow) tools.append(shapes);
-  tools.append(legend);
+  tools.append(legend, ...card.querySelectorAll(".every"));
   if (!flow) {
     side.append(html("div", "tools", html("h2", "", side.dataset.makeup), shapes), makeup.box);
     side.hidden = !leaves(document.querySelector(".tree")?.dataset.root ?? "", d.currency).some((t) => t.n);
@@ -796,7 +816,7 @@ if (list) {
   pane.append(html("div", "tools", title, close), frame);
   list.addEventListener("click", (e) => {
     const a = e.target.closest('a[href*="/document/"]');
-    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(a.textContent) || innerWidth < 900) return;
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(a.textContent) || !matchMedia("(min-width: 74rem)").matches) return;
     e.preventDefault();
     title.textContent = a.textContent;
     frame.title = a.textContent;

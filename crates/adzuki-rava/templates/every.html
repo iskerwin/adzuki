@@ -1,0 +1,7 @@
+{%- if shell.intervals.len() > 0 %}
+<select class="every" form="bar" name="interval" aria-label="{{ w.interval }}">
+{%- for c in shell.intervals %}
+<option value="{{ c.value }}"{% if c.selected %} selected{% endif %}>{{ c.name }}</option>
+{%- endfor %}
+</select>
+{%- endif %}

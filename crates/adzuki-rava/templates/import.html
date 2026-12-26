@@ -1,11 +1,11 @@
 {% extends "shell.html" %}
 {% block content %}
-<div class="grid">
+<div class="grid rows">
 {%- for p in problems %}
 <p class="card whole bad" role="alert">{{ p }}</p>
 {%- endfor %}
 {%- if let Some(all) = reviewed %}
-<form class="whole review" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-write="{{ w.write_entries }}" data-back="{{ shell.path }}" autocomplete="off">
+<form class="whole review{% if all.len() == 1 %} one{% endif %}" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-write="{{ w.write_entries }}" data-back="{{ shell.path }}" autocomplete="off">
 {%- for s in all %}
 <section class="card">
 <h2>{{ s.name }}</h2>

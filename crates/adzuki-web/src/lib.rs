@@ -7,7 +7,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use adzuki_core::Date;
-use adzuki_rava::{Rava, Response};
+use adzuki_rava::{Rava, Response, Wish};
 use serde_json::{Value, json};
 
 static INPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -71,7 +71,9 @@ fn answer(v: &Value, body: &[u8]) -> (Value, Vec<u8>) {
         return (json!({"status": 404, "headers": []}), Vec::new());
     };
     r.keep(number("kept"));
-    let (target, language) = (text("target"), text("language"));
+    let target = text("target");
+    // the service worker keeps the choice, as a cookie can't be
+    let language = Wish::of(text("chosen"), text("language"));
     let done: Response = match text("do") {
         "get" => r.respond(target, language),
         "post" => r.post(target, text("token"), body, language),

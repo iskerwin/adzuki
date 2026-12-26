@@ -1,6 +1,6 @@
 {% extends "shell.html" %}
 {% block content %}
-<div class="grid">
+<div class="grid rows">
 <div class="card whole">
 <form class="ask" action="{{ shell.path }}" method="get" data-recent="{{ w.recent }}">
 {%- for (k, v) in kept %}
