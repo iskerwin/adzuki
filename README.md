@@ -21,7 +21,7 @@ In any language that compiles to WASM, in a sandbox, for ledgers whose main file
 
 ## In a browser, with no server
 
-`scripts/build-web.sh` makes files that open a ledger inside the browser and send it nowhere: [docs/browser.md](docs/browser.md).
+`scripts/build-web.sh` makes files that open a ledger inside the browser, from this device or a GitHub repository: [docs/browser.md](docs/browser.md).
 
 ## From hledger and ledger
 

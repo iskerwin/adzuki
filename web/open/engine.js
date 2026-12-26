@@ -2,19 +2,27 @@
 // worker (web/sw.js) and by the checks in Node (oracle/web_check.mjs).
 "use strict";
 
-const [BADF, EXIST, INVAL, ISDIR, NOENT, NOSYS, NOTDIR] = [8, 20, 28, 31, 44, 52, 54];
+const [BADF, EXIST, INVAL, IO, ISDIR, NOENT, NOSYS, NOTDIR] = [8, 20, 28, 29, 31, 44, 52, 54];
 const [DIRECTORY, REGULAR] = [3, 4];
 
 class Files {
-  // `entries` are [path, bytes], the paths absolute
-  constructor(entries) {
+  // `entries` are [path, bytes], the paths absolute; `absent` are [path, size] of files that are known of and not here.
+  // Reading one of those fails and is written down in `wanted`: what was asked is to be asked again when they are here,
+  // or when they are in `lost`, as they can't be had now.
+  constructor(entries, absent = [], lost = new Set()) {
     this.all = new Map();
     this.folders = new Set(["/"]);
     this.time = BigInt(Date.now()) * 1000000n;
     // what was written and what was taken away since `settle`
     this.written = new Set();
     this.removed = new Set();
+    this.wanted = new Set();
+    this.lost = lost;
     for (const [path, bytes] of entries) this.put(path.normalize("NFC"), bytes);
+    for (const [path, size] of absent) {
+      this.put(path, new Uint8Array());
+      Object.assign(this.all.get(path), { length: size, absent: true });
+    }
     this.settle();
   }
 
@@ -49,6 +57,13 @@ class Files {
     this.all.delete(path);
     this.written.delete(path);
     this.removed.add(path);
+  }
+
+  // whether the file's bytes are missing, which somebody needs now
+  missing(path) {
+    if (!this.all.get(path)?.absent) return false;
+    if (!this.lost.has(path)) this.wanted.add(path);
+    return true;
   }
 
   bytes(path) {
@@ -149,6 +164,7 @@ function wasi(files, memory) {
       const f = open.get(fd);
       if (!f) return BADF;
       if (f.folder) return ISDIR;
+      if (files.missing(f.path)) return IO;
       const from = files.all.get(f.path);
       let n = 0;
       for (const to of vectors(at, count)) {
@@ -172,6 +188,7 @@ function wasi(files, memory) {
       if (!f || f.folder) return BADF;
       const to = files.all.get(f.path);
       if (!to) return BADF;
+      if (files.missing(f.path)) return IO;
       if (f.append) f.at = to.length;
       if (f.at + n > to.bytes.length) {
         const more = new Uint8Array(Math.max(f.at + n, to.bytes.length * 2));
@@ -242,6 +259,7 @@ function wasi(files, memory) {
       const [from, to] = [path(fd, at, length), path(toFd, toAt, toLength)];
       if (!files.all.has(from)) return NOENT;
       if (files.all.has(to) || files.folders.has(to)) return EXIST;
+      if (files.missing(from)) return IO;
       files.put(to, files.bytes(from).slice());
       return 0;
     },
@@ -249,6 +267,7 @@ function wasi(files, memory) {
       const [from, to] = [path(fd, at, length), path(toFd, toAt, toLength)];
       if (!files.all.has(from)) return NOENT;
       if (files.folders.has(to)) return ISDIR;
+      if (files.missing(from)) return IO;
       files.put(to, files.bytes(from));
       files.drop(from);
       return 0;

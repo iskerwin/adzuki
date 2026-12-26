@@ -2,13 +2,16 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; img-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Rava</title>
 <link rel="stylesheet" href="/open/rava.css">
 <link rel="stylesheet" href="/open/open.css">
+<link rel="manifest" href="/open/app.webmanifest">
+<link rel="apple-touch-icon" href="/open/icon-180.png">
 <script src="/open/store.js" defer></script>
+<script src="/open/github.js" defer></script>
 <script src="/open/open.js" defer></script>
 </head>
 <body><main></main></body>

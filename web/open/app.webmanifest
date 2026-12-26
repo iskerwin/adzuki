@@ -1,0 +1,11 @@
+{
+  "name": "Rava",
+  "id": "/open/",
+  "start_url": "/open/?app",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [
+    { "src": "/open/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/open/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
