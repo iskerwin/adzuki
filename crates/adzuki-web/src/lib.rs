@@ -66,6 +66,10 @@ fn answer(v: &Value, body: &[u8]) -> (Value, Vec<u8>) {
         let today = || lock(&TODAY).unwrap_or_else(Date::today_utc);
         let r = Rava::new(&[text("ledger").to_owned()], None, today);
         let r = r.resume(text("token").to_owned(), number("version"), number("kept"));
+        let r = match rava.as_ref() {
+            Some(before) => r.after(before),
+            None => r,
+        };
         *rava = Some(if v["github"] == true {
             r.from_github()
         } else {

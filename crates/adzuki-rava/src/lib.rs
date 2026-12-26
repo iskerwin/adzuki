@@ -342,6 +342,16 @@ impl Rava {
         self
     }
 
+    /// What the run before this one of the same ledger wrote can still be undone.
+    pub fn after(self, before: &Self) -> Self {
+        if self.token == before.token {
+            for (l, old) in self.ledgers.iter().zip(&before.ledgers) {
+                *lock(&l.written) = std::mem::take(&mut *lock(&old.written));
+            }
+        }
+        self
+    }
+
     /// The ledger came from GitHub, where `/open/` commits it.
     pub fn from_github(mut self) -> Self {
         self.github = true;
