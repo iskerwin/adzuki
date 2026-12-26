@@ -359,6 +359,12 @@ button.quiet:not(:focus-visible) {
   overflow-x: auto;
 }
 
+/* a column for each root takes the whole width */
+.stacks > .others {
+  grid-column: 1 / -1;
+  overflow-x: auto;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -382,6 +388,12 @@ button.quiet:not(:focus-visible) {
 
 .stats .n {
   display: inline;
+}
+
+/* one figure alone: its currencies side by side */
+.stats > :only-child b {
+  display: inline-block;
+  margin-inline-end: 1.5rem;
 }
 
 .stats b {
@@ -420,6 +432,26 @@ th[scope="col"]:not(:first-child) {
   padding-inline-start: 1.25rem;
   text-align: end;
   white-space: nowrap;
+}
+
+.below {
+  overflow-x: auto;
+}
+
+@media screen and (max-width: 89.99rem) {
+  .below .meter {
+    display: none;
+  }
+}
+
+/* a name is never squeezed to its letters: the card scrolls first */
+:is(.tree, .others) tr > :first-child {
+  min-width: 6.5rem;
+}
+
+/* amounts one under another: the name beside the first */
+.piled tbody :is(th, td) {
+  vertical-align: baseline;
 }
 
 thead th,
@@ -1397,7 +1429,7 @@ main a:hover {
 
   .wide th:first-child,
   .wide thead td:first-child {
-    min-width: 7.5rem;
+    min-width: 8.5rem;
   }
 
   .holds td:first-child {

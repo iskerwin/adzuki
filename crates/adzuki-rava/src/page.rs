@@ -269,6 +269,11 @@ impl Shell<'_> {
 }
 
 impl Page<'_> {
+    /// Whether the other currencies have too many columns for half the width.
+    fn wide_others(&self) -> bool {
+        self.others.as_ref().is_some_and(|o| o.columns.len() > 3)
+    }
+
     /// The sections of one of the two columns.
     fn stack(&self, first: bool) -> impl Iterator<Item = &Section> {
         (self.sections.iter()).filter(move |s| self.leading.contains(&s.account) == first)
@@ -1340,7 +1345,8 @@ impl<'a> Rows<'a> {
         Some(Section {
             title: self.root_name(&root.account),
             href: self.href(&root.account),
-            stacked: false,
+            // more than two side by side leave the names no room
+            stacked: self.main.len() > 2,
             gains: rows
                 .iter()
                 .flat_map(|r| &r.cells)

@@ -43,29 +43,22 @@
 {%- endif %}
 <div class="stacks">
 {%- for leading in [true, false] %}
-{%- if self.stack(leading.clone()).next().is_some() || (!leading && others.is_some()) %}
+{%- if self.stack(leading.clone()).next().is_some() || (!leading && others.is_some() && !self.wide_others()) %}
 <div class="stack">
 {%- for s in self.stack(leading.clone()) %}
 <div class="card section">
 {% include "section.html" %}
 </div>
 {%- endfor %}
-{%- if !leading %}{% if let Some(o) = others %}
-<div class="card others">
-<table>
-<thead><tr><th scope="col"><h2>{{ w.other_currencies }}</h2></th>{% for c in o.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
-<tbody>
-{%- for r in o.rows %}
-<tr class="d{% if r.parent %}0{% else %}1{% endif %}" data-other="{{ r.currency }}" data-holder="{{ r.account }}" data-depth="{% if r.parent %}0{% else %}1{% endif %}"{% if r.parent %} data-parent{% endif %}><th scope="row"{% if !r.parent %} title="{{ r.account }}"{% endif %}><span>{% if let Some(h) = r.href %}<a href="{{ h }}">{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}</a>{% else %}{% for p in r.name.split(':') %}{% if !loop.first %}:<wbr>{% endif %}{{ p }}{% endfor %}{% endif %}</span></th>
-{%- for cell in r.cells %}<td>{% if let Some(a) = cell %}<span class="n" data-n="{{ a.exact }}" data-currency="{{ a.currency }}">{{ a.text }}</span>{% endif %}</td>{% endfor %}</tr>
-{%- endfor %}
-</tbody>
-</table>
-</div>
-{%- endif %}{% endif %}
+{%- if !leading %}{% if let Some(o) = others %}{% if !self.wide_others() %}
+{% include "others.html" %}
+{%- endif %}{% endif %}{% endif %}
 </div>
 {%- endif %}
 {%- endfor %}
+{%- if let Some(o) = others %}{% if self.wide_others() %}
+{% include "others.html" %}
+{%- endif %}{% endif %}
 </div>
 </div>
 {%- endif %}
