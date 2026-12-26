@@ -33,7 +33,7 @@ Asks for the repository, the branch (or its default one) and an access token: a 
 - **A commit that got no answer** is looked for in the branch's history the next time, so it isn't made twice.
 - **Documents** are listed and only loaded when one is opened; so is any other file that isn't text a ledger is made of. Hidden files, links and submodules aren't loaded, and commits leave them as they are, with files' modes and the spelling of their names.
 - **The token** is in this browser's database, unencrypted, until the ledger is removed. It is only sent to `api.github.com`, by the opening page and the service worker; the WASM module and Rava's pages are never given it. Whoever can use the unlocked phone can use it: if the phone is lost, revoke it on GitHub.
-- **The address it is served from** should have nothing else on it, as all pages of one origin share what the browser keeps. A GitHub Pages project site (`name.github.io/adzuki/`) is no good for that, nor are the paths: it has to be at the root of its own name.
+- **The address it is served from** should have nothing else on it, as all pages of one origin share what the browser keeps. A GitHub Pages project site (`name.github.io/adzuki/`) is no good for that, nor are the paths: it has to be at the root of its own name. The `pages` workflow, started by hand, builds `main` and publishes it to GitHub Pages under the name in the repository's Pages settings.
 
 ## Checks
 
