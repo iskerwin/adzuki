@@ -343,3 +343,101 @@ fn it_is_written_and_known_the_next_time() {
         assert!(page.contains(x), "{x}");
     }
 }
+
+#[test]
+fn petty_cash_a_top_up_and_a_person() {
+    let (dir, r) = site("more");
+    let float = json!({"look": true, "kind": "float", "from": "Assets:Bank:Lotus:Cash", "sum": "2000", "payee": "Acme Ltd. 公司"});
+    let wrote = "2021-06-15 * \"Acme Ltd. 公司\" \"Petty cash received\" ^float-acme-ltd-20210615\n  Assets:Bank:Lotus:Cash 2000.00 CNY\n  Assets:Claims -2000.00 CNY\n";
+    assert_eq!(text(&r, float.clone(), json!({})), wrote);
+    let (status, said) = add(&r, float.clone(), json!({"payee": ""}));
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (400, Some("Say who handed it over"))
+    );
+    // a second one that day is another
+    assert_eq!(add(&r, float.clone(), json!({"look": false})).0, 200);
+    assert!(text(&r, float.clone(), json!({})).contains("^float-acme-ltd-20210615-2\n"));
+    // without a name in letters, the day alone
+    let day = text(&r, float, json!({"payee": "公司", "narration": "差旅"}));
+    assert!(
+        day.starts_with("2021-06-15 * \"公司\" \"差旅\" ^float-20210615\n"),
+        "{day}"
+    );
+
+    // on top of a subscription only
+    let main = dir.0.join("main.beancount");
+    let more = "2021-01-01 custom \"subscription\" \"Cloud\" \"monthly\" 12.00 CNY\n";
+    std::fs::write(
+        &main,
+        format!("{}{more}", std::fs::read_to_string(&main).unwrap()),
+    )
+    .unwrap();
+    let up = text(&r, lunch(), json!({"marks": "^sub-cloud", "topup": true}));
+    assert!(up.contains("^sub-cloud\n  topup: TRUE\n"), "{up}");
+    assert!(!text(&r, lunch(), json!({"marks": "^other", "topup": true})).contains("topup"));
+
+    // whose it is goes on what is with a person, nowhere else
+    assert!(!text(&r, lunch(), json!({"person": "Wang"})).contains("person"));
+    let open = "2020-01-01 open Assets:Friends CNY\n";
+    std::fs::write(
+        &main,
+        format!("{}{open}", std::fs::read_to_string(&main).unwrap()),
+    )
+    .unwrap();
+    let theirs = text(
+        &r,
+        lunch(),
+        json!({"person": "Wang", "from": "Assets:Friends"}),
+    );
+    assert!(theirs.ends_with(" CNY\n    person: \"Wang\"\n"), "{theirs}");
+    assert_eq!(theirs.matches("person").count(), 1);
+}
+
+#[test]
+fn what_the_card_offers() {
+    let (dir, r) = site("offers");
+    let main = dir.0.join("main.beancount");
+    let named = LEDGER.replace(
+        "open Assets:Wallet\n",
+        "open Assets:Wallet\n  name: \"Purse\"\n",
+    );
+    std::fs::write(&main, named).unwrap();
+    let page = String::from_utf8(r.respond("/main/add/", "").body).unwrap();
+    let page = if page.contains("data-offers") {
+        page
+    } else {
+        String::from_utf8(r.respond("/add/", "").body).unwrap()
+    };
+    let at = page
+        .split("data-offers=\"")
+        .nth(1)
+        .expect("offers")
+        .split('"')
+        .next()
+        .unwrap();
+    let at = at
+        .replace("&#34;", "\"")
+        .replace("&quot;", "\"")
+        .replace("&#38;", "&");
+    let offers: Value = serde_json::from_str(&at).unwrap();
+    let own = offers["own"].as_array().unwrap();
+    let of = |a: &str| {
+        own.iter()
+            .find(|o| o[0] == a)
+            .unwrap_or_else(|| panic!("{a}"))
+    };
+    assert_eq!(of("Assets:Wallet")[1], "Purse");
+    assert_eq!(of("Assets:Bank:Harbor:Savings")[1], "Harbor Savings");
+    assert_eq!(of("Assets:Wallet")[2]["left"]["CNY"], "468.00");
+    assert_eq!(
+        of("Liabilities:CreditCard:Maple")[2]["left"]["CNY"],
+        "−60.00"
+    );
+    assert_eq!(of("Liabilities:CreditCard:Maple")[2]["debt"], true);
+    let food = &offers["expense"][0];
+    assert_eq!(
+        (&food["last"], &food["icon"]),
+        (&json!("Expenses:Food:Lunch"), &json!("utensils"))
+    );
+}

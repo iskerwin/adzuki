@@ -11,6 +11,7 @@ mod editor;
 mod forms;
 mod grid;
 mod history;
+mod icons;
 mod import;
 mod journal;
 mod links;
@@ -296,6 +297,20 @@ impl Rava {
                     200,
                     "text/javascript; charset=utf-8",
                     include_str!("../static/rava.js"),
+                );
+            }
+            "/static/card.js" => {
+                return Response::new(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    include_str!("../static/card.js"),
+                );
+            }
+            "/static/card.css" => {
+                return Response::new(
+                    200,
+                    "text/css; charset=utf-8",
+                    include_str!("../static/card.css"),
                 );
             }
             "/static/edit.js" => {
