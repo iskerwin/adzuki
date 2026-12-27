@@ -919,9 +919,9 @@ if (opened) {
     dirty(f);
     on(f, "/edit/account", () => (f.dataset.id ? { id: f.dataset.id, was: f.dataset.was } : {}));
     // what an account can have goes by its root
-    const name = f.elements.account;
+    const name = f.elements.account, { assets, debts } = f.querySelector(".fields").dataset;
     const kinds = () => {
-      const kind = { Assets: "asset", Liabilities: "debt" }[name.value.split(":")[0]] ?? (name.value.includes(":") ? "other" : "asset debt");
+      const kind = { [assets]: "asset", [debts]: "debt" }[name.value.split(":")[0]] ?? (name.value.includes(":") ? "other" : "asset debt");
       for (const l of f.querySelectorAll("[data-kind]")) l.hidden = !kind.split(" ").some((k) => l.dataset.kind.includes(k));
     };
     name?.addEventListener("input", kinds);
@@ -1020,6 +1020,9 @@ if (opened) {
 
   if (opened.matches("form.update")) {
     const said = opened.querySelector(".said"), quotes = [...opened.querySelectorAll(".quote")];
+    // what was asked for is of its own day until another number is typed
+    const dated = (q, day) => { q.dataset.date = day; q.querySelector("time").textContent = day; };
+    for (const q of quotes) q.addEventListener("input", () => dated(q, ""));
     dirty(opened);
     opened.querySelector(".get")?.addEventListener("click", once(async (e) => {
       const b = e.target;
@@ -1030,7 +1033,7 @@ if (opened) {
       for (const p of r.prices) {
         const q = quotes.find((x) => x.dataset.base === p.base && x.dataset.quote === p.quote);
         // what was typed stays
-        if (q && !q.querySelector("input").value) { q.querySelector("input").value = p.price; opened.toggleAttribute("data-dirty", true); }
+        if (q && !q.querySelector("input").value) { q.querySelector("input").value = p.price; dated(q, p.date); opened.toggleAttribute("data-dirty", true); }
       }
       said.classList.toggle("bad", r.errors.length > 0);
       said.replaceChildren(...(r.errors.length ? [html("ul", "", ...r.errors.map((x) => html("li", "", x)))] : []));

@@ -1,4 +1,4 @@
-<div class="fields">
+<div class="fields" data-assets="{{ f.roots[0] }}" data-debts="{{ f.roots[1] }}">
 {%- if f.id.is_empty() %}
 <label class="wide">{{ w.account_name }}<input name="account" value="{{ f.account }}" placeholder="Assets:Bank:Example" autocapitalize="none" spellcheck="false" required></label>
 {%- endif %}

@@ -79,6 +79,8 @@ pub struct Form {
     pub due_day: String,
     pub limit: String,
     pub overdrawn: bool,
+    /// Those of what one has and what one owes.
+    pub roots: [String; 2],
     /// What it may have: `asset`, `debt`, `other`, or any for a new one.
     pub kind: &'static str,
 }
@@ -109,6 +111,7 @@ impl Form {
             due_day: day(terms::DUE_DAY),
             limit: said(a.meta.get(terms::LIMIT)),
             overdrawn: a.may_be_overdrawn(),
+            roots: roots(book),
             kind: if under(a.name, assets) {
                 "asset"
             } else if under(a.name, liabilities) {
@@ -119,14 +122,20 @@ impl Form {
         })
     }
 
-    fn new(today: Date) -> Self {
+    fn new(book: &Book, today: Date) -> Self {
         Self {
+            roots: roots(book),
             date: today.to_string(),
             bookings: BOOKINGS.map(str::to_owned).to_vec(),
             kind: "any",
             ..Self::default()
         }
     }
+}
+
+fn roots(book: &Book) -> [String; 2] {
+    let [assets, liabilities, ..] = book.ledger.options.root_names();
+    [assets.to_owned(), liabilities.to_owned()]
 }
 
 /// A card's latest bill as the pages show it.
@@ -244,7 +253,7 @@ impl Own {
                 form: Some(Form {
                     account: name.to_owned(),
                     date: posted(book, name),
-                    ..Form::new(ask.today)
+                    ..Form::new(book, ask.today)
                 }),
                 closed: None,
                 bill: None,
@@ -339,7 +348,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         groups: Vec::new(),
         unopened: Vec::new(),
         closed: 0,
-        form: Form::new(ask.today),
+        form: Form::new(book, ask.today),
         symbols: icons::SYMBOLS.to_vec(),
         colors: COLORS.to_vec(),
     };
@@ -364,9 +373,13 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         .collect();
     let mut held: HashMap<&str, BTreeMap<&str, Decimal>> = HashMap::new();
     for d in &book.ledger.directives {
+        // as of today, like all else here
         let Kind::Transaction { postings, .. } = &d.kind else {
             continue;
         };
+        if d.date > ask.today {
+            break;
+        }
         for p in postings {
             let Some(u) = &p.units else { continue };
             if let (Some(n), Some(c)) = (u.number.as_option(), u.currency.as_option()) {
@@ -396,7 +409,10 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             href: ask.to_account(a.name),
             holds: (held.get(a.name).into_iter().flatten())
                 .filter(|(_, n)| own && !n.is_zero())
-                .map(|(c, n)| rows.named(*n, c))
+                .map(|(c, n)| {
+                    let turned = rows.turned(rows.credit(a.name));
+                    rows.named(if turned { -*n } else { *n }, c)
+                })
                 .collect(),
             closed,
         };
@@ -682,7 +698,8 @@ impl Desk<'_> {
                 let day = date_of(v, w)?;
                 let fields = Fields::read(v, w)?;
                 let src = source(&book, file).ok_or(No::NotThere)?;
-                let same = |k: &str, old: &str| text(v, k).trim() == old;
+                // what the form of this account doesn't have isn't changed
+                let same = |k: &str, old: &str| v[k].is_null() || text(v, k).trim() == old;
                 let mut now = src.to_owned();
                 // each edit moves the end of the entry, never its beginning
                 let mut end = span.end;
@@ -693,9 +710,18 @@ impl Desk<'_> {
                     }
                 };
                 if !same("currencies", &had.currencies) || !same("booking", &had.booking) {
-                    let codes = &fields.currencies;
-                    let e =
-                        marks::set_open(&now, span.start..end, codes, fields.booking.as_deref());
+                    let kept = a.currencies.to_vec();
+                    let codes = if v["currencies"].is_null() {
+                        &kept
+                    } else {
+                        &fields.currencies
+                    };
+                    let booking = if v["booking"].is_null() {
+                        a.booking
+                    } else {
+                        fields.booking.as_deref()
+                    };
+                    let e = marks::set_open(&now, span.start..end, codes, booking);
                     put(&mut now, e, &mut end);
                 }
                 let old = [
@@ -707,7 +733,7 @@ impl Desk<'_> {
                 ];
                 for ((key, value), (field, old)) in fields.meta().into_iter().zip(old) {
                     let untouched = if field == "overdrawn" {
-                        value.is_some() == had.overdrawn
+                        v[field].is_null() || value.is_some() == had.overdrawn
                     } else {
                         same(field, old)
                     };
@@ -722,7 +748,11 @@ impl Desk<'_> {
                 }
                 if day != a.opened {
                     // the same entry under another day, where that day's go
-                    let at = span.start..span.start + a.opened.to_string().len();
+                    let at = {
+                        // it may be written shorter, as 2026-1-2
+                        let len = now[span.start..].find(char::is_whitespace);
+                        span.start..span.start + len.ok_or(No::NotThere)?
+                    };
                     let e = TextEdit::replace(at, day.to_string());
                     put(&mut now, Some(e), &mut end);
                     let moved = intent::move_to_date(&now, span.start..end, day);
@@ -892,7 +922,7 @@ impl Desk<'_> {
         if !no_line(v) || !book.ledger.unread.is_empty() {
             return Err(No::NotThere);
         }
-        let day = date_of(v, w)?;
+        let chosen = date_of(v, w)?;
         let known = pairs(&book);
         let mut new = Vec::new();
         let mut over: Vec<(String, TextEdit)> = Vec::new();
@@ -907,6 +937,12 @@ impl Desk<'_> {
             let n = Decimal::from_literal(&typed.trim().replace(',', ""));
             let n = n.filter(|n| !n.is_zero());
             let n = n.ok_or_else(|| No::Wrong(format!("{} {typed}", w.bad_amount)))?;
+            // one that was asked for is of its own day
+            let day = if text(p, "date").is_empty() {
+                chosen
+            } else {
+                date_of(p, w)?
+            };
             let line = format!("{day} price {base}  {} {quote}\n", n.to_fixed());
             let line = adzuki_edit::format(&line, style(&book));
             let had = |d: &Directive| {

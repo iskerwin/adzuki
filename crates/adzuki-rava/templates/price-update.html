@@ -2,7 +2,7 @@
 <form class="entry-form update" autocomplete="off" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
 <div class="tools"><input type="date" name="date" value="{{ today }}" aria-label="{{ w.date }}" required>{% if quotes %}<button type="button" class="get">{{ w.ask_prices }}</button>{% endif %}</div>
 {%- for (base, quote, last, day) in update %}
-<label class="quote" data-base="{{ base }}" data-quote="{{ quote }}"><span>{{ base }} / {{ quote }}{% if !last.is_empty() %} <small>{{ last }} · {{ day }}</small>{% endif %}</span><input name="price" inputmode="decimal" aria-label="{{ base }} / {{ quote }}"></label>
+<label class="quote" data-base="{{ base }}" data-quote="{{ quote }}"><span>{{ base }} / {{ quote }}{% if !last.is_empty() %} <small>{{ last }} · {{ day }}</small>{% endif %}</span><time></time><input name="price" inputmode="decimal" aria-label="{{ base }} / {{ quote }}"></label>
 {%- endfor %}
 <div class="said" role="status"></div>
 <div class="tools"><button class="main">{{ w.save }}</button></div>

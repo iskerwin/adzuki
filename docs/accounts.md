@@ -65,4 +65,5 @@ those with `allow_negative`, what others owe, or anything held at cost. The API 
 The prices page takes prices for what is held at cost, the foreign currencies held (in the first operating currency)
 and up to 40 pairs that already have some. A price of the same day and pair is written over. *Get prices* fills in the
 empty fields from each commodity's own source (`price:`, as [import.md](import.md) has it), else from Yahoo; nothing is
-written until it is saved. The browser version has no such button, as a page may not ask other sites.
+written until it is saved. Those are of the day the source gives, as `adzuki price` writes them, which on a Sunday
+isn't today; what is typed is of the day in the form. The browser version has no such button, as a page may not ask other sites.

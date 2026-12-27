@@ -260,7 +260,7 @@ fn settings(swap_inverted: bool) -> Settings {
 pub fn quotes(
     entries: &[std::sync::Arc<adzuki_core::data::Directive>],
     pairs: &[(String, String)],
-) -> (Vec<(String, String, String)>, Vec<String>) {
+) -> (Vec<adzuki_rava::Quote>, Vec<String>) {
     let (declared, _) = adzuki_price::jobs_at(entries, None, true, false);
     let job = |(base, quote): &(String, String)| {
         let same = |j: &&Job| j.base == *base && j.quote == *quote;
@@ -287,7 +287,12 @@ pub fn quotes(
     let found = prices.into_iter().filter_map(|p| {
         let places = if p.number < ten { -6 } else { -4 };
         let n = p.number.quantize(Decimal::new(false, 0, places)).ok()?;
-        Some((p.base, p.quote, n.normalize().to_fixed()))
+        Some(adzuki_rava::Quote {
+            price: n.normalize().to_fixed(),
+            base: p.base,
+            quote: p.quote,
+            date: p.date,
+        })
     });
     (found.collect(), errors)
 }

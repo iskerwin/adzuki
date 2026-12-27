@@ -2727,5 +2727,5 @@ body:has(.changed) .undo {
 .update { margin-top: 0.75rem; }
 .update .quote { display: flex; align-items: center; gap: 0.75rem; padding: 0.375rem 0; border-top: 1px solid var(--line); }
 .update .quote > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.update .quote small { color: var(--muted); }
+.update .quote :is(small, time) { color: var(--muted); }
 .update .quote input { width: 9rem; text-align: end; font-variant-numeric: tabular-nums; }

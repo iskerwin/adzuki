@@ -112,7 +112,12 @@ fn prices_asked_for_are_given_and_not_written() {
     let r = r.with_quotes(Box::new(|_, pairs| {
         assert_eq!(pairs, [("USD".to_owned(), "CNY".to_owned())]);
         (
-            vec![("USD".into(), "CNY".into(), "7.1234".into())],
+            vec![adzuki_rava::Quote {
+                base: "USD".into(),
+                quote: "CNY".into(),
+                price: "7.1234".into(),
+                date: Date::new(2026, 5, 29).unwrap(),
+            }],
             vec!["no EUR".into()],
         )
     }));
@@ -122,6 +127,7 @@ fn prices_asked_for_are_given_and_not_written() {
     let (status, said) = post(&r, "/edit/quotes", &json!({}));
     assert_eq!(status, 200, "{said}");
     assert_eq!(said["prices"][0]["price"], "7.1234");
+    assert_eq!(said["prices"][0]["date"], "2026-05-29");
     assert_eq!(said["errors"][0], "no EUR");
     assert_eq!(d.text(), was);
     let give = |n: &str| json!({"date": "2026-06-01", "prices": [{"base": "USD", "quote": "CNY", "price": n}]});
@@ -129,6 +135,10 @@ fn prices_asked_for_are_given_and_not_written() {
     assert_eq!(post(&r, "/edit/prices", &give("7.2")).0, 200);
     assert_eq!(d.text().matches(" price USD").count(), 1, "{}", d.text());
     assert!(d.text().contains("7.2 CNY"));
+    // one that was asked for is of its own day
+    let own = json!({"date": "2026-06-01", "prices": [{"base": "USD", "quote": "CNY", "price": "7.1", "date": "2026-05-29"}]});
+    assert_eq!(post(&r, "/edit/prices", &own).0, 200);
+    assert!(d.text().contains("2026-05-29 price USD"));
     let odd = json!({"date": "2026-06-01", "prices": [{"base": "USD", "quote": "CNY\n2026-06-01 open Assets:X", "price": "1"}]});
     assert_eq!(post(&r, "/edit/prices", &odd).0, 404);
 }
@@ -186,4 +196,24 @@ fn a_bill_goes_where_bills_do_then_where_balances_do() {
     let (status, said) = post(&r, "/edit/card", &bill("20"));
     assert_eq!(status, 200, "{said}");
     assert_eq!(read(&c).matches("card-bill").count(), 2);
+}
+
+#[test]
+fn what_the_form_does_not_have_is_kept() {
+    let more = "2020-1-2 open Expenses:Odd CNY \"FIFO\" ; mine\n  statement_day: 3\n  allow_negative: TRUE\n  name: \"Odd\"\n";
+    let (d, r) = site("kept", more, true);
+    let page = String::from_utf8(r.respond("/account/Expenses:Odd/", "").body).unwrap();
+    let form = page.split_once("data-do=\"change\"").unwrap().1;
+    let at = |k: &str| {
+        let from = form.split_once(&format!("data-{k}=\"")).unwrap().1;
+        from.split_once('"').unwrap().0.to_owned()
+    };
+    assert!(!page.contains("name=\"statement_day\""));
+    let v = json!({"do": "change", "id": at("id"), "was": at("was"), "name": "Other", "date": "2019-12-31", "currencies": "CNY"});
+    let (status, said) = post(&r, "/edit/account", &v);
+    assert_eq!(status, 200, "{said}");
+    let want = more
+        .replace("2020-1-2", "2019-12-31")
+        .replace("\"Odd\"", "\"Other\"");
+    assert!(d.text().contains(&want), "{}", d.text());
 }

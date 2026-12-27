@@ -47,12 +47,17 @@ use crate::editor::Editor;
 pub use crate::server::{Server, bind};
 use crate::sheet::Sheet;
 
-/// Today's prices of commodities in currencies: those found, each a plain number, and what went wrong with others.
+/// A price found: a plain number, and the day it is of.
+pub struct Quote {
+    pub base: String,
+    pub quote: String,
+    pub price: String,
+    pub date: Date,
+}
+
+/// The latest prices of commodities in currencies: those found, and what went wrong with others.
 pub type Quotes = Box<
-    dyn Fn(
-            &[Arc<adzuki_core::data::Directive>],
-            &[(String, String)],
-        ) -> (Vec<(String, String, String)>, Vec<String>)
+    dyn Fn(&[Arc<adzuki_core::data::Directive>], &[(String, String)]) -> (Vec<Quote>, Vec<String>)
         + Send
         + Sync,
 >;
@@ -301,7 +306,9 @@ impl Rava {
         let pairs = accounts::pairs(book).into_iter().map(|p| (p.base, p.quote));
         let (found, errors) = ask(&book.ledger.directives, &pairs.collect::<Vec<_>>());
         let found = found.into_iter();
-        let found = found.map(|(base, quote, n)| json!({"base": base, "quote": quote, "price": n}));
+        let found = found.map(|q| {
+            json!({"base": q.base, "quote": q.quote, "price": q.price, "date": q.date.to_string()})
+        });
         Ok(json!({"prices": found.collect::<Vec<_>>(), "errors": errors}))
     }
 
