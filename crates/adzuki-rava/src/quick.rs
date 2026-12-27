@@ -1,0 +1,1070 @@
+//! What the form for money spent, earned and moved writes, and what it offers (docs/daily.md). The form sends what was
+//! typed; the transaction is made here, so that the browser version writes the same.
+
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+
+use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
+use adzuki_core::{Date, Decimal};
+use adzuki_dues::claims::{self as claim, Claims};
+use adzuki_dues::people::{Accounts, PERSON, people};
+use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
+use serde_json::{Value, json};
+
+use crate::book::Book;
+use crate::edit::text;
+use crate::journal::parts;
+use crate::words::Words;
+
+/// Where a bank's fee goes, once the ledger opens it.
+const FEES: &str = "Fee:Bank";
+/// Where a discount goes unless it is said.
+const REWARDS: &str = "Rewards";
+/// How long ago what is offered may have been.
+const RECENT: i64 = 120;
+
+// ── numbers ──
+
+/// `n` to `places`, half away from zero, as banks round.
+fn round(n: Decimal, places: i32) -> Decimal {
+    let drop = -places - n.exponent();
+    if drop <= 0 {
+        return pad(n, places);
+    }
+    let Some(unit) = 10u128.checked_pow(drop.unsigned_abs()) else {
+        return Decimal::new(false, 0, -places);
+    };
+    let c = n.coefficient();
+    let up = u128::from(c % unit >= unit - c % unit);
+    Decimal::new(n.is_sign_negative(), c / unit + up, -places)
+}
+
+/// At least `places` of them.
+fn pad(n: Decimal, places: i32) -> Decimal {
+    if n.exponent() <= -places {
+        return n;
+    }
+    n.quantize(Decimal::new(false, 1, -places)).unwrap_or(n)
+}
+
+/// A sum as typed: `12.5`, `1,234+8×3`, `(30-5)÷4`. Whether it was one number comes with it.
+struct Sum<'a> {
+    left: std::iter::Peekable<std::str::Chars<'a>>,
+    depth: u32,
+}
+
+impl Sum<'_> {
+    fn read(s: &str) -> Option<(Decimal, bool)> {
+        let plain: String = s
+            .chars()
+            .filter(|c| !c.is_whitespace() && !matches!(c, ',' | '，'))
+            .map(|c| match c {
+                '０'..='９' | '．' | '＋' | '－' | '＊' | '／' | '（' | '）' => {
+                    char::from_u32(c as u32 - 0xfee0).unwrap_or(c)
+                }
+                '。' => '.',
+                '×' | 'x' | 'X' => '*',
+                '÷' => '/',
+                '−' | '–' => '-',
+                c => c,
+            })
+            .collect();
+        let mut it = Sum {
+            left: plain.chars().peekable(),
+            depth: 0,
+        };
+        let n = it.terms()?;
+        let one = !plain.contains(['+', '-', '*', '/', '(']);
+        it.left.next().is_none().then_some((n, one))
+    }
+
+    fn terms(&mut self) -> Option<Decimal> {
+        let mut n = self.factors()?;
+        while let Some(&op @ ('+' | '-')) = self.left.peek() {
+            self.left.next();
+            let m = self.factors()?;
+            n = if op == '+' { n + m } else { n - m };
+        }
+        Some(n)
+    }
+
+    fn factors(&mut self) -> Option<Decimal> {
+        let mut n = self.one()?;
+        while let Some(&op @ ('*' | '/')) = self.left.peek() {
+            self.left.next();
+            let m = self.one()?;
+            n = if op == '*' {
+                n * m
+            } else {
+                n.checked_div(m).ok()?
+            };
+        }
+        Some(n)
+    }
+
+    fn one(&mut self) -> Option<Decimal> {
+        self.depth += 1;
+        if self.depth > 50 {
+            return None;
+        }
+        let n = match self.left.peek()? {
+            '-' => {
+                self.left.next();
+                -self.one()?
+            }
+            '(' => {
+                self.left.next();
+                let n = self.terms()?;
+                (self.left.next()? == ')').then_some(n)?
+            }
+            _ => {
+                let mut digits = String::new();
+                while let Some(c) = self.left.next_if(|c| c.is_ascii_digit() || *c == '.') {
+                    digits.push(c);
+                }
+                if digits.starts_with('.') {
+                    digits.insert(0, '0');
+                }
+                Decimal::from_literal(digits.trim_end_matches('.'))?
+            }
+        };
+        self.depth -= 1;
+        Some(n)
+    }
+}
+
+/// What a sum comes to, in a currency's digits.
+pub fn sum(book: &Book, typed: &str, currency: &str) -> Option<String> {
+    let (n, _) = Sum::read(typed)?;
+    Some(round(n, book.precisions.places(currency).min(2)).to_fixed())
+}
+
+// ── the ledger ──
+
+fn under(account: &str, root: &str) -> bool {
+    account
+        .strip_prefix(root)
+        .is_some_and(|r| r.is_empty() || r.starts_with(':'))
+}
+
+fn leaf(account: &str) -> &str {
+    account.rsplit(':').next().unwrap_or(account)
+}
+
+/// What the ledger says of its accounts' currencies.
+struct Money<'a> {
+    /// The ones an account was opened for.
+    opened: HashMap<&'a str, &'a [String]>,
+    /// How often each was on it.
+    used: HashMap<&'a str, HashMap<&'a str, usize>>,
+}
+
+impl<'a> Money<'a> {
+    fn read(book: &'a Book) -> Self {
+        let mut opened = HashMap::new();
+        let mut used: HashMap<&str, HashMap<&str, usize>> = HashMap::new();
+        for d in &book.ledger.directives {
+            match &d.kind {
+                Kind::Open {
+                    account,
+                    currencies: Some(c),
+                    ..
+                } => {
+                    opened.insert(account.as_str(), c.as_slice());
+                }
+                Kind::Transaction { postings, .. } => {
+                    for p in postings.iter().filter(|p| p.cost.is_none()) {
+                        if let Some((_, c)) = p.units.as_ref().and_then(parts) {
+                            *used.entry(&p.account).or_default().entry(c).or_default() += 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Self { opened, used }
+    }
+
+    /// The currency an account is kept in: the only one it was opened for, else the one it was used with most.
+    fn of(&self, account: &str) -> Option<&'a str> {
+        if let Some([one]) = self.opened.get(account) {
+            return Some(one);
+        }
+        let used = self.used.get(account)?.iter();
+        used.max_by_key(|(c, n)| (**n, Reverse(**c)))
+            .map(|(c, _)| *c)
+    }
+
+    /// Whether it may hold `currency` too.
+    fn holds(&self, account: &str, currency: &str) -> bool {
+        let opened = self.opened.get(account);
+        opened.is_some_and(|all| all.iter().any(|c| c == currency))
+            || self
+                .used
+                .get(account)
+                .is_some_and(|all| all.contains_key(currency))
+    }
+}
+
+fn fees(book: &Book) -> Option<String> {
+    let account = format!("{}:{FEES}", book.ledger.options.root_names()[4]);
+    open(book, &account).then_some(account)
+}
+
+fn open(book: &Book, account: &str) -> bool {
+    book.accounts.contains(account) && !book.closed.contains_key(account)
+}
+
+// ── what is written ──
+
+/// The transaction, and the account it needs opened first with the text that does.
+pub type Made = (NewTxn, Option<(String, String)>);
+
+struct Form<'a> {
+    v: &'a Value,
+    w: &'a Words,
+    book: &'a Book,
+    money: Money<'a>,
+}
+
+fn post(account: &str, n: Decimal, currency: &str) -> NewPosting {
+    NewPosting {
+        account: account.to_owned(),
+        units: Some((n, currency.to_owned())),
+        ..NewPosting::default()
+    }
+}
+
+/// Takes `n` more from the posting that pays in `currency`, or from the account by itself.
+fn take(postings: &mut Vec<NewPosting>, account: &str, n: Decimal, currency: &str) {
+    let pays = postings.iter_mut().find_map(|p| {
+        let (had, c) = p.units.as_mut()?;
+        (p.account == account && c == currency && had.is_sign_negative()).then_some(had)
+    });
+    match pays {
+        Some(had) => *had = *had - n,
+        None => postings.push(post(account, -n, currency)),
+    }
+}
+
+impl<'a> Form<'a> {
+    fn field(&self, k: &str) -> &'a str {
+        text(self.v, k).trim()
+    }
+
+    fn says<T>(&self, e: &str) -> Result<T, String> {
+        Err(e.to_owned())
+    }
+
+    fn places(&self, currency: &str) -> i32 {
+        self.book.precisions.places(currency).min(2)
+    }
+
+    /// An account the ledger has.
+    fn account(&self, k: &str) -> Result<&'a str, String> {
+        self.known(self.field(k))
+    }
+
+    fn known(&self, a: &'a str) -> Result<&'a str, String> {
+        if self.book.accounts.contains(a) {
+            return Ok(a);
+        }
+        Err(format!("{} {a}", self.w.no_account))
+    }
+
+    /// An amount above zero: a sum is rounded as money is, a number is as typed. A currency may follow it.
+    fn amount(&self, typed: &'a str, currency: &'a str) -> Result<(Decimal, &'a str), String> {
+        let bad = || self.w.bad_amount.to_owned();
+        let (n, c) = match typed.rsplit_once(char::is_whitespace) {
+            Some((n, c)) if c.starts_with(|c: char| c.is_ascii_uppercase()) => (n, c),
+            _ => (typed, currency),
+        };
+        let (n, one) = Sum::read(n).ok_or_else(bad)?;
+        let places = self.places(c);
+        let n = if one {
+            pad(n, places)
+        } else {
+            round(n, places)
+        };
+        if n.is_zero() || n.is_sign_negative() {
+            return Err(bad());
+        }
+        Ok((n, c))
+    }
+
+    fn optional(&self, k: &str, currency: &'a str) -> Result<Option<(Decimal, &'a str)>, String> {
+        match self.field(k) {
+            "" => Ok(None),
+            typed => self.amount(typed, currency).map(Some),
+        }
+    }
+
+    fn txn(&self, date: Date) -> NewTxn {
+        let mut t = NewTxn::new(date, self.field("narration"));
+        t.payee = Some(self.field("payee").to_owned()).filter(|p| !p.is_empty());
+        t.flag = if self.field("flag") == "!" { '!' } else { '*' };
+        for m in self.field("marks").split_whitespace() {
+            let (all, m) = match m.strip_prefix('^') {
+                Some(link) => (&mut t.links, link),
+                None => (&mut t.tags, m.trim_start_matches('#')),
+            };
+            if !all.iter().any(|x| x == m) {
+                all.push(m.to_owned());
+            }
+        }
+        t
+    }
+
+    // ── moved ──
+
+    fn moved(&self, date: Date) -> Result<Made, String> {
+        let (from, to) = (self.account("from")?, self.account("to")?);
+        let own = self.money.of(from).unwrap_or("");
+        let named = self.field("currency");
+        let sent = if named.is_empty() { own } else { named };
+        let (amount, sent) = self.amount(self.field("sum"), sent)?;
+        let into = self.money.of(to).unwrap_or(sent);
+        let got = self.optional("received", into)?;
+        // what comes in is in another currency, or in the same one and then it is what was sent
+        let exchanged = got.filter(|(_, c)| *c != sent);
+        if exchanged.is_none() && from == to {
+            return self.says(self.w.same_account);
+        }
+        if exchanged.is_none() && into != sent && !self.money.holds(to, sent) {
+            return Err(format!("{} {into}", self.w.needs_received));
+        }
+        let got_in = exchanged.map_or(sent, |(_, c)| c);
+
+        let mode = self.field("fee_mode");
+        let payer = match mode {
+            "separate" => self.account("fee_account")?,
+            "deducted" => to,
+            _ => from,
+        };
+        let fee_in = match mode {
+            "separate" => self.money.of(payer).unwrap_or(sent),
+            "deducted" => got_in,
+            _ => sent,
+        };
+        let fee = self.optional("fee", fee_in)?;
+        let zero = Decimal::new(false, 0, 0);
+        let part = |m: &str| match fee {
+            Some((n, c)) if mode == m => {
+                if c == fee_in {
+                    Ok(n)
+                } else {
+                    Err(format!("{} {fee_in}", self.w.fee_in))
+                }
+            }
+            _ => Ok(zero),
+        };
+        let principal = amount - part("included")?;
+        let gross = match exchanged {
+            Some((n, _)) => n + part("deducted")?,
+            None => principal,
+        };
+        let left = |n: Decimal| !n.is_zero() && !n.is_sign_negative();
+        if !left(principal) || !left(gross - part("deducted")?) {
+            return self.says(self.w.fee_too_much);
+        }
+
+        let mut t = self.txn(date);
+        let names = [short(from), short(to)];
+        let cards = format!("{}:CreditCard", self.book.ledger.options.root_names()[1]);
+        let mut words = |payee: String, narration: String| {
+            t.payee.get_or_insert(payee);
+            if t.narration.is_empty() {
+                t.narration = narration;
+            }
+        };
+        let mut arrives = post(to, gross, got_in);
+        let tag = if exchanged.is_some() {
+            let narration = if from == to {
+                format!("{sent} <-> {got_in}")
+            } else {
+                names.join(" -> ")
+            };
+            words(institution(to).to_owned(), narration);
+            arrives.rest = format!("@@ {principal} {sent}");
+            let rate = gross
+                .checked_div(principal)
+                .map_err(|_| self.w.bad_amount)?;
+            let rate = round(rate, 5);
+            let rate = quoted(&format!("1 {sent} = {rate} {got_in}"));
+            t.meta.push(("exchange_rate".to_owned(), rate));
+            Some("fx")
+        } else if to.starts_with(&cards) {
+            words(format!("{} Credit Card", leaf(to)), "Repayment".to_owned());
+            None
+        } else {
+            words("Transfer".to_owned(), names.join(" -> "));
+            Some("transfer")
+        };
+        if let Some(tag) = tag {
+            t.tags.retain(|x| x != "fx" && x != "transfer");
+            t.tags.insert(0, tag.to_owned());
+        }
+        t.postings = vec![post(from, -principal, sent), arrives];
+        if let Some((n, c)) = fee {
+            self.charge(&mut t, payer, n, c, mode)?;
+        }
+        Ok((t, None))
+    }
+
+    /// The fee, and who paid it.
+    fn charge(
+        &self,
+        t: &mut NewTxn,
+        payer: &str,
+        n: Decimal,
+        currency: &str,
+        mode: &str,
+    ) -> Result<(), String> {
+        let account = fees(self.book).ok_or(self.w.no_fees)?;
+        t.postings.push(post(&account, n, currency));
+        take(&mut t.postings, payer, n, currency);
+        if matches!(mode, "included" | "deducted" | "separate") {
+            t.meta.push(("fee_mode".to_owned(), quoted(mode)));
+        }
+        if mode == "separate" {
+            t.meta.push(("fee_account".to_owned(), quoted(payer)));
+        }
+        Ok(())
+    }
+
+    // ── spent and earned ──
+
+    fn spent(&self, date: Date, earned: bool) -> Result<Made, String> {
+        let w = self.w;
+        let entries = &self.book.ledger.directives;
+        let from = self.account("from")?;
+        let own = self.money.of(from);
+        let named = self.field("currency");
+        let first = self.book.operating_currencies.first();
+        let billed = [Some(named), own, first.map(String::as_str)];
+        let billed = billed.into_iter().flatten().find(|c| !c.is_empty());
+        let (amount, billed) = self.amount(self.field("sum"), billed.unwrap_or(""))?;
+        let charged = own.unwrap_or(billed);
+
+        let mut t = self.txn(date);
+        let claimed = self.field("claim");
+        let claimed = Some(claimed).filter(|c| !c.is_empty() && !earned);
+        let category = if claimed.is_some() {
+            Some(self.field("category")).filter(|c| !c.is_empty())
+        } else {
+            Some(self.account("category")?)
+        };
+        let of = match claimed {
+            Some(_) => claim::accounts(entries).into_iter().next(),
+            None => category.map(str::to_owned),
+        };
+        let mut what = post(&of.ok_or(w.claims_unset)?, amount, billed);
+        if let Some(link) = claimed {
+            if link != "own" {
+                let link = link.trim_start_matches('^');
+                if !claim::is_float(link) || !claim::can_be(link) {
+                    return self.says(w.not_an_entry);
+                }
+                t.links.retain(|l| l != link);
+                t.links.push(link.to_owned());
+            }
+            if !t.tags.iter().any(|x| x == "reimbursed") {
+                t.tags.push("reimbursed".to_owned());
+            }
+            if let Some(c) = category {
+                let c = self.known(c)?;
+                what.meta.push((claim::CATEGORY.to_owned(), quoted(c)));
+            }
+            let voucher = self.field("voucher");
+            if !voucher.is_empty() {
+                let voucher = quoted(voucher);
+                what.meta.push((claim::VOUCHER.to_owned(), voucher));
+            }
+        }
+
+        let list = |k: &str| -> Vec<&'a Value> {
+            let all = self.v[k].as_array().into_iter().flatten();
+            let said = |x: &&Value| {
+                ["account", "name", "amount"]
+                    .iter()
+                    .any(|k| !text(x, k).trim().is_empty())
+            };
+            all.filter(said).filter(|_| !earned).collect()
+        };
+        let (others, shares) = (list("funds"), list("shares"));
+        let discount = self.optional("discount", billed)?.filter(|_| !earned);
+        if !shares.is_empty() && claimed.is_some() {
+            return self.says(w.shared_or_claimed);
+        }
+        if discount.is_some() && (claimed.is_some() || !shares.is_empty()) {
+            return self.says(w.discount_alone);
+        }
+        let in_parts = !others.is_empty() || discount.is_some();
+        let fee_mode = self.field("fee_mode");
+        let payer = match fee_mode {
+            "separate" => self.account("fee_account")?,
+            _ => from,
+        };
+        let fee_in = self.money.of(payer).unwrap_or(billed);
+        let fee = self.optional("fee", fee_in)?.filter(|_| !earned);
+        if fee.is_some() && (in_parts || claimed.is_some() || !shares.is_empty()) {
+            return self.says(w.fee_alone);
+        }
+
+        let paid = self.optional("received", charged)?;
+        let rate = self.field("rate");
+        let crossed = charged != billed && (paid.is_some() || !rate.is_empty());
+        if charged != billed && !crossed && !self.money.holds(from, billed) {
+            return Err(format!("{} {charged}", w.needs_paid));
+        }
+        if crossed && (in_parts || !shares.is_empty()) {
+            return Err(format!("{} {billed}", w.one_currency));
+        }
+
+        let mut opens = None;
+        let mut postings = Vec::new();
+        if crossed {
+            let places = self.places(charged);
+            let total = if rate.is_empty() {
+                let (total, c) = paid.unwrap_or((amount, charged));
+                if c != charged {
+                    return Err(format!("{} {charged}", w.needs_paid));
+                }
+                let unit = total.checked_div(amount).map_err(|_| w.bad_amount)?;
+                let unit = round(unit, 5);
+                // the price of one says it when it comes to what was paid
+                what.rest = if round(unit * amount, places) == total {
+                    format!("@ {unit} {charged}")
+                } else {
+                    format!("@@ {total} {charged}")
+                };
+                total
+            } else {
+                let (r, _) = Sum::read(rate).ok_or(w.bad_amount)?;
+                let total = round(r * amount, places);
+                if total.is_zero() || total.is_sign_negative() {
+                    return self.says(w.bad_amount);
+                }
+                what.rest = format!("@ {r} {charged}");
+                total
+            };
+            postings.push(what);
+            postings.push(post(from, -total, charged));
+        } else {
+            let mut mine = amount;
+            let mut theirs = Vec::new();
+            if !shares.is_empty() {
+                let people = Accounts::read(entries).receivable;
+                let account = people.ok_or(w.people_missing)?;
+                for (name, n) in self.shared(&shares, amount, billed)? {
+                    mine = mine - n;
+                    let mut p = post(&account, n, billed);
+                    p.meta.push((PERSON.to_owned(), quoted(name)));
+                    theirs.push(p);
+                }
+                if mine.is_sign_negative() && !mine.is_zero() {
+                    return self.says(w.shares_too_much);
+                }
+                if !self.book.accounts.contains(&account) {
+                    let line = format!("{date} open {account}\n");
+                    opens = Some((account, line));
+                }
+            }
+            if !mine.is_zero() {
+                what.units = Some((mine, billed.to_owned()));
+                postings.push(what);
+            }
+            postings.extend(theirs);
+            let mut rest = amount;
+            let mut paying = Vec::new();
+            for o in others {
+                let account = self.known(text(o, "account").trim())?;
+                let (n, c) = self.amount(text(o, "amount").trim(), billed)?;
+                if account == from {
+                    return self.says(w.same_account);
+                }
+                if c != billed || !self.takes(account, billed) {
+                    return Err(format!("{} {billed}", w.one_currency));
+                }
+                rest = rest - n;
+                paying.push(post(account, -n, billed));
+            }
+            if let Some((n, _)) = discount {
+                let account = self.account("discount_account")?;
+                if !under(account, self.book.ledger.options.root_names()[3]) {
+                    return self.says(w.discount_to);
+                }
+                if n >= amount {
+                    return self.says(w.parts_too_much);
+                }
+                rest = rest - n;
+                paying.push(post(account, -n, billed));
+            }
+            if rest.is_sign_negative() && !rest.is_zero() {
+                return self.says(w.parts_too_much);
+            }
+            if !rest.is_zero() {
+                if in_parts && !self.takes(from, billed) {
+                    return Err(format!("{} {billed}", w.one_currency));
+                }
+                postings.push(post(from, -rest, billed));
+            }
+            postings.extend(paying);
+        }
+        if earned {
+            for p in &mut postings {
+                p.units = p.units.take().map(|(n, c)| (-n, c));
+            }
+        }
+        t.postings = postings;
+        if let Some((n, c)) = fee {
+            if !self.takes(payer, c) {
+                return Err(format!("{} {fee_in}", w.fee_in));
+            }
+            self.charge(&mut t, payer, n, c, fee_mode)?;
+        }
+        Ok((t, opens))
+    }
+
+    fn takes(&self, account: &str, currency: &str) -> bool {
+        self.money.of(account).is_none_or(|c| c == currency) || self.money.holds(account, currency)
+    }
+
+    /// What each owes of the bill. The ones without an amount pay the same as the one who paid, who takes the odd cents.
+    fn shared(
+        &self,
+        shares: &[&'a Value],
+        amount: Decimal,
+        currency: &'a str,
+    ) -> Result<Vec<(&'a str, Decimal)>, String> {
+        let mut out = Vec::new();
+        let mut rest = amount;
+        let mut even = 1u128;
+        for s in shares {
+            let name = text(s, "name").trim();
+            if name.is_empty() {
+                return self.says(self.w.person_missing);
+            }
+            let n = match text(s, "amount").trim() {
+                "" => {
+                    even += 1;
+                    None
+                }
+                typed => {
+                    let (n, c) = self.amount(typed, currency)?;
+                    if c != currency {
+                        return Err(format!("{} {currency}", self.w.one_currency));
+                    }
+                    rest = rest - n;
+                    Some(n)
+                }
+            };
+            out.push((name, n));
+        }
+        let each = rest.checked_div(Decimal::new(false, even, 0));
+        let places = self.places(currency);
+        let cent = Decimal::new(false, 1, -places);
+        let mut each = round(each.map_err(|_| self.w.bad_amount)?, places);
+        if each * Decimal::new(false, even, 0) > rest {
+            each = each - cent;
+        }
+        if even > 1 && (each.is_zero() || each.is_sign_negative()) {
+            return self.says(self.w.shares_too_much);
+        }
+        Ok(out
+            .into_iter()
+            .map(|(p, n)| (p, n.unwrap_or(each)))
+            .collect())
+    }
+}
+
+/// An account's own name; what says nothing by itself gives way to whose it is.
+fn short(account: &str) -> &str {
+    let last = leaf(account);
+    let vague = matches!(last, "Cash" | "Personal" | "Business" | "Stock" | "ETF");
+    let all: Vec<&str> = account.split(':').collect();
+    if vague && all.len() > 3 { all[2] } else { last }
+}
+
+/// The bank an account is at: its third part.
+fn institution(account: &str) -> &str {
+    account.split(':').nth(2).unwrap_or_else(|| leaf(account))
+}
+
+/// The transaction the form asks for, or why there is none; `None` when the form is another one.
+pub fn read(book: &Book, v: &Value, date: Date, w: &Words) -> Option<Result<Made, String>> {
+    let kind = text(v, "kind");
+    if !matches!(kind, "expense" | "income" | "transfer") {
+        return None;
+    }
+    let form = Form {
+        v,
+        w,
+        book,
+        money: Money::read(book),
+    };
+    Some(match kind {
+        "transfer" => form.moved(date),
+        k => form.spent(date, k == "income"),
+    })
+}
+
+// ── what is offered ──
+
+/// A transaction of two postings in one currency, without price or cost: the category's side first, or for money
+/// moved the side it left.
+struct Plain<'a> {
+    kind: &'static str,
+    of: &'a str,
+    own: &'a str,
+    n: Decimal,
+    currency: &'a str,
+}
+
+fn plain<'a>(book: &'a Book, postings: &'a [Posting]) -> Option<Plain<'a>> {
+    let [assets, liabilities, _, income, expenses] = book.ledger.options.root_names();
+    let own = |a: &str| under(a, assets) || under(a, liabilities);
+    let [a, b] = postings else { return None };
+    if [a, b].iter().any(|p| p.cost.is_some() || p.price.is_some()) {
+        return None;
+    }
+    let read = |p: &'a Posting| p.units.as_ref().and_then(parts);
+    let ((n, c), (m, d)) = (read(a)?, read(b)?);
+    if c != d {
+        return None;
+    }
+    let (a, b, n) = match (own(&a.account), own(&b.account)) {
+        (false, true) => (a, b, n),
+        (true, false) => (b, a, m),
+        (true, true) if n.is_sign_negative() => (b, a, m),
+        (true, true) => (a, b, n),
+        _ => return None,
+    };
+    let kind = match () {
+        () if own(&a.account) && a.account != b.account => "transfer",
+        () if under(&a.account, income) => "income",
+        () if under(&a.account, expenses) && !n.is_sign_negative() => "expense",
+        () => return None,
+    };
+    Some(Plain {
+        kind,
+        of: &a.account,
+        own: &b.account,
+        n: n.abs(),
+        currency: c,
+    })
+}
+
+struct Often<'a> {
+    plain: Plain<'a>,
+    payee: &'a str,
+    narration: &'a str,
+    amounts: Vec<Decimal>,
+    dates: Vec<Date>,
+}
+
+fn month(d: Date) -> i32 {
+    i32::from(d.year) * 12 + i32::from(d.month)
+}
+
+/// What was written three times or more lately. Its amount comes with it when it is mostly the same; one of every
+/// month that this one still lacks comes first.
+fn often(book: &Book, today: Date) -> Vec<Value> {
+    let mut all: Vec<Often> = Vec::new();
+    let mut at: HashMap<(&str, &str, &str, &str, &str), usize> = HashMap::new();
+    for d in &book.ledger.directives {
+        let Kind::Transaction {
+            payee,
+            narration,
+            postings,
+            ..
+        } = &d.kind
+        else {
+            continue;
+        };
+        if today.ordinal() - d.date.ordinal() > RECENT || d.date > today {
+            continue;
+        }
+        let Some(p) = plain(book, postings) else {
+            continue;
+        };
+        if closed(book, p.of) || closed(book, p.own) {
+            continue;
+        }
+        let payee = payee.as_deref().unwrap_or("");
+        let key = match p.kind {
+            "transfer" => (p.kind, p.of, p.own, p.currency, ""),
+            _ => (payee, narration.as_str(), p.of, p.currency, p.kind),
+        };
+        let i = *at.entry(key).or_insert_with(|| {
+            all.push(Often {
+                plain: Plain { ..p },
+                payee,
+                narration,
+                amounts: Vec::new(),
+                dates: Vec::new(),
+            });
+            all.len() - 1
+        });
+        let o = &mut all[i];
+        (o.payee, o.narration, o.plain.own) = (payee, narration, p.own);
+        o.amounts.push(p.n);
+        o.dates.push(d.date);
+    }
+    all.retain(|o| o.dates.len() >= 3);
+    let now = month(today);
+    let mut rows: Vec<(bool, usize, Value)> = all
+        .iter()
+        .map(|o| {
+            let count = |n: &Decimal| o.amounts.iter().filter(|m| *m == n).count();
+            let usual = o.amounts.iter().max_by_key(|n| count(n));
+            let usual = usual.filter(|n| count(n) >= 2 && count(n) * 5 >= o.amounts.len() * 3);
+            let months: Vec<i32> = o.dates.iter().map(|d| month(*d)).collect();
+            let each = |m: i32| months.iter().filter(|x| **x == m).count();
+            let mut days: Vec<_> = o.dates.iter().map(|d| i32::from(d.day)).collect();
+            days.sort_unstable();
+            let monthly = (1..=3).all(|k| each(now - k) > 0) && months.iter().all(|m| each(*m) < 3);
+            let due = o.plain.kind != "transfer"
+                && monthly
+                && each(now) == 0
+                && i32::from(today.day) >= days[days.len() / 2] - 2;
+            let p = &o.plain;
+            let label = match p.kind {
+                "transfer" => format!("{} → {}", short(p.own), short(p.of)),
+                _ => [o.payee, o.narration, leaf(p.of)]
+                    .into_iter()
+                    .find(|x| !x.is_empty())
+                    .unwrap_or("")
+                    .to_owned(),
+            };
+            let row = json!({
+                "kind": p.kind, "label": label, "payee": o.payee, "narration": o.narration, "of": p.of, "own": p.own,
+                "currency": p.currency, "amount": usual.map(|n| n.to_fixed()), "due": due,
+            });
+            (due, o.dates.len(), row)
+        })
+        .collect();
+    rows.sort_by_key(|(due, n, _)| (Reverse(*due), Reverse(*n)));
+    let mut left: HashMap<String, usize> = HashMap::new();
+    let mut few = |r: &Value| {
+        let n = left.entry(text(r, "kind").to_owned()).or_default();
+        *n += 1;
+        *n <= 12
+    };
+    let rows = rows.into_iter().map(|(_, _, r)| r);
+    rows.filter(|r| few(r)).collect()
+}
+
+fn closed(book: &Book, account: &str) -> bool {
+    !open(book, account)
+}
+
+/// The accounts under a root by their first part below it, the ones used most first; in each, too.
+fn groups(book: &Book, root: &str, used: &HashMap<&str, usize>) -> Vec<Value> {
+    let mut all: Vec<(&str, Vec<&str>)> = Vec::new();
+    for a in book.accounts.iter().filter(|a| open(book, a)) {
+        let Some(rest) = a.strip_prefix(root).and_then(|r| r.strip_prefix(':')) else {
+            continue;
+        };
+        let name = rest.split(':').next().unwrap_or(rest);
+        match all.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, list)) => list.push(a),
+            None => all.push((name, vec![a])),
+        }
+    }
+    let n = |a: &str| used.get(a).copied().unwrap_or(0);
+    for (_, list) in &mut all {
+        list.sort_by_key(|a| (Reverse(n(a)), *a));
+    }
+    all.sort_by_key(|(name, list)| (Reverse(list.iter().map(|a| n(a)).sum::<usize>()), *name));
+    let row = |(name, list)| json!({"name": name, "accounts": list});
+    all.into_iter().map(row).collect()
+}
+
+/// The ledger's happenings (`custom "event" TAG TITLE UNTIL`): what is written while one lasts is marked with it.
+fn events(directives: &[std::sync::Arc<Directive>]) -> Vec<Value> {
+    let mut out: Vec<(&str, Value)> = Vec::new();
+    for d in directives {
+        let Kind::Custom {
+            kind,
+            values: Some(all),
+        } = &d.kind
+        else {
+            continue;
+        };
+        let [(MetaValue::Str(tag), _), rest @ ..] = all.as_slice() else {
+            continue;
+        };
+        if kind != "event" || tag.is_empty() {
+            continue;
+        }
+        let (mut title, mut until) = (tag, None);
+        for (v, _) in rest {
+            match v {
+                MetaValue::Str(s) => title = s,
+                MetaValue::Date(d) => until = Some(d.to_string()),
+                _ => {}
+            }
+        }
+        out.retain(|(t, _)| t != tag);
+        let from = d.date.to_string();
+        out.push((
+            tag,
+            json!({"tag": tag, "title": title, "from": from, "until": until}),
+        ));
+    }
+    out.into_iter().map(|(_, v)| v).collect()
+}
+
+/// All the form offers.
+pub fn offers(book: &Book, today: Date) -> Value {
+    let [assets, liabilities, _, income, expenses] = book.ledger.options.root_names();
+    let entries = &book.ledger.directives;
+    let money = Money::read(book);
+    let mut used: HashMap<&str, usize> = HashMap::new();
+    for d in entries {
+        if let Kind::Transaction { postings, .. } = &d.kind
+            && today.ordinal() - d.date.ordinal() <= 365
+        {
+            for p in postings {
+                *used.entry(&p.account).or_default() += 1;
+            }
+        }
+    }
+    let claims = claim::accounts(entries);
+    let who = Accounts::read(entries);
+    let owed: Vec<&str> = [&who.receivable, &who.loans, &who.employer]
+        .into_iter()
+        .flatten()
+        .chain(&claims)
+        .map(String::as_str)
+        .collect();
+    let mut own: Vec<&str> = (book.accounts.iter().map(String::as_str))
+        .filter(|a| under(a, assets) || under(a, liabilities))
+        .filter(|a| open(book, a))
+        .collect();
+    let currencies: HashMap<&str, &str> = own
+        .iter()
+        .filter_map(|a| Some((*a, money.of(a)?)))
+        .collect();
+    own.retain(|a| used.contains_key(a) && !owed.iter().any(|o| under(a, o)));
+    own.sort_by_key(|a| (Reverse(used[a]), *a));
+    own.truncate(6);
+    let own: Vec<_> = own.iter().map(|a| json!([a, short(a)])).collect();
+    let floats = (!claims.is_empty()).then(|| {
+        let all = Claims::read(entries, &claims, today).batches;
+        let left = all
+            .iter()
+            .filter(|b| b.float() && b.open().is_sign_negative());
+        left.map(|b| {
+            let left = book.precisions.show(-b.open(), &b.currency);
+            json!([b.link, format!("{} · {left} {}", b.first, b.currency)])
+        })
+        .collect::<Vec<_>>()
+    });
+    let names = who.receivable.is_some().then(|| {
+        let mut all = people(entries, &who);
+        all.retain(|p| !p.name.is_empty());
+        all.sort_by_key(|p| p.settled());
+        let mut seen = HashSet::new();
+        let all = all.into_iter().map(|p| p.name);
+        all.filter(|n| seen.insert(n.clone()))
+            .take(12)
+            .collect::<Vec<_>>()
+    });
+    let mut in_use: Vec<&str> = book
+        .operating_currencies
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let mut rest: Vec<&str> = currencies.values().copied().collect();
+    rest.sort_unstable();
+    for c in rest {
+        if !in_use.contains(&c) {
+            in_use.push(c);
+        }
+    }
+    let rewards = format!("{income}:{REWARDS}");
+    json!({
+        "currencies": in_use,
+        "in": currencies,
+        "expense": groups(book, expenses, &used),
+        "income": groups(book, income, &used),
+        "own": own,
+        "often": often(book, today),
+        "events": events(entries),
+        "floats": floats,
+        "people": names,
+        "fees": fees(book).is_some(),
+        "rewards": if open(book, &rewards) { rewards } else { String::new() },
+    })
+}
+
+/// What went with a payee or a text the last time: the category and the account, and what was said of the payee before.
+pub fn last(book: &Book, kind: &str, payee: &str, narration: &str) -> Value {
+    let mut found = json!({});
+    let mut said: Vec<&str> = Vec::new();
+    for d in book.ledger.directives.iter().rev() {
+        let Kind::Transaction {
+            payee: p,
+            narration: n,
+            postings,
+            ..
+        } = &d.kind
+        else {
+            continue;
+        };
+        let with = !payee.is_empty() && p.as_deref() == Some(payee);
+        if with && !n.is_empty() && said.len() < 8 && !said.contains(&n.as_str()) {
+            said.push(n);
+        }
+        let fits = if narration.is_empty() {
+            with
+        } else {
+            n == narration && (payee.is_empty() || with)
+        };
+        if !fits || found.get("of").is_some() {
+            continue;
+        }
+        if let Some(p) = plain(book, postings).filter(|p| p.kind == kind)
+            && open(book, p.of)
+            && open(book, p.own)
+        {
+            found = json!({"of": p.of, "own": p.own});
+        }
+    }
+    found["said"] = said.into();
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sum_is_worked_out_exactly() {
+        let read = |s: &str| Sum::read(s).map(|(n, _)| round(n, 2).to_fixed());
+        for (s, n) in [
+            ("12.5", "12.50"),
+            ("1,234+8×3", "1258.00"),
+            ("10÷3", "3.33"),
+            ("20/3", "6.67"),
+            ("(30-5)/4", "6.25"),
+            ("0.1+0.2", "0.30"),
+            ("1.005", "1.01"),
+            ("１２。５", "12.50"),
+            (".5", "0.50"),
+            ("5.", "5.00"),
+            ("-3+5", "2.00"),
+        ] {
+            assert_eq!(read(s).as_deref(), Some(n), "{s}");
+        }
+        for s in [
+            "", "+", "1+", "1//2", "1/0", "abc", "1.2.3", "(1", "1)", "2 USD",
+        ] {
+            assert_eq!(read(s), None, "{s}");
+        }
+        assert_eq!(read(&"(".repeat(100_000)), None);
+        assert_eq!(read(&"-".repeat(100_000)), None);
+    }
+}

@@ -29,9 +29,14 @@ impl Precisions {
         Self(all)
     }
 
+    /// How many digits an amount has after the point.
+    pub fn places(&self, currency: &str) -> i32 {
+        self.0.get(currency).copied().unwrap_or(2).clamp(0, 14)
+    }
+
     /// `1,234.50`; a number that rounds to zero has no sign.
     pub fn show(&self, n: Decimal, currency: &str) -> String {
-        let digits = self.0.get(currency).copied().unwrap_or(2).clamp(0, 14);
+        let digits = self.places(currency);
         let unit = Decimal::new(false, 1, -digits);
         // past 28 digits a number is shown as it is, not rounded
         let n = n.quantize(unit).unwrap_or(n);

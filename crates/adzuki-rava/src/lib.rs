@@ -21,6 +21,7 @@ mod page;
 mod papers;
 mod plan;
 mod queries;
+mod quick;
 mod server;
 pub mod sheet;
 mod sync;
@@ -622,8 +623,17 @@ impl Rava {
                 return edit::reply(desk(lang).read_source(&file), w(lang));
             }
             "/last" => {
-                let last = desk(lang).last_of(&url::get(query, "payee"));
+                let (kind, payee) = (url::get(query, "kind"), url::get(query, "payee"));
+                let last = if kind.is_empty() {
+                    desk(lang).last_of(&payee)
+                } else {
+                    quick::last(&book, &kind, &payee, &url::get(query, "narration"))
+                };
                 return edit::reply(Ok(last), w(lang));
+            }
+            "/sum" => {
+                let is = quick::sum(&book, &url::get(query, "of"), &url::get(query, "in"));
+                return edit::reply(Ok(json!({ "is": is })), w(lang));
             }
             "/like" => {
                 let id = url::get(query, "id").parse().ok().map(EntryId);

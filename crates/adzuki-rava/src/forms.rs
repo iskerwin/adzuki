@@ -7,6 +7,7 @@ use adzuki_core::data::Kind;
 use adzuki_diag::doctor;
 use adzuki_engine::EntryId;
 use askama::Template;
+use serde_json::Value;
 
 use crate::Response;
 use crate::book::Book;
@@ -38,51 +39,19 @@ pub fn editor_href(book: &Book, ask: &Ask, file: &str, line: u32) -> String {
 struct Add<'a> {
     w: &'a Words,
     shell: Shell<'a>,
-    kinds: [(&'static str, &'static str); 4],
-    /// Spent on most lately, and paid from most.
-    common: [(&'static str, Vec<(&'a str, &'a str)>); 2],
-    income: &'a str,
+    kinds: [(&'static str, &'static str); 6],
+    /// What the script offers to choose from.
+    offers: String,
+    currencies: Vec<String>,
+    floats: Option<Vec<(String, String)>>,
+    people: bool,
+    fees: bool,
+    rewards: String,
     today: Date,
     currency: &'a str,
     /// The ones used most come first.
     payees: Vec<&'a str>,
     files: Vec<(&'a str, String)>,
-}
-
-fn most(used: HashMap<&str, usize>, n: usize) -> Vec<(&str, &str)> {
-    let mut all: Vec<_> = used.into_iter().collect();
-    all.sort_by_key(|(a, n)| (std::cmp::Reverse(*n), *a));
-    let name = |a| (a, str::split_once(a, ':').map_or(a, |x| x.1));
-    all.into_iter().take(n).map(|(a, _)| name(a)).collect()
-}
-
-/// The accounts spent on most in the last year, and those paid from most, each with its name below the root.
-fn common(book: &Book, today: Date) -> [(&'static str, Vec<(&str, &str)>); 2] {
-    let [assets, liabilities, _, _, expenses] = book.ledger.options.root_names();
-    let under = |a: &str, root: &str| a.strip_prefix(root).is_some_and(|r| r.starts_with(':'));
-    let mut spent: HashMap<&str, usize> = HashMap::new();
-    let mut paid: HashMap<&str, usize> = HashMap::new();
-    for d in &book.ledger.directives {
-        let Kind::Transaction { postings, .. } = &d.kind else {
-            continue;
-        };
-        if today.ordinal() - d.date.ordinal() > 365
-            || !postings.iter().any(|p| under(&p.account, expenses))
-        {
-            continue;
-        }
-        for p in postings
-            .iter()
-            .filter(|p| book.accounts.contains(&p.account))
-        {
-            if under(&p.account, expenses) {
-                *spent.entry(&p.account).or_default() += 1;
-            } else if under(&p.account, assets) || under(&p.account, liabilities) {
-                *paid.entry(&p.account).or_default() += 1;
-            }
-        }
-    }
-    [("category", most(spent, 8)), ("from", most(paid, 4))]
 }
 
 pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
@@ -94,20 +63,35 @@ pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
     }
     let mut payees: Vec<(&str, usize)> = used.into_iter().filter(|(p, _)| !p.is_empty()).collect();
     payees.sort_by_key(|(p, n)| (std::cmp::Reverse(*n), *p));
+    let offers = crate::quick::offers(book, today);
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let name = |v: &Value| v.as_str().map(str::to_owned);
     html(
         200,
         &Add {
             w,
             shell,
             kinds: [
-                ("transaction", w.transaction),
-                ("quick", w.quick),
+                ("expense", w.spent),
+                ("income", w.earned),
+                ("transfer", w.moved),
+                ("transaction", w.by_postings),
                 ("balance", w.k_balance),
                 ("note", w.k_note),
             ],
             today,
-            common: common(book, today),
-            income: book.ledger.options.root_names()[3],
+            currencies: list(&offers["currencies"])
+                .iter()
+                .filter_map(name)
+                .collect(),
+            floats: offers["floats"].as_array().map(|all| {
+                let pair = |f: &Value| Some((name(&f[0])?, name(&f[1])?));
+                all.iter().filter_map(pair).collect()
+            }),
+            people: offers["people"].is_array(),
+            fees: offers["fees"] == true,
+            rewards: name(&offers["rewards"]).unwrap_or_default(),
+            offers: offers.to_string(),
             currency: book.operating_currencies.first().map_or("", |c| c),
             payees: payees.into_iter().map(|(p, _)| p).collect(),
             files: files(book),

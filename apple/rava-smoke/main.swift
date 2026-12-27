@@ -136,7 +136,9 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     // an entry reaches the file
     await p.go("/add/")
     await p.js("""
-        const f = document.querySelector('.entry-form'), r = [...f.querySelectorAll('.posting-row')];
+        const f = document.querySelector('.entry-form');
+        f.querySelector('[name=kind][value=transaction]').click();
+        const r = [...f.querySelectorAll('.postings .posting-row')];
         f.elements.payee.value = 'Smoke'; f.elements.narration.value = 'tea';
         r[0].children[0].value = 'Expenses:Food'; r[0].children[1].value = '3 EUR'; r[1].children[0].value = 'Assets:Cash';
         f.requestSubmit();

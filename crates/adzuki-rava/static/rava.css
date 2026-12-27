@@ -227,6 +227,18 @@ input::placeholder {
   color: var(--muted);
 }
 
+/* iOS draws a date in a control of its own, wider and taller than it is told to be, over what is beside it */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  max-width: 100%;
+}
+
+input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: start;
+}
+
 .more > input {
   flex: 1;
   max-width: 13.75rem;
@@ -1246,7 +1258,7 @@ main a:hover {
 
   .head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 0.5rem;
   }
 
@@ -1294,8 +1306,11 @@ main a:hover {
 
   .head .add {
     flex: none;
+    display: flex;
+    align-items: center;
+    height: 2.25rem;
     margin: 0;
-    padding: 0.4375rem 0.875rem;
+    padding: 0 0.875rem;
   }
 
   .pages {
@@ -1362,13 +1377,29 @@ main a:hover {
     font-size: max(1rem, 16px);
   }
 
-  nav a,
-  .head .add {
+  nav a {
     padding-block: 0.75rem;
   }
 
   .menu {
     width: 2.75rem;
+  }
+
+  .head .add {
+    height: 2.75rem;
+  }
+
+  .fields label.check {
+    height: 2.75rem;
+  }
+
+  .sum .ops {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .extra > summary {
+    padding: 0.75rem 0;
   }
 
   .when a {
@@ -1643,6 +1674,48 @@ button:disabled {
 }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.375rem; }
+.entry-form [hidden] { display: none; }
+.chips:empty { display: none; }
+.adding .chips button { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+
+/* one line of them, to be pushed along */
+.often { flex-wrap: nowrap; overflow-x: auto; margin: 0; scrollbar-width: none; }
+.adding .often button { flex: none; max-width: 16rem; }
+.often .due { border-color: var(--accent); color: var(--accent); }
+
+.sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 0.5rem; }
+.fields .sum input { height: 3rem; font-size: max(1.5rem, 16px); font-variant-numeric: tabular-nums; text-align: end; }
+.fields .sum select { width: auto; height: 3rem; }
+.sum :is(output, .chips) { grid-column: 1 / -1; }
+.sum output { margin-top: 0.25rem; color: var(--second); font-variant-numeric: tabular-nums; text-align: end; }
+.ops { display: none; }
+.within { padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--line); }
+.other { font-weight: 500; }
+
+/* a field with buttons below it starts where the one beside it does */
+.adding .fields { align-items: start; }
+.adding .tools .said { flex: 1 0 100%; overflow-wrap: anywhere; }
+.adding .tools .main { margin-inline-start: 0; }
+/* by itself where there is no rate */
+.adding .crossed:has(+ [hidden]) { grid-column: 1 / -1; }
+.adding .fields .check { align-self: end; }
+
+.extra summary { padding: 0.25rem 0; cursor: pointer; }
+.extra summary small { margin-inline-start: 0.5rem; color: var(--accent); font-size: inherit; }
+
+@media screen and (max-width: 44.99rem) {
+  /* saving stays within reach of the thumb */
+  .adding { overflow: visible !important; }
+  .adding .tools { position: sticky; bottom: 0; margin: 0 -0.75rem -0.75rem; padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; background: var(--paper); }
+  .adding .tools .main { flex: 1; }
+  .adding .look { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .adding .said { overflow: auto; max-height: 30vh; }
+  html:has(.adding) { scroll-padding-bottom: 6rem; }
+  body:has(.adding) .undo { bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+.extra .fields { margin-top: 0.5rem; }
+.extra p { color: var(--second); }
+.extra .pairs { margin-top: 0.25rem; }
 .chips button[aria-pressed="true"] { background: var(--pick); border-color: var(--accent); }
 
 .fields .wide {
@@ -1928,8 +2001,25 @@ main:has(> .editor) {
 }
 
 @media screen and (max-width: 44.99rem) {
+  /* the account takes a line of its own where the letters are large */
   .posting-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem) 2rem;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .posting-row > input {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+
+  .posting-row > input + input {
+    flex: 1 1 5rem;
+    max-width: 7.5rem;
+  }
+
+  .posting-row > button {
+    flex: none;
+    width: 2rem;
   }
 
   .editor .tools {
