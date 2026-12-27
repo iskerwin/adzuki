@@ -22,6 +22,7 @@ pub mod mcp;
 mod money;
 mod page;
 mod papers;
+mod pay;
 mod plan;
 mod queries;
 mod quick;
@@ -637,6 +638,7 @@ impl Rava {
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
                 "/edit/wages" => desk.wages(&v),
+                "/edit/payslip" => desk.payslip(&v),
                 "/edit/order" => desk.order(&v),
                 "/edit/undo" => desk.undo(&v),
                 "/edit/settings" => desk.settings(&v),

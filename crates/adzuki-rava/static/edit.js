@@ -38,7 +38,7 @@ async function send(path, body, raw) {
 
 // a change to entries can be taken back until the ledger is another; the source editor has its own way back, and a
 // document's file isn't text
-const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order|account|check|card|prices|subscription|budget)$/;
+const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|wages|payslip|order|account|check|card|prices|subscription|budget)$/;
 const [W_UNDO, W_UNDONE] = site.undo.split("|"), UNDO = `rava-undo${base}`;
 function offer(now, text) {
   document.querySelector(".undo")?.remove();
@@ -696,10 +696,10 @@ if (dues) {
     location.reload();
   };
   const ask = (path, body, box) => {
-    const go = once(async (force) => {
-      const r = await send(path, { ...body, force });
+    const go = once(async (force, twice) => {
+      const r = await send(path, { ...body, force, twice });
       if (r.status === 200) return saved(r);
-      say(box, r, words, () => go(true));
+      say(box, r, words, () => (r.twice ? go(force, true) : go(true, twice)));
     });
     return go(false);
   };
@@ -783,6 +783,64 @@ if (dues) {
         ask("/edit/claim", { do: "remove", link: sheet.dataset.link, entries: [{ id, was }] }, said);
       });
     }
+  }
+
+  for (const slip of dues.querySelectorAll(".slip")) {
+    const month = slip.querySelector("form.record"), set = slip.querySelector("form.set"), open = [...slip.querySelectorAll("[data-open]")];
+    for (const b of open) {
+      b.addEventListener("click", () => {
+        for (const o of open) {
+          const f = slip.querySelector(`form.${o.dataset.open}`);
+          f.hidden = o === b ? !f.hidden : true;
+          o.setAttribute("aria-expanded", String(!f.hidden));
+        }
+      });
+    }
+    if (month) {
+      const x = month.elements, items = [...month.querySelectorAll("[data-item]")], gap = month.querySelector(".gap"), d = month.closest(".wages").dataset;
+      // for show: the server adds up what is written
+      const plain = (s) => {
+        const t = s.replaceAll(/[,，\s]/g, "").replaceAll(/[−–]/g, "-");
+        return /^[\d.+-]*$/.test(t) ? (t.match(/[+-]?[\d.]+/g) ?? []).reduce((n, p) => n + Number(p), 0) : NaN;
+      };
+      const said = (n) => (Number.isNaN(n) ? "…" : n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      const show = () => {
+        const add = (off) => items.filter((i) => ("off" in i.dataset) === off).reduce((n, i) => n + plain(i.value), 0);
+        const gross = add(false), off = add(true), net = gross - off;
+        for (const [k, n] of Object.entries({ gross, off, net })) month.querySelector(`[data-sum=${k}]`).textContent = said(n);
+        x.received.placeholder = said(net);
+        const left = x.received.value.trim() ? net - plain(x.received.value) : 0;
+        gap.textContent = Math.abs(left) > 0.004 ? `${left > 0 ? d.short : d.over} ${said(Math.abs(left))}` : "";
+      };
+      month.addEventListener("input", () => { month.toggleAttribute("data-dirty", true); show(); });
+      month.addEventListener("submit", (e) => {
+        e.preventDefault();
+        ask("/edit/payslip", {
+          employer: month.dataset.employer, month: x.month.value, date: x.date.value, days: x.days.value, received: x.received.value, account: x.account.value,
+          values: Object.fromEntries(items.map((i) => [i.dataset.item, i.value])),
+        }, month.querySelector(".said"));
+      });
+      show();
+    }
+    const change = (c) => ask("/edit/settings", { changes: [{ group: set.dataset.was, ...c }] }, set.querySelector(".said"));
+    set.addEventListener("input", () => set.toggleAttribute("data-dirty", true));
+    set.addEventListener("click", (e) => {
+      const lines = set.querySelector(".lines");
+      if (e.target.matches(".less")) {
+        if (lines.children.length > 1) { e.target.closest(".line").remove(); set.toggleAttribute("data-dirty", true); }
+      } else if (e.target.matches(".add-line")) {
+        const next = lines.lastElementChild.cloneNode(true);
+        for (const i of next.querySelectorAll("input:not([name=on])")) { i.value = ""; i.checked = false; }
+        lines.append(next);
+        next.querySelector("input").focus();
+      } else if (e.target.matches(".off")) change({ do: "payslip-remove" });
+    });
+    set.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const of = (row, name) => row.querySelector(`[name=${name}]`), x = set.elements;
+      const items = [...set.querySelectorAll(".line")].map((l) => ({ name: of(l, "name").value, account: of(l, "on").value, amount: of(l, "amount").value, deduct: of(l, "deduct").checked }));
+      change({ do: "payslip", slip: { employer: x.employer.value, slug: x.slug.value, account: x.account.value, items } });
+    });
   }
 
   const loan = dues.querySelector("form.loan");

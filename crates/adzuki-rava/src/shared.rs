@@ -305,6 +305,7 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
                 set(all, "searches", kept.into());
             }
         }
+        "payslip" | "payslip-remove" => return crate::pay::set(book, all, v),
         "any-subscription" => list(all, "subs_ignored", Vec::clear),
         "pin" if !value.is_empty() => list(all, "templates_pinned", |l| {
             l.retain(|x| x != value);

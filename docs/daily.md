@@ -35,6 +35,13 @@ own accounts are known without it ([shared.md](shared.md)):
 - **Employer**: pay that came short or over, by its month's `^salary-…` link. A payment naming several months closes the
   one it equals. *Settle* takes what is open off the account: the money came or was returned, or nobody will pay it any
   more, and it goes to an income or expense account (`Income:Salary:Other` unless another is given, opened if need be).
+- **Pay**: with `ledger-x.json` there, an employer's payslip can be set: its items, each with an account, whether it is
+  taken off, and a usual amount. *Record pay* enters a month as one transaction with a posting for each account, linked
+  `^salary-NAME-YYYYMM`; what didn't come, or came too much, is put on the employer's account. `payslip_days` keeps the
+  days due and `payslip_items` what each item was, when several share an account. The form begins with the usual
+  amounts, else with the last month's. The same month a second time is asked about. NAME is the payslip's, else the one
+  the employer's pay has had; it isn't made up. Below are the years: what was earned by account, deductions
+  (`Income:Salary:Deduction`), tax (`Expenses:Government:IncomeTax`) and what was left.
 - **Petty cash** (`^float-…`) pays for advances put on its link; *Give back* returns what is left of it. In the sums it
   counts with what was spent of it, as on the phone.
 

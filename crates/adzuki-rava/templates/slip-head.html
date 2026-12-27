@@ -1,0 +1,2 @@
+
+<div class="fields"><label>{{ w.employer }}<input name="employer" value="{{ employer }}" list="payees" required></label><label>{{ w.pay_link }}<input name="slug" value="{{ slug }}" placeholder="{{ known }}" pattern="[A-Za-z0-9\-_\/.]+"{% if known.is_empty() %} required{% endif %} spellcheck="false" autocapitalize="off"></label><label class="wide">{{ w.into_account }}<input name="account" list="accounts" value="{{ account }}" spellcheck="false"></label></div>

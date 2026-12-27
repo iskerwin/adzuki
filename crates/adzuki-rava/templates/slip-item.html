@@ -1,0 +1,2 @@
+
+<div class="line"><input name="name" value="{{ i.name }}" placeholder="{{ w.item_name }}" aria-label="{{ w.item_name }}" required><input name="on" list="accounts" value="{{ i.account }}" aria-label="{{ w.account }}" spellcheck="false" required><input name="amount" value="{{ i.amount }}" placeholder="{{ w.each_month }}" aria-label="{{ w.each_month }}" inputmode="decimal"><label><input type="checkbox" name="deduct"{% if i.deduct %} checked{% endif %}>{{ w.deduct }}</label><button type="button" class="less" aria-label="{{ w.delete }}">×</button></div>

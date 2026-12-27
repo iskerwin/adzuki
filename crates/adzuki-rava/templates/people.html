@@ -9,6 +9,7 @@
 {{ today }} custom "adzuki-report" "employer" Assets:Receivable:Employer</pre>
 </div>
 {%- else %}
+{%- include "wages.html" %}
 {%- if !employer.is_empty() %}
 <section class="card whole">
 <h2>{{ w.employer }}</h2>
@@ -68,7 +69,7 @@
 <div class="tools"><button class="main">{{ w.save }}</button></div>
 <datalist id="people">{% for (_, list) in people %}{% for p in list %}{% if !p.name.is_empty() %}<option value="{{ p.name }}"></option>{% endif %}{% endfor %}{% endfor %}</datalist>
 </form>
-{%- else if employer.is_empty() %}
+{%- else if employer.is_empty() && pay.slips.is_empty() && pay.years.is_empty() %}
 <div class="card whole"><p>{{ w.nothing_here }}</p><div class="said" role="status"></div></div>
 {%- endif %}
 {%- endif %}

@@ -20,6 +20,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::edit::{Desk, Done, No, no_line, short, style, text, was};
 use crate::page::{Amount, Ask, Rows, Shell, Tool, entry_path, html};
+use crate::pay::{self, Pay};
 use crate::url;
 use crate::words::Words;
 
@@ -30,7 +31,7 @@ pub fn kept(book: &Book) -> Vec<Tool> {
         out.push(Tool::Claims);
     }
     let people = book.owing();
-    if people.any() || people.employer.is_some() {
+    if people.any() || people.employer.is_some() || crate::pay::any(book) {
         out.push(Tool::People);
     }
     out
@@ -391,6 +392,7 @@ struct PeoplePage<'a> {
     /// The months open with an employer.
     employer: Vec<Month>,
     write_off: String,
+    pay: Pay,
     lending: bool,
     files: Vec<(&'a str, String)>,
 }
@@ -405,7 +407,13 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     let mut page = PeoplePage {
         w,
         shell,
-        unset: !accounts.any() && accounts.employer.is_none(),
+        pay: pay::read(
+            book,
+            &rows,
+            ask.today,
+            [w.deducted, w.income_tax, w.net_pay],
+        ),
+        unset: !accounts.any() && accounts.employer.is_none() && !pay::any(book),
         lending: accounts.any(),
         employer: Vec::new(),
         write_off: format!("{}:Salary:Other", book.ledger.options.root_names()[3]),
@@ -484,7 +492,7 @@ pub fn opens(account: &str, roots: &[&str; 5]) -> bool {
 }
 
 impl Desk<'_> {
-    fn date(&self, v: &Value) -> Result<Date, No> {
+    pub fn date(&self, v: &Value) -> Result<Date, No> {
         let read = parse_date(text(v, "date").trim());
         let date = read.and_then(|(y, m, d)| Date::new(y.into(), m.into(), d.into()));
         date.ok_or_else(|| No::Wrong(self.w().bad_date.to_owned()))

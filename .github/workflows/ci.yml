@@ -108,6 +108,8 @@ jobs:
           uv run dues_diff.py ../target/release/adzuki 300
           # of ledger-x.json only what was asked is written, and entries go where it says
           uv run shared_diff.py ../target/release/adzuki 200
+          # payslips are kept whole, and a month's pay is what an independent adding up of it gives
+          uv run pay_diff.py ../target/release/adzuki 200
           # cards' bills and balances to check equal an independent reading's, and only what was asked is written
           uv run accounts_diff.py ../target/release/adzuki 200
           uv run subs_diff.py ../target/release/adzuki 200

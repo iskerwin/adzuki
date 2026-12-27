@@ -1,0 +1,55 @@
+{%- if !pay.slips.is_empty() || !pay.years.is_empty() %}
+<section class="card whole wages" data-short="{{ w.short_pay }}" data-over="{{ w.over_pay }}">
+<h2>{{ w.pay }}</h2>
+<div class="said" role="status"></div>
+{%- for s in pay.slips %}
+<div class="slip">
+<div class="tools"><b>{{ s.t.employer }}</b>{% if !s.last.is_empty() %} <span class="last">{{ w.last_pay }} {{ s.last }}</span>{% endif %}<button type="button" data-open="set" aria-expanded="false">{{ w.payslip }}</button><button type="button" data-open="record" aria-expanded="false">{{ w.record_pay }}</button></div>
+<form class="record" hidden autocomplete="off" data-employer="{{ s.t.employer }}">
+<div class="fields"><label>{{ w.pay_month }}<input type="month" name="month" value="{{ s.month }}" pattern="[0-9]{4}-[0-9]{2}" required></label><label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label><label>{{ w.pay_days }}<input name="days" value="{{ s.days }}" inputmode="numeric"></label></div>
+<div class="items">
+{%- for i in s.items %}
+<label><span>{{ i.item.name }}</span><input data-item="{{ i.item.name }}"{% if i.item.deduct %} data-off{% endif %} value="{{ i.value }}" placeholder="0.00" inputmode="decimal"></label>
+{%- endfor %}
+</div>
+<dl class="sums"><dt>{{ w.gross_pay }}</dt><dd data-sum="gross"></dd><dt>{{ w.deducted }}</dt><dd data-sum="off"></dd><dt>{{ w.net_pay }}</dt><dd data-sum="net"></dd></dl>
+<div class="fields"><label>{{ w.received_pay }}<input name="received" inputmode="decimal"></label><label class="wide">{{ w.into_account }}<input name="account" list="accounts" value="{{ s.into }}" spellcheck="false"></label></div>
+<p class="gap" aria-live="polite"></p>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form>
+{%- let employer = s.t.employer.as_str() %}{% let account = s.t.account.as_str() %}{% let slug = s.t.slug.as_str() %}{% let known = s.known.as_str() %}
+<form class="set" hidden autocomplete="off" data-was="{{ employer }}">
+{%- include "slip-head.html" %}
+<div class="lines">
+{%- for i in s.items %}{% let i = i.item %}{% include "slip-item.html" %}{% endfor %}
+</div>
+<div class="tools"><button type="button" class="add-line">{{ w.add_item }}</button><button type="button" class="off">{{ w.delete }}</button><button class="main">{{ w.save }}</button></div>
+<div class="said" role="status"></div>
+</form>
+</div>
+{%- endfor %}
+<div class="slip">
+<div class="tools"><button type="button" data-open="set" aria-expanded="false">{{ w.new_payslip }}</button></div>
+{%- let employer = "" %}{% let account = "" %}{% let slug = "" %}{% let known = "" %}
+<form class="set" hidden autocomplete="off" data-was="">
+{%- include "slip-head.html" %}
+<div class="lines">
+{%- for i in pay.new %}{% include "slip-item.html" %}{% endfor %}
+</div>
+<div class="tools"><button type="button" class="add-line">{{ w.add_item }}</button><button class="main">{{ w.save }}</button></div>
+<div class="said" role="status"></div>
+</form>
+</div>
+{%- for y in pay.years %}
+<details class="person year" data-year="{{ y.year }}">
+<summary><b>{{ y.year }}</b> <span class="last">×{{ y.months }}</span><span class="net">{% for a in y.gross %}{% include "amount.html" %} {% endfor %}</span></summary>
+<table class="plans"><tbody>
+{%- for (name, sums) in y.lines %}
+<tr><td>{{ name }}</td><td class="num">{% for a in sums %}{% include "amount.html" %} {% endfor %}</td></tr>
+{%- endfor %}
+</tbody></table>
+</details>
+{%- endfor %}
+</section>
+{%- endif %}

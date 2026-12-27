@@ -36,6 +36,8 @@ pub enum No {
     Errors(Vec<String>),
     /// An account would hold less than nothing, or owe more than it may.
     Strained(Vec<String>),
+    /// It may be there already: to be asked again with `twice`.
+    Twice(String),
 }
 
 pub type Done = Result<Value, No>;
@@ -54,6 +56,7 @@ pub fn reply(done: Done, w: &Words) -> Response {
         Err(No::Wrong(e)) => (400, json!({"error": e})),
         Err(No::Errors(all)) => (422, json!({"error": w.adds_errors, "errors": all})),
         Err(No::Strained(all)) => (422, json!({"error": w.strains, "errors": all})),
+        Err(No::Twice(e)) => (422, json!({"error": e, "twice": true})),
     };
     Response::new(status, "application/json", v.to_string())
 }
