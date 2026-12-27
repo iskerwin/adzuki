@@ -197,6 +197,7 @@ async function writes(at) {
         answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
       }
       assert.deepEqual(answers[0], answers[1], name);
+      if (name === "what renaming comes to") assert.match(answers[0][1], /1 documents move/);
       const want = { "add with an error": 422, "spend without an amount": 400, "a setting that doesn't fit": 400 }[name] ?? 200;
       assert.equal(answers[0][0], want, `${name}: ${answers[0][1]}`);
       const disk = new Map(under(at).map((p) => [p, readFileSync(p).toString("latin1")]));

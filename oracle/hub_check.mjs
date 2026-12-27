@@ -271,6 +271,45 @@ const checks = {
     await refused(first({ ...get, fetch: none.serve }, 1e6), "empty");
     none.end();
   },
+  "an account renamed takes along a document that isn't here": async ({ hub, store }) => {
+    const heard = {};
+    const Fetch = (u, i) => (String(u).startsWith("https://api.github.com") ? hub.serve(String(u), i) : Promise.resolve(new Response(readFileSync(join(web, String(u))))));
+    const context = vm.createContext({
+      importScripts: () => {}, addEventListener: (n, f) => { heard[n] = f; }, console: { error() {} }, WebAssembly, crypto, URL, Response, Request, TextEncoder, TextDecoder,
+      Uint8Array, navigator: { language: "en" }, location: { origin: "http://x" }, fetch: Fetch, AdzukiStore: store, AbortSignal,
+      caches: { open: async () => ({ match: async () => undefined }) }, Adzuki: globalThis.Adzuki,
+      AdzukiHub: { ...globalThis.AdzukiHub, fill: (s, p) => fill(s, p, hub.serve) },
+    });
+    vm.runInContext(`{${readFileSync(join(web, "sw.js"), "utf8")}}`, context);
+    const post = async (path, body) => {
+      let r;
+      heard.fetch({ request: new Request(`http://x${path}`, { method: "POST", headers: { "X-Rava-Token": "t" }, body: JSON.stringify(body) }), respondWith: (p) => { r = p; } });
+      const a = await r;
+      return { status: a.status, text: await a.text() };
+    };
+    const to = PDF.replace("Bank", "Main"), all = async () => new Map(await store.files());
+    const what = { do: "rename", account: "Assets:Bank", to: "Assets:Main" };
+    // without a network nothing is changed, and it says what is missing
+    hub.before = () => { throw new TypeError("Load failed"); };
+    const no = await post("/edit/account", what);
+    assert.equal(no.status, 400);
+    assert(no.text.includes("statement.pdf"), no.text);
+    assert.deepEqual((await store.about()).changed, []);
+    hub.before = () => {};
+    const done = await post("/edit/account", what);
+    assert.equal(done.status, 200, done.text);
+    const about = await store.about();
+    assert.deepEqual([about.added, about.removed], [[`/books/${to}`], [`/books/${PDF}`]]);
+    assert.equal(Buffer.from((await all()).get(`/books/${to}`)).toString(), "%PDF-1.4 fictional");
+    assert(Buffer.from((await all()).get(YEAR_AT)).toString().includes("Assets:Main"));
+    const back = await post("/edit/undo", { version: String(about.version) });
+    assert.equal(back.status, 200, back.text);
+    const after = await store.about();
+    // those written are looked at by their contents when they are committed
+    assert.deepEqual([after.removed, after.added], [[], []]);
+    assert.equal(Buffer.from((await all()).get(YEAR_AT)).toString(), YEAR);
+    assert.equal(Buffer.from((await all()).get(`/books/${PDF}`)).toString(), "%PDF-1.4 fictional");
+  },
   "the service worker answers with documents that aren't here, and writes": async ({ hub, store, get }) => {
     const heard = {};
     const Fetch = (u, i) => (String(u).startsWith("https://api.github.com") ? hub.serve(String(u), i) : Promise.resolve(new Response(readFileSync(join(web, String(u))))));

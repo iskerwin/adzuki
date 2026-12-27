@@ -26,7 +26,7 @@ from beancount.core import data
 
 from shared_diff import Rava
 
-NAMES = ["Assets:Bank", "Assets:Bank:One", "Assets:Bank:One:Deep", "Assets:Banks", "Assets:Bank-Two", "Assets:Cash", "Expenses:Food", "Expenses:Food:Out", "Expenses:Eat", "Liabilities:Card", "Assets:M银行", "Assets:M银行:Z招行"]
+NAMES = ["Assets:Bank", "Assets:Bank:One", "Assets:Bank:One:Deep", "Assets:Banks", "Assets:Bank-Two", "Assets:Cash", "Expenses:Food", "Expenses:Food:Out", "Expenses:Eat", "Expenses:Eat:Out", "Assets:Banks:One", "Assets:Banks:One:Deep", "Liabilities:Card", "Assets:M银行", "Assets:M银行:Z招行"]
 NEW = ["Assets:Bank:Main", "Assets:New", "Assets:C中文", "Expenses:Meals", "Assets:Bank:One:Deep:Er", "Liabilities:Was", "Assets:B", "Expenses:Food:Outside"]
 
 
@@ -73,9 +73,13 @@ def make(rng: random.Random, at: Path) -> None:
     end = rng.choice(["\n", "\r\n"])
     (at / "sub").mkdir()
     head = ['option "documents" "papers"', 'include "sub/*.beancount"', 'include "b.beancount"', '2020-01-01 custom "fava-option" "import-config" "import.toml"']
+    tight = rng.random() < 0.4
     for f, all in files.items():
+        # in some the entries that open and close accounts follow one another without a line between
         rng.shuffle(all)
-        (at / f).write_bytes((end + end).join((head if f == "main.beancount" else []) + all + [""]).replace("\r\n", "\n").replace("\n", end).encode())
+        if tight:
+            all.sort(key=lambda s: not re.match(r"\S+ (open|close)", s))
+        (at / f).write_bytes((end if tight else end + end).join((head if f == "main.beancount" else []) + all + [""]).replace("\r\n", "\n").replace("\n", end).encode())
     if rng.random() < 0.7:
         some = lambda: rng.sample(names, rng.randrange(1, 4))
         s = {"default_funding": rng.choice(names), "networth_exclude": some(), "rules": [{"account": a, "file": "b.beancount"} for a in some()], "templates_pinned": [f"P|y|{a}|CNY" for a in some()], "categories": {"icons": {a: a[-1] for a in some()}, "hidden": some()}, "searches": [{"name": "q", "query": f"account:{names[0]}"}], "mine": names[0]}
@@ -140,6 +144,10 @@ def case(asked: tuple[str, int]) -> tuple[str, list[str]]:
         opens = {e.account: e for e in before if isinstance(e, data.Open)}
         old = rng.choice(sorted(opens))
         new = rng.choice(NEW + sorted(opens))
+        # accounts under it that meet others too
+        several = [(a, b) for a in opens for b in opens if a != b and any(under(c, a) and c != a and b + c[len(a):] in opens for c in opens) and not under(b, a)]
+        if several and rng.random() < 0.5:
+            old, new = rng.choice(sorted(several))
         r = Rava(adzuki, main)
         try:
             kind, wrong = check(rng, r, at, main, before, errors, opens, old, new)
@@ -209,7 +217,7 @@ def check(rng, r, at, main, before, errors, opens, old, new) -> tuple[str, list[
     status, back = r.post("/edit/undo", {"version": done["version"]})
     if status != 200 or texts(at) != was:
         return "", [f"undo: {status} {back}, {[p for p in was | texts(at) if was.get(p) != texts(at).get(p)]}"]
-    return "merged" if merged else "renamed", []
+    return ("several merged" if len(merged) > 1 else "merged") if merged else "renamed", []
 
 
 def main() -> int:

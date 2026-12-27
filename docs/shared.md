@@ -42,5 +42,8 @@ own. Other entries go with most of their kind (`open` and `close` by root, notes
 the main file, a subscription in `subscriptions.bean`), else where transactions go. Entries a rule placed count too: with
 rules, set a file for transactions, or the first entry of a new year may lead the others to its own file.
 
+An undo takes back entries, not settings, but for an account's other name ([accounts.md](accounts.md)): the settings
+changed with it go back too.
+
 `oracle/shared_diff.py` checks the changes byte for byte, the files chosen and their undoing against an independent writing
 of both.
