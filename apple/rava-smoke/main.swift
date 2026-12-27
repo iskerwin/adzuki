@@ -159,6 +159,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await p.js("setTimeout(() => document.querySelector('.delete').click())")
     await until("deleting") { text(ledger) == was }
     await until("page after deleting") { p.web.url?.path().contains("/entry/") == false && !p.web.isLoading }
+    try? await Task.sleep(for: .milliseconds(300))
 
     // what is typed holds the page: a link, going back, reloading, closing, quitting
     await p.go("/editor/")
@@ -253,7 +254,8 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await until("the documents as a PDF") { PDFDocument(url: dir.appendingPathComponent("sheet.pdf")) != nil }
     let whole = PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))!
     let poppler = FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/pdftoppm")
-    check(poppler ? whole.pageCount > 2 : whole.pageCount == 2, "a page for each: \(whole.pageCount) \(whole.string!)")
+    let statement = PDFDocument(url: dir.appendingPathComponent("papers/Assets/Cash/2026-02-03 bank-2024-01.pdf"))!.pageCount
+    check(whole.pageCount == 2 + (poppler ? statement : 0), "a page for each: \(whole.pageCount) \(whole.string!)")
     let second = whole.page(at: 1)!.thumbnail(of: NSSize(width: 60, height: 80), for: .mediaBox)
     let dots = NSBitmapImageRep(data: second.tiffRepresentation!)!
     check((0..<dots.pixelsHigh).contains { y in (0..<dots.pixelsWide).contains { x in y > 8 && (dots.colorAt(x: x, y: y)?.brightnessComponent ?? 1) < 0.8 } }, "the picture is on it")
