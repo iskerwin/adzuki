@@ -144,6 +144,8 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
         f.requestSubmit();
         """)
     await until("entry in the file") { text(ledger).contains("\"Smoke\" \"tea\"") }
+    // saving goes back to the page before, which would undo a move made sooner
+    await p.at("/income-statement/")
 
     // deleting asks: no, then yes
     await p.go("/journal/")
