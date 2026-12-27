@@ -51,8 +51,23 @@ ledger balance changed since the page was read, and nothing is.
 ## Opening, changing, closing
 
 Only what was changed in the form is changed in the `open`: other metadata, comments and the order stay. A new date
-moves the entry where that day's go. An account isn't renamed here, as that changes every entry with it. Accounts used
-and never opened are listed with the day they were first used.
+moves the entry where that day's go. Accounts used and never
+opened are listed with the day they were first used.
+
+## Another name
+
+The name in an account's details can be changed, for the accounts under it too. The page first says what that comes to;
+then all of it is written at once, and undone at once:
+
+- every entry with the account, and the texts in `custom` entries and metadata that are its name and nothing else;
+- the documents in its folder, which move to the new one, with the paths that lead to them;
+- what `ledger-x.json` keeps by the name, and the accounts in the importers' `import.toml`.
+
+Texts that only contain the name (a query, an option's pattern, a saved search) stay, and are listed. When the new name is
+an account already, the two become one: its `open` stays, from the first day either has, and the other's `open` and
+`close` go. A document that would land on another is refused, as is an account with others under it going under itself.
+
+`oracle/rename_diff.py` renames accounts in random ledgers and has Beancount read them before and after.
 
 ## Before it is saved
 

@@ -184,6 +184,8 @@ async function writes(at) {
       "open an account": () => ["/edit/account", { do: "open", account: "Liabilities:Card", date: "2026-01-01", name: "Blue", currencies: "EUR", statement_day: "5", due_day: "20" }],
       "a subscription": () => ["/edit/subscription", { do: "new", name: "Tunes", every: "monthly", amount: "5", currency: "EUR", date: "2026-01-02", account: "Expenses:Food", funding: "Assets:Cash" }],
       "a budget": () => ["/edit/budget", { do: "new", account: "Expenses:Food", every: "monthly", amount: "50", currency: "EUR", date: "2026-01-01" }],
+      "what renaming comes to": () => ["/edit/account", { do: "rename", account: "Expenses:Fun", to: "Expenses:Play", look: true }],
+      "rename an account": () => ["/edit/account", { do: "rename", account: "Expenses:Fun", to: "Expenses:Play" }],
       "undo": async (s) => ["/edit/undo", { version: (await s.get("/version")).trim() }],
     };
     let written = 0;

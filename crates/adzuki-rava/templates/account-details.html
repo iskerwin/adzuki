@@ -10,6 +10,7 @@
 {%- else %}
 <form class="shut" data-account="{{ f.account }}"><label>{{ w.closed_on }}<input type="date" name="date" value="{{ o.today }}" required></label><button>{{ w.close_account }}</button><div class="said" role="status"></div></form>
 {%- endif %}
+<form class="shut called" data-account="{{ f.account }}"><label>{{ w.account_name }}<input name="to" value="{{ f.account }}" autocapitalize="none" spellcheck="false" list="accounts" required></label><button>{{ w.rename }}</button><div class="said" role="status"></div></form>
 {%- endif %}
 </details>
 {%- endif %}

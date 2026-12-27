@@ -43,7 +43,58 @@ pub enum No {
 pub type Done = Result<Value, No>;
 
 /// One change to the ledger's files.
-pub type Written = Vec<Write>;
+#[derive(Clone, Default)]
+pub struct Written {
+    files: Vec<Write>,
+    /// Files that aren't text: where each was and where it is.
+    moves: Vec<(String, String)>,
+}
+
+/// What goes with a change to the ledger's own files, all of it or nothing.
+pub struct More<'a> {
+    /// Files that aren't the ledger's.
+    pub beside: Vec<Write>,
+    pub moves: Vec<(String, String)>,
+    /// An error the ledger had, as it is told after the change.
+    pub said: &'a dyn Fn(&str) -> String,
+}
+
+/// Moves files, or puts back those moved when one can't be. None is put over another.
+fn relocate(moves: &[(String, String)]) -> Result<(), String> {
+    let one = |from: &str, to: &str| -> std::io::Result<()> {
+        std::fs::create_dir_all(path::dirname(to))?;
+        // a folder whose name changes only in its capitals
+        if std::fs::metadata(from)?.is_dir() {
+            return std::fs::rename(from, to);
+        }
+        match std::fs::hard_link(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+                let mut f = std::fs::File::create_new(to)?;
+                std::io::copy(&mut std::fs::File::open(from)?, &mut f)?;
+            }
+            done => done?,
+        }
+        std::fs::remove_file(from).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        })
+    };
+    for (i, (from, to)) in moves.iter().enumerate() {
+        if let Err(e) = one(from, to) {
+            for (from, to) in moves[..i].iter().rev() {
+                let _ = one(to, from);
+            }
+            return Err(format!("{to}: {e}"));
+        }
+    }
+    // the folders that held nothing else
+    for (from, _) in moves {
+        let mut at = path::dirname(from);
+        while std::fs::remove_dir(at).is_ok() {
+            at = path::dirname(at);
+        }
+    }
+    Ok(())
+}
 
 pub fn reply(done: Done, w: &Words) -> Response {
     let (status, v) = match done {
@@ -174,6 +225,11 @@ pub fn was(book: &Book, d: &Directive) -> String {
     })
 }
 
+fn back(moves: &[(String, String)]) -> Vec<(String, String)> {
+    let all = moves.iter().rev();
+    all.map(|(from, to)| (to.clone(), from.clone())).collect()
+}
+
 /// Why a write didn't come about.
 pub fn failed(book: &Book, e: WriteError) -> No {
     match e {
@@ -221,6 +277,21 @@ impl Desk<'_> {
     /// Writes `now` over what the ledger read of each file. Errors it would add stop it unless `force`; `None` only
     /// says what would come of it.
     pub fn write(&self, book: &Book, new: Vec<(String, String)>, force: Option<bool>) -> Done {
+        let more = More {
+            beside: Vec::new(),
+            moves: Vec::new(),
+            said: &str::to_owned,
+        };
+        self.write_more(book, new, force, more)
+    }
+
+    pub fn write_more(
+        &self,
+        book: &Book,
+        new: Vec<(String, String)>,
+        force: Option<bool>,
+        more: More,
+    ) -> Done {
         let writes = new
             .into_iter()
             .map(|(file, now)| Write {
@@ -229,7 +300,7 @@ impl Desk<'_> {
                 now,
             })
             .collect();
-        let change = write::prepare(&self.root(), writes).map_err(No::Wrong)?;
+        let mut change = write::prepare_as(&self.root(), writes, more.said).map_err(No::Wrong)?;
         let added = |e: &adzuki_core::data::Error| {
             let same = |a: &adzuki_core::data::Error| {
                 (&a.file, a.line, &a.message) == (&e.file, e.line, &e.message)
@@ -258,12 +329,19 @@ impl Desk<'_> {
             return Err(No::Strained(strained));
         }
         // with the include a new file needed
-        let written: Written = (change.writes.iter())
-            .filter(|w| w.was.as_ref() != Some(&w.now))
-            .cloned()
-            .collect();
-        change.commit().map_err(|e| failed(book, e))?;
-        if !written.is_empty() {
+        change.writes.extend(more.beside);
+        let files = change.writes.iter();
+        let files = files.filter(|w| w.was.as_ref() != Some(&w.now)).cloned();
+        let written = Written {
+            files: files.collect(),
+            moves: more.moves,
+        };
+        relocate(&written.moves).map_err(No::Wrong)?;
+        change.commit().map_err(|e| {
+            let _ = relocate(&back(&written.moves));
+            failed(book, e)
+        })?;
+        if !written.files.is_empty() {
             *lock(&self.ledger.written) = Some(written);
         }
         Ok(json!({"version": self.version()}))
@@ -278,11 +356,16 @@ impl Desk<'_> {
         };
         if text(v, "version") != self.version() {
             let file = last
+                .files
                 .first()
                 .map_or(String::new(), |f| short(&book, &f.path));
             return Err(No::Changed(file));
         }
-        write::revert(&last).map_err(|e| failed(&book, e))?;
+        relocate(&back(&last.moves)).map_err(No::Wrong)?;
+        write::revert(&last.files).map_err(|e| {
+            let _ = relocate(&last.moves);
+            failed(&book, e)
+        })?;
         *lock(&self.ledger.written) = None;
         Ok(json!({"version": self.version()}))
     }

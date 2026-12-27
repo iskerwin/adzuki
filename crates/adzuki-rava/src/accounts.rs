@@ -807,6 +807,7 @@ impl Desk<'_> {
                 }
                 self.put_one(&book, v, day, &format!("{day} close {account}"), account)
             }
+            "rename" => self.rename(v),
             "reopen" => {
                 let (i, ..) = self.entry(&book, v)?;
                 match &book.ledger.directives[i].kind {

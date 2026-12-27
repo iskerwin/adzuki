@@ -146,7 +146,10 @@ pub fn render(t: &NewTxn, style: Style) -> String {
 pub(crate) fn lines_of(src: &str, start: usize, end: usize) -> std::ops::Range<usize> {
     let a = src[..start].rfind('\n').map_or(0, |i| i + 1);
     let last = end.saturating_sub(1).max(start);
-    let b = src[last..].find('\n').map_or(src.len(), |i| last + i + 1);
+    // in bytes: the last one may be within a letter
+    let rest = src.as_bytes()[last..].iter();
+    let b = rest.take_while(|b| **b != b'\n').count() + last;
+    let b = (b + 1).min(src.len());
     a..b
 }
 
@@ -533,6 +536,19 @@ mod tests {
         assert!(out.contains("\n    acct: Assets:Money\n"));
         let posting = out.lines().find(|l| l.contains("Wallet")).unwrap();
         assert_eq!(posting.find(" CNY"), Some(59));
+    }
+
+    #[test]
+    fn renames_an_account_in_chinese() {
+        let src = "2024-01-01 open Assets:银行\n2024-01-02 close Assets:银行";
+        let out = apply(
+            src,
+            &rename_account(src, "Assets:银行", "Assets:现金", Style::default()),
+        );
+        assert_eq!(
+            out,
+            "2024-01-01 open Assets:现金\n2024-01-02 close Assets:现金"
+        );
     }
 
     #[test]
