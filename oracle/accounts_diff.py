@@ -293,6 +293,8 @@ def case(job):
                     if c["cur"] is None:
                         continue
                     day = min(today, today - DAY * rng.randrange(3))
+                    # not before a balance written meanwhile, which it would rightly break
+                    day = max([day, *(e.date for e in load() if isinstance(e, data.Balance) and e.account in (a, SAVE) and e.date <= today)])
                     codes = next(e.currencies for e in load() if isinstance(e, data.Open) and e.account == SAVE)
                     if codes and c["cur"] not in codes:
                         continue
