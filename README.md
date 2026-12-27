@@ -1,14 +1,17 @@
 # adzuki
 
-Beancount rewritten in Rust: checking, queries, formatting, the other tools and a web interface of its own, with no Python; later the engine of Ledger X on iOS and macOS. Python Beancount 3.2.3 is the reference: results are diffed against it, and every deliberate difference is listed in [docs/deviations.md](docs/deviations.md).
+Beancount rewritten in Rust: checking, queries, formatting, the other tools and a web interface of its own, with no Python; also the engine of Ledger X on iOS. Python Beancount 3.2.3 is the reference: results are diffed against it, and every deliberate difference is listed in [docs/deviations.md](docs/deviations.md).
 
-Status: M1 (checking) done, beside `bean-check` until 2026-12-27; M2 (the foundation: `format`, `add`, diagnostics with fixes, `doctor`, the incremental Db) on branch `m2`, to merge after it. See [docs/plan.md](docs/plan.md).
+Status: everything planned (M1 to M10) is built and on `main`; the newest release is the pre-release v0.7.0-m9. What is left needs real use or real statements: "What is left" in [docs/plan.md](docs/plan.md).
 
 ## Use
 
 ```sh
-cargo run -p adzuki-cli -- files path/to/main.bean
-cargo run -p adzuki-cli -- lex --roundtrip path/to/main.bean
+cargo build --release -p adzuki-cli          # target/release/adzuki
+adzuki check main.beancount                  # errors, with fixes
+adzuki serve main.beancount                  # Rava, the web interface; it writes to the ledger it opens
+adzuki query main.beancount "SELECT account, sum(position) GROUP BY account"
+adzuki --help                                # the rest
 ```
 
 ## Plugins

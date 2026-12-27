@@ -172,7 +172,21 @@ enum Command {
     Lsp,
 }
 
+/// `adzuki … | head` ends quietly when the reader has enough: `println!` can only panic then.
+fn end_with_the_reader() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        let said = p.payload().downcast_ref::<String>();
+        if said.is_some_and(|s| s.starts_with("failed printing to stdout: Broken pipe")) {
+            // what the shell gives a program that SIGPIPE ended
+            std::process::exit(141);
+        }
+        before(p);
+    }));
+}
+
 fn main() -> ExitCode {
+    end_with_the_reader();
     adzuki_plugins::register();
     match Cli::parse().command {
         Command::Files { ledger } => files(&ledger),
