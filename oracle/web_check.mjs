@@ -42,12 +42,13 @@ const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", 
   "SELECT account, sum(number) WHERE year = 2025 GROUP BY 1 ORDER BY 2 DESC"];
 
 // what has to differ: the token, the link to what the browser keeps where history was, and no link to sync, as there
-// is no git, nor a button to ask for prices; and texts of documents aren't read in a browser
+// is no git, nor buttons to ask for prices; and texts of documents aren't read in a browser
 const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/data-version="[^"]*"/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
   .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
   .replace(/\n<a href="\/sync\/[^"]*"[^>]*>Sync<\/a>/, "")
   .replace(/<button type="button" class="get">[^<]*<\/button>/, "")
+  .replace(/<button type="button" class="candles"[^>]*>[^<]*<\/button>/, "")
   .replace(/<a href="\/history\/[^"]*">[^<]*<\/a>/, "");
 
 const LEDGER = `option "operating_currency" "EUR"
