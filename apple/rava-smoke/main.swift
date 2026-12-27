@@ -247,6 +247,17 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     let sheet = PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))!
     check(sheet.pageCount == 1 && !sheet.string!.contains("Take off"), "only the sheet: \(sheet.string!)")
 
+    // and with its documents by the other: a picture, and a PDF where poppler is
+    try? FileManager.default.removeItem(at: dir.appendingPathComponent("sheet.pdf"))
+    await p.js("document.querySelector('[data-with]').click()")
+    await until("the documents as a PDF") { PDFDocument(url: dir.appendingPathComponent("sheet.pdf")) != nil }
+    let whole = PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))!
+    let poppler = FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/pdftoppm")
+    check(poppler ? whole.pageCount > 2 : whole.pageCount == 2, "a page for each: \(whole.pageCount) \(whole.string!)")
+    let second = whole.page(at: 1)!.thumbnail(of: NSSize(width: 60, height: 80), for: .mediaBox)
+    let dots = NSBitmapImageRep(data: second.tiffRepresentation!)!
+    check((0..<dots.pixelsHigh).contains { y in (0..<dots.pixelsWide).contains { x in y > 8 && (dots.colorAt(x: x, y: y)?.brightnessComponent ?? 1) < 0.8 } }, "the picture is on it")
+
     // what changed is committed and pushed, by git and the hooks of the person's own
     await p.go("/sync/")
     await p.js("document.querySelector('[name=message]').value = 'From the app'; document.querySelector('form button.main, button.main').click()")

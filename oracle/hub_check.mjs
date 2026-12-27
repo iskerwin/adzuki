@@ -305,6 +305,9 @@ const checks = {
     assert.deepEqual([paper.status, paper.text, blobs()], [200, "%PDF-1.4 fictional", n + 2]);
     assert.equal((await ask(href)).text, paper.text);
     assert.equal(blobs(), n + 2);
+    // there is nothing here to make pictures of it with, and what is open goes on
+    for (const page of [0, 1]) assert.equal((await ask(`${href}&page=${page}`)).status, 415);
+    assert.equal((await ask("/journal/")).status, 200);
     assert.deepEqual((await store.about()).changed, []);
     // written in the editor, and committed
     const page = (await ask("/editor/")).text;
