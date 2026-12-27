@@ -118,7 +118,8 @@ Rava's Planning page writes these lines and the budgets, by the phone's rules. C
   payee, the amount within three tenths, or six when it varies. Others are joined on the entry's page.
 - `topup: TRUE` on a charge: paid on top of the one before, no period of its own.
 - A payee ignored as a subscription is in `ledger-x.json`'s `subs_ignored`, as `PAYEE|ACCOUNT` (docs/shared.md).
-- A budget is a line from its day on, in place of the one of that day; stopped, it is `0`.
+- A budget is a line from its day on, in place of the one of that day; stopped, it is `0`. A day before a line already in
+  force is refused: the change would never count.
 
 ## What is due
 

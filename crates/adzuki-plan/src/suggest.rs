@@ -9,7 +9,6 @@ use adzuki_edit::intent::quoted;
 
 use crate::occur::{DAY, Occurrence, State, looks_like};
 use crate::rules::{Every, Plans, Step};
-use crate::subs::is_charge;
 
 /// How many of the last ones are looked at.
 const LAST: usize = 6;
@@ -108,6 +107,11 @@ pub fn suggest(
             _ => None,
         })
         .collect();
+    // a link a deleted subscription left doesn't count
+    let owned: HashSet<usize> = (plans.rules.iter())
+        .filter_map(|r| r.sub.as_ref())
+        .flat_map(|s| s.charges.iter().copied())
+        .collect();
     type Key<'a> = (Option<&'a str>, &'a str, Vec<(&'a str, &'a str, bool)>);
     let mut groups: HashMap<Key, (bool, Vec<Seen>)> = HashMap::new();
     for (i, d) in entries.iter().enumerate() {
@@ -147,7 +151,7 @@ pub fn suggest(
         shape.sort_unstable();
         let key = (payee, if payee.is_some() { "" } else { name }, shape);
         let g = groups.entry(key).or_default();
-        g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some() || is_charge(d, None);
+        g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some() || owned.contains(&i);
         g.1.push(Seen {
             at: i,
             date: d.date,

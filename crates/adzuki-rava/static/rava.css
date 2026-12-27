@@ -2758,3 +2758,5 @@ body:has(.changed) .undo {
   .sub .cost { grid-area: 1 / 2; }
   .sub .due-on { grid-area: 2 / 1; }
 }
+.subs .linked { margin: 0 0 0.5rem; color: var(--second); }
+.subs .unignore { padding: 0; border: 0; background: none; color: var(--second); }

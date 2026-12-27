@@ -144,7 +144,8 @@ def step(rng, rava, today, state, entries):
         body = {"do": "new" if new else "", "stop": act == "stop", "account": a, "currency": "CNY", "amount": str(n or 5), "every": every, "date": str(day)}
         body["seen"] = limits[key][0] if key in limits else ""
         had = budgets.get(key, {})
-        fits = day not in had if new else key in limits or not had
+        fits = (day not in had or had[day][1] == 0) if new else key in limits or not had
+        fits = fits and not any(day < d <= today for d in had)
         budgets.setdefault(key, {})[day] = (every, n)
         return "/edit/budget", body, (subs, budgets) if fits else None
     if act == "new":
@@ -306,6 +307,10 @@ def case(job):
                     w["topups"] = [(e.date, e.narration) for e in after if isinstance(e, data.Transaction) and link in e.links and e.meta.get("topup") is True and (e.date, e.narration) != w["charges"][0]]
                 assert got == want, ("read", got, "wanted", want)
                 assert others(after) == others(entries), "something else changed"
+                if path == "/edit/budget" and body["date"] <= str(today):
+                    now = page(rava)[1].get((body["account"], "CNY"))
+                    left = any(n for d, (_, n) in got[1][body["account"], "CNY"].items() if str(d) > str(today))
+                    assert (now[1] == Decimal(body["amount"]) if not body["stop"] else left or now is None), ("in force", now)
                 if name == "delete" and body["unlink"]:
                     assert not any(state[0][body["name"]]["link"] in getattr(e, "links", None) or () for e in after if isinstance(e, data.Transaction))
                 did[name] += 1

@@ -256,6 +256,7 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
                 l.push(value.to_owned());
             }
         }),
+        "any-subscription" => list(all, "subs_ignored", Vec::clear),
         "pin" if !value.is_empty() => list(all, "templates_pinned", |l| {
             l.retain(|x| x != value);
             if on {

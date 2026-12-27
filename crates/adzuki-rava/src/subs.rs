@@ -261,6 +261,8 @@ pub struct Past {
 }
 
 pub struct BudgetRow {
+    /// From when a change counts: this month, unless the line in force is later.
+    pub from: Date,
     pub account: String,
     pub title: String,
     pub href: String,
@@ -298,6 +300,10 @@ pub fn budget_rows(rows: &Rows, ask: &Ask) -> Vec<BudgetRow> {
             .iter()
             .any(|x| x.date > ask.today && !x.number.is_zero());
         let shown = now.map_or(mine[0], |i| mine[i]);
+        let month = Date {
+            day: 1,
+            ..ask.today
+        };
         if shown.number.is_zero() && !later {
             continue;
         }
@@ -323,6 +329,7 @@ pub fn budget_rows(rows: &Rows, ask: &Ask) -> Vec<BudgetRow> {
             title: title(book, b.account),
             href: ask.to_account(b.account),
             seen: seen(book, mine.iter().map(|x| &x.at)),
+            from: shown.date.max(month),
             every: shown.every,
             span: span(shown.every),
             number: shown.number.to_fixed(),
@@ -803,10 +810,16 @@ impl Desk<'_> {
             return Err(wrong(w.bad_amount));
         }
         let line = adzuki_edit::format(&line, style(&book));
+        // it would never count
+        let later = |b: &&&Budget| b.date > day && b.date <= self.today;
+        if let Some(b) = mine.iter().rev().find(later) {
+            return Err(No::Wrong(format!("{} {}", w.budget_since, b.date)));
+        }
         let Some(old) = mine.iter().rev().find(|b| b.date == day) else {
             return self.put_line(&book, v, day, line);
         };
-        if new {
+        // one stopped that day starts again
+        if new && !old.number.is_zero() {
             return Err(wrong(w.budget_that_day));
         }
         let id = book.ids[old.at].ok_or(No::NotThere)?;

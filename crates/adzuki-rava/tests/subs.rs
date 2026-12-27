@@ -142,3 +142,33 @@ fn what_is_ignored_is_not_found_again() {
     let kept = std::fs::read_to_string(d.0.join("ledger-x.json")).unwrap();
     assert!(kept.contains("subs_ignored"), "{kept}");
 }
+
+#[test]
+fn a_budget_counts_from_where_it_is_put_or_is_refused() {
+    let (d, r) = site("budget");
+    let new = |date: &str, amount: &str| json!({"do": "new", "account": "Expenses:Sub", "currency": "USD", "every": "monthly", "amount": amount, "date": date});
+    assert_eq!(post(&r, "/edit/budget", &new("2026-05-20", "50")).0, 200);
+    let page = || String::from_utf8(r.respond("/planning/", "").body).unwrap();
+    let mark = |p: &str| {
+        let at = p
+            .split("limits\"")
+            .nth(1)
+            .unwrap()
+            .split("data-seen=\"")
+            .nth(1);
+        at.unwrap().split('"').next().unwrap().to_owned()
+    };
+    let mut stop = json!({"stop": true, "seen": mark(&page()), "account": "Expenses:Sub", "currency": "USD", "every": "monthly", "date": "2026-05-01"});
+    let (status, said) = post(&r, "/edit/budget", &stop);
+    assert!(
+        status == 400 && said.to_string().contains("2026-05-20"),
+        "{said}"
+    );
+    stop["date"] = json!("2026-06-01");
+    assert_eq!(post(&r, "/edit/budget", &stop).0, 200);
+    assert!(!page().contains("data-account=\"Expenses:Sub\""));
+    // taken up again the same day, in the stopped one's place
+    assert_eq!(post(&r, "/edit/budget", &new("2026-06-01", "70")).0, 200);
+    assert_eq!(d.text().matches("\"budget\"").count(), 2);
+    assert_eq!(post(&r, "/edit/budget", &new("2026-06-01", "80")).0, 400);
+}

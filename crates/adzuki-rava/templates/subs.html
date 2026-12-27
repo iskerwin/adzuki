@@ -37,9 +37,13 @@
 {%- endfor %}
 <details class="adding"><summary>{{ w.add_sub }}</summary>
 <form class="entry-form" data-do="new" autocomplete="off">
+<p class="linked" hidden>{{ w.will_link }} <span></span></p>
 {% let f = &new %}{% let adding = true %}{% include "sub-form.html" %}
 </form>
 </details>
+{%- if ignored > 0 %}
+<p><button type="button" class="unignore">{{ w.unignore }} {{ ignored }}</button></p>
+{%- endif %}
 </section>
 <section class="card whole subs limits" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
 <h2>{{ w.budgets_word }}</h2>
@@ -50,7 +54,7 @@
 <div class="fields">
 <label>{{ w.amount }} {{ b.currency }}<input name="amount" value="{{ b.number }}" inputmode="decimal" required></label>
 <label>{{ w.every }}<select name="every">{% for (v, n) in spans %}<option value="{{ v }}"{% if *v == b.every %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
-<label>{{ w.effective }}<input type="date" name="date" value="{{ month }}" required></label>
+<label>{{ w.effective }}<input type="date" name="date" value="{{ b.from }}" required></label>
 </div>
 <div class="said" role="status"></div>
 <div class="tools"><button class="main">{{ w.save }}</button><button value="stop">{{ w.stop_budget }}</button><a href="{{ b.href }}">{{ w.account }}</a></div>

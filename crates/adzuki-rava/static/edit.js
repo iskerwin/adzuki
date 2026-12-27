@@ -937,16 +937,23 @@ for (const b of document.querySelectorAll(".as-sub")) {
     for (const k of ["name", "amount", "currency", "every", "date", "account", "funding", "payee"]) f.elements[k].value = d[k];
     f.elements.varies.checked = d.varies === "true";
     f.entries = JSON.parse(d.entries);
+    const linked = f.querySelector(".linked");
+    linked.querySelector("span").textContent = f.entries.length;
+    linked.hidden = false;
+    // told to be another's, they aren't its charges
+    for (const k of ["account", "payee"]) f.elements[k].addEventListener("input", () => { f.entries = []; linked.hidden = true; }, { once: true });
     f.toggleAttribute("data-dirty", true);
     box.open = true;
     box.scrollIntoView({ block: "center" });
     f.elements.name.focus();
   });
 }
-for (const b of document.querySelectorAll("button.ignore")) {
+for (const b of document.querySelectorAll("button.ignore, button.unignore")) {
   b.addEventListener("click", once(async () => {
-    const r = await send("/edit/settings", { changes: [{ do: "not-a-subscription", value: b.dataset.value, on: true }] });
-    if (r.status !== 200) return say(b.closest("form").querySelector(".said"), r, b.closest("form").dataset);
+    const change = b.matches(".ignore") ? { do: "not-a-subscription", value: b.dataset.value, on: true } : { do: "any-subscription" };
+    const r = await send("/edit/settings", { changes: [change] });
+    const box = b.closest("form, .subs");
+    if (r.status !== 200) return say(box.querySelector(".said"), r, box.dataset);
     location.reload();
   }));
 }

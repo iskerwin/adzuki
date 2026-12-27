@@ -97,6 +97,8 @@ struct Page<'a> {
     rules: Vec<RuleRow>,
     subs: Vec<Row>,
     new: Form,
+    /// How many recurring ones were found and are ignored.
+    ignored: usize,
     /// The whole ledger was read.
     complete: bool,
     budgets: Vec<BudgetRow>,
@@ -254,6 +256,7 @@ pub fn render<'a>(
         rules: Vec::new(),
         subs: Vec::new(),
         new: Form::new(book, today, w),
+        ignored: 0,
         complete: book.ledger.unread.is_empty(),
         budgets: Vec::new(),
         spans: subs::spans(w),
@@ -365,6 +368,7 @@ pub fn render<'a>(
                 .as_ref()
                 .is_some_and(|(_, _, id)| ignored.contains(&id.as_str()))
             {
+                page.ignored += 1;
                 return None;
             }
             let all: Vec<_> = (s.legs.iter())
