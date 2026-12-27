@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::claims::{self as claim, Claims};
-use adzuki_dues::people::{Accounts, PERSON, people};
+use adzuki_dues::people::{PERSON, people};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
 use adzuki_plan::Plans;
 use serde_json::{Value, json};
@@ -446,7 +446,6 @@ impl<'a> Form<'a> {
 
     fn spent(&self, date: Date, earned: bool) -> Result<Made, String> {
         let w = self.w;
-        let entries = &self.book.ledger.directives;
         let from = self.account("from")?;
         let own = self.money.of(from);
         let named = self.field("currency");
@@ -465,7 +464,7 @@ impl<'a> Form<'a> {
             Some(self.account("category")?)
         };
         let of = match claimed {
-            Some(_) => claim::accounts(entries).into_iter().next(),
+            Some(_) => self.book.claims().into_iter().next(),
             None => category.map(str::to_owned),
         };
         let mut what = post(&of.ok_or(w.claims_unset)?, amount, billed);
@@ -564,7 +563,7 @@ impl<'a> Form<'a> {
             let mut mine = amount;
             let mut theirs = Vec::new();
             if !shares.is_empty() {
-                let people = Accounts::read(entries).receivable;
+                let people = self.book.owing().receivable;
                 let account = people.ok_or(w.people_missing)?;
                 for (name, n) in self.shared(&shares, amount, billed)? {
                     mine = mine - n;
@@ -628,7 +627,7 @@ impl<'a> Form<'a> {
         }
         if shares.is_empty() {
             let who = self.field("person");
-            let place = Accounts::read(entries).receivable;
+            let place = self.book.owing().receivable;
             for p in postings.iter_mut().filter(|_| !who.is_empty()) {
                 if place.as_ref().is_some_and(|a| under(&p.account, a)) {
                     p.meta.push((PERSON.to_owned(), quoted(who)));
@@ -655,7 +654,7 @@ impl<'a> Form<'a> {
         let w = self.w;
         let into = self.account("from")?;
         let entries = &self.book.ledger.directives;
-        let claims = claim::accounts(entries).into_iter().next();
+        let claims = self.book.claims().into_iter().next();
         let claims = claims.ok_or(w.no_claims)?;
         let named = Some(self.field("currency")).filter(|c| !c.is_empty());
         let currency = named.or_else(|| self.money.of(into)).unwrap_or("");
@@ -1075,8 +1074,8 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
             }
         }
     }
-    let claims = claim::accounts(entries);
-    let who = Accounts::read(entries);
+    let claims = book.claims();
+    let who = book.owing();
     let owed: Vec<&str> = [&who.receivable, &who.loans, &who.employer]
         .into_iter()
         .flatten()

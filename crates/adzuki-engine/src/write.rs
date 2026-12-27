@@ -88,11 +88,11 @@ pub fn prepare(root: &str, mut writes: Vec<Write>) -> Result<Change, String> {
                 writes.len() - 1
             }
         };
-        let dir = path::dirname(root).trim_end_matches('/');
+        let dir = path::dirname(root);
         for file in new {
             let main = &writes[i].now;
-            let rel = file.strip_prefix(&format!("{dir}/")).unwrap_or(&file);
-            let line = format!("include {}\n", adzuki_edit::intent::quoted(rel));
+            let rel = path::relative(&file, dir);
+            let line = format!("include {}\n", adzuki_edit::intent::quoted(&rel));
             let at = include_point(main);
             let lead = if at > 0 && !main[..at].ends_with('\n') {
                 "\n"
@@ -136,8 +136,46 @@ impl Change {
     }
 }
 
+/// Writes files that aren't the ledger's own, as [`Change::commit`] does.
+pub fn others(writes: &[Write]) -> Result<(), WriteError> {
+    commit(writes)
+}
+
+/// Takes back what was written: the files as they were, and those that weren't there gone. Nothing is when one isn't as
+/// it was left.
+pub fn revert(writes: &[Write]) -> Result<(), WriteError> {
+    let (new, old): (Vec<_>, Vec<_>) = writes.iter().partition(|w| w.was.is_none());
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let back = old.into_iter().map(|w| Write {
+        path: w.path.clone(),
+        was: Some(w.now.clone()),
+        now: w.was.clone().unwrap_or_default(),
+    });
+    let left = |w: &Write| {
+        check(&Write {
+            was: Some(w.now.clone()),
+            ..w.clone()
+        })
+    };
+    for w in &new {
+        left(w)?;
+    }
+    // what includes a new file is put back before the file goes
+    put(&back.collect::<Vec<_>>())?;
+    for w in new {
+        left(w)?;
+        std::fs::remove_file(&w.path).map_err(|e| WriteError::Io(format!("{}: {e}", w.path)))?;
+    }
+    Ok(())
+}
+
 fn commit(writes: &[Write]) -> Result<(), WriteError> {
     let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    put(writes)
+}
+
+/// By the one writer.
+fn put(writes: &[Write]) -> Result<(), WriteError> {
     for w in writes {
         check(w)?;
     }

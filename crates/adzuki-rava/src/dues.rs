@@ -7,7 +7,7 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::Sums;
 use adzuki_dues::claims::{self as claim, Claims, Payment};
-use adzuki_dues::people::{Accounts, Deal, Lacks, Loan, employer, people as everyone};
+use adzuki_dues::people::{Deal, Lacks, Loan, employer, people as everyone};
 use adzuki_edit::intent;
 use adzuki_edit::marks;
 use adzuki_query::render::csv_row;
@@ -24,12 +24,11 @@ use crate::words::Words;
 
 /// The pages the ledger has something for.
 pub fn kept(book: &Book) -> Vec<Tool> {
-    let entries = &book.ledger.directives;
     let mut out = Vec::new();
-    if !claim::accounts(entries).is_empty() {
+    if !book.claims().is_empty() {
         out.push(Tool::Claims);
     }
-    let people = Accounts::read(entries);
+    let people = book.owing();
     if people.any() || people.employer.is_some() {
         out.push(Tool::People);
     }
@@ -256,7 +255,7 @@ fn next_link(entries: &[Arc<Directive>], today: Date) -> String {
 
 pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> Response {
     let entries = &book.ledger.directives;
-    let accounts = claim::accounts(entries);
+    let accounts = book.claims();
     let rows = Rows::plain(book, w, ask);
     let mut page = ClaimsPage {
         w,
@@ -358,7 +357,7 @@ const ENTRIES: usize = 100;
 
 pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     let entries = &book.ledger.directives;
-    let accounts = Accounts::read(entries);
+    let accounts = book.owing();
     let rows = Rows::plain(book, w, ask);
     let mut page = PeoplePage {
         w,
@@ -436,7 +435,7 @@ impl Desk<'_> {
         }
         let book = self.book();
         let entries = &book.ledger.directives;
-        let accounts = claim::accounts(entries);
+        let accounts = book.claims();
         if accounts.is_empty() || !book.ledger.unread.is_empty() {
             return Err(No::NotThere);
         }
@@ -544,11 +543,7 @@ impl Desk<'_> {
                     currency: currency.to_owned(),
                     into: into.to_owned(),
                     claims: accounts[0].clone(),
-                    difference: if keep {
-                        None
-                    } else {
-                        claim::difference(entries)
-                    },
+                    difference: if keep { None } else { book.difference() },
                 };
                 let unnamed = !keep && got != owed && payment.difference.is_none();
                 let txn = payment.txn().filter(|_| !unnamed);
@@ -594,7 +589,7 @@ impl Desk<'_> {
         }
         let book = self.book();
         let entries = &book.ledger.directives;
-        let accounts = Accounts::read(entries);
+        let accounts = book.owing();
         if !book.ledger.unread.is_empty() {
             return Err(No::NotThere);
         }

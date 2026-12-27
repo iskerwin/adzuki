@@ -49,7 +49,7 @@ fn refundable(book: &Book, d: &Directive) -> bool {
             on(&p.account) && n.is_some_and(|n| !n.is_sign_negative() && !n.is_zero())
         })
     };
-    let claims = claim::accounts(&book.ledger.directives);
+    let claims = book.claims();
     let own = |a: &str| under(a, income) || under(a, expenses);
     let advance =
         !postings.iter().any(|p| own(&p.account)) && paid(&|a| claims.iter().any(|c| c == a));

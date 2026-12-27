@@ -24,6 +24,7 @@ adzuki-tui = { path = "crates/adzuki-tui" }
 adzuki-xlsx = { path = "crates/adzuki-xlsx" }
 adzuki-import = { path = "crates/adzuki-import" }
 adzuki-dues = { path = "crates/adzuki-dues" }
+adzuki-settings = { path = "crates/adzuki-settings" }
 adzuki-plan = { path = "crates/adzuki-plan" }
 adzuki-plugins = { path = "crates/adzuki-plugins" }
 adzuki-papers = { path = "crates/adzuki-papers" }

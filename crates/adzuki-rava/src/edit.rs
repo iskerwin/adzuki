@@ -15,6 +15,7 @@ use adzuki_edit::text::in_endings_of;
 use adzuki_edit::{Style, TextEdit, apply};
 use adzuki_engine::EntryId;
 use adzuki_engine::write::{self, Write, WriteError};
+use adzuki_settings::{Settings, layout};
 use adzuki_syntax::options::OptValue;
 use adzuki_syntax::{parse, parse_date};
 use regex::Regex;
@@ -37,8 +38,8 @@ pub enum No {
 
 pub type Done = Result<Value, No>;
 
-/// One change to the ledger's files: each with its text before and after.
-pub type Written = Vec<(String, String, String)>;
+/// One change to the ledger's files.
+pub type Written = Vec<Write>;
 
 pub fn reply(done: Done, w: &Words) -> Response {
     let (status, v) = match done {
@@ -167,6 +168,14 @@ pub fn was(book: &Book, d: &Directive) -> String {
     })
 }
 
+/// Why a write didn't come about.
+pub fn failed(book: &Book, e: WriteError) -> No {
+    match e {
+        WriteError::Changed(p) => No::Changed(short(book, &p)),
+        WriteError::Io(e) => No::Wrong(e),
+    }
+}
+
 fn id_of(v: &Value) -> Option<EntryId> {
     text(v, "id").parse().ok().map(EntryId)
 }
@@ -204,12 +213,6 @@ impl Desk<'_> {
     /// Writes `now` over what the ledger read of each file. Errors it would add stop it unless `force`; `None` only
     /// says what would come of it.
     pub fn write(&self, book: &Book, new: Vec<(String, String)>, force: Option<bool>) -> Done {
-        let old = |file: &str| source(book, file).map(str::to_owned);
-        let written: Written = new
-            .iter()
-            .filter_map(|(file, now)| Some((file.clone(), old(file)?, now.clone())))
-            .filter(|(_, old, now)| old != now)
-            .collect();
         let writes = new
             .into_iter()
             .map(|(file, now)| Write {
@@ -238,10 +241,12 @@ impl Desk<'_> {
         if !errors.is_empty() && !force {
             return Err(No::Errors(errors));
         }
-        change.commit().map_err(|e| match e {
-            WriteError::Changed(p) => No::Changed(short(book, &p)),
-            WriteError::Io(e) => No::Wrong(e),
-        })?;
+        // with the include a new file needed
+        let written: Written = (change.writes.iter())
+            .filter(|w| w.was.as_ref() != Some(&w.now))
+            .cloned()
+            .collect();
+        change.commit().map_err(|e| failed(book, e))?;
         if !written.is_empty() {
             *lock(&self.ledger.written) = Some(written);
         }
@@ -256,19 +261,12 @@ impl Desk<'_> {
             return Err(No::Wrong(self.w().nothing_to_undo.to_owned()));
         };
         if text(v, "version") != self.version() {
-            let file = last.first().map_or(String::new(), |f| short(&book, &f.0));
+            let file = last
+                .first()
+                .map_or(String::new(), |f| short(&book, &f.path));
             return Err(No::Changed(file));
         }
-        let writes = last.into_iter().map(|(path, old, now)| Write {
-            path,
-            was: Some(now),
-            now: old,
-        });
-        let change = write::prepare(&self.root(), writes.collect()).map_err(No::Wrong)?;
-        change.commit().map_err(|e| match e {
-            WriteError::Changed(p) => No::Changed(short(&book, &p)),
-            WriteError::Io(e) => No::Wrong(e),
-        })?;
+        write::revert(&last).map_err(|e| failed(&book, e))?;
         *lock(&self.ledger.written) = None;
         Ok(json!({"version": self.version()}))
     }
@@ -523,14 +521,15 @@ impl Desk<'_> {
         type Into<'a> = (Vec<TextEdit>, Vec<(Date, &'a str)>);
         let mut files: Vec<(String, Into)> = Vec::new();
         let mut counts: HashMap<String, usize> = HashMap::new();
-        let root = self.root();
+        let (shared, file_given) = (book.shared(), !file.is_empty());
         for (date, text, accounts) in entries {
             let (file, line) = if file.is_empty() {
-                place(book, &root, *date, accounts)
+                self.place(book, &shared, *date, text, accounts)?
             } else {
                 (file.to_owned(), None)
             };
-            let src = source(book, &file).ok_or(No::NotThere)?;
+            let new = |f: &str| text_of(book, f, !file_given);
+            let src = new(&file).ok_or(No::NotThere)?;
             let i = files
                 .iter()
                 .position(|(f, _)| *f == file)
@@ -560,7 +559,7 @@ impl Desk<'_> {
             }
         }
         let each = files.into_iter().map(|(file, (mut before, dated))| {
-            let src = source(book, &file).ok_or(No::NotThere)?;
+            let src = text_of(book, &file, !file_given).ok_or(No::NotThere)?;
             let entries = counts.get(&file).copied().unwrap_or(0);
             before.sort_by_key(|e| e.range.start);
             let now = adzuki_import::run::insert(&apply(src, &before), dated);
@@ -871,40 +870,67 @@ fn named_by<'a>(book: &'a Book, document: &str) -> Option<&'a Directive> {
     })
 }
 
-/// Where an entry goes: before the latest earlier `insert-entry` option matching its last account (else the one before
-/// that…), else in `default-file`, else in the file of the transaction before it.
-fn place(book: &Book, root: &str, date: Date, accounts: &[String]) -> (String, Option<usize>) {
-    let mut options: Vec<_> = book
-        .fava
-        .insert_entry
-        .iter()
-        .filter(|o| o.date < date)
-        .collect();
-    options.sort_by_key(|o| std::cmp::Reverse(o.date));
-    for a in accounts.iter().rev() {
-        let fits = options
-            .iter()
-            .find(|o| Regex::new(&format!("^(?:{})", o.pattern)).is_ok_and(|re| re.is_match(a)));
-        if let Some(o) = fits.filter(|o| source(book, &o.file).is_some()) {
-            return (o.file.clone(), Some(o.line as usize));
+/// The text of one of the ledger's files, or none yet of a new one.
+fn text_of<'a>(book: &'a Book, file: &str, new: bool) -> Option<&'a str> {
+    source(book, file).or(new.then_some(""))
+}
+
+impl Desk<'_> {
+    /// Where an entry goes: the file the shared settings name for it, which may be a new one. Else before the latest
+    /// earlier `insert-entry` option matching its last account (else the one before that…), else in `default-file`.
+    /// Else with others of its kind if there are shared settings, or in the file of the transaction before it.
+    fn place(
+        &self,
+        book: &Book,
+        shared: &Settings,
+        date: Date,
+        text: &str,
+        accounts: &[String],
+    ) -> Result<(String, Option<usize>), No> {
+        let (day, kind) = (date.to_string(), layout::kind(text));
+        let set = kind.and_then(|k| shared.file_for(k, &day, accounts));
+        if let Some(set) = set {
+            let bad = |f: &str| No::Wrong(format!("{} {f}", self.w().bad_layout));
+            let file = set.map_err(|f| bad(&f))?;
+            // one that is there and isn't the ledger's is something else's
+            if source(book, &file).is_none() && std::fs::symlink_metadata(&file).is_ok() {
+                return Err(bad(&short(book, &file)));
+            }
+            return Ok((file, None));
         }
-    }
-    let default = book
-        .fava
-        .default_file
-        .clone()
-        .filter(|f| source(book, f).is_some());
-    let earlier = || {
+        let mut options: Vec<_> = book
+            .fava
+            .insert_entry
+            .iter()
+            .filter(|o| o.date < date)
+            .collect();
+        options.sort_by_key(|o| std::cmp::Reverse(o.date));
+        for a in accounts.iter().rev() {
+            let fits = options.iter().find(|o| {
+                Regex::new(&format!("^(?:{})", o.pattern)).is_ok_and(|re| re.is_match(a))
+            });
+            if let Some(o) = fits.filter(|o| source(book, &o.file).is_some()) {
+                return Ok((o.file.clone(), Some(o.line as usize)));
+            }
+        }
+        let default = book.fava.default_file.clone();
+        if let Some(f) = default.filter(|f| source(book, f).is_some()) {
+            return Ok((f, None));
+        }
+        if shared.there()
+            && let Some(kind) = kind
+            && let Some(f) = crate::shared::usual(book, shared, kind, &day, accounts)
+        {
+            return Ok((f, None));
+        }
         let mut written = book.ledger.directives.iter().zip(&book.ids).rev();
         let near = written.find(|(d, id)| {
             id.is_some() && d.date <= date && matches!(d.kind, Kind::Transaction { .. })
         });
-        near.map(|(d, _)| d.meta.file.to_string())
-    };
-    let file = default
-        .or_else(earlier)
-        .filter(|f| source(book, f).is_some());
-    (file.unwrap_or_else(|| root.to_owned()), None)
+        let near = near.map(|(d, _)| d.meta.file.to_string());
+        let near = near.filter(|f| source(book, f).is_some());
+        Ok((near.unwrap_or_else(|| self.root()), None))
+    }
 }
 
 /// An entry from the form, as it is written.

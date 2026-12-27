@@ -24,6 +24,7 @@ mod plan;
 mod queries;
 mod quick;
 mod server;
+mod shared;
 pub mod sheet;
 mod sync;
 pub mod url;
