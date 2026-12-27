@@ -14,12 +14,14 @@ use adzuki_core::pystr::{decimal_digit, is_space, strip};
 use regex::{Regex, RegexBuilder};
 
 use crate::journal::accounts;
+use crate::search::Search;
 
 /// The entries a report reads: those with a matching account, and of them those the advanced filter keeps.
 #[derive(Default)]
 pub struct Filters {
     account: Option<Match>,
     advanced: Option<Expr>,
+    search: Search,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,11 +61,22 @@ impl Filters {
             None => None,
             Some(a) => Some(parse(a)?),
         };
-        Ok(Self { account, advanced })
+        Ok(Self {
+            account,
+            advanced,
+            search: Search::default(),
+        })
+    }
+
+    /// And of those, the transactions a search finds.
+    #[must_use]
+    pub fn with_search(mut self, search: Search) -> Self {
+        self.search = search;
+        self
     }
 
     pub fn is_empty(&self) -> bool {
-        self.account.is_none() && self.advanced.is_none()
+        self.account.is_none() && self.advanced.is_none() && self.search.is_empty()
     }
 
     pub fn apply(&self, entries: &[Arc<Directive>]) -> Vec<Arc<Directive>> {
@@ -79,6 +92,7 @@ impl Filters {
             .advanced
             .as_ref()
             .is_none_or(|e| e.keeps(&Item::Entry(d)))
+            && self.search.keeps(d)
     }
 }
 
