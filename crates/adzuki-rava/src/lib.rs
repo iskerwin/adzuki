@@ -35,6 +35,7 @@ mod sync;
 pub mod url;
 mod words;
 
+use adzuki_report::prices::Prices;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 
@@ -332,15 +333,14 @@ impl Rava {
         self
     }
 
-    /// The days of a pair the ledger has prices of. Nothing is written.
+    /// The days of a pair the prices page lists. Nothing is written.
     fn candles(&self, book: &Book, v: &serde_json::Value) -> edit::Done {
         let ask = self.candles.as_ref().ok_or(edit::No::NotThere)?;
         let text = |k: &str| v[k].as_str().unwrap_or("").to_owned();
         let pair = (text("base"), text("quote"));
-        let known = book.ledger.directives.iter().any(|d| {
-            matches!(&d.kind, adzuki_core::data::Kind::Price { currency, amount }
-                if *currency == pair.0 && amount.currency.as_option() == Some(&pair.1))
-        });
+        let prices = Prices::new(book.ledger.directives.iter().map(|d| &**d));
+        let listed = prices.pairs(&book.operating_currencies);
+        let known = listed.contains(&(&*pair.0, &*pair.1));
         if !known {
             return Err(edit::No::NotThere);
         }

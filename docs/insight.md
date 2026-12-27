@@ -37,7 +37,7 @@ keeps one from being shown again, in the settings Ledger X reads too; *Show agai
 ## Payees
 
 What was spent on and received from each, how often, and when last; one leads to the journal of its entries. The names are as
-written: a payee under two names is two.
+written, but for spaces around them: a payee under two names is two.
 
 ## Candles
 

@@ -31,7 +31,7 @@ DAY = datetime.timedelta(days=1)
 SPENT = ["Expenses:Food:Lunch", "Expenses:Food", "Expenses:Fun", "Expenses:Home:Rent", "Expenses:Home:Power", "Expenses:Books"]
 OWN = ["Assets:Bank", "Liabilities:Card", "Assets:Away"]
 EARNED = ["Income:Salary", "Income:Interest", "Income:Funds:Dividends", "Income:Gifts"]
-PAYEES = ["Corner Shop", "Ada & Co", "咖啡 (馆)", 'The "Inn"', "a.b", "aXb", "", "It's", "Both\\\" '"]
+PAYEES = ["Corner Shop", "corner shop", " Corner Shop ", "Corner  Shop", "Ada & Co", "咖啡 (馆)", 'The "Inn"', "a.b", "aXb", "", "It's", "Both\\\" '"]
 
 
 def ledger(r, today):

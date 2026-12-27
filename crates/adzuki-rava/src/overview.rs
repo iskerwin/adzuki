@@ -1,6 +1,6 @@
 //! A month or a year at a glance, what there is to do and to look at, and who was paid (docs/insight.md).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use adzuki_core::data::{Directive, Kind, Posting};
 use adzuki_core::{Date, Decimal};
@@ -742,6 +742,7 @@ fn categories(
 #[derive(Default)]
 struct Payee {
     count: usize,
+    padded: bool,
     last: Option<Date>,
     spent: Balance,
     received: Balance,
@@ -770,6 +771,7 @@ fn by_payee<'f>(f: &'f Filtered, book: &Book) -> BTreeMap<&'f str, Payee> {
         }
         let p = all.entry(payee.trim()).or_default();
         p.count += 1;
+        p.padded |= payee.trim() != payee;
         p.last = Some(d.date);
         sum(
             postings.iter().filter(|p| under(&p.account, expenses)),
@@ -783,8 +785,22 @@ fn by_payee<'f>(f: &'f Filtered, book: &Book) -> BTreeMap<&'f str, Payee> {
     all
 }
 
+/// The payees whose names, as written, a filter for a plain name would mix up or miss: those alike but for their
+/// letters' case, and those with spaces around them.
+fn unlike(all: &BTreeMap<&str, Payee>) -> HashSet<String> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for name in all.keys() {
+        *seen.entry(name.to_lowercase()).or_default() += 1;
+    }
+    let twice = |name: &&str| seen[&name.to_lowercase()] > 1;
+    (all.iter())
+        .filter(|(name, p)| p.padded || twice(name))
+        .map(|(name, _)| (*name).to_owned())
+        .collect()
+}
+
 /// The journal of one payee's entries.
-fn of_payee(ask: &Ask, payee: &str) -> Option<String> {
+fn of_payee(ask: &Ask, payee: &str, unlike: &HashSet<String>) -> Option<String> {
     let quote = ['"', '\''].into_iter().find(|q| !payee.contains(*q))?;
     let mut exact = String::new();
     for c in payee.chars() {
@@ -793,7 +809,11 @@ fn of_payee(ask: &Ask, payee: &str) -> Option<String> {
         }
         exact.push(c);
     }
-    let own = format!("payee:{quote}^{exact}$");
+    let own = if unlike.contains(payee) {
+        format!("payee:{quote}^\\s*(?-i:{exact})\\s*$")
+    } else {
+        format!("payee:{quote}^{exact}$")
+    };
     let filter = if ask.filter.is_empty() {
         format!("{own}{quote}")
     } else {
@@ -809,6 +829,7 @@ fn top_payees(
     conversion: &Conversion,
 ) -> Vec<Ranking> {
     let day = f.price_date();
+    let unlike = unlike(all);
     let sums: Vec<(&str, usize, Totals)> = (all.iter())
         .map(|(name, p)| (*name, p.count, conversion.apply(&p.spent, &f.prices, day)))
         .collect();
@@ -817,7 +838,7 @@ fn top_payees(
             .map(|(name, count, t)| Ranked {
                 name: (*name).to_owned(),
                 account: String::new(),
-                href: of_payee(rows.ask, name),
+                href: of_payee(rows.ask, name, &unlike),
                 note: format!("×{count}"),
                 amount: rows.amount(find(t, c).unwrap_or(Decimal::ZERO), c),
                 width: String::new(),
@@ -1053,10 +1074,11 @@ pub fn payees(
             all
         };
         let all = by_payee(f, book);
+        let unlike = unlike(&all);
         lines = (all.iter())
             .map(|(name, p)| Line {
                 name: (*name).to_owned(),
-                href: of_payee(asked.ask, name),
+                href: of_payee(asked.ask, name, &unlike),
                 spent: shown(&p.spent, false),
                 received: shown(&p.received, rows.turned(true)),
                 count: p.count,

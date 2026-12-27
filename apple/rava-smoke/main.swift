@@ -114,7 +114,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     app.open(dir.appendingPathComponent("./main.beancount"))
     check(app.ledgers.count == 1, "one window for one ledger")
     let p = app.ledgers[0]
-    await p.at("/income-statement/")
+    await p.at("/overview/")
     await p.js("localStorage.setItem('smoke', 'kept')")
     await p.picture("income.png")
 
@@ -297,7 +297,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     // a second ledger has its own; closing it ends that
     app.open(other)
     let q = app.ledgers[1]
-    await q.at("/income-statement/")
+    await q.at("/overview/")
     let pid = q.engine.pid!
     q.window.performClose(nil)
     await until("end of its server") { !alive(pid) }
@@ -311,7 +311,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     check(defaults.stringArray(forKey: "open") == [ledger.path], "open last time: \(defaults.stringArray(forKey: "open") ?? [])")
     app.open(ledger)
     let p = app.ledgers[0]
-    await p.at("/income-statement/")
+    await p.at("/overview/")
     check(await p.js("return localStorage.getItem('smoke')") as? String == "kept", "what the pages keep")
     quit()
 }

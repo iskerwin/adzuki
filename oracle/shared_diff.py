@@ -65,7 +65,7 @@ def change(rng: random.Random, all: dict) -> dict:
     root = rng.choice(list(GROUPS))
     group = rng.choice(GROUPS[root])
     style = all.get("categories", {})
-    what = rng.choice(["icon", "title", "color", "show", "order", "plain", "pin", "hide", "unhide", "funding", "currency", "file", "rule", "search", "search-up", "search-remove"])
+    what = rng.choice(["icon", "title", "color", "show", "order", "plain", "pin", "hide", "unhide", "fine", "funding", "currency", "file", "rule", "search", "search-up", "search-remove"])
     v: dict = {"do": what}
     if part := {"icon": ("icons", SYMBOLS), "title": ("titles", ["新", "x/y"]), "color": ("colors", COLORS)}.get(what):
         v |= {"group": group, "value": rng.choice([*part[1], ""])}
@@ -118,6 +118,11 @@ def change(rng: random.Random, all: dict) -> dict:
             elif at:
                 kept[at - 1 : at + 1] = kept[at], kept[at - 1]
         put(all, "searches", kept)
+    elif what == "fine":
+        v["value"] = one = rng.choice(["cat|2026-12|Expenses:Food", "large|2026-12-01|店|a b|Assets:A -1.00 CNY", "dup|z"])
+        v["on"] = rng.random() < 0.6
+        kept = [x for x in all.get("alerts_confirmed", []) if x != one]
+        put(all, "alerts_confirmed", sorted([*kept, one], key=lambda s: s.encode()) if v["on"] else kept)
     elif what == "unhide":
         put(all, "templates_hidden", [])
     elif what == "funding":
