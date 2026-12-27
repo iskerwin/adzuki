@@ -107,6 +107,10 @@ fn spent_and_earned() {
         text(&r, lunch(), sum),
         "2021-06-15 ! \"Noodles\" \"beef\" #a ^b\n  Expenses:Food:Lunch 1006.67 CNY\n  Assets:Bank:Lotus:Cash -1006.67 CNY\n"
     );
+    // a number alone is written as it was typed
+    for n in ["12.345", "0.0015"] {
+        assert!(text(&r, lunch(), json!({"sum": n})).contains(&format!("Lunch {n} CNY\n")));
+    }
     let pay = json!({"kind": "income", "category": "Income:Pay", "payee": "", "narration": "June", "discount": "5", "shares": [{"name": "Ann"}]});
     assert_eq!(
         text(&r, lunch(), pay),

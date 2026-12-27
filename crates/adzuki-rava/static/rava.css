@@ -1709,6 +1709,8 @@ button:disabled {
   .adding .tools { position: sticky; bottom: 0; margin: 0 -0.75rem -0.75rem; padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; background: var(--paper); }
   .adding .tools .main { flex: 1; }
   .adding .look { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .adding .said { overflow: auto; max-height: 30vh; }
+  html:has(.adding) { scroll-padding-bottom: 6rem; }
   body:has(.adding) .undo { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 }
 .extra .fields { margin-top: 0.5rem; }

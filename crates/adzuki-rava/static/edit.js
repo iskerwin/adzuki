@@ -175,10 +175,11 @@ if (adding) {
         f.payee.value = o.payee;
         f.narration.value = o.narration;
         f.currency.value = o.currency;
-        f.sum.value = o.amount ?? "";
+        // an amount typed before stays
+        if (!picked.has("sum") || !f.sum.value.trim()) { f.sum.value = o.amount ?? ""; picked.delete("sum"); }
         [f.from.value, f[o.kind === "transfer" ? "to" : "category"].value] = [o.own, o.of];
         for (const n of ["from", "to", "category"]) picked.add(n);
-        if (!o.amount) f.sum.focus();
+        if (!f.sum.value) f.sum.focus();
       }, [o.narration, o.of, o.own].filter(Boolean).join(" · "));
       b.classList.toggle("due", o.due);
       return b;
@@ -317,8 +318,7 @@ if (adding) {
     for (const n of ["shares", "funds"]) pairs(n)?.replaceChildren();
     f.flag.checked = false;
     refund = events = null;
-    picked.delete("category");
-    picked.delete("to");
+    for (const n of ["category", "to", "sum"]) picked.delete(n);
     history.replaceState(null, "", location.pathname);
     box.replaceChildren();
     more();
@@ -380,6 +380,7 @@ if (adding) {
     b.addEventListener("click", () => {
       const at = f.sum.selectionStart ?? f.sum.value.length;
       f.sum.setRangeText(b.textContent, at, f.sum.selectionEnd ?? at, "end");
+      picked.add("sum");
       f.sum.focus();
       update();
     });
