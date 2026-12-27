@@ -106,14 +106,26 @@ fn two(n: Decimal) -> String {
     }
 }
 
-/// The latest pay of an employer.
-fn last<'a>(book: &'a Book, employer: &str) -> Option<&'a Arc<Directive>> {
-    let salary = salary(book);
+/// The latest pay of an employer, with something earned on one of its payslip's accounts. What was written off also
+/// has the month's link and an income account, but isn't pay.
+fn last<'a>(book: &'a Book, t: &Template) -> Option<&'a Arc<Directive>> {
+    let earned = |p: &Posting| {
+        let on = |i: &Item| !i.deduct && i.account == p.account;
+        t.items.iter().any(on) && number(p).is_some_and(|n| n.is_sign_negative())
+    };
+    paid_by(book, &t.employer, |ps| ps.iter().any(earned))
+}
+
+fn paid_by<'a>(
+    book: &'a Book,
+    employer: &str,
+    fits: impl Fn(&[Posting]) -> bool,
+) -> Option<&'a Arc<Directive>> {
     book.ledger.directives.iter().rev().find(|d| {
         matches!(&d.kind, Kind::Transaction { payee: Some(p), links, postings, .. }
             if p == employer
                 && links.iter().any(|l| l.starts_with("salary-"))
-                && postings.iter().any(|p| under(&p.account, &salary)))
+                && fits(postings))
     })
 }
 
@@ -123,7 +135,11 @@ fn slug(book: &Book, t: &Template) -> Option<String> {
     if !t.slug.is_empty() {
         return Some(t.slug.clone());
     }
-    let Kind::Transaction { links, .. } = &last(book, &t.employer)?.kind else {
+    let Kind::Transaction { links, .. } = &paid_by(book, &t.employer, |ps| {
+        ps.iter().any(|p| under(&p.account, &salary(book)))
+    })?
+    .kind
+    else {
         return None;
     };
     let mut had: Vec<_> = links.iter().filter(|l| month_of(l).is_some()).collect();
@@ -148,7 +164,7 @@ struct Begin {
 }
 
 fn begin(book: &Book, t: &Template) -> Begin {
-    let had = last(book, &t.employer);
+    let had = last(book, t);
     let mut out = Begin {
         values: t.items.iter().map(|i| i.amount.clone()).collect(),
         days: had.and_then(|d| meta_text(d, DAYS)).unwrap_or_default(),
@@ -286,11 +302,12 @@ pub fn read(book: &Book, rows: &Rows, today: Date, words: [&str; 3]) -> Pay {
         };
         let values = b.values.into_iter();
         let mut t = t;
+        let had = last(book, &t).map_or(String::new(), |d| d.date.to_string());
         let known = slug(book, &t).unwrap_or_default();
         let items = std::mem::take(&mut t.items).into_iter().zip(values);
         Slip {
             known,
-            last: last(book, &t.employer).map_or(String::new(), |d| d.date.to_string()),
+            last: had,
             month: format!("{y:04}-{m:02}"),
             days: b.days,
             into: b.account,

@@ -108,6 +108,8 @@ struct SheetRow {
     documents: Vec<String>,
     /// What it was for can be filled in: a refund or what a plugin made can't be.
     fill: bool,
+    /// Petty cash handed back: neither spent nor paid to you.
+    returned: bool,
     n: Decimal,
     a: Amount,
 }
@@ -177,7 +179,23 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
         }
     };
     let [.., income, expenses] = book.ledger.options.root_names();
-    for l in claim::sheet(&book.ledger.directives, accounts, [income, expenses], link) {
+    let all = claim::sheet(&book.ledger.directives, accounts, [income, expenses], link);
+    let payee = |l: &claim::Line| match &book.ledger.directives[l.entry].kind {
+        Kind::Transaction { payee, .. } => payee.clone().unwrap_or_default(),
+        _ => String::new(),
+    };
+    let handed: Vec<String> = all.iter().filter(|l| l.back).map(payee).collect();
+    for mut l in all {
+        // money given to who handed the petty cash over, for nothing named
+        let returned = link.starts_with("float-")
+            && !l.back
+            && !l.number.is_sign_negative()
+            && l.category.is_none()
+            && l.voucher.is_none()
+            && handed.contains(&payee(&l));
+        if returned {
+            (l.back, l.number) = (true, -l.number);
+        }
         let row = row(book, ask, l.entry);
         let last = |a: String| a.rsplit(':').next().unwrap_or("").to_owned();
         let files = documents(book, &book.ledger.directives[l.entry]);
@@ -200,6 +218,7 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
         };
         list.push(SheetRow {
             fill: !row.id.is_empty() && !l.number.is_sign_negative(),
+            returned,
             row,
             other: l.other.map(last).unwrap_or_default(),
             category: l.category.unwrap_or_default(),

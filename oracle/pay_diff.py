@@ -52,9 +52,10 @@ def slip(rng: random.Random, employer: str, slug: str) -> dict:
             "items": [{"name": n, "account": a, "deduct": d} | ({"amount": some()} if usual and rng.random() < 0.7 else {}) for n, a, d in items]}
 
 
-def last(entries, employer):
+def last(entries, slip):
+    employer, earned = slip["employer"], {i["account"] for i in slip["items"] if not i["deduct"]}
     pays = [t for t in entries if isinstance(t, data.Transaction) and t.payee == employer
-            and any(x.startswith("salary-") for x in t.links) and any(p.account.startswith("Income:Salary") for p in t.postings)]
+            and any(x.startswith("salary-") for x in t.links) and any(p.account in earned and p.units.number < 0 for p in t.postings)]
     return pays[-1] if pays else None
 
 
@@ -131,7 +132,17 @@ def case(job: tuple[str, int]) -> tuple[list[str], Counter]:
                     else:
                         kept.append(new)
                     did["set"] += 1
-                elif r < 0.42:
+                elif r < 0.5 and (open_ := re.search(r'data-wages data-link="([^"]*)" data-owed="([^"]*)" data-currency="([^"]*)"', rava.get("/people/"))):
+                    # settled later: neither is pay
+                    link, owed, cur = open_.groups()
+                    off = rng.random() < 0.6
+                    status, said = rava.post("/edit/wages", {"link": link, "currency": cur, "owed": owed, "date": "2026-12-28", "off": off,
+                                                             "account": "Income:Salary:Other" if off else "Assets:Bank"})
+                    if status != 200:
+                        bad(f"settling {link} {owed}: {status} {said}")
+                        break
+                    did["written off" if off else "settled"] += 1
+                elif r < 0.57:
                     gone = rng.choice(kept)
                     rava.post("/edit/settings", {"changes": [{"do": "payslip-remove", "group": gone["employer"]}]})
                     kept.remove(gone)
@@ -139,7 +150,7 @@ def case(job: tuple[str, int]) -> tuple[list[str], Counter]:
                 else:
                     entries, _, _ = loader.load_file(str(main))
                     of = rng.choice(kept)
-                    had = last(entries, of["employer"])
+                    had = last(entries, of)
                     page = rava.get("/people/")
                     name = html.escape(of["employer"], quote=True)
                     forms = {html.unescape(m[1]): m[2] for m in re.finditer(r'<form class="record"[^>]*data-employer="([^"]*)">(.*?)</form>', page, re.S)}

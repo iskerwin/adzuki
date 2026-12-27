@@ -230,6 +230,9 @@ const SHOWN: usize = 60;
 /// How many pictures show a document that a browser doesn't show as one itself.
 pub fn pages(path: &str) -> Result<usize, Failed> {
     let no = |why: &str| Err(Failed::File(why.to_owned()));
+    if cfg!(target_family = "wasm") {
+        return no("no program to show it with");
+    }
     match kind(path) {
         Some(Kind::Pdf) => {
             let out = run("pdfinfo", &[path], None)?;
@@ -248,6 +251,10 @@ pub fn pages(path: &str) -> Result<usize, Failed> {
 
 /// A page of a document as a JPEG, large enough to print.
 pub fn page(path: &str, page: usize) -> Result<Vec<u8>, Failed> {
+    // no programs there, and asking for this one's number ends it
+    if cfg!(target_family = "wasm") {
+        return Err(Failed::File("no program to show it with".into()));
+    }
     let n = page.to_string();
     if let Some(Kind::Pdf) = kind(path) {
         let args = [

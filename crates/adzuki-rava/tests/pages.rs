@@ -1679,6 +1679,27 @@ fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
 }
 
 #[test]
+fn petty_cash_given_back_isnt_spent() {
+    let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
+        2021-01-02 * \"Co\" \"\" ^float-1\n  Assets:Owed  -20 EUR\n  Assets:Bank\n\
+        2021-01-05 * \"Taxi\" \"\" ^float-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n";
+    let l = Ledger::new("float-back", ledger);
+    let r = l.rava();
+    let body = json!({"do": "give-back", "link": "float-1", "currency": "EUR", "owed": "-7.50", "date": "2021-01-09", "payee": "Co", "account": "Assets:Bank"});
+    let (status, done) = post(&r, "/edit/claim", &body);
+    assert_eq!(status, 200, "{done}");
+    let (_, csv) = get(&r, "/claims/?link=float-1&csv=1");
+    assert_eq!(csv.lines().count(), 2, "{csv}");
+    let (_, html) = get(&r, "/claims/?link=float-1");
+    let foot = html.split("<tfoot>").nth(1).unwrap();
+    let of = |n: usize| foot.split("data-n=\"").nth(n).unwrap().split('"').next();
+    assert_eq!(
+        (of(1), of(2), of(3)),
+        (Some("12.50"), Some("20"), Some("-7.50"))
+    );
+}
+
+#[test]
 fn a_claim_has_its_documents_once() {
     let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
         2021-01-05 * \"Taxi\" \"\" ^reimburse-1 ^doc-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\

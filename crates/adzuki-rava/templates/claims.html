@@ -26,7 +26,7 @@
 <tr><th scope="row" class="first" colspan="6">{{ w.total }}</th><td class="num sum">{% include "amount.html" %}</td><td class="off"></td></tr>
 {%- endfor %}
 {%- for l in s.back %}
-<tr class="back"><td>{% if l.row.href.is_empty() %}{{ l.row.date }}{% else %}<a href="{{ l.row.href }}">{{ l.row.date }}</a>{% endif %}</td><td class="first">{{ l.row.payee }}</td><td colspan="4">{{ w.paid_back }}</td><td class="num sum">{% let a = l.a %}{% include "amount.html" %}</td><td class="off"></td></tr>
+<tr class="back"><td>{% if l.row.href.is_empty() %}{{ l.row.date }}{% else %}<a href="{{ l.row.href }}">{{ l.row.date }}</a>{% endif %}</td><td class="first">{{ l.row.payee }}</td><td colspan="4">{% if l.returned %}{{ w.float_returned }}{% else %}{{ w.paid_back }}{% endif %}</td><td class="num sum">{% let a = l.a %}{% include "amount.html" %}</td><td class="off"></td></tr>
 {%- endfor %}
 </tfoot>
 </table>

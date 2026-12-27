@@ -12,8 +12,10 @@ employer's differences settled. Something not as the page had it: nothing is wri
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime
 import html
+import io
 import json
 import random
 import re
@@ -28,6 +30,7 @@ from concurrent.futures import ProcessPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 
+import openpyxl
 from beancount import loader
 from beancount.core import data
 
@@ -75,7 +78,7 @@ def make(rng: random.Random, today: datetime.date) -> tuple[str, list[str]]:
         day, r, link = today - DAY * rng.randrange(400), rng.random(), rng.choice(links)
         on = rng.random() < 0.6
         cur, n = of[link] if on else rng.choice(["USD", "USD", "EUR"]), money()
-        payee, mark = rng.choice(["Rail", "Café", "Hotel"]), f" ^{link}" if on else ""
+        payee, mark = rng.choice(["Rail", "Café", "Hotel", "=1+1"]), f" ^{link}" if on else ""
         if r < 0.45:
             meta = f'\n    category: "{rng.choice(SPENT)}"' if rng.random() < 0.3 else ""
             meta += '\n    voucher: "发票"' if rng.random() < 0.3 else ""
@@ -237,6 +240,28 @@ def bare(e, *, marks=True):
     return repr((e.date, e.payee, e.narration, ps, marks and sorted(e.tags), marks and sorted(e.links)))
 
 
+def book_of(rava, link, batches):
+    """A claim's workbook has the rows of its CSV as typed cells, and a sum for each currency."""
+    path = "/claims/?" + urllib.parse.urlencode({"link": link})
+    rows = list(csv.reader(io.StringIO(rava.get(path + "&csv=1").removeprefix("\ufeff"), newline="")))
+    body = urllib.request.urlopen(rava.base + path + "&xlsx=1").read()
+    values, formulas = (openpyxl.load_workbook(io.BytesIO(body), data_only=v).active for v in (True, False))
+    cells = [list(r) for r in values.iter_rows(values_only=True)]
+    top = next(i for i, r in enumerate(cells) if r[:8] == rows[0])
+    lines, sums = cells[top + 1 : top + len(rows)], cells[top + len(rows) :]
+    totals = defaultdict(D)
+    for want, got in zip(rows[1:], lines, strict=True):
+        text = [x[1:] if x[:2] in ("'=", "'+", "'-", "'@") else x for x in want[1:6]]
+        assert [str(got[0].date()), *(x or "" for x in got[1:6]), got[7]] == [want[0], *text, want[7]], (got, want)
+        assert D(str(got[6])) == D(want[6]), (got, want)
+        totals[want[7]] += D(want[6])
+    assert {r[7]: round(D(str(r[6])), 6) for r in sums} == totals, (sums, totals)
+    for i, r in enumerate(sums):
+        cell = formulas.cell(top + len(rows) + i + 1, 7).value
+        if lines:
+            assert cell == f"=SUMIFS(G{top + 2}:G{top + len(rows)},H{top + 2}:H{top + len(rows)},H{top + len(rows) + i + 1})", cell
+
+
 def case(job):
     adzuki, seed, i = job
     rng, today, seen = random.Random(f"{seed}-{i}"), datetime.date.today(), defaultdict(int)
@@ -366,6 +391,8 @@ def case(job):
                     if not batches:
                         continue
                     link = rng.choice(list(batches))[0]
+                    book_of(rava, link, reading(fresh, today)[2])
+                    seen["workbook"] += 1
                     page = rava.get("/claims/?" + urllib.parse.urlencode({"link": link}))
                     lines = re.findall(r'<tr data-id="(\d+)" data-was="(\w+)">', page)
                     if not lines:
