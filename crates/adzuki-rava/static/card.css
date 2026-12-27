@@ -146,6 +146,7 @@
   .adding .posting-row { display: flex; flex-wrap: wrap; }
   .adding .posting-row input:first-child { flex: 1 1 12rem; }
   .adding .posting-row input + input { flex: 1 1 7rem; }
+  body:has(.adding) .changed { top: calc(3.5rem + env(safe-area-inset-top)); bottom: auto; }
   .sheet { width: 100%; margin: auto 0 0; margin-bottom: var(--keyboard, 0); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
   .sheet.tall { height: min(85dvh, calc(var(--seen, 100dvh) - 1rem)); }
 }

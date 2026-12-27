@@ -124,12 +124,16 @@ function outer(ledgers) {
   return (left.length ? left : all).sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
 }
 
+// a draft, and where the categories are, belong to the ledger that was here
+const forget = () => { for (const k of Object.keys(localStorage)) if (/^rava-(draft|cells)/.test(k)) localStorage.removeItem(k); };
+
 async function open(path, files, github, remote) {
   const token = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
   // no version of an earlier ledger comes again: a page of it that is still open notices
   const version = Math.floor(Date.now() / 1000);
   const about = { id: crypto.randomUUID(), main: path, token, version, changed: [], removed: [], added: [], github };
   if (!await leave()) return show();
+  forget();
   await AdzukiStore.alone(() => AdzukiStore.replace(about, files, remote));
   navigator.storage?.persist?.();
   location.assign("/");
@@ -229,6 +233,7 @@ function zip(files) {
 
 async function close() {
   if (!await leave()) return;
+  forget();
   await AdzukiStore.alone(() => AdzukiStore.replace(undefined, []));
   show();
 }

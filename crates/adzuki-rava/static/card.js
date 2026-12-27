@@ -9,7 +9,7 @@ if (adding) {
   const small = matchMedia("(max-width: 44.99rem)"), DRAFT = `rava-draft${base}:${offers.ledger}`;
   const [MORE, TAGS] = d.more.split("|");
   let refund = null; // the entry this is the refund of
-  let copied = false, events = null, worth = NaN;
+  let copied = false, drafted = false, events = null, worth = NaN;
   const picked = new Set(); // set by hand: a payee chosen after it doesn't change it
   const kind = () => $("[name=kind]:checked").value;
   const simple = () => ["expense", "income", "transfer"].includes(kind());
@@ -70,7 +70,11 @@ if (adding) {
     return s;
   };
   for (const s of $$("dialog")) {
-    s.addEventListener("click", (e) => { if (e.target === s || e.target.closest(".close")) s.close(); });
+    s.addEventListener("click", (e) => { 
+      const r = s.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      // a key pressed on a button is a click without a place
+      if ((e.target === s && e.detail && out) || e.target.closest(".close")) s.close();
+    });
     s.addEventListener("close", () => update());
   }
   for (const b of $$("[data-open]")) {
@@ -210,13 +214,22 @@ if (adding) {
 
   const own = new Map(offers.own.map(([a, name, more]) => [a, { name, ...more }]));
   const twice = (name) => offers.own.filter((o) => o[1] === name).length > 1;
-  const held = (a, by = 0) => {
+  const held = (a, by = 0, of = f.currency.value) => {
     const o = own.get(a), c = Object.keys(o?.left ?? {}).includes(f.currency.value) ? f.currency.value : offers.in[a] ?? Object.keys(o?.left ?? {})[0];
     if (!c) return "";
     const sign = o.debt ? -1 : 1, was = o.left[c] ?? "0", n = Number(was.replaceAll(",", "").replace("−", "-")), places = Math.max(2, (was.split(".")[1] ?? "").length);
     const said = (x) => (x * sign || 0).toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
-    const now = by && c === f.currency.value ? ` → ${said(n + by)}` : "";
+    const now = by && c === of ? ` → ${said(n + by)}` : "";
     return `${o.debt ? d.owing : d.left} ${said(n)}${now} ${c}`;
+  };
+  // what a transfer does to one side of it, and in which currency; nothing is said of what can't be told
+  const moves = (side, crossed) => {
+    const n = (x) => (x ? Number(x.replaceAll(",", "")) : 0), fee = n(val("fee")), mode = val("fee_mode"), c = f.currency.value;
+    if (f.from.value === f.to.value) return [0, c];
+    const paid = fee && mode === "separate" && val("fee_account") === f[side].value ? fee : 0;
+    if (side === "from") return [-worth - (mode ? 0 : fee) - paid, c];
+    if (crossed) return [val("received") ? n(val("received")) - paid : 0, offers.in[f.to.value]];
+    return [worth - (mode === "included" || mode === "deducted" ? fee : 0) - paid, c];
   };
   const accounts = $("#accounts-sheet"), filter = accounts.querySelector(".find");
   let into = "from";
@@ -283,7 +296,7 @@ if (adding) {
       const b = button("", null, o.amount ? `${o.label} ${o.amount}` : o.label);
       b.title = [o.narration, o.of, o.own].filter(Boolean).join(" · ");
       b.classList.toggle("due", o.due);
-      hold(b, () => { fill(o); update(); if (!f.sum.value) f.sum.focus(); }, o.amount && (() => { f.sum.value = ""; fill(o); update(); save(false, true); }));
+      hold(b, () => { fill(o); update(); if (!f.sum.value) f.sum.focus(); }, o.amount && (() => { f.sum.value = ""; clear("marks", "flag"); events = null; fill(o); update(); save(false, true); }));
       return b;
     }));
   };
@@ -296,11 +309,16 @@ if (adding) {
     return [val("marks"), ...tags.map((t) => `#${t}`)].filter(Boolean).join(" ");
   };
   const words = () => f.marks.value.trim().split(/\s+/).filter(Boolean);
-  const tags = () => fit($(".tags"), ...offers.tags.filter((t) => !offers.events.some((e) => e.tag === t)).slice(0, 12).map((t) => {
-    const b = chip(`#${t}`, () => { f.marks.value = (words().includes(`#${t}`) ? words().filter((w) => w !== `#${t}`) : [...words(), `#${t}`]).join(" "); });
-    pressed(b, words().includes(`#${t}`));
-    return b;
-  }));
+  const tags = () => {
+    const known = offers.tags.filter((t) => !offers.events.some((e) => e.tag === t)).slice(0, 12).map((t) => `#${t}`);
+    // a subscription's link, for its charge or what is paid on top
+    if (kind() === "expense") known.push(...offers.subs.map((l) => `^${l}`));
+    fit($(".tags"), ...known.map((t) => {
+      const b = chip(t, () => { f.marks.value = (words().includes(t) ? words().filter((w) => w !== t) : [...words(), t]).join(" "); }, t);
+      pressed(b, words().includes(t));
+      return b;
+    }));
+  };
 
   // ── what is shown ──
 
@@ -353,8 +371,8 @@ if (adding) {
       cells();
     }
     for (const b of $$(".side")) {
-      const a = f[b.dataset.pick].value, o = own.get(a), sent = b.dataset.pick === "from" ? -worth : when.crossed ? 0 : worth;
-      fit(b, html("small", "", b.dataset.name), ...(a ? [icon(o?.icon ?? "landmark"), html("b", "", o?.name ?? a), html("span", "", o ? held(a, sent || 0) : "")] : [html("b", "", b.dataset.choose)]));
+      const a = f[b.dataset.pick].value, o = own.get(a), [by, of] = moves(b.dataset.pick, when.crossed);
+      fit(b, html("small", "", b.dataset.name), ...(a ? [icon(o?.icon ?? "landmark"), html("b", "", o?.name ?? a), html("span", "", o ? held(a, by || 0, of) : "")] : [html("b", "", b.dataset.choose)]));
       b.title = a;
     }
     const pays = own.get(from);
@@ -407,8 +425,9 @@ if (adding) {
   // what isn't saved is there again the next time, on this device; a copy of an entry isn't kept
   const keep = () => {
     if (copied) return adding.toggleAttribute("data-dirty", filled());
+    if (filled()) drafted = true;
     if (filled()) localStorage.setItem(DRAFT, JSON.stringify({ ...entry(), marks: f.marks.value, events, picked: [...picked] }));
-    else localStorage.removeItem(DRAFT);
+    else if (drafted) localStorage.removeItem(DRAFT);
   };
   let timer, asked = 0;
   const preview = () => {
@@ -459,7 +478,9 @@ if (adding) {
     $("#source pre").replaceChildren();
     $(".sum output").hidden = true;
     adding.removeAttribute("data-dirty");
-    localStorage.removeItem(DRAFT);
+    // the draft of another entry stays
+    if (drafted) localStorage.removeItem(DRAFT);
+    drafted = false;
     update();
   };
   const leave = () => (history.length > 1 ? history.back() : location.assign(d.main));
@@ -492,7 +513,7 @@ if (adding) {
   // the way back is beside what was said, not over the card
   const within = () => { const u = document.querySelector("body > .undo"); if (u) said.append(u); };
   const equals = async () => {
-    const r = await load(`/sum?of=${encodeURIComponent(val("sum"))}&in=${encodeURIComponent(f.currency.value)}`);
+    const r = await load(`/sum?of=${encodeURIComponent(val("sum").replace(/[-+×÷−.]+$/, ""))}&in=${encodeURIComponent(f.currency.value)}`);
     if (r?.is) f.sum.value = r.is.replace(/\.00$/, "");
     change();
   };
@@ -682,6 +703,7 @@ if (adding) {
     });
   } else {
     if (draft) {
+      drafted = true;
       const k = $(`[name=kind][value="${draft.kind}"]`);
       if (k) k.checked = true;
       for (const n of [...FIELDS, "marks"]) if (f[n] && draft[n]) f[n].value = draft[n];
