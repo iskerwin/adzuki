@@ -1820,7 +1820,11 @@ fn what_is_worth_a_look_has_ledger_xs_names_and_is_put_away() {
     let (_, html) = get(&l.rava(), "/overview/");
     assert!(of(&html, twice) && of(&html, large));
     assert!(!html.contains("Looked at"));
-    std::fs::write(&settings, format!("{{\"alerts_confirmed\": [\"{twice}\"]}}")).unwrap();
+    std::fs::write(
+        &settings,
+        format!("{{\"alerts_confirmed\": [\"{twice}\"]}}"),
+    )
+    .unwrap();
     assert!(get(&l.rava(), "/overview/").1.contains("Looked at 1"));
     // another year isn't about today
     assert!(!of(&get(&l.rava(), "/overview/?time=2020").1, large));

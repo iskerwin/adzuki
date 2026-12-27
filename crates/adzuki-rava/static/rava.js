@@ -536,6 +536,16 @@ function drawList(kind) {
     const points = [...card.querySelectorAll("tr[data-point]")].map((r) => ({ name: r.dataset.point, cells: [cell(r.cells[1])] }));
     const chart = plot((w, h) => drawSteps(points, card.dataset.pair, w, h, true));
     card.querySelector(".tools").after(chart.box);
+    const b = card.querySelector("button.candles");
+    b?.addEventListener("click", async () => {
+      const said = card.querySelector(".said");
+      b.disabled = true;
+      const r = await send("/edit/candles", { base: b.dataset.base, quote: b.dataset.quote });
+      b.disabled = false;
+      said.classList.toggle("bad", r.status !== 200);
+      said.textContent = r.status === 200 ? "" : r.error;
+      if (r.status === 200) candles(b, chart.box, r.days);
+    });
     return;
   }
   const column = kind === "holdings" ? [...table.tHead.rows[0].cells].findIndex((c) => c.dataset.key === "market_value") : 1;
@@ -573,6 +583,50 @@ function drawList(kind) {
   card.hidden = false;
   card.append(...(tools.childNodes.length ? [tools] : []), chart.box);
   again();
+}
+
+// a week's days as one: its first, highest, lowest and last price, under its last day
+function weeks(days) {
+  const out = [];
+  let of = null;
+  for (const [day, [first, high, low, last]] of days) {
+    // the days since a Monday
+    const week = Math.floor((dayOf(day) + 3) / 7), w = out.at(-1);
+    if (week === of) { w[0] = day; w[1] = [w[1][0], Math.max(w[1][1], high), Math.min(w[1][2], low), last]; } else out.push([day, [first, high, low, last]]);
+    of = week;
+  }
+  return out;
+}
+function drawCandles(days, words, w, h) {
+  // as many as there is room for, the last ones
+  const shown = days.slice(-Math.max(10, Math.floor((w - PAD.l - PAD.r) / (7 * K))));
+  const low = Math.min(...shown.map((d) => d[1][2])), high = Math.max(...shown.map((d) => d[1][1])), room = (high - low) * 0.06 || high * 0.06;
+  const f = frame(w, h, low - room, high + room, shown.map((d) => d[0].slice(2)));
+  const wide = Math.max(2, Math.min(14, f.band * 0.64));
+  shown.forEach(([, [first, top, bottom, last]], i) => {
+    const up = last >= first, x = f.x(i), a = f.y(Math.max(first, last)), b = f.y(Math.min(first, last));
+    // hollow when it rose, full when it fell: not by colour alone
+    f.root.append(svg("path", { d: `M${x},${f.y(top)}V${a}M${x},${b}V${f.y(bottom)}`, class: `wick ${up ? "rose" : "fell"}` }),
+      svg("rect", { x: x - wide / 2, y: a, width: wide, height: Math.max(1, b - a), class: `candle ${up ? "rose" : "fell"}` }));
+  });
+  const text = (n) => String(Number(n.toPrecision(6)));
+  targets(f, shown.map(([name, prices]) => ({ name, prices })), (p) => [p.name, p.prices.map((n, k) => ["", words[3 + k], text(n)])]);
+  return f.root;
+}
+// the prices the ledger has, or a year's days as they were at the market; those aren't kept
+function candles(button, line, days) {
+  const words = button.dataset.words.split("|"), legend = html("div", "legend", html("span", "", swatch("rose"), words[7]), html("span", "", swatch("fell"), words[8]));
+  let view = 1;
+  const chart = plot((w, h) => drawCandles(view === 2 ? weeks(days) : days, words, w, h));
+  const go = (i) => {
+    view = i;
+    line.hidden = i !== 0;
+    chart.box.hidden = legend.hidden = i !== 1 && i !== 2;
+    chart.again();
+  };
+  line.after(chart.box);
+  button.replaceWith(tabs(words.slice(0, 3), 1, go), legend);
+  go(1);
 }
 
 // a click on a column's name sorts by it

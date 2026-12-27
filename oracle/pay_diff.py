@@ -42,7 +42,7 @@ def typed(rng: random.Random, n: Decimal) -> str:
 
 
 def slip(rng: random.Random, employer: str, slug: str) -> dict:
-    items = [("Base", BASE, False), ("Bonus", BONUS, False), ("Meal", rng.choice([BASE, "Income:Salary:Meal"]), False),
+    items = [("Base", BASE, False), ("Bonus", BONUS, False), ("Meal", rng.choice([BASE, "Income:Salary:Meal", "Income:Salary:Other"]), False),
              ("Leave", OFF, True), ("Tax", TAX, True), ("Fund", FUND, True)]
     items = [items[0], *rng.sample(items[1:], rng.randrange(0, 6))]
     rng.shuffle(items)
@@ -55,7 +55,7 @@ def slip(rng: random.Random, employer: str, slug: str) -> dict:
 def last(entries, slip):
     employer, earned = slip["employer"], {i["account"] for i in slip["items"] if not i["deduct"]}
     pays = [t for t in entries if isinstance(t, data.Transaction) and t.payee == employer
-            and any(x.startswith("salary-") for x in t.links) and any(p.account in earned and p.units.number < 0 for p in t.postings)]
+            and any(x.startswith("salary-") for x in t.links) and {p.account for p in t.postings} != {"Income:Salary:Other", "Assets:Receivable:Employer"} and any(p.account in earned and p.units.number < 0 for p in t.postings)]
     return pays[-1] if pays else None
 
 
@@ -230,7 +230,7 @@ def case(job: tuple[str, int]) -> tuple[list[str], Counter]:
             shown = {}
             for m in re.finditer(r'<details class="person year" data-year="(\d+)">(.*?)</details>', page, re.S):
                 rows = re.findall(r"<tr>.*?</tr>", m[2], re.S)
-                shown[m[1]] = (int(re.search(r"×(\d+)", m[2])[1]), number(m[2].split("</summary>")[0]), number(rows[-1]))
+                shown[m[1]] = (int(re.search(r"×(\d+)", m[2])[1]), number(m[2].split("</summary>")[0]), number(rows[-1]) if rows and ">Net<" in rows[-1] else D(0))
             entries, _, _ = loader.load_file(str(main))
             if shown != years(entries):
                 bad(f"years {shown}, not {years(entries)}")

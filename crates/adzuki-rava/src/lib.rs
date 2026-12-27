@@ -66,6 +66,16 @@ pub type Quotes = Box<
         + Sync,
 >;
 
+/// A pair's days, each with its first, highest, lowest and last price; or why there are none.
+pub type Candles = Box<
+    dyn Fn(
+            &[Arc<adzuki_core::data::Directive>],
+            &(String, String),
+        ) -> Result<Vec<(String, [f64; 4])>, String>
+        + Send
+        + Sync,
+>;
+
 pub struct Rava {
     ledgers: Vec<Ledger>,
     /// The language of every page; without one, each request's `Accept-Language` decides.
@@ -80,6 +90,7 @@ pub struct Rava {
     cache: Option<Cache>,
     /// Who is asked for prices; in a browser nobody can be.
     quotes: Option<Quotes>,
+    candles: Option<Candles>,
     /// In a browser, how many files are changed and only there.
     kept: Option<usize>,
     /// In a browser, whether they are to be committed to a repository on GitHub.
@@ -301,6 +312,7 @@ impl Rava {
             today: Box::new(today),
             token: token(),
             quotes: None,
+            candles: None,
             kept: None,
             github: false,
             api_token: None,
@@ -312,6 +324,28 @@ impl Rava {
     pub fn with_quotes(mut self, quotes: Quotes) -> Self {
         self.quotes = Some(quotes);
         self
+    }
+
+    /// Asks `candles` for a pair's days when its chart is told to.
+    pub fn with_candles(mut self, candles: Candles) -> Self {
+        self.candles = Some(candles);
+        self
+    }
+
+    /// The days of a pair the ledger has prices of. Nothing is written.
+    fn candles(&self, book: &Book, v: &serde_json::Value) -> edit::Done {
+        let ask = self.candles.as_ref().ok_or(edit::No::NotThere)?;
+        let text = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+        let pair = (text("base"), text("quote"));
+        let known = book.ledger.directives.iter().any(|d| {
+            matches!(&d.kind, adzuki_core::data::Kind::Price { currency, amount }
+                if *currency == pair.0 && amount.currency.as_option() == Some(&pair.1))
+        });
+        if !known {
+            return Err(edit::No::NotThere);
+        }
+        let days = ask(&book.ledger.directives, &pair).map_err(edit::No::Wrong)?;
+        Ok(json!({ "days": days }))
     }
 
     /// Prices for what the prices page lists. Nothing is written: they go in the page's fields.
@@ -660,6 +694,7 @@ impl Rava {
                 "/edit/card" => desk.card(&v),
                 "/edit/prices" => desk.prices(&v),
                 "/edit/quotes" => self.quotes(&book),
+                "/edit/candles" => self.candles(&book, &v),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }

@@ -1,4 +1,4 @@
-# The overview and the payees
+# The overview, the payees and candles
 
 ## Overview
 
@@ -39,4 +39,11 @@ keeps one from being shown again, in the settings Ledger X reads too; *Show agai
 What was spent on and received from each, how often, and when last; one leads to the journal of its entries. The names are as
 written: a payee under two names is two.
 
-`oracle/insight_diff.py` checks all of this against an independent reading.
+## Candles
+
+*Candles* on the prices page asks Yahoo for the last year of the pair shown, each day's open, high, low and close, by the source
+its commodity names or its own symbol. They are drawn by day or by week, as many of the last as there is room for: hollow when
+the price rose, full when it fell. Nothing is asked for before the button is pressed, and nothing of it is written to the
+ledger. The browser version can't ask, so it has no button.
+
+`oracle/insight_diff.py` checks the overview and the payees against an independent reading.

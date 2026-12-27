@@ -255,6 +255,40 @@ fn settings(swap_inverted: bool) -> Settings {
     }
 }
 
+/// Where a pair's price is asked for: from the source its commodity declares, else from Yahoo.
+fn job(declared: &[Job], (base, quote): &(String, String)) -> Option<Job> {
+    let same = |j: &&Job| j.base == *base && j.quote == *quote;
+    if let Some(j) = declared.iter().find(same) {
+        return Some(j.clone());
+    }
+    let symbol = if CURRENCIES.contains(&&**base) {
+        format!("{base}{quote}=X")
+    } else {
+        base.clone()
+    };
+    let map = adzuki_price::spec::parse(&format!("{quote}:yahoo/{symbol}")).ok()?;
+    let (_, sources) = map.into_iter().next()?;
+    Some(Job {
+        base: base.clone(),
+        quote: quote.clone(),
+        date: None,
+        sources,
+    })
+}
+
+/// A pair's last year for Rava's prices page, each day's first, highest, lowest and last price.
+pub fn candles(
+    entries: &[std::sync::Arc<adzuki_core::data::Directive>],
+    pair: &(String, String),
+) -> Result<Vec<(String, [f64; 4])>, String> {
+    let (declared, _) = adzuki_price::jobs_at(entries, None, true, false);
+    let job = job(&declared, pair).ok_or_else(|| format!("Yahoo can't be asked for {}", pair.0))?;
+    let http = adzuki_price::sources::Http::new(settings(false).mock);
+    let days = adzuki_price::sources::candles(&http, &job.sources, jiff::Timestamp::now())?;
+    let days = days.into_iter().map(|d| (d.date.to_string(), d.prices));
+    Ok(days.collect())
+}
+
 /// The latest prices for Rava's prices page: from the source a commodity declares, else from Yahoo, a currency as the
 /// pair (`EURUSD=X`) and anything else by its own name. Those of ten and more have four decimals, others six.
 pub fn quotes(
@@ -262,26 +296,7 @@ pub fn quotes(
     pairs: &[(String, String)],
 ) -> (Vec<adzuki_rava::Quote>, Vec<String>) {
     let (declared, _) = adzuki_price::jobs_at(entries, None, true, false);
-    let job = |(base, quote): &(String, String)| {
-        let same = |j: &&Job| j.base == *base && j.quote == *quote;
-        if let Some(j) = declared.iter().find(same) {
-            return Some(j.clone());
-        }
-        let symbol = if CURRENCIES.contains(&&**base) {
-            format!("{base}{quote}=X")
-        } else {
-            base.clone()
-        };
-        let map = adzuki_price::spec::parse(&format!("{quote}:yahoo/{symbol}")).ok()?;
-        let (_, sources) = map.into_iter().next()?;
-        Some(Job {
-            base: base.clone(),
-            quote: quote.clone(),
-            date: None,
-            sources,
-        })
-    };
-    let jobs: Vec<Job> = pairs.iter().filter_map(job).collect();
+    let jobs: Vec<Job> = pairs.iter().filter_map(|p| job(&declared, p)).collect();
     let (prices, errors) = adzuki_price::fetch(&jobs, &mut Cache::none(), &settings(false));
     let ten = Decimal::new(false, 10, 0);
     let found = prices.into_iter().filter_map(|p| {

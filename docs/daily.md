@@ -108,7 +108,7 @@ picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `stat
 
 ## Left out
 
-- Of what Ledger X's Mac app had: a year in review, prices drawn as candles, amounts hidden.
+- Of what Ledger X's Mac app had: amounts hidden.
 - LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
   readings in `oracle/` were written from them.
 

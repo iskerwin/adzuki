@@ -2883,3 +2883,10 @@ body:has(.changed) .undo {
 @media screen and (max-width: 51.99rem) {
   .overview .ranked { grid-column: 1 / -1; }
 }
+
+.rose { --c: var(--accent); }
+.fell { --c: var(--muted); }
+.plot .wick { fill: none; stroke: var(--c); }
+.plot .candle { fill: var(--c); stroke: var(--c); }
+.plot .candle.rose,
+.swatch.rose { background: var(--paper); fill: var(--paper); box-shadow: inset 0 0 0 1.5px var(--c); }

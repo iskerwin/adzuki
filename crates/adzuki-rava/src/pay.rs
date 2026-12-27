@@ -113,7 +113,15 @@ fn last<'a>(book: &'a Book, t: &Template) -> Option<&'a Arc<Directive>> {
         let on = |i: &Item| !i.deduct && i.account == p.account;
         t.items.iter().any(on) && number(p).is_some_and(|n| n.is_sign_negative())
     };
-    paid_by(book, &t.employer, |ps| ps.iter().any(earned))
+    // an item may be on the account an overpayment is written off to
+    let other = format!("{}:Other", salary(book));
+    let off = |ps: &[Posting]| {
+        ps.len() == 2
+            && [EMPLOYER, &*other]
+                .iter()
+                .all(|a| ps.iter().any(|p| p.account == *a))
+    };
+    paid_by(book, &t.employer, |ps| ps.iter().any(earned) && !off(ps))
 }
 
 fn paid_by<'a>(
