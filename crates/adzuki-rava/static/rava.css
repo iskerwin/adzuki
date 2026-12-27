@@ -2897,3 +2897,18 @@ body:has(.changed) .undo {
 .gone li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
 .gone li button { margin-inline-start: auto; }
 dialog.put > p { margin: 0 0 0.5rem; }
+
+/* a statement's columns, each with what it is above it */
+.sheet { border-collapse: collapse; font-size: 0.8125rem; }
+.sheet th, .sheet td { padding: 0.25rem 0.75rem 0.25rem 0; text-align: start; white-space: nowrap; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+.sheet th span { display: block; padding-top: 0.25rem; color: var(--muted); font-weight: 400; }
+.sheet th select { min-width: 6.5rem; color: var(--muted); }
+.sheet th select.on { color: inherit; border-color: var(--accent); }
+.mapping > * + * { margin-top: 1rem; }
+.sheet :is(th, td):nth-child(n) { text-align: start; }
+.read-as { width: 100%; }
+.read-as td { padding: 0.25rem 0.75rem 0.25rem 0; }
+.read-as td:first-child { width: 1%; white-space: nowrap; color: var(--muted); }
+.read-as td:last-child { padding-inline-end: 0; text-align: end; white-space: nowrap; }
+.statements li .go { margin-inline-start: 0.75rem; }
+.read-as td:nth-child(2) { text-align: start; }

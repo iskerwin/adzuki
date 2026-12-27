@@ -548,6 +548,36 @@ if (statements) {
   }
 }
 
+// the columns of a statement no importer takes: each choice shows what it makes of the file
+if (document.querySelector(".mapping")) {
+  const main = document.querySelector("main");
+  const asked = (f) => new URLSearchParams(new FormData(f)).toString();
+  let last = 0;
+  main.addEventListener("change", async (e) => {
+    const f = e.target.closest(".mapping");
+    if (!f) return;
+    const n = ++last, name = e.target.name, url = `${location.pathname}?${asked(f)}`;
+    const page = new DOMParser().parseFromString(await (await fetch(url)).text(), "text/html").querySelector(".mapping");
+    if (n !== last || !page) return;
+    const over = f.querySelector(".scroll")?.scrollLeft ?? 0;
+    f.replaceWith(page);
+    history.replaceState(null, "", url);
+    if (page.querySelector(".scroll")) page.querySelector(".scroll").scrollLeft = over;
+    page.elements[name]?.focus();
+  });
+  main.addEventListener("submit", async (e) => {
+    const f = e.target.closest(".mapping");
+    if (!f) return;
+    e.preventDefault();
+    const save = f.querySelector(".main");
+    save.disabled = true;
+    const r = await send("/edit/importer", { query: asked(f), was: f.dataset.was });
+    if (r.status === 200) return location.assign(`${location.pathname}?${new URLSearchParams({ file: r.file })}`);
+    save.disabled = false;
+    say(f.querySelector(".said"), r, {});
+  });
+}
+
 const review = document.querySelector(".review");
 if (review) {
   const all = [...review.querySelectorAll("tbody")], said = review.querySelector(".said"), main = review.querySelector("button.main");

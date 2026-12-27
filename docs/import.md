@@ -48,6 +48,24 @@ days = 3
 
 PDF statements need `pdftotext` (poppler).
 
+None of it has to be written by hand for a CSV statement: put it in on Rava's import page (the first one makes the
+folder and the option) and choose *Match columns*. The page guesses the encoding, the delimiter, the line of names, what
+each column is, how days and numbers are written and which way each word points (`Debit`, `Credit`), and shows the
+entries that makes; saving adds an `[[importer]]` table to `import.toml`, whose other lines stay as they are. Three
+settings are for statements beangulp's importer can't read:
+
+```toml
+skip_undated = true             # rows with nothing like a day in them (totals, notes) are passed over
+[importer.columns]
+out = { column = "Paid out" }   # instead of `amount`: two columns without signs
+in = { column = "Paid in" }
+# or beside an `amount` without a sign; a row with neither word is passed over
+direction = { column = "Type", out = ["Debit"], in = ["Credit"] }
+```
+
+`oracle/map_diff.py` makes fictional statements in random layouts from entries, and wants the same entries back.
+Workbooks (`.xlsx`) aren't read: save them as CSV first.
+
 ## Steps
 
 | Step | What | Done when |

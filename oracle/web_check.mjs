@@ -130,6 +130,14 @@ async function writes(at) {
       "put in a statement": () => ["/edit/statement?name=jan.csv", "Date,Text,Amount\n2026-01-20,Tea,-2.50\n"],
       "import": () => ["/edit/import", { entries: ['2026-01-20 * "Tea"\n  Assets:Bank  -2.50 EUR\n  Expenses:Food\n'], file: "" }],
       "file the statement": () => ["/edit/move", { file: join(at, "statements/jan.csv"), name: "jan.csv", account: "Assets:Bank", folder: "papers", date: "2026-01-31" }],
+      "unlink a document": () => ["/edit/unlink", { file: join(at, "papers/Expenses/Food/2026-02-10 bill.txt") }],
+      "put in a statement of another kind": () => ["/edit/statement?name=other 1.txt", "Card 1\r\nWhen;Merchant;Paid out;Paid in\r\n05/02/2026;Tea;1.234,50;\r\n25/02/2026;Pay;;2,00\r\nTotal;;;\r\n"],
+      "settle its columns": async (s) => {
+        const query = new URLSearchParams({ map: join(at, "statements/other 1.txt"), account: "Assets:Bank" }).toString();
+        const page = await s.get(`/import/?${query}`);
+        assert.ok(page.includes("2 entries, 1 rows passed over") && page.includes("-1234.50 EUR"), page.slice(page.indexOf("<main")));
+        return ["/edit/importer", { query, was: /data-was="(\w+)"/.exec(page)[1] }];
+      },
       "shared settings": () => ["/edit/settings", { changes: [{ do: "title", group: "Expenses:Food", value: "吃" }, { do: "file", group: "transactions", value: "years/{year}.beancount" }] }],
       "a setting that doesn't fit": () => ["/edit/settings", { changes: [{ do: "file", group: "price", value: "../x" }] }],
       "spend into a new file": () => ["/edit/add", { kind: "expense", date: "2027-01-11", sum: "4", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market" }],

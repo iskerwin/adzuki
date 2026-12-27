@@ -19,6 +19,7 @@ mod import;
 mod journal;
 mod links;
 mod lists;
+mod map;
 pub mod mcp;
 mod money;
 mod overview;
@@ -685,6 +686,7 @@ impl Rava {
                 "/edit/delete" => desk.delete_entry(&v),
                 "/edit/add" => desk.add(&v),
                 "/edit/import" => desk.import(&v),
+                "/edit/importer" => desk.importer(&v),
                 "/edit/source" => desk.save_source(&v),
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),

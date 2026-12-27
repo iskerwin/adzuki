@@ -157,7 +157,8 @@ Each has its own Done-when; together they are M5's.
     moved; completion, a fix, formatting, saving; a file changed meanwhile, in the entry's page and in the editor.
 - **Import** (`src/import.rs`, `adzuki_import::run`, shared with `adzuki import`): the statements in the folders of
   `import-dirs`, each with the importer that takes it; new ones are added or dropped there, and an imported one is
-  moved to the documents. Reviewing one, several or all of them shows each entry with its amount, the account a rule
+  moved to the documents. One no importer takes has its columns settled on a page of its own (`src/map.rs`,
+  docs/import.md). Reviewing one, several or all of them shows each entry with its amount, the account a rule
   gave it or a field for one (the same account goes to the others of the same description), and its source to edit.
   Duplicates are left unchosen, with a link to the entry the ledger has. What is chosen goes into the file picked, as
   `--write` puts it there, or each entry where a new one goes. Importers are adzuki's TOML file (docs/import.md): the

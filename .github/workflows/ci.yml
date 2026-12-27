@@ -115,6 +115,8 @@ jobs:
           uv run subs_diff.py ../target/release/adzuki 200
           uv run search_diff.py ../target/release/adzuki 200
           uv run insight_diff.py ../target/release/adzuki 100
+          # a statement nobody described yet is read as it was made
+          uv run map_diff.py ../target/release/adzuki 400
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
           uv run history_diff.py ../target/release/adzuki 200
           # the entry found for each fictional receipt, a PDF or a picture of one, is its own
