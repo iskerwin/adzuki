@@ -144,6 +144,8 @@ if (adding) {
   const called = (a) => offers.names[a] ?? a.split(":").at(-1);
   // a group keeps its cell on this device, however often others are used
   const placed = () => {
+    // put in order by hand, for every device
+    if (offers.sorted[kind()]) return groups();
     const key = `rava-cells${base}:${offers.ledger}:${kind()}`;
     let had = [];
     try { had = JSON.parse(localStorage.getItem(key)) ?? []; } catch { /* set again below */ }
@@ -167,8 +169,8 @@ if (adding) {
   let was = null;
   const cells = () => {
     if (!simple() || kind() === "transfer") return;
-    const all = placed(), mine = holding(f.category.value), room = small.matches ? 7 : 11;
-    let some = all.length > room + 1 ? all.slice(0, room) : all;
+    const all = placed(), mine = holding(f.category.value), room = small.matches ? 7 : 11, seen = all.filter((g) => !g.hidden || g === mine);
+    let some = seen.length > room + 1 ? seen.slice(0, room) : seen;
     if (mine && !some.includes(mine)) some = [...some.slice(0, -1), mine];
     const to = $(".middle > .cells");
     fit(to, ...some.map((g) => {
@@ -210,6 +212,138 @@ if (adding) {
   };
   search.addEventListener("input", () => find(search.value));
 
+  // ── how the categories look, and which entries are offered: kept beside the ledger ──
+
+  const tinted = (o) => { const i = icon(o.icon); if (o.color) i.classList.add(`t-${o.color}`); return i; };
+  const settle = async (at, ...changes) => {
+    const told = at.querySelector(".said"), r = await send("/edit/settings", { changes });
+    told.classList.toggle("bad", r.status !== 200);
+    told.replaceChildren(r.status === 200 ? "" : r.error);
+    if (r.status !== 200) return false;
+    Object.assign(offers, r.offers);
+    shown = "";
+    show();
+    return true;
+  };
+  const arrange = $("#arrange"), rowsOf = arrange.querySelector(".sorted");
+  let due = null; // an order that isn't written yet
+  const sorted = () => {
+    clearTimeout(due);
+    due = null;
+    return settle(arrange, { do: "order", group: offers.roots[kind()], order: [...rowsOf.children].map((r) => r.dataset.id) });
+  };
+  const later = () => { clearTimeout(due); due = setTimeout(sorted, 600); };
+  const arranging = () => {
+    rowsOf.replaceChildren(...placed().map((g) => {
+      const grip = button("grip", null, icon("grip-vertical"));
+      const b = button("line", async () => { if (due) await sorted(); styling(g.id); }, tinted(g), html("span", "", g.name), ...(g.hidden ? [icon("eye-off")] : []));
+      const r = html("div", "one", b, grip);
+      r.dataset.id = g.id;
+      b.title = g.id;
+      grip.setAttribute("aria-label", `${rowsOf.dataset.move} ${g.name}`);
+      grip.addEventListener("keydown", (e) => {
+        const to = e.key === "ArrowUp" ? r.previousElementSibling : e.key === "ArrowDown" ? r.nextElementSibling : null;
+        if (!to) return;
+        e.preventDefault();
+        if (e.key === "ArrowUp") to.before(r); else to.after(r);
+        grip.focus();
+        later();
+      });
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button) return;
+        e.preventDefault();
+        clearTimeout(due);
+        grip.setPointerCapture(e.pointerId);
+        r.classList.add("held");
+        let moved = false;
+        const move = (m) => {
+          const box = arrange.getBoundingClientRect();
+          if (m.clientY > box.bottom - 48) arrange.scrollTop += 8; else if (m.clientY < box.top + 48) arrange.scrollTop -= 8;
+          const up = r.previousElementSibling, down = r.nextElementSibling, mid = (x) => { const c = x.getBoundingClientRect(); return c.top + c.height / 2; };
+          if (up && m.clientY < mid(up)) up.before(r); else if (down && m.clientY > mid(down)) down.after(r); else return;
+          moved = true;
+          // moved in the page, it lets go of the pointer
+          grip.setPointerCapture(e.pointerId);
+        };
+        const end = () => {
+          r.classList.remove("held");
+          grip.removeEventListener("pointermove", move);
+          for (const n of ["pointerup", "pointercancel"]) grip.removeEventListener(n, end);
+          if (moved || due) later();
+        };
+        grip.addEventListener("pointermove", move);
+        for (const n of ["pointerup", "pointercancel"]) grip.addEventListener(n, end);
+      });
+      return r;
+    }));
+    arrange.querySelector(".use").hidden = !offers.sorted[kind()];
+    arrange.querySelector(".plain").hidden = ![...offers.expense, ...offers.income].some((g) => g.symbol || g.title);
+  };
+  arrange.addEventListener("close", () => { if (due) sorted(); });
+  $(".arrange").addEventListener("click", () => { arranging(); open("arrange"); });
+  arrange.querySelector(".use").addEventListener("click", async () => { if (await settle(arrange, { do: "order", group: offers.roots[kind()], order: [] })) arranging(); });
+  const plain = arrange.querySelector(".plain");
+  plain.addEventListener("click", async () => { if (confirm(plain.dataset.sure) && await settle(arrange, { do: "plain" })) arranging(); });
+
+  const styler = $("#look-of");
+  let styled = null; // the category it is of, and what was chosen
+  const styling = (id) => {
+    const g = groups().find((x) => x.id === id), at = (s) => styler.querySelector(s);
+    styled = { id, symbol: g.symbol ?? "", color: g.color ?? "" };
+    at(".title").value = g.title ?? "";
+    at(".title").placeholder = g.usual;
+    at(".in-grid").checked = !g.hidden;
+    at(".said").replaceChildren();
+    const drawn = () => {
+      const own = offers.symbols.find(([s]) => s === styled.symbol)?.[1];
+      at(".round").replaceChildren(tinted({ icon: own ?? g.plain, color: styled.color }));
+      at(".colors").replaceChildren(...["", ...offers.colors].map((c) => {
+        const b = button(c ? `t-${c}` : "", () => { styled.color = c; drawn(); }, c ? "" : at(".colors").dataset.auto);
+        b.setAttribute("aria-label", c || at(".colors").dataset.auto);
+        pressed(b, c === styled.color);
+        return b;
+      }));
+      at(".symbols").replaceChildren(...[["", g.plain], ...offers.symbols].map(([s, i]) => {
+        const b = button("", () => { styled.symbol = s; drawn(); }, icon(i));
+        b.title = s || at(".colors").dataset.auto;
+        b.setAttribute("aria-label", b.title);
+        pressed(b, s === styled.symbol);
+        return b;
+      }));
+    };
+    drawn();
+    open("look-of");
+  };
+  styler.querySelector(".keep").addEventListener("click", async () => {
+    const group = styled.id, on = styler.querySelector(".in-grid").checked;
+    const g = groups().find((x) => x.id === group), changes = [];
+    const title = styler.querySelector(".title").value.trim();
+    // only what was changed: a picture unknown here stays
+    if (title !== (g.title ?? "")) changes.push({ do: "title", group, value: title });
+    if (styled.symbol !== (g.symbol ?? "")) changes.push({ do: "icon", group, value: styled.symbol });
+    if (styled.color !== (g.color ?? "")) changes.push({ do: "color", group, value: styled.color });
+    if (on === g.hidden) changes.push({ do: "show", group, on });
+    if (changes.length && !await settle(styler, ...changes)) return;
+    arranging();
+    open("arrange");
+  });
+
+  const usuals = $("#usual");
+  const listing = () => {
+    const at = usuals.querySelector(".sorted"), w = at.dataset;
+    const all = offers.often.filter((o) => o.kind === kind() && o.id);
+    at.replaceChildren(...(all.length ? all.map((o) => {
+      const pin = button("", async () => { if (await settle(usuals, { do: "pin", value: o.id, on: !o.pinned })) listing(); }, icon("pin"));
+      const hide = button("", async () => { if (await settle(usuals, { do: "hide", value: o.id })) listing(); }, icon("eye-off"));
+      for (const [b, n] of [[pin, w.pin], [hide, w.hide]]) { b.title = n; b.setAttribute("aria-label", `${n} ${o.label}`); }
+      pressed(pin, o.pinned);
+      return html("div", "one", html("span", "line", html("span", "", o.label, html("small", "", [o.payee === o.label ? o.narration : "", called(o.of)].filter(Boolean).join(" · ")))), pin, hide);
+    }) : [html("p", "", d.none)]));
+    usuals.querySelector(".unhide").hidden = !offers.unseen;
+  };
+  $("#ways .usual").addEventListener("click", () => { listing(); open("usual"); });
+  usuals.querySelector(".unhide").addEventListener("click", async () => { if (await settle(usuals, { do: "unhide" })) listing(); });
+
   // ── accounts ──
 
   const own = new Map(offers.own.map(([a, name, more]) => [a, { name, ...more }]));
@@ -238,7 +372,7 @@ if (adding) {
     const has = (t) => t.toLowerCase().includes(q.trim().toLowerCase());
     const all = [...own].filter(([a, o]) => has(`${a} ${o.name}`));
     accounts.querySelector(".picks").replaceChildren(...all.map(([a, o]) => {
-      const b = button("line", () => { choose(into, a); accounts.close(); }, icon(o.icon), html("span", "", o.name, ...(twice(o.name) ? [html("small", "", a.split(":").slice(1, -1).join(" "))] : [])), html("span", "n", held(a)));
+      const b = button("line", () => { choose(into, a); accounts.close(); }, tinted(o), html("span", "", o.name, ...(twice(o.name) ? [html("small", "", a.split(":").slice(1, -1).join(" "))] : [])), html("span", "n", held(a)));
       b.title = a;
       pressed(b, a === f[into].value);
       return b;
@@ -248,9 +382,10 @@ if (adding) {
     f[n].value = a;
     picked.add(n);
     // what is moved is in the currency of the account it leaves, and what is spent too unless it was said
-    if (n === "from" && offers.in[a] && (kind() === "transfer" || !picked.has("currency"))) {
-      if (![...f.currency.options].some((o) => o.value === offers.in[a])) f.currency.add(new Option(offers.in[a]));
-      f.currency.value = offers.in[a];
+    const c = (kind() !== "transfer" && offers.currency) || offers.in[a];
+    if (n === "from" && c && (kind() === "transfer" || !picked.has("currency"))) {
+      if (![...f.currency.options].some((o) => o.value === c)) f.currency.add(new Option(c));
+      f.currency.value = c;
     }
   };
   filter.addEventListener("input", () => list(filter.value));
@@ -539,6 +674,7 @@ if (adding) {
       // a category of the other kind isn't one of this
       if (!holding(f.category.value)) { f.category.value = ""; picked.delete("category"); }
       picked.delete("currency");
+      if (simple() && f.from.value) { const by = picked.has("from"); choose("from", f.from.value); if (!by) picked.delete("from"); }
       look.hidden = true;
       writing(false);
     } else if (n) picked.add(n);
@@ -675,14 +811,14 @@ if (adding) {
       keep();
       location.reload();
     });
-    float.querySelector(".put").addEventListener("click", () => put(false));
+    float.querySelector(".keep").addEventListener("click", () => put(false));
   }
 
   // ── to begin with ──
 
-  if (offers.own[0]) { choose("from", offers.own[0][0]); picked.delete("from"); }
   const usual = $(`[name=kind][value="${localStorage.getItem("kind")}"]`);
   if (usual && ["expense", "income", "transfer"].includes(usual.value)) usual.checked = true;
+  if (offers.own[0]) { choose("from", offers.funding ?? offers.own[0][0]); picked.delete("from"); }
   // from an entry that is there: the same again, or its refund
   const asked_for = new URLSearchParams(location.search), like = asked_for.get("like") ?? asked_for.get("refund");
   let draft = null;

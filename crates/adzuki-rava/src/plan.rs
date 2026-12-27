@@ -16,9 +16,10 @@ use crate::book::Book;
 use crate::edit::short;
 use crate::forms::editor_href;
 use crate::page::{Amount, Ask, Rows, Shell, html};
+use crate::subs::{self, BudgetRow, Form, Row};
 use crate::words::Words;
 
-fn plans(book: &Book) -> Plans {
+pub fn plans(book: &Book) -> Plans {
     let [.., expenses] = book.ledger.options.root_names();
     Plans::new(book.ledger.directives.iter().map(|d| &**d), expenses)
 }
@@ -66,6 +67,8 @@ struct Offer {
     /// What to write in its place when it didn't happen.
     skip: String,
     taken: bool,
+    /// It as a subscription to add, the entries that would be its charges, and what it is ignored as.
+    sub: Option<(Form, String, String)>,
 }
 
 struct RuleRow {
@@ -92,6 +95,16 @@ struct Page<'a> {
     /// Whether something is due: that comes before everything else.
     due_first: bool,
     rules: Vec<RuleRow>,
+    subs: Vec<Row>,
+    new: Form,
+    /// How many recurring ones were found and are ignored.
+    ignored: usize,
+    /// The whole ledger was read.
+    complete: bool,
+    budgets: Vec<BudgetRow>,
+    spans: Vec<(&'static str, &'static str)>,
+    /// The first of this month: from when a budget counts.
+    month: String,
     files: Vec<(&'a str, String)>,
     plain: bool,
     today: Date,
@@ -126,7 +139,7 @@ fn wrong(kind: &Wrong, lang: Lang) -> String {
     }
 }
 
-fn every(e: Every, lang: Lang) -> String {
+pub fn every(e: Every, lang: Lang) -> String {
     if lang == Lang::Zh {
         let unit = match e.step {
             Step::Day => "天",
@@ -196,6 +209,7 @@ fn due_offer(rows: &Rows, w: &Words, o: &Occurrence) -> Offer {
         text,
         skip: skip(o),
         taken: true,
+        sub: None,
     }
 }
 
@@ -240,6 +254,13 @@ pub fn render<'a>(
         offers: Vec::new(),
         due_first: false,
         rules: Vec::new(),
+        subs: Vec::new(),
+        new: Form::new(book, today, w),
+        ignored: 0,
+        complete: book.ledger.unread.is_empty(),
+        budgets: Vec::new(),
+        spans: subs::spans(w),
+        month: Date { day: 1, ..today }.to_string(),
         files: (book.ledger.files.iter())
             .map(|f| (&*f.path, short(book, &f.path)))
             .collect(),
@@ -299,6 +320,9 @@ pub fn render<'a>(
         }
     }
 
+    page.subs = subs::rows(&rows, &plans, &found, ask);
+    page.budgets = subs::budget_rows(&rows, ask);
+
     for g in adzuki_plan::goals(&plans, &book.ledger, &found, today) {
         let c = &g.goal.currency;
         let short = !g.reached() && (g.goal.by <= today || !g.on_track());
@@ -328,15 +352,31 @@ pub fn render<'a>(
         .filter(|o| o.state == State::Due)
         .map(|o| due_offer(&rows, w, o))
         .collect();
+    let set = book.shared();
+    let ignored = set.get("subs_ignored").as_array();
+    let ignored: Vec<&str> = (ignored.into_iter().flatten())
+        .filter_map(|x| x.as_str())
+        .collect();
     let guessed: Vec<Offer> = adzuki_plan::suggest(&plans, entries, &found, today)
         .into_iter()
-        .map(|s| {
+        .filter_map(|s| {
+            let sub = subs::from_found(book, &s, w).map(|(f, entries)| {
+                let id = subs::ignored_id(&f.payee, &f.account);
+                (f, entries.to_string(), id)
+            });
+            if sub
+                .as_ref()
+                .is_some_and(|(_, _, id)| ignored.contains(&id.as_str()))
+            {
+                page.ignored += 1;
+                return None;
+            }
             let all: Vec<_> = (s.legs.iter())
                 .map(|(a, n, c)| (a.as_str(), *n, c.as_str()))
                 .collect();
             let (amount, accounts) = legs(&rows, &all, s.varies);
             let text = s.directive();
-            Offer {
+            Some(Offer {
                 date: s.first,
                 name: s.name.clone(),
                 payee: s.payee.clone().unwrap_or_default(),
@@ -347,7 +387,8 @@ pub fn render<'a>(
                 text,
                 skip: String::new(),
                 taken: false,
-            }
+                sub,
+            })
         })
         .collect();
     page.due_first = !due.is_empty();
@@ -359,9 +400,13 @@ pub fn render<'a>(
 
     let [assets, liabilities, ..] = book.ledger.options.root_names();
     let mut before = "";
-    for r in plans.rules.iter().filter(|r| r.goes_on(today)) {
+    for r in plans
+        .rules
+        .iter()
+        .filter(|r| r.sub.is_none() && r.goes_on(today))
+    {
         // one that takes over later is not in force yet
-        if r.sub.is_none() && std::mem::replace(&mut before, &r.name) == r.name {
+        if std::mem::replace(&mut before, &r.name) == r.name {
             continue;
         }
         let next = (found.iter()).find(|o| std::ptr::eq(o.rule, r) && o.open() && o.date > today);

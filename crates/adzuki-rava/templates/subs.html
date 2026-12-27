@@ -1,0 +1,83 @@
+<section class="card whole subs" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+<h2>{{ w.subscriptions }}</h2>
+{%- for s in subs %}
+<details class="sub" data-name="{{ s.f.name }}" data-seen="{{ s.seen }}" data-next="{{ s.next }}">
+<summary><span class="who">{{ s.f.name }}{% if !s.on %} <small>{{ s.state }}</small>{% endif %}</span><span class="due-on">{{ s.next }}</span><span class="cost">{% let a = &s.amount %}{% include "amount.html" %} <small>{{ s.every }}</small></span></summary>
+{%- if s.times > 0 %}
+<table class="charges">
+{%- for c in s.charges %}
+<tr data-id="{{ c.id }}" data-was="{{ c.was }}"><td class="date">{{ c.date }}</td><td class="num">{% let a = &c.amount %}{% include "amount.html" %}</td><td>{% if !c.note.is_empty() %}<small>{{ c.note }}</small> {% endif %}{% if let Some(on) = c.to %}<button type="button" class="topup" data-on="{{ on }}">{% if *on %}{{ w.make_topup }}{% else %}{{ w.make_own }}{% endif %}</button>{% endif %}</td></tr>
+{%- endfor %}
+</table>
+{%- endif %}
+<p class="sums">{% if s.on %}<span>{{ w.a_year }} {% let a = &s.a_year %}{% include "amount.html" %}</span>{% endif %}{% if s.times > 0 %}<span>{{ w.charges }} {{ s.times }}{% for a in s.paid %} · {% include "amount.html" %}{% endfor %}</span>{% endif %}{% if !s.next.is_empty() %}<button type="button" class="skip-next">{{ w.skip_next }}</button>{% endif %}<a href="{{ s.href }}">{{ w.source }}</a></p>
+<div class="said" role="status"></div>
+<details class="act"><summary>{% if s.on %}{{ w.change_sub }}{% else %}{{ w.resume_sub }}{% endif %}</summary>
+<form class="entry-form" data-do="change" autocomplete="off">
+{% let f = &s.f %}{% let adding = false %}{% include "sub-form.html" %}
+</form>
+</details>
+{%- if s.on %}
+<details class="act"><summary>{{ w.pause_or_cancel }}</summary>
+<form class="entry-form" data-do="pause" autocomplete="off">
+<div class="fields"><label>{{ w.effective }}<input type="date" name="date" value="{{ today }}" required></label></div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" value="pause">{{ w.pause_sub }}</button><button value="cancel">{{ w.cancel_sub }}</button></div>
+</form>
+</details>
+{%- endif %}
+<details class="act"><summary>{{ w.delete_sub }}</summary>
+<form class="entry-form" data-do="delete">
+<label class="check"><input type="checkbox" name="unlink">{{ w.also_unlink }}</label>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.delete_sub }}</button></div>
+</form>
+</details>
+</details>
+{%- endfor %}
+<details class="adding"><summary>{{ w.add_sub }}</summary>
+<form class="entry-form" data-do="new" autocomplete="off">
+<p class="linked" hidden>{{ w.will_link }} <span></span></p>
+{% let f = &new %}{% let adding = true %}{% include "sub-form.html" %}
+</form>
+</details>
+{%- if ignored > 0 %}
+<p><button type="button" class="unignore">{{ w.unignore }} {{ ignored }}</button></p>
+{%- endif %}
+</section>
+<section class="card whole subs limits" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+<h2>{{ w.budgets_word }}</h2>
+{%- for b in budgets %}
+<details class="sub" data-seen="{{ b.seen }}" data-account="{{ b.account }}" data-currency="{{ b.currency }}">
+<summary><span class="who" title="{{ b.account }}">{{ b.title }}</span><span class="cost">{% let a = &b.amount %}{% include "amount.html" %} <small>{{ b.span }}</small></span></summary>
+<form class="entry-form" autocomplete="off">
+<div class="fields">
+<label>{{ w.amount }} {{ b.currency }}<input name="amount" value="{{ b.number }}" inputmode="decimal" required></label>
+<label>{{ w.every }}<select name="every">{% for (v, n) in spans %}<option value="{{ v }}"{% if *v == b.every %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label>{{ w.effective }}<input type="date" name="date" value="{{ b.from }}" required></label>
+</div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button><button value="stop">{{ w.stop_budget }}</button><a href="{{ b.href }}">{{ w.account }}</a></div>
+</form>
+<h3>{{ w.earlier }}</h3>
+<table class="charges">
+{%- for p in b.past %}
+<tr><td class="date">{{ p.date }}</td><td>{{ p.amount }}</td><td><a href="{{ p.href }}">{{ w.source }}</a></td></tr>
+{%- endfor %}
+</table>
+</details>
+{%- endfor %}
+<details class="adding"><summary>{{ w.add_budget }}</summary>
+<form class="entry-form" data-do="new" autocomplete="off">
+<div class="fields">
+<label class="wide">{{ w.category }}<input name="account" list="accounts" autocapitalize="none" spellcheck="false" required></label>
+<label>{{ w.amount }}<input name="amount" inputmode="decimal" required></label>
+<label>{{ w.currency }}<input name="currency" value="{{ new.currency }}" autocapitalize="characters" spellcheck="false" required></label>
+<label>{{ w.every }}<select name="every">{% for (v, n) in spans %}<option value="{{ v }}"{% if *v == "monthly" %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label>{{ w.effective }}<input type="date" name="date" value="{{ month }}" required></label>
+</div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form>
+</details>
+</section>

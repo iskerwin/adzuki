@@ -104,7 +104,22 @@ Budgets stay Fava's `custom "budget"` (docs/reports.md).
 - Its charges are the transactions with its link, or with `subscription: NAME`. The days are counted on from the last
   one, so at most one is due. One not marked is taken for it when it is from 5 days early to the next day, on the same
   account, within a fifth of the amount.
-- What `due --write` writes carries the link, which is how the phone knows it. adzuki doesn't write the plan's lines.
+- What `due --write` writes carries the link, which is how the phone knows it.
+
+Rava's Planning page writes these lines and the budgets, by the phone's rules. Check: `oracle/subs_diff.py`.
+
+- A change is a new line from its day on with only what differs; a second one on the same day takes the first one's
+  place, its comments and other metadata kept. No line goes before the subscription's last one. A line of a day that has
+  one goes right after it, as lines of one day are read by where they are.
+- What a later line takes back is said: `renew: "auto"`, `variable: FALSE`, `""` for a text.
+- A new one gets a link no other has, and the transactions it was found by get it too. Those are the ones that go on at
+  the interval back from the last: what was bought there before isn't of it.
+- An expense recorded on the page gets the link of the one subscription it can be: the same account and currency, its
+  payee, the amount within three tenths, or six when it varies. Others are joined on the entry's page.
+- `topup: TRUE` on a charge: paid on top of the one before, no period of its own.
+- A payee ignored as a subscription is in `ledger-x.json`'s `subs_ignored`, as `PAYEE|ACCOUNT` (docs/shared.md).
+- A budget is a line from its day on, in place of the one of that day; stopped, it is `0`. A day before a line already in
+  force is refused: the change would never count.
 
 ## What is due
 
@@ -134,6 +149,7 @@ distance, at least three times, still going on and not covered by a plan, and pr
 
 ## Progress
 
+- 2026-12-27: subscriptions and budgets written on the Planning page.
 - 2026-12-24: `adzuki plan list|due|forecast|goals|suggest` (`crates/adzuki-plan`). `oracle/plan_diff.py`: on 1000 random
   fictional ledgers, in CI, Beancount loads each without an error and its other entries the same with the plans as
   without; the days, their states, the forecasts (balances from Beancount, budgets from Fava) and the goals equal an

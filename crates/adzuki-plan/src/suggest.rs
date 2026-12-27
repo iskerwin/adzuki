@@ -9,7 +9,6 @@ use adzuki_edit::intent::quoted;
 
 use crate::occur::{DAY, Occurrence, State, looks_like};
 use crate::rules::{Every, Plans, Step};
-use crate::subs::is_charge;
 
 /// How many of the last ones are looked at.
 const LAST: usize = 6;
@@ -26,6 +25,8 @@ pub struct Suggestion {
     pub legs: Vec<(String, Decimal, String)>,
     pub seen: usize,
     pub last: Date,
+    /// Where they are among the entries, the first of them first.
+    pub at: Vec<usize>,
 }
 
 impl Suggestion {
@@ -60,7 +61,7 @@ impl Suggestion {
 }
 
 /// The interval whose length every gap is near, and how far off one may be.
-fn interval(gaps: &[i64]) -> Option<(Every, i64)> {
+fn interval(gaps: &[i64]) -> Option<(Every, i64, i64)> {
     let e = |n, step| Every { n, step };
     [
         (e(1, Step::Week), 7, 1),
@@ -73,7 +74,6 @@ fn interval(gaps: &[i64]) -> Option<(Every, i64)> {
     ]
     .into_iter()
     .find(|(_, days, off)| gaps.iter().all(|g| (g - days).abs() <= *off))
-    .map(|(e, _, off)| (e, off))
 }
 
 /// The occurrence after `last`: on the day of the month most of `days` were on, the later of two as common.
@@ -106,6 +106,11 @@ pub fn suggest(
             State::Recorded(i) | State::Matched(i) => Some(i),
             _ => None,
         })
+        .collect();
+    // a link a deleted subscription left doesn't count
+    let owned: HashSet<usize> = (plans.rules.iter())
+        .filter_map(|r| r.sub.as_ref())
+        .flat_map(|s| s.charges.iter().copied())
         .collect();
     type Key<'a> = (Option<&'a str>, &'a str, Vec<(&'a str, &'a str, bool)>);
     let mut groups: HashMap<Key, (bool, Vec<Seen>)> = HashMap::new();
@@ -146,7 +151,7 @@ pub fn suggest(
         shape.sort_unstable();
         let key = (payee, if payee.is_some() { "" } else { name }, shape);
         let g = groups.entry(key).or_default();
-        g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some() || is_charge(d, None);
+        g.0 |= planned.contains(&i) || d.meta.get(DAY).is_some() || owned.contains(&i);
         g.1.push(Seen {
             at: i,
             date: d.date,
@@ -168,7 +173,7 @@ pub fn suggest(
         let gaps: Vec<i64> = (days.windows(2))
             .map(|w| w[1].ordinal() - w[0].ordinal())
             .collect();
-        let Some((every, off)) = interval(&gaps) else {
+        let Some((every, length, off)) = interval(&gaps) else {
             continue;
         };
         let last = &tail[tail.len() - 1];
@@ -193,6 +198,19 @@ pub fn suggest(
         if !same && most + most > least + least + least {
             continue;
         }
+        // how far back they go on like that: what was bought there before isn't of it
+        let mut from = seen.len() - tail.len();
+        while from > 0 {
+            let (s, gap) = (
+                &seen[from - 1],
+                seen[from].date.ordinal() - seen[from - 1].date.ordinal(),
+            );
+            let (lo, hi) = (least.min(size(s)), most.max(size(s)));
+            if (gap - length).abs() > off || hi + hi > lo + lo + lo {
+                break;
+            }
+            from -= 1;
+        }
         out.push(Suggestion {
             // what it is matched by when the amount varies and nobody is named
             name: last.name.to_owned(),
@@ -205,6 +223,7 @@ pub fn suggest(
                 .collect(),
             seen: seen.len(),
             last: last.date,
+            at: seen[from..].iter().map(|s| s.at).collect(),
         });
     }
     out.sort_by(|a, b| {

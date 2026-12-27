@@ -82,6 +82,8 @@
 <button type="button" data-open="float">{{ w.get_float }}</button>
 {%- endif %}
 <a href="{{ shell.base }}/import/">{{ w.import }}</a>
+<button type="button" class="arrange" data-for="expense income">{{ w.arrange }}</button>
+<button type="button" class="usual" data-for="expense income">{{ w.usual_ones }}</button>
 <button type="button" class="source" data-for="expense income transfer">{{ w.as_written }}</button>
 <button type="button" class="over">{{ w.start_over }}</button>
 </div>
@@ -96,6 +98,29 @@
 <dialog class="sheet tall" id="accounts-sheet" aria-label="{{ w.choose_account }}">
 <input type="search" class="find" placeholder="{{ w.account }}" aria-label="{{ w.account }}">
 <div class="picks"></div>
+</dialog>
+
+<dialog class="sheet tall" id="arrange" aria-label="{{ w.arrange }}">
+<div class="lead"><h2>{{ w.arrange }}</h2><button type="button" class="close">{{ w.ready }}</button></div>
+<div class="said" role="status"></div>
+<div class="sorted" data-move="{{ w.to_sort }}"></div>
+<div class="picks"><button type="button" class="use">{{ w.by_use }}</button><button type="button" class="plain" data-sure="{{ w.sure_plain }}">{{ w.plain_looks }}</button></div>
+</dialog>
+
+<dialog class="sheet tall" id="look-of" aria-label="{{ w.arrange }}">
+<div class="lead"><span class="round"></span><input class="title" maxlength="40" aria-label="{{ w.name }}"></div>
+<label class="check"><input type="checkbox" class="in-grid">{{ w.in_grid }}</label>
+<div class="colors" role="group" aria-label="{{ w.color_word }}" data-auto="{{ w.automatic }}"></div>
+<div class="symbols"></div>
+<div class="said" role="status"></div>
+<div class="tools"><button type="button" class="main keep">{{ w.save }}</button></div>
+</dialog>
+
+<dialog class="sheet tall" id="usual" aria-label="{{ w.usual_ones }}">
+<div class="lead"><h2>{{ w.usual_ones }}</h2><button type="button" class="close">{{ w.ready }}</button></div>
+<div class="said" role="status"></div>
+<div class="sorted" data-pin="{{ w.pin_it }}" data-hide="{{ w.hide_it }}"></div>
+<div class="picks"><button type="button" class="unhide">{{ w.unhide }}</button></div>
 </dialog>
 
 <dialog class="sheet" id="days" aria-label="{{ w.date }}">
@@ -153,7 +178,7 @@
 <label class="wide">{{ w.narration }}<input data-float="narration" placeholder="{{ w.float_received }}"></label>
 </div>
 <div class="said" role="status"></div>
-<div class="tools"><button type="button" class="main put">{{ w.save }}</button></div>
+<div class="tools"><button type="button" class="main keep">{{ w.save }}</button></div>
 </dialog>
 {%- endif %}
 

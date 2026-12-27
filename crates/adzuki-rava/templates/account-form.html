@@ -1,0 +1,16 @@
+<div class="fields" data-assets="{{ f.roots[0] }}" data-debts="{{ f.roots[1] }}">
+{%- if f.id.is_empty() %}
+<label class="wide">{{ w.account_name }}<input name="account" value="{{ f.account }}" placeholder="Assets:Bank:Example" autocapitalize="none" spellcheck="false" required></label>
+{%- endif %}
+<label>{{ w.shown_name }}<input name="name" value="{{ f.name }}"></label>
+<label>{{ w.opened_on }}<input type="date" name="date" value="{{ f.date }}" required></label>
+<label>{{ w.only_currencies }}<input name="currencies" value="{{ f.currencies }}" autocapitalize="characters" spellcheck="false"></label>
+{%- if f.kind != "other" %}
+<label data-kind="asset debt">{{ w.month_day }}<input name="statement_day" value="{{ f.statement_day }}" inputmode="numeric"></label>
+<label data-kind="debt"{% if f.kind == "asset" %} hidden{% endif %}>{{ w.due_day }}<input name="due_day" value="{{ f.due_day }}" inputmode="numeric"></label>
+<label data-kind="debt"{% if f.kind == "asset" %} hidden{% endif %}>{{ w.credit_limit }}<input name="limit" value="{{ f.limit }}" inputmode="decimal" spellcheck="false"></label>
+<label data-kind="asset"{% if f.kind == "debt" %} hidden{% endif %}>{{ w.booking_method }}<select name="booking"><option value=""></option>{% for b in f.bookings %}<option{% if *b == f.booking %} selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+<label class="check wide" data-kind="asset"{% if f.kind == "debt" %} hidden{% endif %}><input type="checkbox" name="overdrawn"{% if f.overdrawn %} checked{% endif %}>{{ w.may_overdraw }}</label>
+{%- endif %}
+</div>
+<div class="said" role="status"></div>

@@ -106,6 +106,12 @@ jobs:
           uv run plan_diff.py ../target/release/adzuki 1000
           # what the claims and people pages show equals an independent reading, and only what was asked is written
           uv run dues_diff.py ../target/release/adzuki 300
+          # of ledger-x.json only what was asked is written, and entries go where it says
+          uv run shared_diff.py ../target/release/adzuki 200
+          # cards' bills and balances to check equal an independent reading's, and only what was asked is written
+          uv run accounts_diff.py ../target/release/adzuki 200
+          uv run subs_diff.py ../target/release/adzuki 200
+          uv run search_diff.py ../target/release/adzuki 200
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
           uv run history_diff.py ../target/release/adzuki 200
           # the entry found for each fictional receipt, a PDF or a picture of one, is its own

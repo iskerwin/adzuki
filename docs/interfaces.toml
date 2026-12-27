@@ -2,10 +2,10 @@
 # Checked by scripts/check-interfaces.py; record a change with --bump NAME VERSION.
 
 [interface.engine]
-version = "0.10.0"
+version = "0.11.0"
 files = ["crates/adzuki-core/src/data.rs", "crates/adzuki-engine/src/loader.rs", "crates/adzuki-engine/src/db.rs", "crates/adzuki-engine/src/overlay.rs", "crates/adzuki-engine/src/source.rs", "crates/adzuki-engine/src/write.rs"]
 pattern = '^pub (?!struct EntryId|fn locate|fn (change|delete|move)_entry)'
-hash = "1cad97344e01e23f"
+hash = "686e52e752fb833c"
 
 [interface.identity]
 version = "0.2.0"
@@ -34,9 +34,9 @@ files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "
 hash = "7d07998bbf5a9081"
 
 [interface.report]
-version = "0.15.0"
+version = "0.16.0"
 files = ["crates/adzuki-report/src/lib.rs", "crates/adzuki-report/src/period.rs", "crates/adzuki-report/src/budgets.rs", "crates/adzuki-report/src/cashflow.rs", "crates/adzuki-report/src/charts.rs", "crates/adzuki-report/src/filter.rs", "crates/adzuki-report/src/gains.rs", "crates/adzuki-report/src/holdings.rs", "crates/adzuki-report/src/inventory.rs", "crates/adzuki-report/src/journal.rs", "crates/adzuki-report/src/named.rs", "crates/adzuki-report/src/options.rs", "crates/adzuki-report/src/prices.rs", "crates/adzuki-report/src/register.rs", "crates/adzuki-report/src/returns.rs", "crates/adzuki-report/src/stats.rs", "crates/adzuki-report/src/tree.rs"]
-hash = "a7cd94294d5f10cd"
+hash = "71accf26ef31f910"
 
 [interface.api]
 version = "1.0.0"

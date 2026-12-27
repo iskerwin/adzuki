@@ -205,17 +205,7 @@ pub fn run(mut a: Args) -> ExitCode {
             a.clear_cache,
         )
     };
-    let keys: HashMap<String, String> = ["ALPHAVANTAGE_API_KEY", "COINMARKETCAP_API_KEY"]
-        .into_iter()
-        .filter_map(|k| Some((k.to_owned(), std::env::var(k).ok()?)))
-        .collect();
-    let settings = Settings {
-        swap_inverted: a.swap_inverted,
-        // the tests' mock of every service
-        mock: std::env::var("ADZUKI_PRICE_MOCK").ok(),
-        tz: jiff::tz::TimeZone::system(),
-        keys,
-    };
+    let settings = settings(a.swap_inverted);
     let (prices, errors) = adzuki_price::fetch(&jobs, &mut cache, &settings);
     if let Err(e) = cache.save() {
         eprintln!("adzuki price: the cache wasn't saved: {e}");
@@ -252,3 +242,63 @@ fn today() -> Date {
     let d = jiff::ZonedDateTime::now().date();
     Date::new(d.year().into(), d.month().into(), d.day().into()).expect("today is a date")
 }
+
+fn settings(swap_inverted: bool) -> Settings {
+    let keys = ["ALPHAVANTAGE_API_KEY", "COINMARKETCAP_API_KEY"].into_iter();
+    let keys = keys.filter_map(|k| Some((k.to_owned(), std::env::var(k).ok()?)));
+    Settings {
+        swap_inverted,
+        // the tests' mock of every service
+        mock: std::env::var("ADZUKI_PRICE_MOCK").ok(),
+        tz: jiff::tz::TimeZone::system(),
+        keys: keys.collect::<HashMap<_, _>>(),
+    }
+}
+
+/// The latest prices for Rava's prices page: from the source a commodity declares, else from Yahoo, a currency as the
+/// pair (`EURUSD=X`) and anything else by its own name. Those of ten and more have four decimals, others six.
+pub fn quotes(
+    entries: &[std::sync::Arc<adzuki_core::data::Directive>],
+    pairs: &[(String, String)],
+) -> (Vec<adzuki_rava::Quote>, Vec<String>) {
+    let (declared, _) = adzuki_price::jobs_at(entries, None, true, false);
+    let job = |(base, quote): &(String, String)| {
+        let same = |j: &&Job| j.base == *base && j.quote == *quote;
+        if let Some(j) = declared.iter().find(same) {
+            return Some(j.clone());
+        }
+        let symbol = if CURRENCIES.contains(&&**base) {
+            format!("{base}{quote}=X")
+        } else {
+            base.clone()
+        };
+        let map = adzuki_price::spec::parse(&format!("{quote}:yahoo/{symbol}")).ok()?;
+        let (_, sources) = map.into_iter().next()?;
+        Some(Job {
+            base: base.clone(),
+            quote: quote.clone(),
+            date: None,
+            sources,
+        })
+    };
+    let jobs: Vec<Job> = pairs.iter().filter_map(job).collect();
+    let (prices, errors) = adzuki_price::fetch(&jobs, &mut Cache::none(), &settings(false));
+    let ten = Decimal::new(false, 10, 0);
+    let found = prices.into_iter().filter_map(|p| {
+        let places = if p.number < ten { -6 } else { -4 };
+        let n = p.number.quantize(Decimal::new(false, 0, places)).ok()?;
+        Some(adzuki_rava::Quote {
+            price: n.normalize().to_fixed(),
+            base: p.base,
+            quote: p.quote,
+            date: p.date,
+        })
+    });
+    (found.collect(), errors)
+}
+
+/// Those Yahoo knows as currencies that a ledger is likely to hold.
+const CURRENCIES: [&str; 24] = [
+    "USD", "EUR", "GBP", "JPY", "CNY", "HKD", "MOP", "TWD", "KRW", "SGD", "AUD", "CAD", "NZD",
+    "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "THB", "MYR", "PHP", "INR", "BRL",
+];

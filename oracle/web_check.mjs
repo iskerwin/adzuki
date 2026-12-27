@@ -36,17 +36,18 @@ async function engine(main, version, token) {
 }
 
 const PAGES = ["income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
-  "documents/", "options/", "errors/", "planning/", "claims/", "people/", "editor/", "add/", "query/"];
-const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week"];
+  "documents/", "options/", "errors/", "planning/", "claims/", "people/", "accounts/", "editor/", "add/", "query/"];
+const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week", "?search=food%7C%E6%9C%AC%E6%9C%88%20%3E2&month=latest"];
 const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",
   "SELECT account, sum(number) WHERE year = 2025 GROUP BY 1 ORDER BY 2 DESC"];
 
 // what has to differ: the token, the link to what the browser keeps where history was, and no link to sync, as there
-// is no git; and texts of documents aren't read in a browser
+// is no git, nor a button to ask for prices; and texts of documents aren't read in a browser
 const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/data-version="[^"]*"/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
   .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
   .replace(/\n<a href="\/sync\/[^"]*"[^>]*>Sync<\/a>/, "")
+  .replace(/<button type="button" class="get">[^<]*<\/button>/, "")
   .replace(/<a href="\/history\/[^"]*">[^<]*<\/a>/, "");
 
 const LEDGER = `option "operating_currency" "EUR"
@@ -127,6 +128,13 @@ async function writes(at) {
       "put in a statement": () => ["/edit/statement?name=jan.csv", "Date,Text,Amount\n2026-01-20,Tea,-2.50\n"],
       "import": () => ["/edit/import", { entries: ['2026-01-20 * "Tea"\n  Assets:Bank  -2.50 EUR\n  Expenses:Food\n'], file: "" }],
       "file the statement": () => ["/edit/move", { file: join(at, "statements/jan.csv"), name: "jan.csv", account: "Assets:Bank", folder: "papers", date: "2026-01-31" }],
+      "shared settings": () => ["/edit/settings", { changes: [{ do: "title", group: "Expenses:Food", value: "吃" }, { do: "file", group: "transactions", value: "years/{year}.beancount" }] }],
+      "a setting that doesn't fit": () => ["/edit/settings", { changes: [{ do: "file", group: "price", value: "../x" }] }],
+      "spend into a new file": () => ["/edit/add", { kind: "expense", date: "2027-01-11", sum: "4", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market" }],
+      "open an account": () => ["/edit/account", { do: "open", account: "Liabilities:Card", date: "2026-01-01", name: "Blue", currencies: "EUR", statement_day: "5", due_day: "20" }],
+      "a subscription": () => ["/edit/subscription", { do: "new", name: "Tunes", every: "monthly", amount: "5", currency: "EUR", date: "2026-01-02", account: "Expenses:Food", funding: "Assets:Cash" }],
+      "a budget": () => ["/edit/budget", { do: "new", account: "Expenses:Food", every: "monthly", amount: "50", currency: "EUR", date: "2026-01-01" }],
+      "undo": async (s) => ["/edit/undo", { version: (await s.get("/version")).trim() }],
     };
     let written = 0;
     for (const [name, step] of Object.entries(steps)) {
@@ -137,7 +145,7 @@ async function writes(at) {
         answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
       }
       assert.deepEqual(answers[0], answers[1], name);
-      const want = { "add with an error": 422, "spend without an amount": 400 }[name] ?? 200;
+      const want = { "add with an error": 422, "spend without an amount": 400, "a setting that doesn't fit": 400 }[name] ?? 200;
       assert.equal(answers[0][0], want, `${name}: ${answers[0][1]}`);
       const disk = new Map(under(at).map((p) => [p, readFileSync(p).toString("latin1")]));
       const ours = new Map([...e.files.all.keys()].sort().map((p) => [p, Buffer.from(e.files.bytes(p)).toString("latin1")]));

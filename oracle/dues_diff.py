@@ -167,8 +167,9 @@ def reading(entries, today):
 
 
 class Rava:
-    def __init__(self, adzuki: str, ledger: Path):
-        self.p = subprocess.Popen([adzuki, "serve", "--port", "0", str(ledger)], stdout=subprocess.PIPE, text=True)
+    def __init__(self, adzuki: str, ledger: Path, today: datetime.date | None = None):
+        day = ["--today", str(today)] if today else []
+        self.p = subprocess.Popen([adzuki, "serve", "--port", "0", *day, str(ledger)], stdout=subprocess.PIPE, text=True)
         self.base = self.p.stdout.readline().split()[-1].rstrip("/")
 
     def get(self, path: str) -> str:

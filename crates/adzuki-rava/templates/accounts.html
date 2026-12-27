@@ -1,0 +1,59 @@
+{% extends "shell.html" %}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+{% block content %}
+<link rel="stylesheet" href="/static/card.css">
+<div hidden>{{ icons|safe }}</div>
+<div class="grid slim accounts" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+{%- if !waits.is_empty() %}
+<form class="card whole checking" autocomplete="off">
+<div class="tools"><h2>{{ w.to_reconcile }}</h2></div>
+{%- for x in waits %}
+<fieldset data-account="{{ x.check.account }}" data-currency="{{ x.check.currency }}" data-now="{{ x.exact }}">
+<div class="lead"><a href="{{ x.href }}">{{ x.title }}</a><span>{% let a = &x.now %}{% include "amount.html" %}</span></div>
+<div class="answer"><label class="check"><input type="checkbox" name="same">{{ w.same_as_bank }}</label><input name="bank" aria-label="{{ w.bank_has }}" placeholder="{{ w.bank_has }}{% if x.debt %} · {{ w.owe_minus }}{% endif %}" inputmode="text" spellcheck="false"></div>
+<small>{{ x.check.date() }} balance {% let a = &x.then %}{% include "amount.html" %}</small>
+</fieldset>
+{%- endfor %}
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" disabled>{{ w.write_checks }}</button></div>
+</form>
+{%- endif %}
+{%- if !cards.is_empty() %}
+<section class="card whole cards">
+<h2>{{ w.cards_word }}</h2>
+{%- for b in cards %}
+<a class="one" href="{{ b.href }}" data-card="{{ b.account }}"><span>{{ b.title }} <small{% if !b.class.is_empty() %} class="{{ b.class }}"{% endif %}>{{ b.standing }}{% if !b.settled %} {{ b.due }}{% endif %}</small></span><span class="num">{% if b.settled %}<small>{{ w.unbilled }}</small> {% let a = &b.unbilled %}{% include "amount.html" %}{% else %}{% let a = &b.left %}{% include "amount.html" %}{% endif %}</span></a>
+{%- endfor %}
+</section>
+{%- endif %}
+<section class="card whole all">
+<div class="tools"><input type="search" class="find-account" placeholder="{{ w.find_account }}" aria-label="{{ w.find_account }}" autocomplete="off" spellcheck="false">{% if closed > 0 %}<button type="button" class="closed" aria-pressed="false">{{ w.closed_word }} {{ closed }}</button>{% endif %}</div>
+{%- if !unopened.is_empty() %}
+<div class="group"><h3>{{ w.unopened }}</h3>
+{%- for (a, day) in unopened %}
+<div class="one" data-name="{{ a }}"><span>{{ a }}</span><button type="button" data-open="{{ a }}" data-day="{{ day }}">{{ w.open_account }}</button></div>
+{%- endfor %}
+</div>
+{%- endif %}
+{%- for g in groups %}
+<div class="group" data-group="{{ g.id }}"><h3>{% if g.styled %}<button type="button" class="round{% if !g.color.is_empty() %} t-{{ g.color }}{% endif %}" data-symbol="{{ g.symbol }}" data-color="{{ g.color }}" aria-label="{{ w.group_look }} {{ g.id }}">{% call icon(g.icon) %}{% endcall %}</button>{% endif %}{{ g.name }}</h3>
+{%- for x in g.accounts %}
+<a class="one" href="{{ x.href }}" data-name="{{ x.account }} {{ x.title }}"{% if x.closed %} data-closed hidden{% endif %}><span>{% if x.title.is_empty() %}{{ x.account }}{% else %}{{ x.title }} <small>{{ x.account }}</small>{% endif %}</span><span class="num">{% for a in x.holds %}{% include "amount.html" %} {% endfor %}</span></a>
+{%- endfor %}
+</div>
+{%- endfor %}
+</section>
+<details class="card whole opening"><summary>{{ w.open_account }}</summary>
+<form class="entry-form terms" autocomplete="off" data-do="open">
+{% let f = &form %}{% include "account-form.html" %}
+<div class="tools"><button class="main">{{ w.open_account }}</button></div>
+</form>
+</details>
+<dialog class="sheet" id="group-look" aria-label="{{ w.group_look }}">
+<div class="colors" role="group" aria-label="{{ w.color_word }}"><button type="button" data-color="">{{ w.automatic }}</button>{% for c in colors %}<button type="button" class="t-{{ c }}" data-color="{{ c }}" aria-label="{{ c }}"></button>{% endfor %}</div>
+<div class="symbols"><button type="button" data-symbol="" class="own">{{ w.automatic }}</button>{% for (s, i) in symbols %}<button type="button" data-symbol="{{ s }}" title="{{ s }}" aria-label="{{ s }}">{% call icon(i) %}{% endcall %}</button>{% endfor %}</div>
+<div class="said" role="status"></div>
+<div class="tools"><button type="button" class="main keep">{{ w.save }}</button></div>
+</dialog>
+</div>
+{% endblock %}

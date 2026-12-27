@@ -2,6 +2,7 @@
 //! petty cash, and what people lent, borrowed or paid for each other. The accounts are the ones the ledger names with
 //! `custom "adzuki-report" KEY ACCOUNT`.
 
+pub mod accounts;
 pub mod claims;
 pub mod people;
 

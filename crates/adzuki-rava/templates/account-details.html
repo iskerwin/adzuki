@@ -1,0 +1,15 @@
+{%- if let Some(f) = o.form %}
+<details class="card whole opening"><summary>{% if f.id.is_empty() %}{{ w.open_account }}{% else %}{{ w.account_details }}{% if let Some((day, _, _)) = o.closed %} · {{ w.closed_word }} {{ day }}{% endif %}{% endif %}</summary>
+<form class="entry-form terms" autocomplete="off" data-do="{% if f.id.is_empty() %}open{% else %}change{% endif %}" data-id="{{ f.id }}" data-was="{{ f.was }}" data-account="{{ f.account }}">
+{% include "account-form.html" %}
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form>
+{%- if !f.id.is_empty() %}
+{%- if let Some((_, id, was)) = o.closed %}
+<div class="shut" data-id="{{ id }}" data-was="{{ was }}"><button type="button" class="reopen">{{ w.reopen }}</button><div class="said" role="status"></div></div>
+{%- else %}
+<form class="shut" data-account="{{ f.account }}"><label>{{ w.closed_on }}<input type="date" name="date" value="{{ o.today }}" required></label><button>{{ w.close_account }}</button><div class="said" role="status"></div></form>
+{%- endif %}
+{%- endif %}
+</details>
+{%- endif %}

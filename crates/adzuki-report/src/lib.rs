@@ -14,6 +14,7 @@ pub mod period;
 pub mod prices;
 pub mod register;
 pub mod returns;
+pub mod search;
 pub mod stats;
 #[cfg(test)]
 mod testing;

@@ -5,6 +5,7 @@ use adzuki_core::data::{
     Amount as Units, CustomType, Directive, Kind, Maybe, Meta, MetaValue, Posting, PostingCost,
 };
 use adzuki_report::Filtered;
+use adzuki_report::filter::Filters;
 use adzuki_report::inventory::{Balance, Totals};
 use adzuki_report::journal::listed;
 use adzuki_syntax::options::OptValue;
@@ -12,6 +13,7 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::finding::Finding;
 use crate::lists::document_href;
 use crate::money::exact;
 use crate::page::{Amount, Asked, Rows, Shell, entry_path};
@@ -20,6 +22,8 @@ use crate::words::Words;
 
 /// How many entries a page has.
 pub const PAGE: usize = 500;
+/// Where the entries that sum up the time before and after a period say they are from.
+const SUMS: [&str; 3] = ["<summarize>", "<transfer_balances>", "<conversions>"];
 pub const EXPORT: &str = "/journal/journal.beancount";
 
 /// Text that may lead somewhere.
@@ -132,6 +136,7 @@ impl List {
 struct Page<'a> {
     w: &'a Words,
     shell: Shell<'a>,
+    find: Option<Finding>,
     list: Option<List>,
 }
 
@@ -141,9 +146,16 @@ pub fn render(
     shell: Shell,
     status: u16,
     seen: Option<(&Filtered, &Asked)>,
+    of: Option<&Filters>,
 ) -> Response {
+    let find = seen.map(|(_, asked)| Finding::read(book, w, asked.ask, of));
     let list = seen.and_then(|(f, asked)| {
-        let all: Vec<&Directive> = listed(f).collect();
+        // what a search or a day finds is what was entered, not what sums up the time before
+        let found = !asked.ask.search.is_empty() || !asked.ask.month.is_empty();
+        let all: Vec<&Directive> = listed(f)
+            .filter(|d| !found || !SUMS.contains(&&*d.meta.file))
+            .filter(|d| !found || f.range.is_none_or(|r| d.date >= r.begin))
+            .collect();
         let (mut list, range) = List::page(asked, "/journal/", all.len(), false);
         let rows = Rows::plain(book, w, asked.ask);
         for i in range {
@@ -159,7 +171,12 @@ pub fn render(
         }
         (list.total > 0).then_some(list)
     });
-    let page = Page { w, shell, list };
+    let page = Page {
+        w,
+        shell,
+        find,
+        list,
+    };
     sheet::give(status, &page, &page.shell, || {
         let heads = [w.date, w.description, w.amount, w.balance];
         Sheet {

@@ -9,9 +9,43 @@ use crate::rules::{Every, Leg, Problem, Rule, Step, Wrong, amount, string};
 /// The metadata of a transaction that is a charge without the link.
 pub const META: &str = "subscription";
 
+/// The metadata of one paid on top of the charge before it.
+pub const TOPUP: &str = "topup";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Active,
+    Paused,
+    Cancelled,
+}
+
+impl Status {
+    fn of(word: &str) -> Self {
+        match word {
+            "paused" | "pause" => Self::Paused,
+            "cancelled" | "canceled" | "cancel" => Self::Cancelled,
+            _ => Self::Active,
+        }
+    }
+}
+
 /// What tells a subscription's rule from a `recurring` one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sub {
+    pub status: Status,
+    /// The plan in force: what is paid, on which account and from which.
+    pub number: Decimal,
+    pub currency: String,
+    pub account: String,
+    pub funding: String,
+    /// The next charge its last plan sets.
+    pub next: Option<Date>,
+    pub trial: Option<Date>,
+    /// Its lines, by their place among the entries, and which of them skip a day.
+    pub lines: Vec<(usize, bool)>,
+    /// The charges paid on top of the one before, and those given back.
+    pub topups: Vec<usize>,
+    pub refunds: Vec<usize>,
     /// What its charges carry.
     pub link: String,
     /// Paused or cancelled: nothing is due or coming.
@@ -23,7 +57,7 @@ pub struct Sub {
 }
 
 /// `monthly`, `half-yearly` or `N days|weeks|months|years`.
-fn period(word: &str) -> Option<Every> {
+pub fn period(word: &str) -> Option<Every> {
     let word = word.trim().to_ascii_lowercase();
     let e = |n, step| Some(Every { n, step });
     match &*word {
@@ -48,8 +82,29 @@ fn period(word: &str) -> Option<Every> {
     e(n, step)
 }
 
+/// An interval as a subscription's line has it.
+pub fn word(e: Every) -> String {
+    match (e.n, e.step) {
+        (1, Step::Week) => "weekly".to_owned(),
+        (1, Step::Month) => "monthly".to_owned(),
+        (1, Step::Quarter) | (3, Step::Month) => "quarterly".to_owned(),
+        (2, Step::Quarter) | (6, Step::Month) => "half-yearly".to_owned(),
+        (1, Step::Year) => "yearly".to_owned(),
+        (n, Step::Quarter) => format!("{} months", n * 3),
+        (n, step) => {
+            let unit = match step {
+                Step::Day => "day",
+                Step::Week => "week",
+                Step::Month | Step::Quarter => "month",
+                Step::Year => "year",
+            };
+            format!("{n} {unit}{}", if n > 1 { "s" } else { "" })
+        }
+    }
+}
+
 /// Its link when no line gives one: `sub-` and the name's letters and digits, or a short hash of another script's.
-fn link(name: &str) -> String {
+pub fn link(name: &str) -> String {
     let lower = name.to_lowercase();
     let words = lower.split(|c: char| !c.is_ascii_alphanumeric());
     let mut slug = words
@@ -101,6 +156,8 @@ struct Read<'a> {
     /// When the plan in force began, or began again.
     since: Date,
     on: bool,
+    status: Status,
+    lines: Vec<(usize, bool)>,
     /// The next charge a line sets.
     next: Option<Date>,
     trial: Option<Date>,
@@ -121,6 +178,8 @@ impl<'a> Read<'a> {
             plan: None,
             since: d.date,
             on: true,
+            status: Status::Active,
+            lines: Vec::new(),
             next: None,
             trial: None,
             skips: Vec::new(),
@@ -134,7 +193,7 @@ impl<'a> Read<'a> {
         }
     }
 
-    fn line(&mut self, d: &'a Directive, values: &[MetaValue]) {
+    fn line(&mut self, at: usize, d: &'a Directive, values: &[MetaValue]) {
         let mut word = None;
         let (mut every, mut paid) = (None, None);
         for v in values {
@@ -147,18 +206,11 @@ impl<'a> Read<'a> {
                 _ => {}
             }
         }
-        let on = |word: &str| {
-            !matches!(
-                word,
-                "paused" | "pause" | "cancelled" | "canceled" | "cancel"
-            )
-        };
         let mut skip = false;
         if let (Some(e), Some((n, c))) = (every, paid) {
-            let now = d
-                .meta
-                .get("status")
-                .is_none_or(|s| on(&told(s).to_lowercase()));
+            let said = d.meta.get("status").map(|s| told(s).to_lowercase());
+            self.status = said.map_or(Status::Active, |s| Status::of(&s));
+            let now = self.status == Status::Active;
             // a later line changes the plan; only one that starts it again begins a new run
             if self.plan.is_none() || (!self.on && now) {
                 self.since = d.date;
@@ -173,7 +225,8 @@ impl<'a> Read<'a> {
             self.skips.push(d.date);
             skip = true;
         } else if let Some(w) = word {
-            let now = on(&w);
+            self.status = Status::of(&w);
+            let now = self.status == Status::Active;
             if now && !self.on {
                 self.since = d.date;
             }
@@ -183,6 +236,7 @@ impl<'a> Read<'a> {
             }
         }
         self.at = d;
+        self.lines.push((at, skip));
         for (k, v) in &d.meta.entries {
             match k.as_str() {
                 _ if skip => {}
@@ -201,25 +255,75 @@ impl<'a> Read<'a> {
     }
 }
 
-/// What a transaction paid for the subscription: to its account, or else the first expense; and from where.
+/// The posting that pays for the subscription: to its account, or else the first expense.
+fn paying<'a>(postings: &'a [Posting], account: &str, expenses: &str) -> Option<&'a Posting> {
+    let there = |p: &&Posting| (p.units.as_ref()).is_some_and(|u| u.number.as_option().is_some());
+    let expense = |p: &&Posting| {
+        let under = p.account.strip_prefix(expenses);
+        under.is_some_and(|r| r.starts_with(':'))
+    };
+    let to = postings.iter().filter(there).find(|p| p.account == account);
+    to.or_else(|| postings.iter().filter(there).find(expense))
+}
+
+/// What a transaction paid for the subscription, and from where.
 fn charge<'a>(
     postings: &'a [Posting],
     account: &str,
     expenses: &str,
 ) -> Option<(Decimal, &'a str)> {
     let number = |p: &Posting| p.units.as_ref()?.number.as_option().copied();
-    let to = |p: &&Posting| p.account == account && number(p).is_some();
-    let expense = |p: &&Posting| {
-        p.account
-            .strip_prefix(expenses)
-            .is_some_and(|r| r.starts_with(':'))
-            && number(p).is_some()
-    };
-    let p = (postings.iter().find(to)).or_else(|| postings.iter().find(expense))?;
+    let p = paying(postings, account, expenses)?;
     let from = postings
         .iter()
         .find(|q| number(q).is_some_and(|n| n.is_sign_negative()));
     Some((number(p)?, from.map_or("", |q| &q.account)))
+}
+
+/// What a charge paid for its subscription, in the currency it was paid in; less than nothing when it was given back.
+pub fn paid<'a>(d: &'a Directive, s: &Sub, expenses: &str) -> Option<(Decimal, &'a str)> {
+    let Kind::Transaction { postings, .. } = &d.kind else {
+        return None;
+    };
+    let p = paying(postings, &s.account, expenses)?;
+    let u = p.units.as_ref()?;
+    Some((*u.number.as_option()?, u.currency.as_option()?))
+}
+
+/// The subscription a new transaction pays for: the one of its account and payee whose amount is near; none when
+/// several are as near.
+pub fn matching<'a>(
+    rules: &'a [Rule],
+    payee: &str,
+    account: &str,
+    n: Decimal,
+    currency: &str,
+) -> Option<&'a Rule> {
+    let whole = |n| Decimal::new(false, n, 0);
+    let mut near: Vec<(Decimal, &Rule)> = Vec::new();
+    for r in rules {
+        let Some(s) = &r.sub else { continue };
+        let named = r.payee.as_deref().filter(|p| !p.is_empty());
+        let fits = r.name == payee || named.is_some_and(|p| payee.contains(p));
+        if s.status == Status::Cancelled
+            || account.is_empty()
+            || s.account != account
+            || s.currency != currency
+            || !fits
+        {
+            continue;
+        }
+        let off = (n - s.number).abs();
+        // three tenths of it, or six when it varies
+        let far = s.number.abs() * whole(if r.varies { 6 } else { 3 });
+        if off <= Decimal::new(false, 1, -2) || off * whole(10) <= far {
+            near.push((off, r));
+        }
+    }
+    let least = near.iter().map(|(off, _)| *off).min()?;
+    let mut best = near.into_iter().filter(|(off, _)| *off == least);
+    let one = best.next()?.1;
+    best.next().is_none().then_some(one)
 }
 
 /// Whether the ledger says the transaction is a charge: of `name`, or of any without one.
@@ -239,7 +343,7 @@ pub(crate) fn is_charge(d: &Directive, sub: Option<(&str, &str)>) -> bool {
 /// The subscriptions of `entries`, each as a rule whose first day is where its days are counted from.
 pub(crate) fn read(entries: &[&Directive], expenses: &str) -> (Vec<Rule>, Vec<Problem>) {
     let mut all: Vec<Read> = Vec::new();
-    for d in entries {
+    for (at, d) in entries.iter().enumerate() {
         let Kind::Custom { kind, values } = &d.kind else {
             continue;
         };
@@ -263,7 +367,7 @@ pub(crate) fn read(entries: &[&Directive], expenses: &str) -> (Vec<Rule>, Vec<Pr
             all.push(Read::new(own, d));
             all.len() - 1
         });
-        all[i].line(d, &values[1..]);
+        all[i].line(at, d, &values[1..]);
     }
     let mut rules = Vec::new();
     let mut problems = Vec::new();
@@ -280,7 +384,7 @@ pub(crate) fn read(entries: &[&Directive], expenses: &str) -> (Vec<Rule>, Vec<Pr
             wrong(Wrong::SubscriptionForm);
             continue;
         };
-        let mut charges = Vec::new();
+        let (mut charges, mut topups, mut refunds) = (Vec::new(), Vec::new(), Vec::new());
         let mut last: Option<(Date, &str)> = None;
         for (i, d) in entries.iter().enumerate() {
             if !is_charge(d, Some((r.name, &link))) {
@@ -290,14 +394,13 @@ pub(crate) fn read(entries: &[&Directive], expenses: &str) -> (Vec<Rule>, Vec<Pr
             let Kind::Transaction { postings, .. } = &d.kind else {
                 continue;
             };
-            let more =
-                matches!(d.meta.get("topup"), Some(v) if told(v).eq_ignore_ascii_case("true"));
+            let more = matches!(d.meta.get(TOPUP), Some(v) if told(v).eq_ignore_ascii_case("true"));
             // a refund, or something paid on top, isn't a period's
-            if let Some((n, from)) = charge(postings, &r.account, expenses)
-                && !n.is_sign_negative()
-                && !(more && last.is_some())
-            {
-                last = Some((d.date, from));
+            match charge(postings, &r.account, expenses) {
+                Some((n, _)) if n.is_sign_negative() => refunds.push(i),
+                Some(_) if more && last.is_some() => topups.push(i),
+                Some((_, from)) => last = Some((d.date, from)),
+                None => {}
             }
         }
         let from = last.map_or("", |(_, f)| f);
@@ -343,6 +446,16 @@ pub(crate) fn read(entries: &[&Directive], expenses: &str) -> (Vec<Rule>, Vec<Pr
                 off: !r.on || !whole,
                 manual: r.manual,
                 charges,
+                topups,
+                refunds,
+                status: r.status,
+                number,
+                currency: currency.clone(),
+                account: r.account,
+                funding: r.funding,
+                next: r.next,
+                trial: r.trial,
+                lines: r.lines,
             }),
         });
     }

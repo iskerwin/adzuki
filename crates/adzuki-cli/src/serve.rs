@@ -68,6 +68,7 @@ pub fn run(args: &Args) -> ExitCode {
     }
     println!("http://127.0.0.1:{}/", server.port());
     let mut rava = Rava::new(&ledgers, lang, move || today.unwrap_or_else(local_today));
+    rava = rava.with_quotes(Box::new(crate::price::quotes));
     if let Some(t) = token {
         rava = rava.with_api_token(t);
     }

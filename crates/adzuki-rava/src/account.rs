@@ -13,6 +13,7 @@ use adzuki_report::tree::{TreeNode, is_under};
 use askama::Template;
 
 use crate::Response;
+use crate::accounts::Own;
 use crate::book::Book;
 use crate::journal::{List, entry};
 use crate::page::{
@@ -76,6 +77,7 @@ struct Page<'a> {
     views: Vec<Link>,
     list: Option<List>,
     wide: Option<Wide>,
+    own: Option<Own>,
 }
 
 impl Page<'_> {
@@ -116,9 +118,11 @@ pub fn render<'b>(
         views: Vec::new(),
         list: None,
         wide: None,
+        own: None,
     };
     if let Some((f, asked)) = seen {
         fill(&mut page, book, name, f, asked, before);
+        page.own = Own::read(book, name, w, asked.ask);
         if page.views.is_empty() && !book.known.contains(name) {
             status = 404;
             page.shell.problem = Some(format!("{} {name}", w.no_account));

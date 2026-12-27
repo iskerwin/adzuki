@@ -15,7 +15,8 @@ what is written here is what the phone reads.
 
 ## Accounts
 
-The ledger names the accounts, as it does for reports; the pages are there once it does:
+The ledger names the accounts, as it does for reports; the pages are there once it does. With a `ledger-x.json`, Ledger X's
+own accounts are known without it ([shared.md](shared.md)):
 
 ```beancount
 2026-01-01 custom "adzuki-report" "claims" Assets:Receivable:Reimbursement
@@ -69,6 +70,7 @@ version writes the same. `crates/adzuki-rava/tests/quick.rs` holds each kind to 
   held down, `+` is `×`, `−` is `÷` and the delete key clears.
 - **The usual ones**: what was entered often, with its amount when that is always the same; categories and accounts by use.
   A payee, or a narration, fills in its last category and account, but nothing that was chosen by hand.
+- **Its looks**, the entries pinned and what it begins with are settings shared with Ledger X ([shared.md](shared.md)).
 - **Another currency**: an account that holds one alone asks for what was charged, or the rate.
 - **Spent**: on a claim (`#reimbursed`, `category:`, `voucher:`, or petty cash's link); split with others (`person:`, the
   odd cents stay with the one who paid); from several accounts; with a discount, to an income account; with a bank's fee.

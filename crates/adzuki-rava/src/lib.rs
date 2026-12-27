@@ -2,12 +2,14 @@
 //! socket, so tests read the pages without one; [`serve`] puts it on a loopback port.
 
 mod account;
+mod accounts;
 mod again;
 pub mod api;
 mod book;
 mod dues;
 mod edit;
 mod editor;
+mod finding;
 mod forms;
 mod grid;
 mod history;
@@ -24,7 +26,9 @@ mod plan;
 mod queries;
 mod quick;
 mod server;
+mod shared;
 pub mod sheet;
+mod subs;
 mod sync;
 pub mod url;
 mod words;
@@ -45,6 +49,21 @@ use crate::editor::Editor;
 pub use crate::server::{Server, bind};
 use crate::sheet::Sheet;
 
+/// A price found: a plain number, and the day it is of.
+pub struct Quote {
+    pub base: String,
+    pub quote: String,
+    pub price: String,
+    pub date: Date,
+}
+
+/// The latest prices of commodities in currencies: those found, and what went wrong with others.
+pub type Quotes = Box<
+    dyn Fn(&[Arc<adzuki_core::data::Directive>], &[(String, String)]) -> (Vec<Quote>, Vec<String>)
+        + Send
+        + Sync,
+>;
+
 pub struct Rava {
     ledgers: Vec<Ledger>,
     /// The language of every page; without one, each request's `Accept-Language` decides.
@@ -57,6 +76,8 @@ pub struct Rava {
     api_token: Option<String>,
     /// Where the documents' texts are kept.
     cache: Option<Cache>,
+    /// Who is asked for prices; in a browser nobody can be.
+    quotes: Option<Quotes>,
     /// In a browser, how many files are changed and only there.
     kept: Option<usize>,
     /// In a browser, whether they are to be committed to a repository on GitHub.
@@ -267,11 +288,30 @@ impl Rava {
             lang,
             today: Box::new(today),
             token: token(),
+            quotes: None,
             kept: None,
             github: false,
             api_token: None,
             cache: Cache::user(),
         }
+    }
+
+    /// Asks `quotes` for prices when the prices page is told to.
+    pub fn with_quotes(mut self, quotes: Quotes) -> Self {
+        self.quotes = Some(quotes);
+        self
+    }
+
+    /// Prices for what the prices page lists. Nothing is written: they go in the page's fields.
+    fn quotes(&self, book: &Book) -> edit::Done {
+        let ask = self.quotes.as_ref().ok_or(edit::No::NotThere)?;
+        let pairs = accounts::pairs(book).into_iter().map(|p| (p.base, p.quote));
+        let (found, errors) = ask(&book.ledger.directives, &pairs.collect::<Vec<_>>());
+        let found = found.into_iter();
+        let found = found.map(|q| {
+            json!({"base": q.base, "quote": q.quote, "price": q.price, "date": q.date.to_string()})
+        });
+        Ok(json!({"prices": found.collect::<Vec<_>>(), "errors": errors}))
     }
 
     /// Keeps the documents' texts in `dir` instead of the user's cache folder.
@@ -409,6 +449,7 @@ impl Rava {
             ledger,
             lang,
             today: (self.today)(),
+            asks: false,
         };
         std::panic::catch_unwind(AssertUnwindSafe(|| api::call(&desk, op, v)))
             .unwrap_or_else(|_| failed(500, "a bug in adzuki"))
@@ -429,6 +470,7 @@ impl Rava {
             token: "",
             chosen: None,
             kept: None,
+            quotes: false,
             github: false,
             cache: None,
         };
@@ -468,6 +510,7 @@ impl Rava {
             ledger,
             lang: Lang::En,
             today: (self.today)(),
+            asks: false,
         };
         Some(desk.last_of(payee))
     }
@@ -566,6 +609,7 @@ impl Rava {
                 ledger,
                 lang,
                 today: (self.today)(),
+                asks: true,
             };
             let w = words::of(lang);
             match path {
@@ -594,6 +638,14 @@ impl Rava {
                 "/edit/loan" => desk.loan(&v),
                 "/edit/order" => desk.order(&v),
                 "/edit/undo" => desk.undo(&v),
+                "/edit/settings" => desk.settings(&v),
+                "/edit/account" => desk.account(&v),
+                "/edit/subscription" => desk.subscription(&v),
+                "/edit/budget" => desk.budget(&v),
+                "/edit/check" => desk.check(&v),
+                "/edit/card" => desk.card(&v),
+                "/edit/prices" => desk.prices(&v),
+                "/edit/quotes" => self.quotes(&book),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }
@@ -628,6 +680,7 @@ impl Rava {
             ledger,
             lang,
             today: (self.today)(),
+            asks: false,
         };
         let w = |lang| words::of(lang);
         let lang = self.lang_of(&book, wish);
@@ -678,6 +731,7 @@ impl Rava {
             token: &self.token,
             chosen: wish.chosen,
             kept: self.kept,
+            quotes: self.quotes.is_some(),
             github: self.github,
             cache: self.cache.as_ref(),
         };

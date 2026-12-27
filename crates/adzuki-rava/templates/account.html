@@ -1,7 +1,10 @@
 {% extends "shell.html" %}
 {% block content %}
-<div class="grid">
+<div class="grid"{% if own.is_some() %} data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}"{% endif %}>
 {% include "stats.html" %}
+{%- if let Some(o) = own %}
+{% include "account-bill.html" %}
+{%- endif %}
 {%- if tracks.len() > 0 %}
 <div class="card chart{% if below.is_some() %} beside{% endif %}" id="chart" data-balance="{{ w.balance }}" data-change="{{ w.changes }}">
 {% include "every.html" %}
@@ -23,6 +26,9 @@
 <div class="card section below">
 {% include "section.html" %}
 </div>
+{%- endif %}
+{%- if let Some(o) = own %}
+{% include "account-details.html" %}
 {%- endif %}
 <div class="card whole" id="entries">
 <div class="tabs">{% for v in views %}<a href="{{ v.href }}#entries"{% if v.current %} aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}</div>

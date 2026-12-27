@@ -119,6 +119,99 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("loan", "users", "借款"),
 ];
 
+/// The pictures to choose from, by the names the shared settings have for them (Apple's symbols), and ours of each.
+pub const SYMBOLS: &[(&str, &str)] = &[
+    ("fork.knife", "utensils"),
+    ("cup.and.saucer", "coffee"),
+    ("takeoutbag.and.cup.and.straw", "cup-soda"),
+    ("wineglass", "wine"),
+    ("birthday.cake", "cake"),
+    ("carrot", "carrot"),
+    ("cart", "shopping-cart"),
+    ("basket", "shopping-basket"),
+    ("bag", "shopping-bag"),
+    ("tshirt", "shirt"),
+    ("handbag", "handbag"),
+    ("eyeglasses", "glasses"),
+    ("house", "house"),
+    ("key", "key"),
+    ("bolt", "zap"),
+    ("drop", "droplet"),
+    ("flame", "flame"),
+    ("sofa", "sofa"),
+    ("lightbulb", "lightbulb"),
+    ("hammer", "hammer"),
+    ("wrench.and.screwdriver", "wrench"),
+    ("paintbrush", "paintbrush"),
+    ("washer", "washing-machine"),
+    ("bed.double", "bed-double"),
+    ("car", "car"),
+    ("fuelpump", "fuel"),
+    ("bus", "bus"),
+    ("tram", "tram-front"),
+    ("airplane", "plane"),
+    ("bicycle", "bike"),
+    ("road.lanes", "route"),
+    ("parkingsign", "square-parking"),
+    ("shippingbox", "package"),
+    ("suitcase", "luggage"),
+    ("map", "map"),
+    ("ferry", "ship"),
+    ("iphone", "smartphone"),
+    ("desktopcomputer", "monitor"),
+    ("laptopcomputer", "laptop"),
+    ("headphones", "headphones"),
+    ("gamecontroller", "gamepad-2"),
+    ("tv", "tv"),
+    ("app.badge", "app-window"),
+    ("icloud", "cloud"),
+    ("antenna.radiowaves.left.and.right", "radio-tower"),
+    ("wifi", "wifi"),
+    ("music.note", "music"),
+    ("film", "film"),
+    ("book", "book"),
+    ("graduationcap", "graduation-cap"),
+    ("pencil.and.ruler", "pencil-ruler"),
+    ("figure.run", "footprints"),
+    ("dumbbell", "dumbbell"),
+    ("sportscourt", "volleyball"),
+    ("cross.case", "briefcase-medical"),
+    ("pills", "pill"),
+    ("stethoscope", "stethoscope"),
+    ("heart", "heart"),
+    ("hands.sparkles", "hand-heart"),
+    ("comb", "brush"),
+    ("gift", "gift"),
+    ("envelope", "mail"),
+    ("person.2", "users"),
+    ("figure.2.and.child.holdinghands", "baby"),
+    ("pawprint", "paw-print"),
+    ("leaf", "leaf"),
+    ("creditcard", "credit-card"),
+    ("banknote", "banknote"),
+    ("percent", "percent"),
+    ("chart.line.uptrend.xyaxis", "chart-line"),
+    ("chart.pie", "chart-pie"),
+    ("building.columns", "landmark"),
+    ("briefcase", "briefcase"),
+    ("star", "star"),
+    ("ticket", "ticket"),
+    ("giftcard", "wallet-cards"),
+    ("yensign.circle", "japanese-yen"),
+    ("dollarsign.circle", "dollar-sign"),
+    ("shield", "shield"),
+    ("doc.text", "file-text"),
+    ("scissors", "scissors"),
+    ("sparkles", "sparkles"),
+    ("smoke", "cigarette"),
+    ("ellipsis.circle", "ellipsis"),
+];
+
+pub fn of_symbol(name: &str) -> Option<&'static str> {
+    let of = |n: &str| SYMBOLS.iter().find(|(s, _)| *s == n).map(|s| s.1);
+    of(name).or_else(|| of(name.strip_suffix(".fill")?))
+}
+
 fn known(part: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     KNOWN.iter().find(|(k, ..)| part.eq_ignore_ascii_case(k))
 }
@@ -149,6 +242,16 @@ mod tests {
             assert!(all.contains(&format!("id=\"i-{icon}\"")), "{icon}");
             assert!(!KNOWN[..i].iter().any(|(o, ..)| o == k), "{k}");
         }
+    }
+
+    #[test]
+    fn every_symbol_is_drawn() {
+        let all = include_str!("../static/icons.svg");
+        for (s, icon) in SYMBOLS {
+            assert!(all.contains(&format!("id=\"i-{icon}\"")), "{s}");
+        }
+        assert_eq!(of_symbol("cart.fill"), Some("shopping-cart"));
+        assert_eq!(of_symbol("cart.new"), None);
     }
 
     #[test]

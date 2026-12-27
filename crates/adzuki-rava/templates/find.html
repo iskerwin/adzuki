@@ -1,0 +1,59 @@
+<div class="card whole find" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+<form role="search" action="{{ shell.path }}" method="get">
+{%- for (k, v) in f.hidden %}
+<input type="hidden" name="{{ k }}" value="{{ v }}">
+{%- endfor %}
+<input type="search" name="search" value="{{ f.text }}" placeholder="{{ w.search_journal }}" aria-label="{{ w.search_journal }}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+<a class="button" href="{{ f.turn }}"{% if f.calendar.is_some() %} aria-current="true"{% endif %}>{{ w.calendar }}</a>
+</form>
+<div class="chips">
+{%- for c in f.kept_chips %}
+<a href="{{ c.href }}" class="own"{% if c.on %} aria-current="true"{% endif %}>{{ c.name }}</a>
+{%- endfor %}
+{%- if f.calendar.is_none() %}
+{%- for c in f.chips %}
+<a href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.name }}</a>
+{%- endfor %}
+{%- endif %}
+{%- if f.new %}
+<button type="button" class="keep" data-query="{{ f.text }}" data-ask="{{ w.name }}">{{ w.keep_search }}</button>
+{%- endif %}
+{%- if f.kept.len() > 0 %}
+<button type="button" class="manage" aria-expanded="false" aria-label="{{ w.kept_searches }}" title="{{ w.kept_searches }}">⋯</button>
+{%- endif %}
+</div>
+{%- if f.kept.len() > 0 %}
+<ul class="kept" hidden>
+{%- for k in f.kept %}
+<li data-name="{{ k.name }}" data-query="{{ k.query }}"><input name="name" value="{{ k.name }}" aria-label="{{ w.name }}" autocomplete="off"><input name="query" value="{{ k.query }}" aria-label="{{ w.search_journal }}" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" data-do="search-up" aria-label="{{ w.move_up }}" title="{{ w.move_up }}">↑</button><button type="button" data-do="search-remove" aria-label="{{ w.remove }}" title="{{ w.remove }}">✕</button></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+<div class="said" role="status"></div>
+{%- if let Some(c) = f.calendar %}
+<div class="month">
+<div class="turn"><a href="{{ c.before[0] }}" aria-label="{{ w.year_before }}">«</a><a href="{{ c.before[1] }}" aria-label="{{ w.month_before }}">‹</a><h2>{{ c.title }}</h2><a href="{{ c.after[0] }}" aria-label="{{ w.month_after }}">›</a><a href="{{ c.after[1] }}" aria-label="{{ w.year_after }}">»</a></div>
+<dl>
+{%- for (name, amounts) in c.sums %}
+<div><dt>{{ name }}</dt><dd>{% if amounts.len() == 0 %}0{% endif %}{% for a in amounts %}{% include "amount.html" %}{% endfor %}</dd></div>
+{%- endfor %}
+</dl>
+<table>
+<thead><tr>{% for d in c.weekdays %}<th scope="col">{{ d }}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for week in c.weeks %}
+<tr>
+{%- for d in week %}
+{%- if let Some(d) = d %}
+<td{% if d.today %} class="today"{% endif %}>{% if let Some(h) = d.href %}<a href="{{ h }}" aria-label="{{ d.date }} {{ d.says }}" title="{{ d.says }}"{% if d.chosen %} aria-current="date"{% endif %}>{{ d.number }}<span>{% if d.spent > 0 %}<i class="out l{{ d.spent }}"></i>{% endif %}{% if d.received > 0 %}<i class="in l{{ d.received }}"></i>{% endif %}{% if d.spent == 0 && d.received == 0 %}<i class="l1"></i>{% endif %}</span></a>{% else %}<b>{{ d.number }}</b>{% endif %}</td>
+{%- else %}
+<td></td>
+{%- endif %}
+{%- endfor %}
+</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
+</div>

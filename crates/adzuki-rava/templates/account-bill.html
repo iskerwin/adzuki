@@ -1,0 +1,36 @@
+{%- if let Some(b) = o.bill %}
+<div class="card whole bill" data-account="{{ b.account }}" data-closed="{{ b.closed }}">
+<dl>
+<div><dt>{{ w.left_to_pay }}</dt><dd class="{{ b.class }}">{% let a = &b.left %}{% include "amount.html" %} <small>{{ b.standing }}</small></dd></div>
+<div><dt>{{ w.due_on }}</dt><dd>{{ b.due }}{% if b.guessed %} <small>{{ w.guessed }}</small>{% endif %}</dd></div>
+<div><dt>{{ w.least_to_pay }}</dt><dd>{% let a = &b.least_left %}{% include "amount.html" %}{% if b.least_guessed %} <small>{{ w.guessed }}</small>{% endif %}</dd></div>
+<div><dt>{{ w.billed }} <small>{{ b.closed }}</small></dt><dd>{% let a = &b.billed %}{% include "amount.html" %}</dd></div>
+<div><dt>{{ w.paid_since }}</dt><dd>{% let a = &b.paid %}{% include "amount.html" %}</dd></div>
+<div><dt>{{ w.unbilled }}</dt><dd>{% let a = &b.unbilled %}{% include "amount.html" %}</dd></div>
+{%- if let Some(a) = b.free %}
+<div><dt>{{ w.free_credit }}</dt><dd>{% include "amount.html" %}</dd></div>
+{%- endif %}
+</dl>
+<details><summary>{{ w.pay_card }}</summary>
+<form class="entry-form" data-do="pay" autocomplete="off">
+<div class="fields">
+<label>{{ w.date }}<input type="date" name="date" value="{{ o.today }}" required></label>
+<label>{{ w.amount }} {{ b.currency }}<input name="amount" value="{% if !b.settled %}{{ b.open }}{% endif %}" inputmode="decimal" required></label>
+<label class="wide">{{ w.pay_from }}<input name="from" value="{{ o.from }}" list="accounts" spellcheck="false" required></label>
+</div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form>
+</details>
+<details><summary>{{ w.banks_figures }}</summary>
+<form class="entry-form" data-do="bill" autocomplete="off">
+<div class="fields">
+<label>{{ w.billed }} {{ b.currency }}<input name="amount" value="{{ b.owed }}" inputmode="decimal"></label>
+<label>{{ w.least_to_pay }}<input name="least" value="{{ b.least }}" inputmode="decimal"></label>
+</div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form>
+</details>
+</div>
+{%- endif %}

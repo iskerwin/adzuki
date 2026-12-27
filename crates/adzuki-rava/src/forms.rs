@@ -119,6 +119,8 @@ struct EntryPage<'a> {
     like: Option<String>,
     refund: Option<String>,
     journal: String,
+    /// The subscriptions it can be made a charge of.
+    joins: Vec<String>,
     /// The transactions of its day and file, as they are in it: each one's id, mark, words and whether it is this one.
     day: Vec<(u64, String, String, bool)>,
     /// Each account's balance before the entry and after it.
@@ -192,6 +194,7 @@ pub fn entry(book: &Book, id: EntryId, w: &Words, shell: Shell, ask: &Ask) -> Re
             refund: crate::again::draft(book, id, true, w)
                 .map(|_| ask.link("/add/", &[("refund", &id.0.to_string())])),
             history: ask.link("/history/", &[("entry", &id.0.to_string())]),
+            joins: crate::subs::joinable(book, i),
             day,
             context: context
                 .into_iter()

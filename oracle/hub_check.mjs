@@ -280,7 +280,8 @@ const checks = {
       caches: { open: async () => ({ match: async () => undefined }) }, Adzuki: globalThis.Adzuki,
       AdzukiHub: { ...globalThis.AdzukiHub, fill: (s, p) => fill(s, p, hub.serve) },
     });
-    vm.runInContext(readFileSync(join(web, "sw.js"), "utf8"), context);
+    const sw = readFileSync(join(web, "sw.js"), "utf8");
+    vm.runInContext(`{${sw}}`, context);
     const ask = async (path, init) => {
       let r;
       heard.fetch({ request: new Request(`http://x${path}`, init), respondWith: (p) => { r = p; } });
@@ -327,6 +328,31 @@ const checks = {
     hub.push({ "main.beancount": `${text}2026-03-01 open Assets:Purse\n` });
     await pull(store, get);
     assert((await ask("/statistics/")).text.includes("Purse"));
+    // settings aren't the ledger's: its version stays, and they are kept and committed all the same
+    const SET = "/books/ledger-x.json";
+    const settle = async (value) => {
+      const r = await ask("/edit/settings", { method: "POST", headers: { "X-Rava-Token": token }, body: JSON.stringify({ changes: [{ do: "currency", value }] }) });
+      assert.equal(r.status, 200, r.text);
+    };
+    const { version } = await store.about();
+    await settle("EUR");
+    assert.deepEqual((await store.about()).changed, [SET]);
+    assert.equal((await store.about()).version, version);
+    // the worker was ended and began again
+    vm.runInContext(`{${sw}}`, context);
+    assert((await ask("/options/")).text.includes('data-set="currency" value="EUR"'));
+    // set again while it is on its way
+    hub.before = async (method) => {
+      if (method !== "PATCH") return;
+      hub.before = () => {};
+      await settle("USD");
+    };
+    assert.deepEqual(await send(store, "settings", get), { sent: 1 });
+    assert.equal(JSON.parse(hub.read("ledger-x.json")).default_currency, "EUR");
+    assert.deepEqual((await store.about()).changed, [SET]);
+    assert.deepEqual(await send(store, "settings", get), { sent: 1 });
+    assert.equal(JSON.parse(hub.read("ledger-x.json")).default_currency, "USD");
+    assert((await ask("/options/")).text.includes('data-set="currency" value="USD"'));
   },
 };
 
