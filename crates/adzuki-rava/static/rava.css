@@ -227,6 +227,18 @@ input::placeholder {
   color: var(--muted);
 }
 
+/* iOS draws a date in a control of its own, wider and taller than it is told to be, over what is beside it */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  max-width: 100%;
+}
+
+input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: start;
+}
+
 .more > input {
   flex: 1;
   max-width: 13.75rem;
@@ -1246,7 +1258,7 @@ main a:hover {
 
   .head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 0.5rem;
   }
 
@@ -1294,8 +1306,11 @@ main a:hover {
 
   .head .add {
     flex: none;
+    display: flex;
+    align-items: center;
+    height: 2.25rem;
     margin: 0;
-    padding: 0.4375rem 0.875rem;
+    padding: 0 0.875rem;
   }
 
   .pages {
@@ -1362,13 +1377,20 @@ main a:hover {
     font-size: max(1rem, 16px);
   }
 
-  nav a,
-  .head .add {
+  nav a {
     padding-block: 0.75rem;
   }
 
   .menu {
     width: 2.75rem;
+  }
+
+  .head .add {
+    height: 2.75rem;
+  }
+
+  .fields label.check {
+    height: 2.75rem;
   }
 
   .when a {
