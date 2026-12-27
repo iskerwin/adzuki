@@ -22,6 +22,8 @@ use crate::words::Words;
 
 /// How many entries a page has.
 pub const PAGE: usize = 500;
+/// Where the entries that sum up the time before and after a period say they are from.
+const SUMS: [&str; 3] = ["<summarize>", "<transfer_balances>", "<conversions>"];
 pub const EXPORT: &str = "/journal/journal.beancount";
 
 /// Text that may lead somewhere.
@@ -151,7 +153,7 @@ pub fn render(
         // what a search or a day finds is what was entered, not what sums up the time before
         let found = !asked.ask.search.is_empty() || !asked.ask.month.is_empty();
         let all: Vec<&Directive> = listed(f)
-            .filter(|d| !found || !d.meta.file.starts_with('<'))
+            .filter(|d| !found || !SUMS.contains(&&*d.meta.file))
             .filter(|d| !found || f.range.is_none_or(|r| d.date >= r.begin))
             .collect();
         let (mut list, range) = List::page(asked, "/journal/", all.len(), false);

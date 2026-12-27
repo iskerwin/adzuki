@@ -26,10 +26,14 @@ impl Drop for Dir {
 }
 
 fn site(name: &str) -> (Dir, Rava) {
+    with(name, MAIN)
+}
+
+fn with(name: &str, main: &str) -> (Dir, Rava) {
     let dir = std::env::temp_dir().join(format!("adzuki-search-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("main.bean"), MAIN).unwrap();
+    std::fs::write(dir.join("main.bean"), main).unwrap();
     let at = dir.join("main.bean").to_str().unwrap().to_owned();
     let today = Date::new(2026, 6, 1).unwrap();
     (Dir(dir), Rava::new(&[at], Some(Lang::En), move || today))
@@ -120,4 +124,25 @@ fn the_calendar_opens_where_something_is() {
     assert!(page(&r, "/journal/", "month=2026-13").contains("<h2>2026-05</h2>"));
     let p = page(&r, "/journal/", "month=0001-01");
     assert!(p.contains("<h2>0001-01</h2>"));
+}
+
+#[test]
+fn what_a_plugin_made_is_in_the_list_and_sums_are_not() {
+    let main = "plugin \"beancount.plugins.auto_accounts\"
+2026-05-01 * \"a\"
+  Income:Pay  -1 USD
+  Assets:Bank
+2026-05-02 * \"b\"
+  Expenses:Food  1 USD
+  Assets:Bank
+";
+    let (_d, r) = with("made", main);
+    let count = |time: &str| {
+        let p = page(&r, "/journal/", &format!("month=2026-05&time={time}"));
+        total(&p).to_owned()
+    };
+    // with the accounts opened that day
+    assert_eq!(count("2026-05-01"), "3");
+    assert_eq!(count("2026-05-02"), "2");
+    assert_eq!(count("2026-05"), "5");
 }

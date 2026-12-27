@@ -1,14 +1,14 @@
 # The journal's search
 
 The box over the journal takes words, each of which a transaction has to match. They are the ones Ledger X reads on the
-phone, so that a search kept there finds the same here. Any text can be read, and only transactions are found. The bar's
+phone, and a search kept there finds the same here, but for the Chinese names of accounts: each app looks at its own. Any text can be read, and only transactions are found. The bar's
 *Filter* is another language: Fava's (docs/rava.md). With both, an entry has to match both.
 
 | Word | Finds |
 |---|---|
 | `lunch` | The text in the payee and narration, an account, or a person. Case doesn't count, in any word that is a text |
 | `"two words"` | A phrase; `“…”` and `「…」` too, also after a field: `payee:"Corner Shop"` |
-| `account:` `acct:` `科目:` `账户:` | An account by its name, its `name:`, or the Chinese name its parts or its category have in Rava |
+| `account:` `acct:` `科目:` `账户:` | An account by its name, its `name:`, or a Chinese one: Rava's for each of its parts, and the one its category was given |
 | `payee:` `收付款方:` `商户:` | The payee |
 | `note:` `narration:` `摘要:` `备注:` | The narration |
 | `person:` `对方:` | A posting's `person:` |

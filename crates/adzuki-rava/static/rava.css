@@ -1415,6 +1415,13 @@ main a:hover {
   }
 }
 
+/* a whole date has room, where fields don't grow with their text */
+@media screen and (max-width: 44.99rem) {
+  .when input[value^="2"] {
+    min-width: 7rem;
+  }
+}
+
 /* little height: what stays in sight would leave no room for the page */
 @media (max-height: 30rem) {
   .bar,
@@ -1561,6 +1568,7 @@ main a:hover {
 @media print {
   header,
   .bar,
+  .find,
   form,
   .undo,
   .changed,
@@ -2779,7 +2787,8 @@ body:has(.changed) .undo {
 .find .button { height: auto; }
 .find :is(.button, .chips a):hover { background: var(--hover); text-decoration: none; }
 .find :is(.button, .chips a)[aria-current] { background: var(--pick); border-color: var(--accent); }
-.find .chips { margin-top: 0.625rem; }
+.find .chips { flex-wrap: nowrap; overflow-x: auto; margin-top: 0.625rem; padding: 2px; scrollbar-width: none; }
+.find .chips > * { flex: none; }
 .find .chips .own { font-weight: 500; }
 .find .chips .naming { gap: 0.25rem; height: auto; padding: 0; border: 0; }
 .find .naming input { width: 10rem; }
