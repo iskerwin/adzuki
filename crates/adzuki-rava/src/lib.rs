@@ -9,6 +9,7 @@ mod book;
 mod dues;
 mod edit;
 mod editor;
+mod finding;
 mod forms;
 mod grid;
 mod history;

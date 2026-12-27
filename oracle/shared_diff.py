@@ -65,7 +65,7 @@ def change(rng: random.Random, all: dict) -> dict:
     root = rng.choice(list(GROUPS))
     group = rng.choice(GROUPS[root])
     style = all.get("categories", {})
-    what = rng.choice(["icon", "title", "color", "show", "order", "plain", "pin", "hide", "unhide", "funding", "currency", "file", "rule"])
+    what = rng.choice(["icon", "title", "color", "show", "order", "plain", "pin", "hide", "unhide", "funding", "currency", "file", "rule", "search", "search-up", "search-remove"])
     v: dict = {"do": what}
     if part := {"icon": ("icons", SYMBOLS), "title": ("titles", ["新", "x/y"]), "color": ("colors", COLORS)}.get(what):
         v |= {"group": group, "value": rng.choice([*part[1], ""])}
@@ -91,6 +91,33 @@ def change(rng: random.Random, all: dict) -> dict:
         put(all, "templates_pinned", pins + [one] * (what == "pin" and v["on"]))
         if what == "hide":
             put(all, "templates_hidden", sorted({*all.get("templates_hidden", []), one}, key=lambda s: s.encode()))
+    elif what.startswith("search"):
+        # kept by what they are: a name and a text
+        kept = [dict(x) for x in all.get("searches", [])]
+        new = lambda: {"name": rng.choice(["出差", "food", "a|b"]), "query": rng.choice(["#trip", "科目:餐饮 >50", "本月"])}
+        was = {k: x[k] for x in [rng.choice(kept)] for k in ("name", "query")} if kept and rng.random() < 0.8 else new()
+        at = next((i for i, x in enumerate(kept) if was == {k: x[k] for k in was}), None)
+        if what == "search":
+            to = new()
+            v |= {"group": to["name"], "value": f" {to['query']} "}
+            if rng.random() < 0.5:
+                at = None
+            else:
+                v["was"] = was
+            others = [x for i, x in enumerate(kept) if i != at]
+            twice = any(to == {k: x[k] for k in to} for x in others)
+            if at is not None and to != was:
+                kept[at] |= to
+                kept = [x for i, x in enumerate(kept) if i == at or to != {k: x[k] for k in to}]
+            elif at is None and not twice:
+                kept.append(to)
+        else:
+            v["was"] = was
+            if at is not None and what == "search-remove":
+                kept = [x for x in kept if was != {k: x[k] for k in was}]
+            elif at:
+                kept[at - 1 : at + 1] = kept[at], kept[at - 1]
+        put(all, "searches", kept)
     elif what == "unhide":
         put(all, "templates_hidden", [])
     elif what == "funding":

@@ -23,7 +23,8 @@ adzuki's Rava reads the file and changes it. Without one, everything is as it wa
 | `default_funding`, `default_currency` | The options page: what a new entry begins with. The payee's last account, a draft and what is chosen by hand go before it; money moved is in its account's currency |
 | `files`, `rules` | The options page: which file a new entry goes to |
 | `receivable` | The claims account, when the ledger names none (`custom "adzuki-report" "claims"`). With the file there, Ledger X's other accounts are known too: `Income:ReimbExcess`, `Assets:Receivable:Personal`, `Assets:Receivable:Employer`, `Liabilities:Loan` |
-| `searches` and the others | Not used yet; kept |
+| `searches`, `large_expense` | The journal's search (docs/search.md) |
+| The others | Not used yet; kept |
 
 ## Which file
 

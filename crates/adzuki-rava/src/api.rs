@@ -365,7 +365,12 @@ fn accounts(book: &Book) -> Value {
 fn entries(desk: &Desk, book: &Book, v: &Value) -> Result<String, No> {
     let w = words::of(Lang::En);
     let (period, account) = (text(v, "period"), text(v, "account_filter"));
-    let seen = page::filtered(book, period, account, text(v, "filter"), w, desk.today);
+    let seen = page::filtered(
+        book,
+        period,
+        page::filters(account, text(v, "filter"), w),
+        (w, desk.today),
+    );
     let seen = seen.map_err(No::Wrong)?;
     let number = |k: &str, or: usize| v[k].as_u64().map_or(or, |n| n as usize);
     let commas = book.ledger.options.truthy("render_commas");

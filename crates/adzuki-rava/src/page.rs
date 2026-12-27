@@ -21,7 +21,7 @@ use crate::book::Book;
 use crate::sheet::{Block, Line, Sheet};
 use crate::url;
 use crate::words::{self, Words};
-use crate::{account, forms, journal, links, lists, plan, queries};
+use crate::{account, finding, forms, journal, links, lists, plan, queries};
 use crate::{history, papers, sheet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -485,7 +485,7 @@ impl Place {
     }
 }
 
-const JOURNAL: &str = "/journal/";
+pub const JOURNAL: &str = "/journal/";
 
 pub fn entry_path(id: EntryId) -> String {
     format!("/entry/{}/", id.0)
@@ -503,6 +503,10 @@ pub struct Ask {
     pub time: String,
     pub account: String,
     pub filter: String,
+    /// The journal's own search.
+    pub search: String,
+    /// The month its calendar shows, if it is open.
+    pub month: String,
     pub conversion: String,
     pub interval: String,
     pub view: View,
@@ -545,6 +549,8 @@ impl Ask {
             time: get("time"),
             account: get("account"),
             filter: get("filter"),
+            search: get("search"),
+            month: get("month"),
             conversion: if conversion.is_empty() {
                 "at_cost".to_owned()
             } else {
@@ -577,6 +583,9 @@ impl Ask {
             ("conversion", self.conversion_asked()),
             ("interval", &self.interval),
         ];
+        if path.starts_with(JOURNAL) && !own.iter().any(|(k, _)| *k == "search") {
+            all.push(("search", &self.search));
+        }
         all.extend(own);
         format!("{}{path}{}", self.base, url::query(&all))
     }
@@ -624,6 +633,9 @@ impl Ask {
         if !one.0.is_empty() && !one.1.is_empty() {
             own.push((one.0, one.1.clone()));
         }
+        if matches!(place, Place::Journal) && !self.month.is_empty() {
+            own.push(("month", self.month.clone()));
+        }
         if matches!(place, Place::Account(_) | Place::Journal) && self.oldest {
             own.push(("order", self.order().to_owned()));
         }
@@ -665,7 +677,15 @@ pub fn render(
     site: Site,
 ) -> Response {
     let w = words::of(lang);
-    let ask = Ask::new(query, site.base, today);
+    let mut ask = Ask::new(query, site.base, today);
+    if !matches!(place, Place::Journal | Place::Export) {
+        ask.search.clear();
+    }
+    let ask = ask;
+    let chosen = || {
+        let all = filters(&ask.account, &ask.filter, w)?;
+        Ok(all.with_search(finding::search(book, &ask.search, today)))
+    };
     match place {
         Place::Document => {
             let name = url::get(query, "name");
@@ -682,7 +702,7 @@ pub fn render(
             if !book.ledger.unread.is_empty() {
                 return Response::text(400, w.incomplete);
             }
-            return match filtered(book, &ask.time, &ask.account, &ask.filter, w, today) {
+            return match filtered(book, &ask.time, chosen(), (w, today)) {
                 Ok(f) => match place {
                     Place::Download { xlsx } => queries::download(book, w, &f, &ask, *xlsx),
                     _ => journal::export(book, &f),
@@ -758,6 +778,9 @@ pub fn render(
         );
     let by_entry = !whole && tool != Some(Tool::Prices);
     let mut hidden = own.clone();
+    if !ask.search.is_empty() {
+        hidden.push(("search", ask.search.clone()));
+    }
     if tool.is_some() || writes {
         // these pages show amounts as they are, but the next one may not
         let kept = [
@@ -883,7 +906,7 @@ pub fn render(
     if let Place::Account(a) = place {
         shell.dot = Rows::plain(book, w, &ask).dot(a);
     }
-    let filtered_at = |time: &str| filtered(book, time, &ask.account, &ask.filter, w, today);
+    let filtered_at = |time: &str| filtered(book, time, chosen(), (w, today));
     let mut status = 200;
     // an incomplete ledger's totals are wrong: none is shown (deviation 21)
     let f = if book.ledger.unread.is_empty() {
@@ -935,7 +958,10 @@ pub fn render(
             sheet::give(status, &page, &page.shell, || page.sheet())
         }
         Place::Account(name) => account::render(book, name, w, shell, status, seen, &|| before()),
-        Place::Journal => journal::render(book, w, shell, status, seen),
+        Place::Journal => {
+            let of = chosen().ok();
+            journal::render(book, w, shell, status, seen, of.as_ref())
+        }
         Place::Entry(id) => forms::entry(book, *id, w, shell, &ask),
         Place::Tool(tool) => match tool {
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
@@ -976,10 +1002,8 @@ fn upcoming(book: &Book, today: Date) -> usize {
 pub fn filtered<'a>(
     book: &'a Book,
     time: &str,
-    account: &str,
-    filter: &str,
-    w: &Words,
-    today: Date,
+    filters: Result<Filters, String>,
+    (w, today): (&Words, Date),
 ) -> Result<Filtered<'a>, String> {
     let range = if time.is_empty() {
         None
@@ -987,12 +1011,16 @@ pub fn filtered<'a>(
         let r = period::parse(time, book.fava.fiscal_year_end, today);
         Some(r.map_err(|_| w.bad_time.to_owned())?)
     };
-    let filters = Filters::new(Some(account), Some(filter)).map_err(|e| match e {
+    Ok(Filtered::with(&book.ledger, &filters?, range))
+}
+
+/// The entries a request asks for, of any time.
+pub fn filters(account: &str, filter: &str, w: &Words) -> Result<Filters, String> {
+    Filters::new(Some(account), Some(filter)).map_err(|e| match e {
         FilterError::Unexpected(t) => format!("{} {t}", w.bad_filter),
         FilterError::End => w.filter_end.to_owned(),
         FilterError::Pattern(p) => format!("{} {p}", w.bad_pattern),
-    })?;
-    Ok(Filtered::with(&book.ledger, &filters, range))
+    })
 }
 
 fn conversions(book: &Book, chosen: &str, w: &Words) -> Vec<Choice> {

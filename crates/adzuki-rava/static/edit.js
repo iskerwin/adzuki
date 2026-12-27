@@ -889,6 +889,40 @@ if (settings) {
   });
 }
 
+// ── searches kept by name ──
+
+const finder = document.querySelector(".find");
+if (finder) {
+  const said = finder.querySelector(".said"), rows = finder.querySelector(".kept"), keep = finder.querySelector(".keep");
+  const put = once(async (change) => {
+    const r = await send("/edit/settings", { changes: [change] });
+    if (r.status === 200) location.reload(); else say(said, r, finder.dataset);
+  });
+  keep?.addEventListener("click", () => {
+    const name = html("input", ""), form = html("form", "naming", name, html("button", "", keep.textContent));
+    name.placeholder = name.ariaLabel = keep.dataset.ask;
+    name.required = true;
+    name.maxLength = 200;
+    form.addEventListener("submit", (e) => { e.preventDefault(); put({ do: "search", group: name.value, value: keep.dataset.query }); });
+    form.addEventListener("keydown", (e) => { if (e.key === "Escape") form.replaceWith(keep); });
+    keep.replaceWith(form);
+    name.focus();
+  });
+  const manage = finder.querySelector(".manage"), OPEN = `rava-kept${base}`;
+  const show = (on) => { rows.hidden = !on; manage.ariaExpanded = String(on); };
+  manage?.addEventListener("click", () => { show(rows.hidden); sessionStorage.setItem(OPEN, rows.hidden ? "" : "1"); });
+  if (manage && sessionStorage.getItem(OPEN)) show(true);
+  const was = (li) => ({ name: li.dataset.name, query: li.dataset.query });
+  rows?.addEventListener("click", (e) => {
+    const what = e.target.dataset.do;
+    if (what) put({ do: what, was: was(e.target.closest("li")) });
+  });
+  rows?.addEventListener("change", (e) => {
+    const li = e.target.closest("li"), [name, query] = [...li.querySelectorAll("input")].map((i) => i.value);
+    put({ do: "search", was: was(li), group: name, value: query });
+  });
+}
+
 // ── subscriptions and budgets ──
 
 for (const card of document.querySelectorAll(".subs, form.join")) {

@@ -258,6 +258,16 @@ input::-webkit-date-and-time-value {
   text-align: center;
 }
 
+/* a day is longer than a month */
+@supports (field-sizing: content) {
+  .when input {
+    width: auto;
+    min-width: 5.75rem;
+    max-width: 9rem;
+    field-sizing: content;
+  }
+}
+
 .when a {
   width: 1.75rem;
   font-size: 1.0625rem;
@@ -2760,3 +2770,47 @@ body:has(.changed) .undo {
 }
 .subs .linked { margin: 0 0 0.5rem; color: var(--second); }
 .subs .unignore { padding: 0; border: 0; background: none; color: var(--second); }
+
+/* the journal's search, what is kept of it, and its calendar */
+.find form[role="search"] { display: flex; gap: 0.5rem; }
+.find input[type="search"] { flex: 1; min-width: 0; }
+.find .button,
+.find .chips > * { display: inline-flex; align-items: center; height: 1.875rem; padding: 0 0.625rem; border: 1px solid var(--field); border-radius: 6px; background: none; color: var(--text); font: inherit; white-space: nowrap; }
+.find .button { height: auto; }
+.find :is(.button, .chips a):hover { background: var(--hover); text-decoration: none; }
+.find :is(.button, .chips a)[aria-current] { background: var(--pick); border-color: var(--accent); }
+.find .chips { margin-top: 0.625rem; }
+.find .chips .own { font-weight: 500; }
+.find .chips .naming { gap: 0.25rem; height: auto; padding: 0; border: 0; }
+.find .naming input { width: 10rem; }
+.find .kept { margin-top: 0.625rem; padding: 0; list-style: none; }
+.find .kept li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto; gap: 0.375rem; margin-top: 0.375rem; }
+.find .kept li:first-child [data-do="search-up"] { visibility: hidden; }
+.find .said:not(:empty) { margin-top: 0.5rem; }
+.month { max-width: 30rem; margin: 1rem auto 0; }
+.month .turn { display: flex; align-items: center; justify-content: center; gap: 0.25rem; }
+.month .turn h2 { min-width: 6rem; text-align: center; font-variant-numeric: tabular-nums; }
+.month .turn a { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 6px; color: var(--second); }
+.month .turn a:hover { background: var(--hover); text-decoration: none; }
+.month dl { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0.5rem 0; text-align: center; }
+.month dt { color: var(--second); font-size: 0.75rem; }
+.month dd { margin: 0; font-variant-numeric: tabular-nums; }
+.month dd .amount { display: block; }
+.month table { display: block; }
+.month :is(thead, tbody) { display: block; }
+.month tr { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.month tr > :is(th[scope], td) { width: auto; padding: 1px; border: 0; text-align: center; }
+.month tr:hover { background: none; }
+.month tr > th[scope] { padding-bottom: 0.25rem; color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+.month td { height: 2.75rem; }
+.month td > :is(a, b) { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; border-radius: 6px; color: var(--text); font-weight: 400; font-variant-numeric: tabular-nums; }
+.month td > b { padding-bottom: 0.5rem; color: var(--muted); }
+.month td > a:hover { background: var(--hover); text-decoration: none; }
+.month td > a[aria-current] { background: var(--pick); }
+.month .today > :is(a, b) { color: var(--accent); font-weight: 600; }
+.month td span { display: flex; align-items: center; justify-content: center; gap: 3px; height: 0.5rem; }
+.month td i { width: 4px; height: 4px; border-radius: 50%; background: var(--other); }
+.month td i.l2 { width: 6px; height: 6px; }
+.month td i.l3 { width: 8px; height: 8px; }
+.month td i.out { background: var(--bad); }
+.month td i.in { background: var(--good); }

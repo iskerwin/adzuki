@@ -256,6 +256,41 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
                 l.push(value.to_owned());
             }
         }),
+        // a search kept by name: changed where it is, or put after the others
+        "search" => {
+            let (name, query) = (group.trim(), value.trim());
+            let fits = |s: &str| (1..=200).contains(&s.chars().count());
+            let plain = !(name.to_owned() + query).contains(char::is_control);
+            (fits(name) && fits(query) && plain).then_some(())?;
+            let mut kept = searches(all);
+            let same = |s: &Value| field(s, "name") == name && field(s, "query") == query;
+            let was = kept.iter().position(|s| is_search(s, &v["was"]));
+            if let Some(i) = was {
+                if same(&kept[i]) {
+                    return Some(());
+                }
+                kept[i]["name"] = name.into();
+                kept[i]["query"] = query.into();
+                let mut n = 0..;
+                kept.retain(|s| n.next() == Some(i) || !same(s));
+            } else if !kept.iter().any(same) {
+                kept.push(json!({"name": name, "query": query}));
+            }
+            set(all, "searches", kept.into());
+        }
+        "search-remove" => {
+            let mut kept = searches(all);
+            kept.retain(|s| !is_search(s, &v["was"]));
+            set(all, "searches", kept.into());
+        }
+        "search-up" => {
+            let mut kept = searches(all);
+            let at = kept.iter().position(|s| is_search(s, &v["was"]));
+            if let Some(i) = at.filter(|i| *i > 0) {
+                kept.swap(i, i - 1);
+                set(all, "searches", kept.into());
+            }
+        }
         "any-subscription" => list(all, "subs_ignored", Vec::clear),
         "pin" if !value.is_empty() => list(all, "templates_pinned", |l| {
             l.retain(|x| x != value);
@@ -307,6 +342,18 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
         _ => return None,
     }
     Some(())
+}
+
+fn searches(all: &Map<String, Value>) -> Vec<Value> {
+    let kept = all.get("searches").and_then(Value::as_array);
+    kept.cloned().unwrap_or_default()
+}
+
+/// Whether a kept search is the one named: by what it is, as another device may have moved it.
+fn is_search(s: &Value, named: &Value) -> bool {
+    ["name", "query"]
+        .iter()
+        .all(|k| field(s, k) == field(named, k))
 }
 
 fn is_currency(c: &str) -> bool {

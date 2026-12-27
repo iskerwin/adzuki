@@ -86,6 +86,41 @@ pub fn words(text: &str) -> Vec<String> {
     out
 }
 
+/// `text` without the word `word`, or with it if it isn't there.
+pub fn toggled(text: &str, word: &str) -> String {
+    let all = words(text);
+    let rest: Vec<String> = (all.iter())
+        .filter(|w| *w != word)
+        .map(|w| quoted(w))
+        .collect();
+    if rest.len() < all.len() {
+        rest.join(" ")
+    } else {
+        format!("{} {}", text.trim(), quoted(word))
+            .trim()
+            .to_owned()
+    }
+}
+
+/// A word as it is typed: one with a space in it is in quotes, after what it is about.
+fn quoted(word: &str) -> String {
+    let (not, rest) = match word.strip_prefix('-') {
+        Some(r) if !r.is_empty() => ("-", r),
+        _ => ("", word),
+    };
+    let (about, text) = part(rest).map_or(("", rest), |(len, _)| rest.split_at(len));
+    if !text.contains(char::is_whitespace) && text.chars().next().and_then(closes).is_none() {
+        return word.to_owned();
+    }
+    let (open, close) = if text.contains('"') {
+        ('「', '」')
+    } else {
+        ('"', '"')
+    };
+    // `-account:"…"` opens its quotes after the colon, `-"…"` after the dash
+    format!("{not}{about}{open}{text}{close}")
+}
+
 fn closes(c: char) -> Option<char> {
     match c {
         '"' => Some('"'),
@@ -463,6 +498,22 @@ mod tests {
             ledger.directives.iter().filter(|d| search.keeps(d)).count()
         };
         assert_eq!((count("wallet"), count(" ")), (3, ledger.directives.len()));
+    }
+
+    #[test]
+    fn a_word_is_added_and_taken_away() {
+        for text in [
+            "",
+            "noodle",
+            "-\"for two\" payee:\"noodle bar\" #trip|team",
+            "「a \"b\" c」",
+        ] {
+            let with = toggled(text, "!");
+            assert_eq!(words(&with).last().unwrap(), "!");
+            assert_eq!(words(&toggled(&with, "!")), words(text), "{text}");
+        }
+        assert_eq!(toggled("本月 ! >20", "!"), "本月 >20");
+        assert_eq!(toggled(" a ", "account:B C"), "a account:\"B C\"");
     }
 
     #[test]
