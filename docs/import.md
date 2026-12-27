@@ -62,8 +62,7 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
 
 - Bank-specific PDF profiles need real statements as samples; none are granted. M6b ships the profile format and
   fictional profiles; the real banks' profiles wait for Kerwin.
-- The switch of the real ledger's price workflow to `adzuki price` modifies that repository: Kerwin's step, after
-  the parallel run.
+- The switch of the real ledger's price workflow to `adzuki price` modifies that repository: Kerwin's step.
 
 ## Progress
 
@@ -213,3 +212,9 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
   its amount filled in, an expense with the same amount not taken for a transfer; and the review's every answer.
   With this, every part of M6b's row is in place; what is left before M6's Done-when is the real ledger: the parallel
   price run and, for import, real statements' profiles and Kerwin's choice of importers.
+- **The parallel price run** (2026-12-27, live, on fictional ledgers with public tickers): the script the real ledger's
+  workflow runs around bean-price, and `adzuki price --update --write` with its rounding and column, made the same
+  file byte for byte over three weeks of three stocks. With exchange rates held at cost, 40 lines were equal and
+  bean-price had 5 more, wrong ones (deviation 46). The run found that `adzuki price` didn't read the files a ledger
+  includes when the ledger was named by a relative path; fixed, with a test. Neither prices a currency that is held
+  without a cost: `--update` never does.

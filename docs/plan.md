@@ -51,7 +51,7 @@ Everything a bookkeeping tool needs, each with the milestone that brings it; lat
 | Documents | Receipts and statements linked to entries, text extracted for search and import | M7 |
 | History | Git-aware: history and blame of entries, a semantic diff (what changed in balances between two commits), backup | M7 |
 | Extensibility | WASM plugins in any language, sandboxed; a versioned library API; an HTTP/JSON API | M8 |
-| Interfaces | CLI, terminal app, agent/MCP, WASM in the browser, natural-language entry checked by the engine before writing | M8 |
+| Interfaces | CLI, terminal app, agent/MCP, WASM in the browser, natural-language entry through an agent, checked by the engine before writing | M8 |
 | Interop | hledger and ledger import, export to plain Beancount (an `.adzuki` file without its extensions), CSV and Excel | M8 (constraint below) |
 | Apps | Ledger X loads and checks through the core (loading, booking, validation, error mapping); editing stays on LedgerKit | M9a |
 | Apps | Ledger X edits through the core (incremental engine and edit API) on iOS and macOS | M9b |
@@ -112,6 +112,19 @@ core     types and errors; no IO, no global state
 | `adzuki-ffi` | UniFFI bindings, static library for the XCFramework |
 | `uniffi-bindgen` | Generates the Swift bindings; separate so the app never links the generator |
 
+## What is left
+
+Nothing planned is unbuilt. Open, each waiting for something outside this repository:
+
+| | What | Waits for |
+|---|---|---|
+| M1 | The last ten days of the four weeks beside `bean-check` | GitHub Actions running again in the ledger's repository |
+| M3 | Daily use, and a look by hand in Zed | Use |
+| M6 | The switch of the price workflow; the banks' importers and PDF profiles | A change in the ledger's repository; real statements |
+| M8e | A real phone, and a real commit to GitHub from the browser version | A try with a repository of its own |
+
+Entering in natural language is not built in: an agent does it through `adzuki mcp --write` (docs/api.md), and the engine checks what it writes. Decided 2026-12-27.
+
 ## M0 status
 
 | Item | State |
@@ -155,14 +168,14 @@ core     types and errors; no IO, no global state
 
 ## M2 status
 
-On branch `m2` (draft PR #1), to merge after the side-by-side run ends on 2026-12-27; details in [foundation.md](foundation.md).
+Merged to `main` 2026-12-26 with M3 to M10 (PR #34); details in [foundation.md](foundation.md).
 
 - Done: text edits and span shifts; `adzuki format`; edit intents and `adzuki add`; the `Db` (in-memory files, parse reuse, entry ids); diagnostics with fixes in `adzuki check` (`--lang`, `--format beancount|json`, `--fix`); `adzuki doctor` (`context`, `linked`, `missing-open`, `list-options`, `roundtrip`).
 - Checked against Python: formatting keeps every corpus ledger loading equal; `doctor context` equals `bean-doctor context`; loading itself unchanged (corpus diff at every stage).
 - Done since: the typed query layer's interface (`adzuki-query`, equal to beanquery 0.2.0 on 13 plans) and the five interfaces versioned in `docs/interfaces.toml`, checked in CI.
 - Done since: the reload target. After an edit to the latest transaction the real ledger rechecks in 8.7 ms (median; was 26 ms), from region re-parse, cached reads, shared entries and booking resumed from date checkpoints, all checked against fresh loads by a property test. An early-dated edit re-books from its date (19.7 ms for one in 2020).
 - Done since: `move` and intents that name an entry by id (`Db::change_entry`, `delete_entry`, `move_entry`; the entry keeps its id).
-- Done since: `adzuki doctor region`, equal to `bean-doctor region` on 60 random regions (at market value waits for M4's price table); `adzuki add` dates an entry today when `--date` is left out; the Db gate covers `apply`, `refresh`, wildcard includes and the id intents, and found five id bugs, fixed. M2's Done-when is met; it merges to `main` after 2026-12-27.
+- Done since: `adzuki doctor region`, equal to `bean-doctor region` on 60 random regions (at market value waits for M4's price table); `adzuki add` dates an entry today when `--date` is left out; the Db gate covers `apply`, `refresh`, wildcard includes and the id intents, and found five id bugs, fixed. M2's Done-when is met.
 
 ## M9a / M9b (Ledger X) status
 
@@ -196,7 +209,7 @@ M9b, started 2026-12-25 (branch `m9b` from `m8e`, Ledger X `adzuki-edit`):
 
 ## M4 status
 
-Started 2026-12-01, on branch `m4` (from `m2`). Three steps, each with its own Done-when; together they are M4's. Done 2026-12-03, on `m4` until it merges to main after 2026-12-27:
+Started 2026-12-01, on branch `m4` (from `m2`). Three steps, each with its own Done-when; together they are M4's. Done 2026-12-03:
 
 - M4a: the catalog equal to beanquery's registries; `queries.bql`, `periods.bql`, `parse_errors.bql` and `fuzz_query.py` equal in typed dumps, errors, text, CSV, JSON and Excel, in CI.
 - M4b: every report of the scope equal to Fava's or beanquery's (and, for capital gains, cash flow and returns, to the formula over beanquery's queries) on the example ledger, the corpus, the oracle's ledgers and the generated ledgers, in CI.
