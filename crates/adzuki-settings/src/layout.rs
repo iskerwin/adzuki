@@ -19,10 +19,36 @@ pub const KINDS: [&str; 10] = [
     "query",
 ];
 
-/// The kind of an entry, by the word after its date.
-pub fn kind(text: &str) -> Option<&'static str> {
+/// What an entry is: the word after its date, a `custom` one's own, `transaction` for a flag.
+pub fn word(text: &str) -> Option<&str> {
+    const WORDS: [&str; 10] = [
+        "open",
+        "close",
+        "balance",
+        "pad",
+        "price",
+        "commodity",
+        "document",
+        "note",
+        "event",
+        "query",
+    ];
     let mut words = text.split_whitespace().skip(1);
-    Some(match words.next()? {
+    let word = words.next()?;
+    if word == "custom" {
+        return Some(words.next()?.trim_matches('"'));
+    }
+    Some(if WORDS.contains(&word) {
+        word
+    } else {
+        "transaction"
+    })
+}
+
+/// Its kind, as `files` names it.
+pub fn kind(text: &str) -> Option<&'static str> {
+    Some(match word(text)? {
+        "transaction" => "transactions",
         "open" | "close" => "accounts",
         "balance" | "pad" => "balance",
         "price" => "price",
@@ -30,13 +56,15 @@ pub fn kind(text: &str) -> Option<&'static str> {
         "document" => "document",
         "note" | "event" => "note",
         "query" => "query",
-        "custom" => match words.next()? {
-            "\"budget\"" => "budget",
-            "\"subscription\"" => "subscriptions",
-            _ => return None,
-        },
-        _ => "transactions",
+        "budget" => "budget",
+        "subscription" => "subscriptions",
+        _ => return None,
     })
+}
+
+/// Whether a file is set for a kind.
+pub fn has(s: &Settings, kind: &str) -> bool {
+    !said(s.get("files"), kind).is_empty()
 }
 
 /// `{year}`, `{month}`, `{root}` and `{root_lower}` filled in.

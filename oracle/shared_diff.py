@@ -19,6 +19,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def put(at: dict, key: str, value) -> None:
         at[key] = value
 
 
-def written(all: dict, wide: bool) -> str:
+def laid_out(all: dict, wide: bool) -> str:
     return json.dumps(all, indent=2, sort_keys=True, ensure_ascii=False, separators=(",", " : " if wide else ": ")) + "\n"
 
 
@@ -118,10 +119,15 @@ def change(rng: random.Random, all: dict) -> dict:
     return v
 
 
-def goes(all: dict, day: str, accounts: list[str]) -> str:
-    """The file of a transaction. Without one set, those of 2026 are in years/2026.bean: each year has its own."""
+def goes(all: dict, day: str, accounts: list[str], written: list[tuple[str, str]]) -> str:
+    """The file of a transaction. Without one set: the one with most of the latest year's, its year made that of the day.
+    `written` has the day and file of each."""
     on = lambda r: any(a == r["account"] or a.startswith(r["account"] + ":") for a in accounts)
-    file = next((r["file"] for r in all.get("rules", []) if on(r)), None) or all.get("files", {}).get("transactions") or "years/{year}.bean"
+    file = next((r["file"] for r in all.get("rules", []) if on(r)), None) or all.get("files", {}).get("transactions")
+    if not file:
+        year = max(d for d, _ in written)[:4]
+        count = Counter(f for d, f in written if d[:4] == year)
+        file = min(count, key=lambda f: (-count[f], f)).replace(year, "{year}")
     root = accounts[0].split(":")[0]
     for k, x in {"year": day[:4], "month": day[5:7], "root": root, "root_lower": root.lower()}.items():
         file = file.replace("{" + k + "}", x)
@@ -161,21 +167,20 @@ def case(job: tuple[str, int]) -> list[str]:
         all, wide = begin(rng), rng.random() < 0.7
         if folder != top:
             all["main"] = "book/main.beancount"
-        file.write_text(written(all, wide))
+        file.write_text(laid_out(all, wide))
         rava = Rava(adzuki, main)
         try:
             for _ in range(12):
                 changes = [change(rng, all) for _ in range(rng.choice([1, 1, 3]))]
                 status, said = rava.post("/edit/settings", {"changes": changes})
-                if status != 200 or file.read_text() != written(all, wide):
-                    wrong.append(f"seed {seed}: {changes} -> {status} {said.get('error')}\n{file.read_text()}\n-- not --\n{written(all, wide)}")
+                if status != 200 or file.read_text() != laid_out(all, wide):
+                    wrong.append(f"seed {seed}: {changes} -> {status} {said.get('error')}\n{file.read_text()}\n-- not --\n{laid_out(all, wide)}")
                     return wrong
-            for _ in range(5):
+            written = [("2026-03-01", str((folder / "years/2026.bean").relative_to(top)))]
+            for _ in range(7):
                 day = f"{rng.choice([2025, 2026, 2027])}-{rng.randrange(1, 13):02}-{rng.randrange(1, 29):02}"
                 of, own = rng.choice(ACCOUNTS[3:6]), rng.choice(ACCOUNTS[:3])
-                name = goes(all, day, [of, own])
-                if name.startswith("years/"):
-                    name = str((folder / name).relative_to(top))
+                name = goes(all, day, [of, own], written)
                 before = {p: p.read_bytes() for p in top.rglob("*") if p.is_file()}
                 e = {"kind": "expense", "date": day, "sum": "7", "currency": "CNY", "category": of, "from": own, "payee": f"P{seed}"}
                 status, said = rava.post("/edit/add", e)
@@ -193,6 +198,8 @@ def case(job: tuple[str, int]) -> list[str]:
                     now = {p: p.read_bytes() for p in top.rglob("*") if p.is_file()}
                     if status != 200 or now != before:
                         wrong.append(f"seed {seed}: undo {status} {said}")
+                else:
+                    written.append((day, name))
         finally:
             rava.p.kill()
             rava.p.wait()

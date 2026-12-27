@@ -67,77 +67,101 @@ impl Book {
     }
 }
 
-/// The kind of a directive, as the settings' `files` name it.
-fn kind_of(d: &Directive) -> Option<&'static str> {
-    Some(match &d.kind {
-        Kind::Transaction { .. } => "transactions",
-        Kind::Open { .. } | Kind::Close { .. } => "accounts",
-        Kind::Balance { .. } | Kind::Pad { .. } => "balance",
+/// What a directive is, by the word [`layout::word`] has for one that is written.
+fn word_of(d: &Directive) -> &str {
+    match &d.kind {
+        Kind::Transaction { .. } => "transaction",
+        // both say what there is of an account
+        Kind::Open { .. } | Kind::Close { .. } => "open",
+        Kind::Balance { .. } => "balance",
+        Kind::Pad { .. } => "pad",
         Kind::Price { .. } => "price",
         Kind::Commodity { .. } => "commodity",
         Kind::Document { .. } => "document",
-        Kind::Note { .. } | Kind::Event { .. } => "note",
+        Kind::Note { .. } => "note",
+        Kind::Event { .. } => "event",
         Kind::Query { .. } => "query",
-        Kind::Custom { kind, .. } if kind == "budget" => "budget",
-        Kind::Custom { kind, .. } if kind == "subscription" => "subscriptions",
-        Kind::Custom { .. } => return None,
-    })
+        Kind::Custom { kind, .. } => kind,
+    }
 }
 
 fn root(account: &str) -> &str {
     account.split(':').next().unwrap_or("")
 }
 
-/// Where entries of a kind are kept already: the file with most of them. Transactions count in their latest year only,
-/// and a file named after that year stands for one a year: `None` when the one meant is there but isn't the ledger's.
-pub fn usual(
-    book: &Book,
-    shared: &Settings,
-    kind: &str,
-    day: &str,
-    accounts: &[String],
-) -> Option<String> {
-    let own = book.ledger.directives.iter().zip(&book.ids);
-    let own = own.filter(|(d, id)| id.is_some() && kind_of(d) == Some(kind));
-    // what a rule sends elsewhere says nothing of the others
-    let own = own.filter(|(d, _)| match &d.kind {
-        Kind::Transaction { postings, .. } => {
-            let on: Vec<&str> = postings.iter().map(|p| p.account.as_str()).collect();
-            shared.rule(&on).is_none()
-        }
-        _ => true,
-    });
-    let all: Vec<&Directive> = own.map(|(d, _)| &**d).collect();
-    let year = all.iter().map(|d| d.date.year).max()?;
-    let wanted = accounts.first().map(|a| root(a));
+/// The file with most of the entries that fit; of those with as many the first by name.
+fn most(book: &Book, fits: impl Fn(&Directive) -> bool) -> Option<&str> {
     let mut count: HashMap<&str, usize> = HashMap::new();
-    for d in &all {
-        let fits = match &d.kind {
-            Kind::Transaction { .. } => d.date.year == year,
-            Kind::Open { account, .. } | Kind::Close { account, .. } => {
-                Some(root(account)) == wanted
-            }
-            _ => true,
-        };
-        if fits {
+    for (d, id) in book.ledger.directives.iter().zip(&book.ids) {
+        if id.is_some() && fits(d) {
             *count.entry(&d.meta.file).or_default() += 1;
         }
     }
-    // the first by name of those with as many
     let most = count
         .into_iter()
-        .max_by_key(|(f, n)| (*n, std::cmp::Reverse(*f)))?
-        .0;
-    let there = |f: &str| book.ledger.files.iter().any(|x| x.path == f);
-    let name = path::relative(most, shared.folder());
-    let named = year.to_string();
-    if kind == "transactions" && name.contains(&named) {
-        let file = shared.placed(&name.replace(&named, "{year}"), day, accounts);
-        let file = file.ok()?;
-        let free = there(&file) || std::fs::symlink_metadata(&file).is_err();
-        return free.then_some(file);
+        .max_by_key(|(f, n)| (*n, std::cmp::Reverse(*f)));
+    most.map(|(f, _)| f)
+}
+
+/// Where an entry goes when nothing is set for it, as Ledger X chooses: with the others of its kind, else where
+/// transactions go. Those go to the file with most of the latest year's; when that year is in its name, each year has
+/// its own. `None` when the file is there but isn't the ledger's.
+pub fn usual(
+    book: &Book,
+    shared: &Settings,
+    word: &str,
+    day: &str,
+    accounts: &[String],
+) -> Option<String> {
+    let is = |w: &'static str| move |d: &Directive| word_of(d) == w;
+    let here = |f: String| {
+        let there = book.ledger.files.iter().any(|x| x.path == f);
+        (there || std::fs::symlink_metadata(&f).is_err()).then_some(f)
+    };
+    let with = match word {
+        "open" | "close" => {
+            let of = accounts.first().map(|a| root(a));
+            let same = |d: &Directive| match &d.kind {
+                Kind::Open { account, .. } | Kind::Close { account, .. } => {
+                    Some(root(account)) == of
+                }
+                _ => false,
+            };
+            most(book, same).or_else(|| most(book, |d| matches!(d.kind, Kind::Open { .. })))
+        }
+        "balance" => most(book, is("balance")),
+        "price" => most(book, is("price")),
+        "commodity" => most(book, is("commodity")),
+        "document" => most(book, is("document")),
+        "note" => most(book, is("note")).or_else(|| most(book, is("balance"))),
+        "event" => most(book, is("event")).or_else(|| most(book, is("note"))),
+        "budget" => {
+            most(book, is("budget")).or_else(|| Some(book.ledger.files.first()?.path.as_str()))
+        }
+        "subscription" => {
+            return here(shared.placed("subscriptions.bean", day, accounts).ok()?);
+        }
+        _ => None,
+    };
+    if let Some(f) = with {
+        return here(f.to_owned());
     }
-    there(most).then(|| most.to_owned())
+    if word != "transaction" && layout::has(shared, "transactions") {
+        return here(shared.file_for("transactions", day, &[])?.ok()?);
+    }
+    let written = book.ledger.directives.iter().zip(&book.ids);
+    let written = written.filter(|(d, id)| id.is_some() && word_of(d) == "transaction");
+    let year = written.map(|(d, _)| d.date.year).max()?;
+    let most = most(book, |d| word_of(d) == "transaction" && d.date.year == year)?;
+    let (name, year) = (path::relative(most, shared.folder()), year.to_string());
+    if !name.contains(&year) {
+        return here(most.to_owned());
+    }
+    here(
+        shared
+            .placed(&name.replace(&year, "{year}"), day, accounts)
+            .ok()?,
+    )
 }
 
 /// The colours a category or an account can have.
@@ -243,12 +267,19 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
         }
         "rule" if !group.is_empty() => {
             known(layout::fits(value) && !value.contains(char::is_control))?;
+            // another account for a rule leaves it in its place: the first that fits counts
+            let was = Some(field(v, "was")).filter(|w| !w.is_empty());
             let mut rules = all.get("rules").and_then(Value::as_array).cloned();
             let rules = rules.get_or_insert_with(Vec::new);
-            let at = rules.iter().position(|r| field(r, "account") == group);
+            let at = rules
+                .iter()
+                .position(|r| field(r, "account") == was.unwrap_or(group));
             match (at, value.is_empty()) {
                 (Some(i), true) => drop(rules.remove(i)),
-                (Some(i), false) => rules[i]["file"] = value.into(),
+                (Some(i), false) => {
+                    rules[i]["file"] = value.into();
+                    rules[i]["account"] = group.into();
+                }
                 (None, true) => {}
                 (None, false) => rules.push(json!({"account": group, "file": value})),
             }
@@ -318,7 +349,11 @@ impl Shown {
         let files = layout::KINDS.iter().zip(w.kinds_of_files.split('|'));
         let files = files.map(|(k, name)| {
             let now = field(s.get("files"), k).to_owned();
-            let usual = usual(book, &s, k, &day, &[]).filter(|_| s.there());
+            let word = match *k {
+                "accounts" => "open",
+                k => k.strip_suffix('s').unwrap_or(k),
+            };
+            let usual = usual(book, &s, word, &day, &[]).filter(|_| s.there());
             let usual = usual.map_or(String::new(), |f| path::relative(&f, s.folder()));
             (*k, name, now, usual)
         });

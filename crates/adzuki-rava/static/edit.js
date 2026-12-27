@@ -883,9 +883,8 @@ if (settings) {
     if (set) return put({ do: set, group, value });
     const row = e.target.closest(".posting-row"), [account, file] = [...row.children].map((i) => i.value.trim()), was = row.dataset.was;
     if (!was && !(account && file)) return;
-    const gone = was && was !== account ? [{ do: "rule", group: was, value: "" }] : [];
-    if (!await put(...gone, ...(account ? [{ do: "rule", group: account, value: file }] : []))) return;
-    row.dataset.was = file ? account : "";
+    if (!await put({ do: "rule", was, group: account || was, value: account ? file : "" })) return;
+    row.dataset.was = account && file ? account : "";
     if (!was) { const next = row.cloneNode(true); next.dataset.was = ""; for (const i of next.children) i.value = ""; row.after(next); }
   });
 }

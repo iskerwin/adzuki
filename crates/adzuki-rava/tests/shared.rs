@@ -207,3 +207,33 @@ fn what_does_not_fit_or_cannot_be_read_is_not_written() {
     );
     assert_eq!(d.read("ledger-x.json").unwrap(), "{ \"a\": ");
 }
+
+#[test]
+fn a_rule_renamed_stays_where_it_was() {
+    let set = r#"{"rules": [{"account": "Assets:Bank", "file": "a.bean", "why": 1}, {"account": "Expenses", "file": "b.bean"}]}"#;
+    let (d, r) = site("rules", "main.bean", Some(set));
+    let renamed =
+        json!([{"do": "rule", "was": "Assets:Bank", "group": "Assets", "value": "c.bean"}]);
+    assert_eq!(settle(&r, renamed).0, 200);
+    let now: Value = serde_json::from_str(&d.read("ledger-x.json").unwrap()).unwrap();
+    let first = json!({"account": "Assets", "file": "c.bean", "why": 1});
+    assert_eq!(
+        now["rules"],
+        json!([first, {"account": "Expenses", "file": "b.bean"}])
+    );
+}
+
+#[test]
+fn an_entry_goes_with_its_kind_or_with_the_transactions() {
+    let (d, r) = site("kinds", "main.bean", Some("{}"));
+    let extra = "2026-06-01 balance Assets:Bank  -30.00 CNY\n";
+    std::fs::write(d.0.join("journals/2026.bean"), format!("{YEAR}{extra}")).unwrap();
+    let note = json!({"kind": "note", "date": "2027-01-02", "account": "Assets:Bank", "comment": "x", "look": true});
+    let bal = json!({"kind": "balance", "date": "2027-01-02", "account": "Assets:Bank", "amount": "-30.00 CNY", "look": true});
+    // no notes yet: beside the balances
+    assert_eq!(post(&r, "/edit/add", &note).1["file"], "journals/2026.bean");
+    assert_eq!(post(&r, "/edit/add", &bal).1["file"], "journals/2026.bean");
+    std::fs::write(d.0.join("journals/2026.bean"), YEAR).unwrap();
+    // nor balances: where a transaction of that day goes
+    assert_eq!(post(&r, "/edit/add", &note).1["file"], "journals/2027.bean");
+}

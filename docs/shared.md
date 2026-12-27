@@ -31,9 +31,11 @@ its kind. Patterns take `{year}`, `{month}`, `{root}` and `{root_lower}`. A file
 `include` in the main file unless one covers it. One that is there but isn't the ledger's is refused, as is a path that
 leaves the folder.
 
-With nothing set, Fava's `insert-entry` and `default-file` count. Then, if there is a `ledger-x.json`, the file with most
-of its kind: for transactions, of the latest year, without those a rule places; when that year is in the file's name, each
-year has its own.
+With nothing set, Fava's `insert-entry` and `default-file` count. Then, if there is a `ledger-x.json`, it is the file Ledger X
+would take: for transactions the one with most of the latest year's, and when that year is in its name each year has its
+own. Other entries go with most of their kind (`open` and `close` by root, notes else beside the balances, a budget else in
+the main file, a subscription in `subscriptions.bean`), else where transactions go. Entries a rule placed count too: with
+rules, set a file for transactions, or the first entry of a new year may lead the others to its own file.
 
 `oracle/shared_diff.py` checks the changes byte for byte, the files chosen and their undoing against an independent writing
 of both.

@@ -221,6 +221,8 @@ def run(args: tuple[str, int]) -> list[str]:
             (papers / "收据 1.pdf").write_bytes(rng.randbytes(3000))
             with (books / "main.bean").open("a") as out:
                 out.write('2025-01-01 document Assets:Bank "../papers/收据 1.pdf"\n')
+            # the settings of the ledger, in a folder above it
+            (place / "old/ledger-x.json").write_text('{"main": "books/main.bean"}')
             zipped = place / "b.zip"
             r = subprocess.run([adzuki, "backup", books / "main.bean", "--output", zipped], capture_output=True, text=True)
             again = subprocess.run([adzuki, "backup", books / "main.bean", "--output", zipped], capture_output=True)
@@ -231,6 +233,9 @@ def run(args: tuple[str, int]) -> list[str]:
                 if z.testzip() or any(".git" in n for n in z.namelist()):
                     bad.append(f"seed {seed}: backup has {z.namelist()}")
                 z.extractall(place / "new")
+
+            if not (place / "new/ledger-x.json").is_file():
+                bad.append(f"seed {seed}: the backup is without the settings")
 
             def dump(root: Path) -> str:
                 r = subprocess.run([adzuki, "dump", root / "books/main.bean"], capture_output=True, text=True, check=True)

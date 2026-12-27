@@ -918,8 +918,8 @@ impl Desk<'_> {
             return Ok((f, None));
         }
         if shared.there()
-            && let Some(kind) = kind
-            && let Some(f) = crate::shared::usual(book, shared, kind, &day, accounts)
+            && let Some(word) = layout::word(text)
+            && let Some(f) = crate::shared::usual(book, shared, word, &day, accounts)
         {
             return Ok((f, None));
         }
