@@ -187,6 +187,76 @@ pub fn set_posting_meta(
     }
 }
 
+/// `key: value` on the entry itself, `value` as it is to stand there, in place of the one it has; `None` takes it off.
+/// A new one goes under the entry's last own.
+pub fn set_meta(
+    src: &str,
+    entry: Range<usize>,
+    key: &str,
+    value: Option<&str>,
+) -> Option<TextEdit> {
+    let e = Lines::of(src, entry);
+    let head = e.whole(e.lines.first()?);
+    let own = (e.lines[1..].iter())
+        .take_while(|l| {
+            Lines::first(l).is_none_or(|t| matches!(t.kind, K::Key | K::Comment | K::Eol))
+        })
+        .filter(|l| Lines::first(l).is_some_and(|t| t.kind == K::Key));
+    let own: Vec<&Vec<Token>> = own.collect();
+    let named = |l: &&&Vec<Token>| {
+        let t = Lines::first(l).expect("a key");
+        t.text(e.text).trim_end_matches(':') == key
+    };
+    let new = |v: &str| in_endings_of(src, &format!("  {key}: {v}\n"));
+    match (own.iter().find(named), value) {
+        (None, None) => None,
+        (Some(l), None) => Some(TextEdit::replace(e.whole(l), "")),
+        (Some(l), Some(v)) => {
+            let first = e.range(Lines::first(l)?);
+            let rest = l.iter().filter(|t| {
+                let r = e.range(t);
+                r.start >= first.end && !matches!(t.kind, K::Whitespace | K::Eol | K::Comment)
+            });
+            let ends = rest.map(|t| e.range(t).end).max().unwrap_or(first.end);
+            let now = format!("{key}: {v}");
+            (src[first.start..ends] != now).then(|| TextEdit::replace(first.start..ends, now))
+        }
+        (None, Some(v)) => {
+            let at = own.last().map_or(head.end, |l| e.whole(l).end);
+            let lead = if src[..at].ends_with('\n') { "" } else { "\n" };
+            Some(TextEdit::insert(at, format!("{lead}{}", new(v))))
+        }
+    }
+}
+
+/// The currencies and the booking method of an `open`, whose comment stays.
+pub fn set_open(
+    src: &str,
+    entry: Range<usize>,
+    currencies: &[String],
+    booking: Option<&str>,
+) -> Option<TextEdit> {
+    let e = Lines::of(src, entry);
+    let head = e.lines.first()?;
+    let account = head.iter().find(|t| t.kind == K::Account)?;
+    let from = e.range(account).end;
+    let said = head.iter().filter(|t| {
+        e.range(t).start >= from && !matches!(t.kind, K::Whitespace | K::Eol | K::Comment)
+    });
+    let to = said.map(|t| e.range(t).end).max().unwrap_or(from);
+    let mut now = String::new();
+    if !currencies.is_empty() {
+        let column = from - e.at;
+        now.push_str(&" ".repeat(56_usize.saturating_sub(column).max(1)));
+        now.push_str(&currencies.join(","));
+    }
+    if let Some(b) = booking {
+        now.push(' ');
+        now.push_str(&quoted(b));
+    }
+    (src[from..to] != now).then(|| TextEdit::replace(from..to, now))
+}
+
 /// The entry's postings on `old` moved to `new`, their amounts lined up as they are written.
 pub fn move_postings(
     src: &str,

@@ -558,7 +558,7 @@ impl Desk<'_> {
     }
 
     /// A transaction written where it goes, after the `open` of an account it needs.
-    fn put_txn(
+    pub fn put_txn(
         &self,
         book: &Book,
         v: &Value,

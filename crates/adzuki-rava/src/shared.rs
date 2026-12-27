@@ -135,6 +135,11 @@ pub fn usual(
         "document" => most(book, is("document")),
         "note" => most(book, is("note")).or_else(|| most(book, is("balance"))),
         "event" => most(book, is("event")).or_else(|| most(book, is("note"))),
+        // the bank's figures, beside the balances it gives
+        adzuki_dues::accounts::BILL => {
+            let bill = most(book, is(adzuki_dues::accounts::BILL));
+            bill.or_else(|| most(book, is("balance")))
+        }
         "budget" => {
             most(book, is("budget")).or_else(|| Some(book.ledger.files.first()?.path.as_str()))
         }
@@ -196,11 +201,17 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
             .find_map(|r| group.strip_prefix(*r)?.strip_prefix(':'));
         name.is_some_and(|n| !n.is_empty() && !n.contains(':')) && book.has(group)
     };
+    // a group of accounts, as `Assets:Bank`
+    let held = || {
+        let roots = book.ledger.options.root_names();
+        let name = (roots[..2].iter()).find_map(|r| group.strip_prefix(*r)?.strip_prefix(':'));
+        name.is_some_and(|n| !n.is_empty() && !n.contains(':')) && book.known.contains(group)
+    };
     let on = v["on"] == true;
     // one of these, or none to take it back
     let known = |fits: bool| (value.is_empty() || fits).then_some(());
     match field(v, "do") {
-        "icon" if category() => {
+        "icon" if category() || held() => {
             known(icons::of_symbol(value).is_some())?;
             styled(all, "icons", group, value.into());
         }
@@ -208,7 +219,7 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
             known(value.chars().count() <= 40 && !value.contains(char::is_control))?;
             styled(all, "titles", group, value.into());
         }
-        "color" if category() => {
+        "color" if category() || held() => {
             known(COLORS.contains(&value))?;
             styled(all, "colors", group, value.into());
         }

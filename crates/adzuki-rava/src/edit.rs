@@ -34,6 +34,8 @@ pub enum No {
     Wrong(String),
     /// It would add these errors to the ledger.
     Errors(Vec<String>),
+    /// An account would hold less than nothing, or owe more than it may.
+    Strained(Vec<String>),
 }
 
 pub type Done = Result<Value, No>;
@@ -51,6 +53,7 @@ pub fn reply(done: Done, w: &Words) -> Response {
         Err(No::NotThere) => (404, json!({"error": w.not_there})),
         Err(No::Wrong(e)) => (400, json!({"error": e})),
         Err(No::Errors(all)) => (422, json!({"error": w.adds_errors, "errors": all})),
+        Err(No::Strained(all)) => (422, json!({"error": w.strains, "errors": all})),
     };
     Response::new(status, "application/json", v.to_string())
 }
@@ -191,6 +194,8 @@ pub(crate) struct Desk<'a> {
     pub ledger: &'a Ledger,
     pub lang: Lang,
     pub today: Date,
+    /// Whether a change that leaves an account short is asked about first: there is someone to ask.
+    pub asks: bool,
 }
 
 impl Desk<'_> {
@@ -240,6 +245,14 @@ impl Desk<'_> {
         };
         if !errors.is_empty() && !force {
             return Err(No::Errors(errors));
+        }
+        let strained = if force || !self.asks {
+            Vec::new()
+        } else {
+            crate::accounts::strained(book, &change.ledger, self.w())
+        };
+        if !strained.is_empty() {
+            return Err(No::Strained(strained));
         }
         // with the include a new file needed
         let written: Written = (change.writes.iter())
@@ -510,7 +523,7 @@ impl Desk<'_> {
     }
 
     /// [`Self::put`], and `more` edits within lines of the ledger's files, which may be the same ones.
-    fn put_with(
+    pub fn put_with(
         &self,
         book: &Book,
         file: &str,

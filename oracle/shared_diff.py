@@ -183,7 +183,7 @@ def case(job: tuple[str, int]) -> list[str]:
                 name = goes(all, day, [of, own], written)
                 before = {p: p.read_bytes() for p in top.rglob("*") if p.is_file()}
                 e = {"kind": "expense", "date": day, "sum": "7", "currency": "CNY", "category": of, "from": own, "payee": f"P{seed}"}
-                status, said = rava.post("/edit/add", e)
+                status, said = rava.post("/edit/add", {**e, "force": True})
                 after = {p: p.read_bytes() for p in top.rglob("*") if p.is_file()}
                 changed = {str(p.relative_to(top)) for p in after if after[p] != before.get(p)}
                 includes = {str(main.relative_to(top))} if top / name not in before else set()

@@ -38,7 +38,7 @@ async function send(path, body, raw) {
 
 // a change to entries can be taken back until the ledger is another; the source editor has its own way back, and a
 // document's file isn't text
-const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order)$/;
+const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order|account|check|card|prices)$/;
 const [W_UNDO, W_UNDONE] = site.undo.split("|"), UNDO = `rava-undo${base}`;
 function offer(now, text) {
   document.querySelector(".undo")?.remove();
@@ -887,4 +887,165 @@ if (settings) {
     row.dataset.was = account && file ? account : "";
     if (!was) { const next = row.cloneNode(true); next.dataset.was = ""; for (const i of next.children) i.value = ""; row.after(next); }
   });
+}
+
+// ── accounts, cards and prices ──
+
+const opened = document.querySelector(".grid[data-saved].accounts, .grid[data-saved]:has(> .opening, > .bill)") ?? document.querySelector("form.update");
+if (opened) {
+  const words = opened.dataset;
+  const saved = (r) => {
+    sessionStorage.setItem("opened", r.file ? `${words.saved} ${r.file}` : words.saved);
+    for (const f of document.querySelectorAll("[data-dirty]")) f.removeAttribute("data-dirty");
+    location.reload();
+  };
+  const ask = (path, body, box) => {
+    const go = once(async (force) => {
+      const r = await send(path, { ...body, force });
+      if (r.status === 200) return saved(r);
+      say(box, r, words, () => go(true));
+    });
+    return go(false);
+  };
+  // a form's fields by name, and what it does
+  const filled = (f) => Object.fromEntries([...f.elements].filter((e) => e.name).map((e) => [e.name, e.type === "checkbox" ? e.checked : e.value]));
+  const on = (f, path, more) => f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    ask(path, { do: f.dataset.do, ...filled(f), ...more() }, f.querySelector(".said"));
+  });
+  const dirty = (f) => f.addEventListener("input", () => f.toggleAttribute("data-dirty", true));
+
+  for (const f of opened.querySelectorAll("form.terms")) {
+    dirty(f);
+    on(f, "/edit/account", () => (f.dataset.id ? { id: f.dataset.id, was: f.dataset.was } : {}));
+    // what an account can have goes by its root
+    const name = f.elements.account;
+    const kinds = () => {
+      const kind = { Assets: "asset", Liabilities: "debt" }[name.value.split(":")[0]] ?? (name.value.includes(":") ? "other" : "asset debt");
+      for (const l of f.querySelectorAll("[data-kind]")) l.hidden = !kind.split(" ").some((k) => l.dataset.kind.includes(k));
+    };
+    name?.addEventListener("input", kinds);
+    if (name) kinds();
+  }
+  for (const f of opened.querySelectorAll("form.shut")) {
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      ask("/edit/account", { do: "close", account: f.dataset.account, date: f.elements.date.value }, f.querySelector(".said"));
+    });
+  }
+  opened.querySelector(".reopen")?.addEventListener("click", (e) => {
+    const at = e.target.closest(".shut");
+    ask("/edit/account", { do: "reopen", id: at.dataset.id, was: at.dataset.was }, at.querySelector(".said"));
+  });
+  for (const f of opened.querySelectorAll(".bill form")) {
+    const { account, closed } = f.closest(".bill").dataset;
+    dirty(f);
+    on(f, "/edit/card", () => ({ account, closed }));
+  }
+
+  const checking = opened.querySelector("form.checking");
+  if (checking) {
+    const all = [...checking.querySelectorAll("fieldset")], box = (x, n) => x.querySelector(`[name=${n}]`);
+    const agreed = () => all.filter((x) => box(x, "same").checked || box(x, "bank").value.trim());
+    checking.addEventListener("input", (e) => {
+      const x = e.target.closest("fieldset");
+      // one or the other says it
+      if (e.target.name === "bank" && e.target.value.trim()) box(x, "same").checked = false;
+      if (e.target.name === "same" && e.target.checked) box(x, "bank").value = "";
+      checking.querySelector("button.main").disabled = !agreed().length;
+      checking.toggleAttribute("data-dirty", agreed().length > 0);
+    });
+    checking.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const each = agreed().map((x) => ({ ...x.dataset, bank: box(x, "bank").value, same: box(x, "same").checked }));
+      ask("/edit/check", { agreed: each }, checking.querySelector(".said"));
+    });
+  }
+
+  const find = opened.querySelector(".find-account");
+  if (find) {
+    const closed = opened.querySelector("button.closed");
+    const show = () => {
+      const q = find.value.trim().toLowerCase().split(/\s+/), also = closed?.getAttribute("aria-pressed") === "true" || q[0] !== "";
+      for (const o of opened.querySelectorAll(".all .one")) {
+        const name = o.dataset.name.toLowerCase();
+        o.hidden = !q.every((w) => name.includes(w)) || (o.dataset.closed !== undefined && !also);
+      }
+      for (const g of opened.querySelectorAll(".all .group")) g.hidden = !g.querySelector(".one:not([hidden])");
+    };
+    find.addEventListener("input", show);
+    closed?.addEventListener("click", () => { closed.setAttribute("aria-pressed", String(closed.getAttribute("aria-pressed") !== "true")); show(); });
+    show();
+    const opening = opened.querySelector(".opening"), f = opening.querySelector("form");
+    for (const b of opened.querySelectorAll("[data-open]")) {
+      b.addEventListener("click", () => {
+        f.elements.account.value = b.dataset.open;
+        f.elements.date.value = b.dataset.day;
+        f.elements.account.dispatchEvent(new Event("input", { bubbles: true }));
+        opening.open = true;
+        opening.scrollIntoView({ block: "center" });
+        f.elements.name.focus();
+      });
+    }
+    const look = opened.querySelector("#group-look");
+    let of = null;
+    const chosen = () => {
+      for (const b of look.querySelectorAll("[data-symbol]")) b.setAttribute("aria-pressed", String(b.dataset.symbol === of.symbol));
+      for (const b of look.querySelectorAll("[data-color]")) b.setAttribute("aria-pressed", String(b.dataset.color === of.color));
+    };
+    for (const b of opened.querySelectorAll("button.round")) {
+      b.addEventListener("click", () => {
+        of = { group: b.closest(".group").dataset.group, ...b.dataset, had: { ...b.dataset } };
+        look.querySelector(".said").replaceChildren();
+        chosen();
+        look.showModal();
+      });
+    }
+    look.addEventListener("click", (e) => {
+      if (e.target === look) return look.close();
+      const b = e.target.closest("[data-symbol], [data-color]");
+      if (!b) return;
+      if (b.dataset.symbol !== undefined) of.symbol = b.dataset.symbol; else of.color = b.dataset.color;
+      chosen();
+    });
+    look.querySelector(".keep").addEventListener("click", async () => {
+      const changes = [];
+      if (of.symbol !== of.had.symbol) changes.push({ do: "icon", group: of.group, value: of.symbol });
+      if (of.color !== of.had.color) changes.push({ do: "color", group: of.group, value: of.color });
+      if (!changes.length) return look.close();
+      const r = await send("/edit/settings", { changes });
+      if (r.status === 200) saved(r); else say(look.querySelector(".said"), r, words);
+    });
+  }
+
+  if (opened.matches("form.update")) {
+    const said = opened.querySelector(".said"), quotes = [...opened.querySelectorAll(".quote")];
+    dirty(opened);
+    opened.querySelector(".get")?.addEventListener("click", once(async (e) => {
+      const b = e.target;
+      b.disabled = true;
+      const r = await send("/edit/quotes", {});
+      b.disabled = false;
+      if (r.status !== 200) return say(said, r, words);
+      for (const p of r.prices) {
+        const q = quotes.find((x) => x.dataset.base === p.base && x.dataset.quote === p.quote);
+        // what was typed stays
+        if (q && !q.querySelector("input").value) { q.querySelector("input").value = p.price; opened.toggleAttribute("data-dirty", true); }
+      }
+      said.classList.toggle("bad", r.errors.length > 0);
+      said.replaceChildren(...(r.errors.length ? [html("ul", "", ...r.errors.map((x) => html("li", "", x)))] : []));
+    }));
+    opened.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const prices = quotes.map((x) => ({ ...x.dataset, price: x.querySelector("input").value }));
+      ask("/edit/prices", { date: opened.elements.date.value, prices }, said);
+    });
+  }
+  const before = sessionStorage.getItem("opened");
+  if (before) {
+    const box = html("p", "done", before);
+    box.setAttribute("role", "status");
+    document.querySelector("main .grid")?.prepend(box);
+  }
+  sessionStorage.removeItem("opened");
 }

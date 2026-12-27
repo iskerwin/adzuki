@@ -38,6 +38,11 @@ struct Prices<'a> {
     /// The pair charted, and its prices by day.
     chosen: Option<Pair>,
     grid: Option<Grid>,
+    /// What a price can be given for: the commodity, its currency, the last price and its day.
+    update: Vec<(String, String, String, String)>,
+    today: Date,
+    /// Whether prices can be asked for.
+    quotes: bool,
 }
 
 struct Pair {
@@ -54,14 +59,25 @@ pub fn prices(
     status: u16,
     f: Option<&Filtered>,
     ask: &Ask,
+    quotes: bool,
 ) -> Response {
     let mut page = Prices {
         w,
         shell,
         chosen: None,
         grid: None,
+        update: Vec::new(),
+        today: ask.today,
+        quotes,
     };
     if let Some(f) = f {
+        let all = crate::accounts::pairs(book).into_iter();
+        let all = all.map(|p| {
+            let last = p.last.map(|(d, n)| (brief(n), d.to_string()));
+            let (last, day) = last.unwrap_or_default();
+            (p.base, p.quote, last, day)
+        });
+        page.update = all.collect();
         let within = |d: Date| f.range.is_none_or(|r| r.begin <= d && d < r.end);
         let pairs: Vec<_> = f
             .prices

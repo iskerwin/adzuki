@@ -381,10 +381,11 @@ pub enum Tool {
     Sync,
     Claims,
     People,
+    Accounts,
 }
 
 impl Tool {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -401,6 +402,7 @@ impl Tool {
         Self::Sync,
         Self::Claims,
         Self::People,
+        Self::Accounts,
     ];
 
     fn path(self) -> &'static str {
@@ -421,6 +423,7 @@ impl Tool {
             Self::Sync => "/sync/",
             Self::Claims => "/claims/",
             Self::People => "/people/",
+            Self::Accounts => "/accounts/",
         }
     }
 
@@ -442,6 +445,7 @@ impl Tool {
             Self::Sync => w.sync,
             Self::Claims => w.claims,
             Self::People => w.people,
+            Self::Accounts => w.accounts,
         }
     }
 }
@@ -637,6 +641,8 @@ pub fn html(status: u16, page: &impl Template) -> Response {
 /// Where a ledger's pages are among the server's.
 pub struct Site<'a> {
     pub kept: Option<usize>,
+    /// Whether prices can be asked for.
+    pub quotes: bool,
     pub github: bool,
     pub tray: Option<&'a sheet::Tray>,
     pub base: &'a str,
@@ -735,7 +741,15 @@ pub fn render(
     let dues: Vec<Tool> = crate::dues::kept(book);
     let writes = matches!(
         tool,
-        Some(Tool::Add | Tool::Editor | Tool::Import | Tool::Plan | Tool::Claims | Tool::People)
+        Some(
+            Tool::Add
+                | Tool::Editor
+                | Tool::Import
+                | Tool::Plan
+                | Tool::Claims
+                | Tool::People
+                | Tool::Accounts
+        )
     ) || matches!(place, Place::Entry(_));
     let whole = writes
         || matches!(
@@ -788,7 +802,12 @@ pub fn render(
             Group {
                 name: w.entries,
                 links: std::iter::once(journal)
-                    .chain(tools(&[Tool::Plan, Tool::Documents, Tool::Events]))
+                    .chain(tools(&[
+                        Tool::Accounts,
+                        Tool::Plan,
+                        Tool::Documents,
+                        Tool::Events,
+                    ]))
                     .chain(tools(&dues))
                     .chain(tools(imports))
                     .collect(),
@@ -922,7 +941,7 @@ pub fn render(
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
             Tool::Documents => papers::render(book, w, shell, status, seen, query, site.cache),
             Tool::Events => lists::events(w, shell, status, f.as_ref()),
-            Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
+            Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask, site.quotes),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
             Tool::Query => queries::query(book, w, shell, status, seen, &ask),
             Tool::Options => lists::options(book, w, shell, site.chosen, ask.today),
@@ -935,6 +954,7 @@ pub fn render(
             Tool::Sync => crate::sync::render(book, w, shell, &ask),
             Tool::Claims => crate::dues::claims(book, w, shell, &ask, query),
             Tool::People => crate::dues::people(book, w, shell, &ask),
+            Tool::Accounts => crate::accounts::render(book, w, shell, &ask),
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")

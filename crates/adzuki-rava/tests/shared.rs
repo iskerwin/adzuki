@@ -8,7 +8,7 @@ use adzuki_rava::Rava;
 use serde_json::{Value, json};
 
 const MAIN: &str = "option \"operating_currency\" \"CNY\"\ninclude \"journals/2026.bean\"\n\
-2020-01-01 open Assets:Bank CNY\n2020-01-01 open Assets:Receivable:Reimbursement CNY\n2020-01-01 open Expenses:Food:Lunch\n\
+2020-01-01 open Assets:Bank CNY\n  allow_negative: TRUE\n2020-01-01 open Assets:Receivable:Reimbursement CNY\n2020-01-01 open Expenses:Food:Lunch\n\
 2020-01-01 open Expenses:Home\n";
 const YEAR: &str =
     "2026-05-01 * \"Noodles\" \"beef\"\n  Expenses:Food:Lunch  30.00 CNY\n  Assets:Bank\n";
