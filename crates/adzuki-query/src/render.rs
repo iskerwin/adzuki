@@ -110,7 +110,7 @@ pub fn csv(table: &Table, display: &DisplayPrecision) -> String {
 
 /// One CSV line, as `csv.writer` writes it with the default dialect: a cell with a comma, a quote or a line break
 /// quoted, its quotes doubled; a row of a single empty cell as `""`; `\r\n` at the end.
-fn csv_row(cells: impl Iterator<Item = String>, out: &mut String) {
+pub fn csv_row(cells: impl Iterator<Item = String>, out: &mut String) {
     let cells: Vec<String> = cells.collect();
     if let [only] = cells.as_slice()
         && only.is_empty()

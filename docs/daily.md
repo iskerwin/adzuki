@@ -45,10 +45,25 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 | **M10e** | Many entries at once: account, tag, link | One entry not as it was shown: nothing is written. Untouched bytes stay |
 | **M10f** | A quick form: amount, category, account, with the usual ones to choose | What is spent, earned and moved are each written as they are, once; without an amount nothing is |
 
+## One entry again
+
+- **Copy as new** (an entry's page) fills the form with the transaction as it is written, costs and prices with it,
+  dated today. Its links, metadata and the tags of claims and refunds stay behind: they say what it belongs with.
+- **Refund**, for what was spent or advanced, fills the form with the amounts the other way round, `#refund` and
+  `^refund-PAYEE-DATE`. Saving puts the link on what is refunded too, in the same write; an advance's refund stays on
+  its claim. When either is deleted the other loses the link, unless more entries have it.
+- **Undo** (a button after a change, or ⌘Z) takes back the last change to entries, once, while nothing came after it
+  and the files are as it left them. It is kept until the server stops, and in a browser until the service worker does.
+  A document put in or moved isn't taken back.
+- **Same day** (an entry's page) puts a day's transactions of one file in another order. They change places; comments
+  and other directives between them stay.
+- **CSV** on a claim's sheet: a row for each advance and refund, for Excel. A text it would run as a formula gets `'`
+  before it.
+
 ## Left out
 
 - What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
-  accounts, balances checked one account after another, undo, a claim as CSV, petty cash handed back.
+  accounts, balances checked one account after another, petty cash handed back, saved searches, amounts hidden.
 - LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
   readings in `oracle/` were written from them.
 
@@ -66,3 +81,5 @@ The ledger names the accounts, as it does for reports; the pages are there once 
   The Mac app prints a claim's sheet with the page's button and pushes with the Finder's environment
   (`scripts/app-smoke.sh`).
 - 2026-12-25: on the real ledger (read only), each of the new pages takes 3–12 ms.
+- 2026-12-26: an entry copied, its refund, undo, a day's order and a claim's CSV. Tests in
+  `crates/adzuki-rava/tests/pages.rs`; clicked through in Chromium and WebKit at 390 and wide.

@@ -6,7 +6,7 @@
 <textarea name="text" rows="{{ rows }}" spellcheck="false" aria-label="{{ w.source }}">
 {{ text }}</textarea>
 <div class="said" role="status"></div>
-<div class="tools"><button class="main" type="submit">{{ w.save }}</button>{% if !shell.local %}<a href="{{ history }}">{{ w.entry_history }}</a>{% endif %}<button type="button" class="attach" hidden>{{ w.attach }}</button><button type="button" class="delete">{{ w.delete }}</button></div>
+<div class="tools"><button class="main" type="submit">{{ w.save }}</button>{% if let Some(h) = like %}<a href="{{ h }}">{{ w.copy_entry }}</a>{% endif %}{% if let Some(h) = refund %}<a href="{{ h }}">{{ w.refund }}</a>{% endif %}{% if !shell.local %}<a href="{{ history }}">{{ w.entry_history }}</a>{% endif %}<button type="button" class="attach" hidden>{{ w.attach }}</button><button type="button" class="delete">{{ w.delete }}</button></div>
 </form>
 {%- if context.len() > 0 %}
 <div class="card below">
@@ -17,6 +17,18 @@
 {%- endfor %}
 </table>
 </div>
+{%- endif %}
+{%- if day.len() > 0 %}
+<form class="card beside day-order" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-back="{{ journal }}">
+<h2>{{ w.same_day }}</h2>
+<ol>
+{%- for (id, was, words, me) in day %}
+<li data-id="{{ id }}" data-was="{{ was }}"{% if *me %} aria-current="true"{% endif %}><span>{{ words }}</span><button type="button" aria-label="{{ w.move_up }}" title="{{ w.move_up }}">↑</button></li>
+{%- endfor %}
+</ol>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main" type="submit" hidden>{{ w.save }}</button></div>
+</form>
 {%- endif %}
 </div>
 {% endblock %}

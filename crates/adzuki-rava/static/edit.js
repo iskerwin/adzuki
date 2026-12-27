@@ -5,25 +5,6 @@
 const site = document.body.dataset;
 const [W_FILE, W_NAME, W_DATE, W_ACCOUNT, W_FOLDER, W_SAVE, W_CLOSE] = site.words.split("|");
 
-async function send(path, body, raw) {
-  busy += 1;
-  try {
-    const r = await fetch(`${base}${path}`, {
-      method: "POST", headers: { "X-Rava-Token": site.token }, body: raw ? body : JSON.stringify(body),
-    });
-    const text = await r.text();
-    let v;
-    try { v = JSON.parse(text); } catch { v = { error: text }; }
-    if (v?.version) version = v.version;
-    return { status: r.status, ...(v && !Array.isArray(v) ? v : { value: v }) };
-  } catch (e) {
-    return { status: 0, error: String(e.message ?? e) };
-  } finally {
-    busy -= 1;
-  }
-}
-const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
-
 // `work`, but not again while it is under way: a double click writes once
 function once(work) {
   let under = false;
@@ -33,6 +14,62 @@ function once(work) {
     try { await work(...args); } finally { under = false; }
   };
 }
+
+async function send(path, body, raw) {
+  busy += 1;
+  try {
+    const r = await fetch(`${base}${path}`, {
+      method: "POST", headers: { "X-Rava-Token": site.token }, body: raw ? body : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let v;
+    try { v = JSON.parse(text); } catch { v = { error: text }; }
+    if (v?.version) {
+      version = v.version;
+      if (r.status === 200 && UNDOABLE.test(path)) offer(version);
+    }
+    return { status: r.status, ...(v && !Array.isArray(v) ? v : { value: v }) };
+  } catch (e) {
+    return { status: 0, error: String(e.message ?? e) };
+  } finally {
+    busy -= 1;
+  }
+}
+
+// a change to entries can be taken back until the ledger is another; the source editor has its own way back, and a
+// document's file isn't text
+const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order)$/;
+const [W_UNDO, W_UNDONE] = site.undo.split("|"), UNDO = `rava-undo${base}`;
+function offer(now, text) {
+  document.querySelector(".undo")?.remove();
+  try {
+    if (now) sessionStorage.setItem(UNDO, now); else sessionStorage.removeItem(UNDO);
+  } catch { /* offered on this page only */ }
+  if (!now && !text) return;
+  const b = html("button", "undo", text ?? W_UNDO);
+  b.type = "button";
+  if (text) { b.disabled = true; setTimeout(() => b.remove(), 4000); } else b.addEventListener("click", undo);
+  document.body.append(b);
+}
+const undo = once(async () => {
+  const r = await send("/edit/undo", { version });
+  offer(null, r.status === 200 ? W_UNDONE : r.error);
+  if (r.status === 200 && !unsaved()) {
+    sessionStorage.setItem(`${UNDO}-done`, "1");
+    // an entry's page may be of one that is gone
+    if (location.pathname.startsWith(`${base}/entry/`)) location.assign(document.querySelector(".entry-source")?.dataset.back ?? `${base}/journal/`);
+    else location.reload();
+  }
+});
+addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() !== "z" || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (document.querySelector(".undo:not(:disabled)")) { e.preventDefault(); undo(); }
+});
+if (sessionStorage.getItem(`${UNDO}-done`)) offer(null, W_UNDONE);
+else if (sessionStorage.getItem(UNDO) === version) offer(version);
+sessionStorage.removeItem(`${UNDO}-done`);
+
+const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
 
 // what a request came to; errors it would add can be accepted
 function say(box, r, words, again) {
@@ -54,6 +91,7 @@ addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
 
 const adding = document.querySelector(".entry-form:not(.loan)");
 if (adding) {
+  let refund = null; // the entry this is the refund of
   const box = adding.querySelector(".postings"), look = adding.querySelector(".look"), said = adding.querySelector(".said");
   const f = adding.elements;
   const kind = () => adding.querySelector("[name=kind]:checked").value;
@@ -94,7 +132,7 @@ if (adding) {
   const entry = () => ({
     kind: kind() === "quick" ? "transaction" : kind(), date: f.date.value, payee: f.payee.value, narration: f.narration.value, marks: f.marks.value,
     flag: f.flag.checked ? "!" : "*", account: f.account.value, amount: f.amount.value, comment: f.comment.value,
-    postings: rows(), file: f.file.value,
+    postings: rows(), file: f.file.value, refund,
   });
   const filled = () => {
     const e = entry();
@@ -125,6 +163,8 @@ if (adding) {
     asked += 1;
     for (const n of ["payee", "narration", "marks", "account", "amount", "comment", "sum", "category"]) f[n].value = "";
     f.flag.checked = false;
+    refund = null;
+    history.replaceState(null, "", location.pathname);
     box.replaceChildren();
     more();
     look.hidden = true;
@@ -169,6 +209,24 @@ if (adding) {
   more();
   kinds();
   if (kind() === "quick") f.sum.focus();
+  // from an entry that is there: the same again, or its refund
+  const asked_for = new URLSearchParams(location.search), like = asked_for.get("like") ?? asked_for.get("refund");
+  if (like) {
+    adding.querySelector("[name=kind][value=transaction]").checked = true;
+    kinds();
+    load(`/like?id=${encodeURIComponent(like)}${asked_for.has("refund") ? "&refund=1" : ""}`).then((v) => {
+      if (!v.postings) return say(said, { status: 404, error: v.error }, {});
+      f.payee.value = v.payee;
+      f.narration.value = v.narration;
+      f.marks.value = v.marks;
+      refund = v.refund;
+      box.replaceChildren();
+      v.postings.forEach((p) => row(p.account, p.amount));
+      more();
+      preview();
+      f.date.focus();
+    });
+  }
 }
 
 // ── one entry ──
@@ -201,6 +259,33 @@ if (source) {
     entry: me(), account: document.querySelector("[data-context]")?.dataset.context, date: was.slice(0, 10).replaceAll("/", "-"),
     then: (r) => (r.id ? location.replace(`${base}/entry/${r.id}/`) : leave()),
   }));
+}
+
+// ── a day's order ──
+
+const day = document.querySelector(".day-order");
+if (day) {
+  const list = day.querySelector("ol"), go = day.querySelector("button.main"), said = day.querySelector(".said");
+  const ids = () => [...list.children].map((x) => x.dataset.id).join(), was = ids();
+  const show = () => {
+    [...list.children].forEach((x, i) => { x.querySelector("button").disabled = i === 0; });
+    go.hidden = !day.toggleAttribute("data-dirty", ids() !== was);
+  };
+  list.addEventListener("click", (e) => {
+    const b = e.target.closest("button"), row = b?.closest("li");
+    if (!row?.previousElementSibling) return;
+    row.previousElementSibling.before(row);
+    show();
+    (b.disabled ? row.nextElementSibling.querySelector("button") : b).focus();
+  });
+  const save = once(async (force) => {
+    const r = await send("/edit/order", { entries: [...list.children].map((x) => ({ id: x.dataset.id, was: x.dataset.was })), force });
+    if (r.status !== 200) return say(said, r, day.dataset, () => save(true));
+    day.removeAttribute("data-dirty");
+    if (!unsaved()) location.assign(day.dataset.back);
+  });
+  day.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+  show();
 }
 
 // ── documents ──

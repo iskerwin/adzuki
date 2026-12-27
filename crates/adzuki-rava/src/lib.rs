@@ -2,6 +2,7 @@
 //! socket, so tests read the pages without one; [`serve`] puts it on a loopback port.
 
 mod account;
+mod again;
 pub mod api;
 mod book;
 mod dues;
@@ -67,6 +68,8 @@ struct Ledger {
     base: String,
     shelf: Mutex<Shelf>,
     editor: Editor,
+    /// The last change written, to be taken back.
+    written: Mutex<Option<edit::Written>>,
 }
 
 /// The language a request wants its page in.
@@ -254,6 +257,7 @@ impl Rava {
                 name,
                 shelf: Mutex::new(Shelf::new(path)),
                 editor: Editor::default(),
+                written: Mutex::default(),
             });
         }
         Self {
@@ -334,6 +338,16 @@ impl Rava {
         self.kept = Some(kept);
         if let Some(l) = self.ledgers.first() {
             lock(&l.shelf).after(version);
+        }
+        self
+    }
+
+    /// What the run before this one of the same ledger wrote can still be undone.
+    pub fn after(self, before: &Self) -> Self {
+        if self.token == before.token {
+            for (l, old) in self.ledgers.iter().zip(&before.ledgers) {
+                *lock(&l.written) = lock(&old.written).take();
+            }
         }
         self
     }
@@ -562,6 +576,8 @@ impl Rava {
                 "/edit/batch" => desk.batch(&v),
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
+                "/edit/order" => desk.order(&v),
+                "/edit/undo" => desk.undo(&v),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }
@@ -608,6 +624,12 @@ impl Rava {
             "/last" => {
                 let last = desk(lang).last_of(&url::get(query, "payee"));
                 return edit::reply(Ok(last), w(lang));
+            }
+            "/like" => {
+                let id = url::get(query, "id").parse().ok().map(EntryId);
+                let refund = url::get(query, "refund") == "1";
+                let draft = id.and_then(|id| again::draft(&book, id, refund, w(lang)));
+                return edit::reply(draft.ok_or(edit::No::NotThere), w(lang));
             }
             "/was" => {
                 let id = url::get(query, "id").parse().ok().map(EntryId);

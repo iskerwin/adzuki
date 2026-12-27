@@ -37,6 +37,9 @@ pub enum No {
 
 pub type Done = Result<Value, No>;
 
+/// One change to the ledger's files: each with its text before and after.
+pub type Written = Vec<(String, String, String)>;
+
 pub fn reply(done: Done, w: &Words) -> Response {
     let (status, v) = match done {
         Ok(v) => (200, v),
@@ -201,6 +204,12 @@ impl Desk<'_> {
     /// Writes `now` over what the ledger read of each file. Errors it would add stop it unless `force`; `None` only
     /// says what would come of it.
     pub fn write(&self, book: &Book, new: Vec<(String, String)>, force: Option<bool>) -> Done {
+        let old = |file: &str| source(book, file).map(str::to_owned);
+        let written: Written = new
+            .iter()
+            .filter_map(|(file, now)| Some((file.clone(), old(file)?, now.clone())))
+            .filter(|(_, old, now)| old != now)
+            .collect();
         let writes = new
             .into_iter()
             .map(|(file, now)| Write {
@@ -233,7 +242,72 @@ impl Desk<'_> {
             WriteError::Changed(p) => No::Changed(short(book, &p)),
             WriteError::Io(e) => No::Wrong(e),
         })?;
+        if !written.is_empty() {
+            *lock(&self.ledger.written) = Some(written);
+        }
         Ok(json!({"version": self.version()}))
+    }
+
+    /// The last change taken back. `version` is the ledger's with that change: when anything came after it, or a file
+    /// it wrote isn't as it left it, nothing is.
+    pub fn undo(&self, v: &Value) -> Done {
+        let book = self.book();
+        let Some(last) = lock(&self.ledger.written).clone() else {
+            return Err(No::Wrong(self.w().nothing_to_undo.to_owned()));
+        };
+        if text(v, "version") != self.version() {
+            let file = last.first().map_or(String::new(), |f| short(&book, &f.0));
+            return Err(No::Changed(file));
+        }
+        let writes = last.into_iter().map(|(path, old, now)| Write {
+            path,
+            was: Some(now),
+            now: old,
+        });
+        let change = write::prepare(&self.root(), writes.collect()).map_err(No::Wrong)?;
+        change.commit().map_err(|e| match e {
+            WriteError::Changed(p) => No::Changed(short(&book, &p)),
+            WriteError::Io(e) => No::Wrong(e),
+        })?;
+        *lock(&self.ledger.written) = None;
+        Ok(json!({"version": self.version()}))
+    }
+
+    /// Transactions of one day in one file, in the order given: they change places, and what is between them stays.
+    pub fn order(&self, v: &Value) -> Done {
+        let book = self.book();
+        let mut all = Vec::new();
+        for e in v["entries"].as_array().into_iter().flatten() {
+            let (i, file, span) = self.entry(&book, e)?;
+            let src = source(&book, file).ok_or(No::NotThere)?;
+            let d = &book.ledger.directives[i];
+            all.push((file, d.date, intent::change(src, span, "").range));
+        }
+        let (file, day) = all.first().map(|x| (x.0, x.1)).ok_or(No::NotThere)?;
+        let mut places: Vec<Range<usize>> = all.iter().map(|x| x.2.clone()).collect();
+        places.sort_by_key(|r| r.start);
+        let apart = places.windows(2).all(|w| w[0].end <= w[1].start);
+        if !apart || all.iter().any(|x| (x.0, x.1) != (file, day)) {
+            return Err(No::NotThere);
+        }
+        let src = source(&book, file).ok_or(No::NotThere)?;
+        let edits: Vec<TextEdit> = places
+            .into_iter()
+            .zip(&all)
+            .map(|(at, (_, _, from))| {
+                // the file's last line may have no end
+                let text = src[from.clone()].trim_end_matches(['\r', '\n']);
+                let whole = &src[at.clone()];
+                let end = &whole[whole.trim_end_matches(['\r', '\n']).len()..];
+                TextEdit::replace(at, format!("{text}{end}"))
+            })
+            .collect();
+        let now = apply(src, &edits);
+        self.write(
+            &book,
+            vec![(file.to_owned(), now)],
+            Some(v["force"] == true),
+        )
     }
 
     /// The entry a page names, as it still is.
@@ -277,14 +351,33 @@ impl Desk<'_> {
 
     pub fn delete_entry(&self, v: &Value) -> Done {
         let book = self.book();
-        let (_, file, span) = self.entry(&book, v)?;
-        let src = source(&book, file).ok_or(No::NotThere)?;
-        let now = apply(src, &[intent::delete(src, span)]);
-        self.write(
-            &book,
-            vec![(file.to_owned(), now)],
-            Some(v["force"] == true),
-        )
+        let (i, file, span) = self.entry(&book, v)?;
+        let mut files = vec![(
+            file,
+            vec![intent::delete(
+                source(&book, file).ok_or(No::NotThere)?,
+                span,
+            )],
+        )];
+        // the other of a refund and what it refunds has nothing to be linked to any more
+        for (other, link) in paired(&book, i) {
+            let id = book.ids[other].and_then(|id| entry_source(&book, id));
+            let Some((_, file, span, _)) = id else {
+                continue;
+            };
+            let edits = marks::unmark(source(&book, file).ok_or(No::NotThere)?, span, &link);
+            match files.iter_mut().find(|(f, _)| *f == file) {
+                Some((_, all)) => all.extend(edits),
+                None => files.push((file, edits)),
+            }
+        }
+        let now = files.into_iter().map(|(file, mut edits)| {
+            edits.sort_by_key(|e| e.range.start);
+            let src = source(&book, file).ok_or(No::NotThere)?;
+            Ok((file.to_owned(), apply(src, &edits)))
+        });
+        let now = now.collect::<Result<_, No>>()?;
+        self.write(&book, now, Some(v["force"] == true))
     }
 
     /// A new transaction, balance check or note; with `look` nothing is written, only said what would be.
@@ -293,7 +386,8 @@ impl Desk<'_> {
         let w = self.w();
         let new = New::read(v, style(&book), w).map_err(No::Wrong)?;
         let one = [(new.date, new.text.clone(), new.accounts)];
-        let written = self.put(&book, text(v, "file"), &one)?;
+        let link = self.refunded(&book, &v["refund"], &new.text)?;
+        let written = self.put_with(&book, text(v, "file"), &one, link)?;
         let file = written[0].file.clone();
         let written = written.into_iter().map(|p| (p.file, p.now)).collect();
         let look = v["look"] == true;
@@ -302,6 +396,28 @@ impl Desk<'_> {
         done["text"] = new.text.into();
         done["file"] = short(&book, &file).into();
         Ok(done)
+    }
+
+    /// What a refund is of gets the link the refund was saved with, whatever the form offered.
+    fn refunded(
+        &self,
+        book: &Book,
+        of: &Value,
+        saved: &str,
+    ) -> Result<Vec<(String, TextEdit)>, No> {
+        if of.is_null() {
+            return Ok(Vec::new());
+        }
+        let (_, file, span) = self.entry(book, of)?;
+        let on = marks::marks(saved, 0..saved.len());
+        let mut links = on
+            .iter()
+            .filter(|m| m.strip_prefix('^').is_some_and(crate::again::is_refund));
+        let offered = links.clone().find(|l| l[1..] == *text(of, "link"));
+        let link = offered.or_else(|| links.next().filter(|_| links.next().is_none()));
+        let src = source(book, file).ok_or(No::NotThere)?;
+        let edit = link.and_then(|l| marks::mark(src, span, &[l.as_str()]));
+        Ok(edit.into_iter().map(|e| (file.to_owned(), e)).collect())
     }
 
     /// An account, tag or link of many entries at once.
@@ -387,6 +503,17 @@ impl Desk<'_> {
         file: &str,
         entries: &[(Date, String, Vec<String>)],
     ) -> Result<Vec<Put>, No> {
+        self.put_with(book, file, entries, Vec::new())
+    }
+
+    /// [`Self::put`], and `more` edits within lines of the ledger's files, which may be the same ones.
+    fn put_with(
+        &self,
+        book: &Book,
+        file: &str,
+        entries: &[(Date, String, Vec<String>)],
+        more: Vec<(String, TextEdit)>,
+    ) -> Result<Vec<Put>, No> {
         /// The edits before a line, and the entries that go in by their date.
         type Into<'a> = (Vec<TextEdit>, Vec<(Date, &'a str)>);
         let mut files: Vec<(String, Into)> = Vec::new();
@@ -421,9 +548,15 @@ impl Desk<'_> {
                 None => dated.push((*date, text)),
             }
         }
+        for (file, edit) in more {
+            match files.iter_mut().find(|(f, _)| *f == file) {
+                Some((_, (before, _))) => before.push(edit),
+                None => files.push((file, (vec![edit], Vec::new()))),
+            }
+        }
         let each = files.into_iter().map(|(file, (mut before, dated))| {
             let src = source(book, &file).ok_or(No::NotThere)?;
-            let entries = counts[&file];
+            let entries = counts.get(&file).copied().unwrap_or(0);
             before.sort_by_key(|e| e.range.start);
             let now = adzuki_import::run::insert(&apply(src, &before), dated);
             Ok(Put { file, now, entries })
@@ -688,6 +821,23 @@ pub fn accounts_of(d: &Directive) -> Vec<&str> {
         | Kind::Document { account, .. } => vec![account],
         _ => Vec::new(),
     }
+}
+
+/// The one other entry with a refund's link of entry `i`, and that link: with several, the others still need it.
+fn paired(book: &Book, i: usize) -> Vec<(usize, String)> {
+    let links = |d: &Directive| match &d.kind {
+        Kind::Transaction { links, .. } => links.iter().cloned().collect(),
+        _ => Vec::new(),
+    };
+    let mine: Vec<String> = links(&book.ledger.directives[i]);
+    let mine = mine.into_iter().filter(|l| crate::again::is_refund(l));
+    let pair = mine.filter_map(|l| {
+        let all = book.ledger.directives.iter().enumerate();
+        let mut others = all.filter(|(j, d)| *j != i && links(d).contains(&l));
+        let (j, _) = others.next()?;
+        others.next().is_none().then_some((j, format!("^{l}")))
+    });
+    pair.collect()
 }
 
 /// The entry written in a file that names a document: a `document` directive, or metadata.

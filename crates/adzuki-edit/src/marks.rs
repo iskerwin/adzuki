@@ -70,6 +70,34 @@ impl<'a> Lines<'a> {
     }
 }
 
+/// The entry's postings as they are written: each account, and what follows it but for a comment.
+pub fn postings(src: &str, span: Range<usize>) -> Vec<(String, String)> {
+    let e = Lines::of(src, span);
+    let trivia = |t: &&Token| !matches!(t.kind, K::Whitespace | K::Comment | K::Eol);
+    let mut out = Vec::new();
+    for line in &e.lines {
+        let Some(account) = e.posting(line) else {
+            continue;
+        };
+        let at = line.iter().find(|t| t.kind == K::Account);
+        let last = line.iter().rfind(trivia);
+        let amount = at
+            .zip(last)
+            .map_or("", |(a, z)| src[e.range(a).end..e.range(z).end].trim());
+        out.push((account.to_owned(), amount.to_owned()));
+    }
+    out
+}
+
+/// The tags and links written on the entry, with their signs.
+pub fn marks(src: &str, span: Range<usize>) -> Vec<String> {
+    let e = Lines::of(src, span);
+    let marked = |t: &&Token| matches!(t.kind, K::Tag | K::Link);
+    (e.lines.iter().flatten().filter(marked))
+        .map(|t| t.text(e.text).to_owned())
+        .collect()
+}
+
 /// `marks` (`#tag`, `^link`) that the entry doesn't have yet, added at the end of its head, before a comment.
 pub fn mark(src: &str, span: Range<usize>, marks: &[&str]) -> Option<TextEdit> {
     let e = Lines::of(src, span);
