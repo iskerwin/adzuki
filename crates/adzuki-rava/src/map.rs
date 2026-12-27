@@ -5,7 +5,7 @@ use adzuki_core::data::{Directive, Kind};
 use adzuki_core::path;
 use adzuki_engine::write::{self, Write};
 use adzuki_import::map::{Mapping, Role, Sheet, formats, like, way};
-use adzuki_import::{Config, run};
+use adzuki_import::{Config, run, xlsx};
 use askama::Template;
 use serde_json::{Value, json};
 
@@ -22,7 +22,7 @@ const SHOWN: usize = 6;
 
 pub fn mappable(file: &str) -> bool {
     let end = file.rsplit('.').next().unwrap_or("").to_lowercase();
-    ["csv", "tsv", "txt"].contains(&end.as_str())
+    ["csv", "tsv", "txt", "xlsx", "xls"].contains(&end.as_str())
 }
 
 struct Column {
@@ -82,7 +82,14 @@ fn settle(book: &Book, w: &Words, file: &str, query: &str) -> Result<Settled, St
     let get = |k: &str| url::get(query, k).trim().to_owned();
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", short(book, file)))?;
     let header = get("header").parse::<usize>().ok().filter(|n| *n > 0);
-    let sheet = Sheet::read(&bytes, header).map_err(|_| w.no_rows.to_owned())?;
+    let sheet = Sheet::read(&bytes, header).map_err(|e| {
+        if e == xlsx::OLD {
+            w.old_workbook
+        } else {
+            w.no_rows
+        }
+        .to_owned()
+    })?;
     let header = sheet.skip + 1;
     // what was chosen under another header is about other columns
     let chosen = get("of") == header.to_string();

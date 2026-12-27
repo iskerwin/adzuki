@@ -1,11 +1,11 @@
-"""Check that a CSV statement no importer takes is read as it was made: what Rava guesses of its layout and columns, the
+"""Check that a CSV statement or a workbook no importer takes is read as it was made: what Rava guesses of its layout and columns, the
 importer it writes, and the entries that makes.
 
   uv run map_diff.py ADZUKI [CASES] [--seed N]
 
 Each case is one fictional statement: its entries are made first, then written down in a random layout (encoding,
 delimiter, lines above the names and below the rows, days, signs, separators). The page's guesses are taken as they
-are, but for a day that could be read two ways; the entries on the review page, read by Beancount, are those made.
+are, but for a day that could be read two ways. Of a workbook, some cells hold numbers and days, some their text; the entries on the review page, read by Beancount, are those made.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 
+import openpyxl
 from beancount.core import data
 from beancount.parser import parser
 
@@ -50,7 +51,51 @@ def number(rng: random.Random, n: Decimal, style: str, sign: str) -> str:
     return {"0": text, "¥": f"¥{text}", "c": f"{text} CNY"}[mark]
 
 
-def make(rng: random.Random) -> dict:
+def workbook(rng: random.Random, above: list[str], names: list[str] | None, rows: list[dict], keys: list[str], days: list, shown: str | None, plain: list[dict], below: str | None) -> bytes:
+    """The statement on one sheet of a workbook, perhaps after a cover and a hidden one."""
+    book = openpyxl.Workbook()
+    book.active.title = "Cover"
+    book.active.append(["Made on", "Pages", 2])
+    old = book.create_sheet("Old")
+    old.append(["2020-01-01", "not this one", 5])
+    old.sheet_state = "hidden"
+    at = book.create_sheet("明细") if rng.random() < 0.5 else book.active
+    if at is book.active:
+        at.delete_rows(1)
+    row, left = 1, rng.choice([0, 0, 2])
+
+    def put(cells: list) -> None:
+        nonlocal row
+        for i, c in enumerate(cells):
+            if c not in ("", None):
+                at.cell(row, left + i + 1, c)
+        row += 1
+
+    for line in above:
+        put([line])
+    if names:
+        put([n.replace("(", "\n(") for n in names])
+    book.epoch = rng.choice([openpyxl.utils.datetime.WINDOWS_EPOCH, openpyxl.utils.datetime.CALENDAR_MAC_1904])
+    numbers = rng.random() < 0.7
+    for r, day, p in zip(rows, days, plain):
+        cells = {**r, **{k: float(v) * (1 + rng.choice([0, 2**-52])) for k, v in p.items()}} if numbers else r
+        put([day if k == "date" and shown else cells.get(k, "") for k in keys])
+        if shown:
+            at.cell(row - 1, left + keys.index("date") + 1).number_format = shown
+        if rng.random() < 0.05:
+            row += 1
+    if below:
+        put([below])
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+# how a workbook shows a day, and how it is then read
+SHOWN = [("yyyy-mm-dd", "%Y-%m-%d"), ("m/d/yy", "%Y-%m-%d"), ('yyyy"年"m"月"d"日"', "%Y-%m-%d"), ("[$-409]d-mmm-yy;@", "%Y-%m-%d"), ("yyyy/m/d h:mm", "%Y-%m-%d %H:%M:%S"), ("yyyy-mm-dd hh:mm:ss", "%Y-%m-%d %H:%M:%S")]
+
+
+def make(rng: random.Random, xlsx: bool = False) -> dict:
     lang = rng.choice(["zh", "en"])
     w = {k: rng.choice(v) for k, v in WORDS[lang].items()}
     n = rng.randrange(1, 25)
@@ -58,7 +103,7 @@ def make(rng: random.Random) -> dict:
     kind = rng.choice(["signed", "sides", "way"])
     ways = rng.choice(WAYS[lang])
     # a word for the way alone tells the column only when both or one of them is there
-    entries, rows = [], []
+    entries, rows, days, plain = [], [], [], []
     fmt = rng.choice(DAYS) + rng.choice(TIMES)
     has = {k: rng.random() < 0.7 for k in ("payee", "balance", "other", "currency")}
     style = (rng.choice([".", ".", ","]), rng.choice("0,"), rng.choice("00¥c"))
@@ -74,25 +119,34 @@ def make(rng: random.Random) -> dict:
         balance += 0 if neither else amount
         payee, text = rng.choice(PAYEES[lang]), rng.choice(TEXTS[lang])
         cells = {"date": day.strftime(fmt), "text": text}
+        exact = {}
         if has["payee"]:
             cells["payee"] = payee
         if kind == "signed":
             cells["amount"] = number(rng, amount, style, sign)
+            exact["amount"] = amount
         elif kind == "way":
             cells["amount"] = number(rng, abs(amount), style, sign)
+            exact["amount"] = abs(amount)
             cells["way"] = ways[2] if neither else ways[0] if amount < 0 else ways[1]
         else:
             empty = "" if i % 2 or style[0] == "," else "0.00"
             one = number(rng, abs(amount), style, sign)
             cells["out"], cells["in"] = (one, empty) if amount < 0 else (empty, one)
+            exact["out" if amount < 0 else "in"] = abs(amount)
+            if empty:
+                exact["in" if amount < 0 else "out"] = 0
         if has["balance"]:
             cells["balance"] = number(rng, balance, style, sign)
+            exact["balance"] = balance
         if has["currency"]:
             cells["currency"] = "EUR"
         if has["other"]:
             # as some write it, so that a spreadsheet takes it for text
             cells["other"] = f"20261{rng.randrange(10**15):015d}{tail}"
         rows.append(cells)
+        days.append(day)
+        plain.append(exact)
         if not neither:
             entries.append((day.date(), payee if has["payee"] else None, text, amount, "EUR" if has["currency"] else "CNY"))
     keys = list(rows[0])
@@ -107,10 +161,15 @@ def make(rng: random.Random) -> dict:
     if names:
         c.writerow([w[k] for k in keys])
     c.writerows([r[k] for k in keys] for r in rows)
-    if rng.random() < 0.4:
-        out.write(rng.choice(["合计" if lang == "zh" else "Total", "-----"]) + delimiter * (len(keys) - 1) + end)
+    below = rng.choice(["合计" if lang == "zh" else "Total", "-----"]) if rng.random() < 0.4 else None
+    if below:
+        out.write(below + delimiter * (len(keys) - 1) + end)
+    if xlsx:
+        shown, read = rng.choice(SHOWN) if rng.random() < 0.7 else (None, fmt)
+        body = workbook(rng, above, [w[k] for k in keys] if names else None, rows, keys, days, shown, plain, below)
+        return {"body": body, "entries": entries, "keys": keys, "date": read, "names": names, "kind": kind, "ways": ways, "text": out.getvalue(), "xlsx": True}
     encoding = rng.choice(["utf-8", "utf-8-sig", "gb18030"] if style[2] != "¥" and sign != "u" else ["utf-8", "utf-8-sig"])
-    return {"body": out.getvalue().encode(encoding), "entries": entries, "keys": keys, "date": fmt, "names": names, "kind": kind, "ways": ways, "text": out.getvalue()}
+    return {"body": out.getvalue().encode(encoding), "entries": entries, "keys": keys, "date": fmt, "names": names, "kind": kind, "ways": ways, "text": out.getvalue(), "xlsx": False}
 
 
 ROLES = {"date": "date", "payee": "payee", "text": "narration", "amount": "amount", "way": "direction", "balance": "balance", "currency": "currency", "other": "", "out": "out", "in": "in"}
@@ -119,7 +178,7 @@ ROLES = {"date": "date", "payee": "payee", "text": "narration", "amount": "amoun
 def case(asked: tuple[str, int]) -> list[str]:
     adzuki, seed = asked
     rng = random.Random(seed)
-    s = make(rng)
+    s = make(rng, xlsx=seed % 2 == 1)
     with tempfile.TemporaryDirectory() as tmp:
         at = Path(tmp).resolve()
         first = rng.choice(['2026-01-01 custom "fava-option" "import-config" "import.toml"\n', ""])
@@ -130,7 +189,8 @@ def case(asked: tuple[str, int]) -> list[str]:
         else:
             old = ""
         (at / "in").mkdir()
-        file = at / "in" / "bank 2026-12.csv"
+        file = at / "in" / ("bank 2026-12" + (".xlsx" if s["xlsx"] else ".csv"))
+        (at / "in" / "~$bank 2026-12.xlsx").write_bytes(b"open")
         file.write_bytes(s["body"])
         r = Rava(adzuki, at / "main.beancount")
         try:

@@ -78,6 +78,39 @@ amount = { column = "Amount" }
 narration = "Text"
 `;
 
+// When, Merchant, Amount: 7 Feb 2026 Bread -3.25, 9 Feb 2026 Refund 1.5; made by openpyxl
+const WORKBOOK = [
+  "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",
+  "AAAA",
+].join("");
+
 // the same requests to the server and to the module, on copies of one ledger: the same answers and the same files
 async function writes(at) {
   const { mkdirSync } = await import("node:fs");
@@ -138,6 +171,13 @@ async function writes(at) {
         assert.ok(page.includes("2 entries, 1 rows passed over") && page.includes("-1234.50 EUR"), page.slice(page.indexOf("<main")));
         return ["/edit/importer", { query, was: /data-was="(\w+)"/.exec(page)[1] }];
       },
+      "put in a workbook": () => ["/edit/statement?name=card.xlsx", Buffer.from(WORKBOOK, "base64")],
+      "settle the workbook's columns": async (s) => {
+        const query = new URLSearchParams({ map: join(at, "statements/card.xlsx"), account: "Assets:Bank" }).toString();
+        const page = await s.get(`/import/?${query}`);
+        assert.ok(page.includes("2 entries, 0 rows passed over") && page.includes("-3.25 EUR"), page.slice(page.indexOf("<main")));
+        return ["/edit/importer", { query, was: /data-was="(\w+)"/.exec(page)[1] }];
+      },
       "shared settings": () => ["/edit/settings", { changes: [{ do: "title", group: "Expenses:Food", value: "吃" }, { do: "file", group: "transactions", value: "years/{year}.beancount" }] }],
       "a setting that doesn't fit": () => ["/edit/settings", { changes: [{ do: "file", group: "price", value: "../x" }] }],
       "spend into a new file": () => ["/edit/add", { kind: "expense", date: "2027-01-11", sum: "4", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market" }],
@@ -151,7 +191,7 @@ async function writes(at) {
       const answers = [];
       for (const side of sides) {
         const [target, v] = await step(side);
-        const [status, body] = await side.post(target, new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)));
+        const [status, body] = await side.post(target, Buffer.isBuffer(v) ? new Uint8Array(v) : new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)));
         answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
       }
       assert.deepEqual(answers[0], answers[1], name);

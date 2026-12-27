@@ -23,7 +23,11 @@
 //! balance = { column = 5 }
 //! ```
 //!
-//! Not in beangulp: instead of `amount`, `out = { column = "Paid out" }` and `in = { column = "Paid in" }`, two
+//! `format = "xlsx"` reads an Excel workbook the same way: its days are `%Y-%m-%d`, with a time `%Y-%m-%d %H:%M:%S`,
+//! its `skip_lines` rows of the sheet, and `encoding`, `delimiter` and `quote` mean nothing. `sheet = "2026"` names the
+//! sheet when it isn't the first one shown with a statement on it.
+//!
+//! Not in beangulp: workbooks; instead of `amount`, `out = { column = "Paid out" }` and `in = { column = "Paid in" }`, two
 //! columns without signs; `direction = { column = "Type", out = ["Debit"], in = ["Credit"] }` beside an `amount`
 //! without one, where a row with neither word is passed over; and `skip_undated = true`, which passes over rows with
 //! nothing like a day in the date's column.
@@ -53,7 +57,7 @@ pub struct Config {
 pub struct Importer {
     pub name: String,
     /// What the files are: CSV (the default), OFX (see [`crate::ofx`]), QIF (see [`crate::qif`]), camt.053 (see
-    /// [`crate::camt`]) or PDF (see [`crate::pdf`]).
+    /// [`crate::camt`]), PDF (see [`crate::pdf`]) or an Excel workbook, read as a CSV is (see [`crate::xlsx`]).
     #[serde(default)]
     pub format: Format,
     pub files: String,
@@ -94,7 +98,9 @@ pub struct Importer {
     /// CSV: rows with nothing like a day where the date should be (totals, notes) are passed over.
     #[serde(default)]
     pub skip_undated: bool,
-    /// CSV only, and required there.
+    /// A workbook's sheet; unset, the first one shown that has a statement on it.
+    pub sheet: Option<String>,
+    /// CSV and workbooks only, and required there.
     pub columns: Option<Columns>,
 }
 
@@ -108,6 +114,7 @@ pub enum Format {
     /// ISO 20022 camt.053, written `format = "camt053"`.
     Camt053,
     Pdf,
+    Xlsx,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -221,11 +228,11 @@ impl Config {
         let c: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         for i in &c.importers {
             let wrong = |what: &str| Err(format!("importer {:?}: {what}", i.name));
-            let csv = i.format == Format::Csv;
+            let csv = matches!(i.format, Format::Csv | Format::Xlsx);
             let qif = i.format == Format::Qif;
             let pdf = i.format == Format::Pdf;
             if csv && i.columns.is_none() {
-                return wrong("a CSV importer needs `columns`");
+                return wrong("a CSV or XLSX importer needs `columns`");
             }
             if let Some(c) = &i.columns {
                 if c.amount.is_some() == (c.out.is_some() || c.into.is_some()) {
@@ -236,10 +243,13 @@ impl Config {
                 }
             }
             if !csv && i.columns.is_some() {
-                return wrong("only a CSV importer has `columns`");
+                return wrong("only a CSV or XLSX importer has `columns`");
             }
             if (csv || qif || pdf) && i.currency.is_empty() {
-                return wrong("a CSV, QIF or PDF importer needs `currency`");
+                return wrong("a CSV, XLSX, QIF or PDF importer needs `currency`");
+            }
+            if i.sheet.is_some() && i.format != Format::Xlsx {
+                return wrong("`sheet` is for XLSX");
             }
             if pdf != i.pdf.is_some() {
                 return wrong("a PDF importer, and only one, has a `pdf` profile");

@@ -39,7 +39,13 @@ pub fn walk(paths: &[String]) -> Vec<String> {
         let mut items: Vec<_> = read.flatten().map(|e| e.path()).collect();
         items.sort();
         let (dirs, files): (Vec<_>, Vec<_>) = items.into_iter().partition(|p| p.is_dir());
-        out.extend(files.iter().map(|f| f.to_string_lossy().into_owned()));
+        // what Excel puts beside a workbook that is open
+        let lock = |f: &&std::path::PathBuf| {
+            f.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("~$"))
+        };
+        let files = files.iter().filter(|f| !lock(f));
+        out.extend(files.map(|f| f.to_string_lossy().into_owned()));
         for d in dirs {
             folder(&d, out);
         }

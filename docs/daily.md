@@ -120,8 +120,6 @@ be the same byte for byte.
 
 ## Left out
 
-- Statements as workbooks (`.xlsx`): saved as CSV they are read ([import.md](import.md)).
-
 - LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
   readings in `oracle/` were written from them.
 

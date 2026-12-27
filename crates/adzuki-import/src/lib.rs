@@ -14,6 +14,7 @@ pub mod rules;
 pub mod run;
 pub mod text;
 pub mod transfers;
+pub mod xlsx;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -26,7 +27,7 @@ pub use config::Config;
 /// The entries of the statement at `path` (`bytes` its content), read as the importer's format reads it.
 pub fn extract(i: &config::Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>, String> {
     match i.format {
-        config::Format::Csv => csv::extract(i, path, bytes),
+        config::Format::Csv | config::Format::Xlsx => csv::extract(i, path, bytes),
         config::Format::Ofx => ofx::extract(i, path, bytes),
         config::Format::Qif => qif::extract(i, path, bytes),
         config::Format::Camt053 => camt::extract(i, path, bytes),
