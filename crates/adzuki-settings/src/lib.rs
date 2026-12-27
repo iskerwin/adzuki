@@ -131,7 +131,7 @@ impl Settings {
     }
 }
 
-fn texts(v: &Value) -> Vec<&str> {
+pub fn texts(v: &Value) -> Vec<&str> {
     let all = v.as_array().into_iter().flatten();
     all.filter_map(Value::as_str).collect()
 }

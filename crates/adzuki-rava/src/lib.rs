@@ -595,6 +595,7 @@ impl Rava {
                 "/edit/loan" => desk.loan(&v),
                 "/edit/order" => desk.order(&v),
                 "/edit/undo" => desk.undo(&v),
+                "/edit/settings" => desk.settings(&v),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }

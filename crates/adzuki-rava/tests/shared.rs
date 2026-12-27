@@ -111,3 +111,99 @@ fn a_file_that_is_something_else_is_refused() {
     assert_ne!(post(&r, "/edit/add", &lunch()).0, 200);
     assert!(!Path::new(&d.0).parent().unwrap().join("out.bean").exists());
 }
+
+fn settle(r: &Rava, changes: Value) -> (u16, Value) {
+    post(r, "/edit/settings", &json!({"changes": changes}))
+}
+
+#[test]
+fn only_what_is_changed_is_written() {
+    let before = "{\n  \"categories\" : {\n    \"icons\" : {\n      \"Expenses:Food\" : \"some.new.symbol\"\n    }\n  },\n  \"later\" : 1\n}\n";
+    let (d, r) = site("write", "main.bean", Some(before));
+    let title = json!([{"do": "title", "group": "Expenses:Home", "value": "Nest"}]);
+    let (status, said) = settle(&r, title);
+    assert_eq!(status, 200, "{said}");
+    let names: Vec<_> = said["offers"]["expense"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["name"].clone())
+        .collect();
+    assert!(names.contains(&json!("Nest")));
+    // the picture unknown here is still there
+    let now = d.read("ledger-x.json").unwrap();
+    let added = "    },\n    \"titles\" : {\n      \"Expenses:Home\" : \"Nest\"\n    }\n  },\n";
+    assert_eq!(now, before.replacen("    }\n  },\n", added, 1));
+    let back = json!([{"do": "title", "group": "Expenses:Home", "value": ""}]);
+    assert_eq!(settle(&r, back).0, 200);
+    assert_eq!(d.read("ledger-x.json").unwrap(), before);
+}
+
+#[test]
+fn categories_are_in_the_order_they_were_put() {
+    let (d, r) = site("order", "main.bean", None);
+    let ids = |v: &Value| -> Vec<String> {
+        let all = v["offers"]["expense"].as_array().unwrap();
+        all.iter()
+            .map(|g| g["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let order = json!([{"do": "order", "group": "Expenses", "order": ["Expenses:Home"]},
+        {"do": "show", "group": "Expenses:Food", "on": false}]);
+    let (status, said) = settle(&r, order);
+    assert_eq!(status, 200, "{said}");
+    assert_eq!(ids(&said), ["Expenses:Home", "Expenses:Food"]);
+    assert_eq!(said["offers"]["expense"][1]["hidden"], true);
+    let set: Value = serde_json::from_str(&d.read("ledger-x.json").unwrap()).unwrap();
+    let is = json!({"categories": {"hidden": ["Expenses:Food"], "order": {"Expenses:": ["Expenses:Home"]}}});
+    assert_eq!(set, is);
+    let (_, said) = settle(
+        &r,
+        json!([{"do": "order", "group": "Expenses", "order": []}]),
+    );
+    assert_eq!(ids(&said), ["Expenses:Food", "Expenses:Home"]);
+}
+
+#[test]
+fn a_pinned_entry_is_offered_and_a_hidden_one_is_not() {
+    let (d, r) = site("pin", "main.bean", None);
+    std::fs::write(
+        d.0.join("journals/2026.bean"),
+        YEAR.replace("2026-05-01", "2026-12-01"),
+    )
+    .unwrap();
+    let id = "Noodles|beef|Expenses:Food:Lunch|CNY";
+    let (_, said) = settle(&r, json!([]));
+    assert_eq!(said["offers"]["often"], json!([]));
+    let (_, said) = settle(&r, json!([{"do": "pin", "value": id, "on": true}]));
+    assert_eq!(said["offers"]["often"][0]["id"], id);
+    let (_, said) = settle(&r, json!([{"do": "hide", "value": id}]));
+    assert_eq!(said["offers"]["often"], json!([]));
+    assert_eq!(said["offers"]["unseen"], 1);
+    let set: Value = serde_json::from_str(&d.read("ledger-x.json").unwrap()).unwrap();
+    assert_eq!(set, json!({"templates_hidden": [id]}));
+}
+
+#[test]
+fn what_does_not_fit_or_cannot_be_read_is_not_written() {
+    let (d, r) = site("refuse", "main.bean", None);
+    for c in [
+        json!({"do": "icon", "group": "Expenses:Food", "value": "no.such"}),
+        json!({"do": "title", "group": "Assets:Bank", "value": "x"}),
+        json!({"do": "file", "group": "price", "value": "../x.bean"}),
+        json!({"do": "funding", "value": "Assets:Nowhere"}),
+        json!({"do": "currency", "value": "cny"}),
+        json!({"do": "alerts"}),
+    ] {
+        // one that fits beside it isn't written either
+        let both = json!([{"do": "currency", "value": "CNY"}, c]);
+        assert_eq!(settle(&r, both).0, 400, "{c}");
+    }
+    assert_eq!(d.read("ledger-x.json"), None);
+    std::fs::write(d.0.join("ledger-x.json"), "{ \"a\": ").unwrap();
+    assert_eq!(
+        settle(&r, json!([{"do": "currency", "value": "CNY"}])).0,
+        400
+    );
+    assert_eq!(d.read("ledger-x.json").unwrap(), "{ \"a\": ");
+}

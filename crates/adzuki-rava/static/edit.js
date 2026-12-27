@@ -867,3 +867,25 @@ for (const b of document.querySelectorAll("[data-language]")) {
     location.reload();
   });
 }
+
+// what the ledger's folder keeps for new entries: each is written when it is changed
+const settings = document.querySelector("form.settings");
+if (settings) {
+  const said = settings.querySelector(".said");
+  const put = async (...changes) => {
+    const r = await send("/edit/settings", { changes });
+    say(said, r.status === 200 ? { status: 200 } : r, { saved: settings.dataset.saved });
+    return r.status === 200;
+  };
+  settings.addEventListener("submit", (e) => e.preventDefault());
+  settings.addEventListener("change", async (e) => {
+    const { set, group } = e.target.dataset, value = e.target.value.trim();
+    if (set) return put({ do: set, group, value });
+    const row = e.target.closest(".posting-row"), [account, file] = [...row.children].map((i) => i.value.trim()), was = row.dataset.was;
+    if (!was && !(account && file)) return;
+    const gone = was && was !== account ? [{ do: "rule", group: was, value: "" }] : [];
+    if (!await put(...gone, ...(account ? [{ do: "rule", group: account, value: file }] : []))) return;
+    row.dataset.was = file ? account : "";
+    if (!was) { const next = row.cloneNode(true); next.dataset.was = ""; for (const i of next.children) i.value = ""; row.after(next); }
+  });
+}

@@ -925,7 +925,7 @@ pub fn render(
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
             Tool::Query => queries::query(book, w, shell, status, seen, &ask),
-            Tool::Options => lists::options(book, w, shell, site.chosen),
+            Tool::Options => lists::options(book, w, shell, site.chosen, ask.today),
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
             Tool::Add => forms::add(book, w, shell, today),
             Tool::Editor => forms::editor(book, w, shell, query),

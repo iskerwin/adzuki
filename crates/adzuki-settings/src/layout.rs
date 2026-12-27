@@ -55,7 +55,25 @@ pub fn fits(pattern: &str) -> bool {
     !path::is_absolute(pattern) && !pattern.contains('\\') && up != ".." && !up.starts_with("../")
 }
 
+fn said<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().map_or("", str::trim)
+}
+
 impl Settings {
+    /// The file the first rule for one of the accounts, or for one above it, sends a transaction to.
+    pub fn rule<A: AsRef<str>>(&self, accounts: &[A]) -> Option<&str> {
+        let rules = self.get("rules").as_array().into_iter().flatten();
+        let mut rules = rules
+            .map(|r| (said(r, "account"), said(r, "file")))
+            .filter(|(a, f)| !a.is_empty() && !f.is_empty());
+        let under = |x: &A, a: &str| {
+            let rest = x.as_ref().strip_prefix(a);
+            rest.is_some_and(|r| r.is_empty() || r.starts_with(':'))
+        };
+        let rule = rules.find(|(a, _)| accounts.iter().any(|x| under(x, a)));
+        rule.map(|(_, f)| f)
+    }
+
     /// The file set for an entry: its whole path, or the pattern that leads out of the folder.
     pub fn file_for(
         &self,
@@ -63,21 +81,12 @@ impl Settings {
         date: &str,
         accounts: &[String],
     ) -> Option<Result<String, String>> {
-        let text = |v: &Value, k: &str| v[k].as_str().map_or("", str::trim).to_owned();
-        let rules = self.get("rules").as_array().into_iter().flatten();
-        let rule = rules
-            .map(|r| (text(r, "account"), text(r, "file")))
-            .filter(|(a, f)| kind == "transactions" && !a.is_empty() && !f.is_empty())
-            .find(|(a, _)| {
-                let on = |x: &String| {
-                    x.strip_prefix(a.as_str())
-                        .is_some_and(|r| r.is_empty() || r.starts_with(':'))
-                };
-                accounts.iter().any(on)
-            });
-        let set = rule.map(|(_, f)| f).or_else(|| {
-            let f = text(self.get("files"), kind);
-            (!f.is_empty()).then_some(f)
+        let rule = (kind == "transactions")
+            .then(|| self.rule(accounts))
+            .flatten();
+        let set = rule.map(str::to_owned).or_else(|| {
+            let f = said(self.get("files"), kind);
+            (!f.is_empty()).then(|| f.to_owned())
         })?;
         Some(self.placed(&set, date, accounts))
     }

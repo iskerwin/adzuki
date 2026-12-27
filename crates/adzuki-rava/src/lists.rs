@@ -18,6 +18,7 @@ use crate::grid::{Cell, Grid, Line, head};
 use crate::journal::{Text, value};
 use crate::money::brief;
 use crate::page::{Ask, Asked, Rows, Shell, html};
+use crate::shared::Shown;
 use crate::sheet::{self, Block, Sheet};
 use crate::url;
 use crate::words::Words;
@@ -149,6 +150,7 @@ struct Tables<'a> {
     grids: Vec<(String, Grid)>,
     /// To choose from, on the options page: each with its name, and whether it is the one.
     languages: Vec<(&'static str, &'a str, bool)>,
+    settings: Option<Shown>,
     /// What there is instead of tables.
     nothing: &'a str,
     /// `balance` directives to copy.
@@ -172,6 +174,7 @@ pub fn statistics(
         shell,
         grids: Vec::new(),
         languages: Vec::new(),
+        settings: None,
         nothing: w.nothing,
         to_check: String::new(),
     };
@@ -274,7 +277,13 @@ fn written(v: &OptValue) -> String {
     }
 }
 
-pub fn options(book: &Book, w: &Words, shell: Shell, chosen: Option<Lang>) -> Response {
+pub fn options(
+    book: &Book,
+    w: &Words,
+    shell: Shell,
+    chosen: Option<Lang>,
+    today: Date,
+) -> Response {
     let grid = |rows: Vec<(String, String)>| Grid {
         class: "options",
         columns: vec![head("name", w.name, false), head("value", w.value, false)],
@@ -325,6 +334,7 @@ pub fn options(book: &Book, w: &Words, shell: Shell, chosen: Option<Lang>) -> Re
             ("zh", "中文", chosen == Some(Lang::Zh)),
             ("en", "English", chosen == Some(Lang::En)),
         ],
+        settings: Some(Shown::read(book, w, today)),
         nothing: "",
         to_check: String::new(),
     };
@@ -388,6 +398,7 @@ pub fn errors(book: &Book, w: &Words, shell: Shell, ask: &Ask, lang: Lang) -> Re
         shell,
         grids,
         languages: Vec::new(),
+        settings: None,
         nothing: w.no_errors,
         to_check: String::new(),
     };

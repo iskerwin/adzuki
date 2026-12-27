@@ -2660,3 +2660,26 @@ body:has(.changed) .undo {
 .day-order li[aria-current] span {
   font-weight: 600;
 }
+
+.settings fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings summary {
+  margin-block: 0.875rem 0.5rem;
+  cursor: pointer;
+}
+.settings details p {
+  margin-block: 0.875rem 0.375rem;
+  color: var(--second);
+}
+.rules .posting-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.rules .posting-row > input + input {
+  max-width: none;
+  text-align: start;
+}

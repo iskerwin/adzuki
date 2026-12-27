@@ -127,6 +127,10 @@ async function writes(at) {
       "put in a statement": () => ["/edit/statement?name=jan.csv", "Date,Text,Amount\n2026-01-20,Tea,-2.50\n"],
       "import": () => ["/edit/import", { entries: ['2026-01-20 * "Tea"\n  Assets:Bank  -2.50 EUR\n  Expenses:Food\n'], file: "" }],
       "file the statement": () => ["/edit/move", { file: join(at, "statements/jan.csv"), name: "jan.csv", account: "Assets:Bank", folder: "papers", date: "2026-01-31" }],
+      "shared settings": () => ["/edit/settings", { changes: [{ do: "title", group: "Expenses:Food", value: "吃" }, { do: "file", group: "transactions", value: "years/{year}.beancount" }] }],
+      "a setting that doesn't fit": () => ["/edit/settings", { changes: [{ do: "file", group: "price", value: "../x" }] }],
+      "spend into a new file": () => ["/edit/add", { kind: "expense", date: "2027-01-11", sum: "4", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market" }],
+      "undo": async (s) => ["/edit/undo", { version: (await s.get("/version")).trim() }],
     };
     let written = 0;
     for (const [name, step] of Object.entries(steps)) {
@@ -137,7 +141,7 @@ async function writes(at) {
         answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
       }
       assert.deepEqual(answers[0], answers[1], name);
-      const want = { "add with an error": 422, "spend without an amount": 400 }[name] ?? 200;
+      const want = { "add with an error": 422, "spend without an amount": 400, "a setting that doesn't fit": 400 }[name] ?? 200;
       assert.equal(answers[0][0], want, `${name}: ${answers[0][1]}`);
       const disk = new Map(under(at).map((p) => [p, readFileSync(p).toString("latin1")]));
       const ours = new Map([...e.files.all.keys()].sort().map((p) => [p, Buffer.from(e.files.bytes(p)).toString("latin1")]));

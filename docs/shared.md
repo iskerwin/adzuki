@@ -1,0 +1,39 @@
+# Settings shared with Ledger X
+
+Ledger X keeps some settings beside the ledger, in `ledger-x.json`, so that every device that opens it shows the same.
+adzuki's Rava reads the file and changes it. Without one, everything is as it was; it is made when the first setting is.
+
+## The file
+
+- It is beside the main file, or in a folder above when its `main` names this ledger. Paths in it start from its folder.
+- It is read anew for each page. One that can't be read is named on the options page, and nothing is written over it.
+- Only what was asked for is changed. Keys and values unknown here stay, and so does the file's spacing; keys are
+  sorted, and what is empty is left out, as Ledger X writes it.
+- Several changes are written together or not at all, and refused when the file isn't as it was read. Undo is for
+  entries, not for settings.
+- It is in a backup and among the ledger's own files on the Sync page. The browser version commits it with them.
+
+## What is used
+
+| Key | Here |
+|---|---|
+| `categories` | *Arrange categories* on the card (⋯): order, own names, pictures, colours, and which are left off the card (they stay under *All*). Pictures are Lucide's, chosen for each of Apple's symbols; a symbol without one shows the usual picture and is kept |
+| `templates_pinned`, `templates_hidden` | *Usual entries* on the card (⋯): those pinned come first |
+| `default_funding`, `default_currency` | The options page: what a new entry begins with. The payee's last account, a draft and what is chosen by hand go before it; money moved is in its account's currency |
+| `files`, `rules` | The options page: which file a new entry goes to |
+| `receivable` | The claims account, when the ledger names none (`custom "adzuki-report" "claims"`). With the file there, Ledger X's other accounts are known too: `Income:ReimbExcess`, `Assets:Receivable:Personal`, `Assets:Receivable:Employer`, `Liabilities:Loan` |
+| `searches` and the others | Not used yet; kept |
+
+## Which file
+
+The file chosen on the form; else the first rule for one of a transaction's accounts or one above it; else the one set for
+its kind. Patterns take `{year}`, `{month}`, `{root}` and `{root_lower}`. A file that isn't there is made, with an
+`include` in the main file unless one covers it. One that is there but isn't the ledger's is refused, as is a path that
+leaves the folder.
+
+With nothing set, Fava's `insert-entry` and `default-file` count. Then, if there is a `ledger-x.json`, the file with most
+of its kind: for transactions, of the latest year, without those a rule places; when that year is in the file's name, each
+year has its own.
+
+`oracle/shared_diff.py` checks the changes byte for byte, the files chosen and their undoing against an independent writing
+of both.

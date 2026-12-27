@@ -10,12 +10,14 @@ use adzuki_dues::claims::{self as claim, Claims};
 use adzuki_dues::people::{PERSON, people};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
 use adzuki_plan::Plans;
+use adzuki_settings::{Settings, texts};
 use serde_json::{Value, json};
 
 use crate::book::Book;
 use crate::edit::text;
-use crate::icons::{chinese, picture};
+use crate::icons::{SYMBOLS, chinese, of_symbol, picture};
 use crate::journal::parts;
+use crate::shared::{COLORS, usual_id};
 use crate::words::Words;
 
 /// Where a bank's fee goes, once the ledger opens it.
@@ -835,8 +837,8 @@ fn month(d: Date) -> i32 {
 }
 
 /// What was written three times or more lately. Its amount comes with it when it is mostly the same; one of every
-/// month that this one still lacks comes first.
-fn often(book: &Book, today: Date) -> Vec<Value> {
+/// month that this one still lacks comes first, after those the shared settings pin; the hidden ones are left out.
+fn often(book: &Book, today: Date, set: &Settings) -> Vec<Value> {
     let mut all: Vec<Often> = Vec::new();
     let mut at: HashMap<(&str, &str, &str, &str, &str), usize> = HashMap::new();
     for d in &book.ledger.directives {
@@ -878,9 +880,18 @@ fn often(book: &Book, today: Date) -> Vec<Value> {
         o.amounts.push(p.n);
         o.dates.push(d.date);
     }
-    all.retain(|o| o.dates.len() >= 3);
+    let (pins, hidden) = (set.list("templates_pinned"), set.list("templates_hidden"));
+    let id = |o: &Often| {
+        let p = &o.plain;
+        (p.kind != "transfer").then(|| usual_id(o.payee, o.narration, p.of, p.currency))
+    };
+    let pin = |o: &Often| id(o).and_then(|i| pins.iter().position(|p| *p == i));
+    all.retain(|o| {
+        let left_out = id(o).is_some_and(|i| hidden.contains(&i.as_str()));
+        !left_out && (o.dates.len() >= 3 || pin(o).is_some())
+    });
     let now = month(today);
-    let mut rows: Vec<(bool, usize, Value)> = all
+    let mut rows: Vec<(usize, bool, usize, Value)> = all
         .iter()
         .map(|o| {
             let count = |n: &Decimal| o.amounts.iter().filter(|m| *m == n).count();
@@ -907,18 +918,19 @@ fn often(book: &Book, today: Date) -> Vec<Value> {
             let row = json!({
                 "kind": p.kind, "label": label, "payee": o.payee, "narration": o.narration, "of": p.of, "own": p.own,
                 "currency": p.currency, "amount": usual.map(|n| n.to_fixed()), "due": due,
+                "id": id(o), "pinned": pin(o).is_some(),
             });
-            (due, o.dates.len(), row)
+            (pin(o).unwrap_or(usize::MAX), due, o.dates.len(), row)
         })
         .collect();
-    rows.sort_by_key(|(due, n, _)| (Reverse(*due), Reverse(*n)));
+    rows.sort_by_key(|(pin, due, n, _)| (*pin, Reverse(*due), Reverse(*n)));
     let mut left: HashMap<String, usize> = HashMap::new();
     let mut few = |r: &Value| {
         let n = left.entry(text(r, "kind").to_owned()).or_default();
         *n += 1;
         *n <= 12
     };
-    let rows = rows.into_iter().map(|(_, _, r)| r);
+    let rows = rows.into_iter().map(|(.., r)| r);
     rows.filter(|r| few(r)).collect()
 }
 
@@ -933,6 +945,7 @@ fn groups(
     used: &HashMap<&str, usize>,
     names: &Names,
     icon: &'static str,
+    set: &Settings,
 ) -> Vec<Value> {
     // the one in each that was used last, on a claim too
     let mut last: HashMap<&str, &str> = HashMap::new();
@@ -966,12 +979,26 @@ fn groups(
         list.sort_by_key(|a| (Reverse(n(a)), *a));
     }
     all.sort_by_key(|(name, list)| (Reverse(list.iter().map(|a| n(a)).sum::<usize>()), *name));
+    // as they were put by hand, then the others
+    let order = set.order(root);
+    let id = |name: &str| format!("{root}:{name}");
+    all.sort_by_key(|(name, _)| {
+        order
+            .iter()
+            .position(|o| *o == id(name))
+            .unwrap_or(usize::MAX)
+    });
+    let hidden = texts(set.style("hidden"));
     let row = |(name, list): (&str, Vec<&str>)| {
-        let id = format!("{root}:{name}");
+        let id = id(name);
         let last = last.get(name).filter(|a| list.contains(*a));
         let last = last.copied().unwrap_or(list[0]);
         let own = if list.len() == 1 { list[0] } else { &id };
-        json!({"id": id, "name": names.group(own, name), "icon": picture(own, icon), "accounts": list, "last": last})
+        let (usual, given) = (names.group(own, name), set.style_of("titles", &id));
+        let symbol = set.style_of("icons", &id);
+        json!({"id": id, "name": given.unwrap_or(&usual), "usual": usual, "title": given,
+            "icon": symbol.and_then(of_symbol).unwrap_or(picture(own, icon)), "plain": picture(own, icon), "symbol": symbol,
+            "color": color(set, &id), "hidden": hidden.contains(&id.as_str()), "accounts": list, "last": last})
     };
     all.into_iter().map(row).collect()
 }
@@ -1059,6 +1086,10 @@ fn events(directives: &[std::sync::Arc<Directive>]) -> Vec<Value> {
     out.into_iter().map(|(_, v)| v).collect()
 }
 
+fn color<'a>(set: &'a Settings, group: &str) -> Option<&'a str> {
+    set.style_of("colors", group).filter(|c| COLORS.contains(c))
+}
+
 /// All the form offers.
 pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
     let [assets, liabilities, _, income, expenses] = book.ledger.options.root_names();
@@ -1091,6 +1122,7 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
         .filter_map(|a| Some((*a, money.of(a)?)))
         .collect();
     let names = Names::read(book, w);
+    let set = book.shared();
     let times = |a: &str| used.get(a).copied().unwrap_or(0);
     let last = |a: &str| owed.iter().any(|o| under(a, o));
     own.sort_by_key(|a| (last(a), Reverse(times(a)), *a));
@@ -1119,27 +1151,33 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
     let ours = ["transfer", "fx", "reimbursed", "refund", "reimbursement"];
     tags.retain(|t| !ours.contains(t));
     let tags: Vec<&str> = tags.into_iter().rev().take(24).collect();
+    // an account's look is that of its first two parts
+    let group = |a: &str| a.splitn(3, ':').take(2).collect::<Vec<_>>().join(":");
     let icon = |a: &str| {
-        picture(
+        let given = set.style_of("icons", &group(a)).and_then(of_symbol);
+        given.unwrap_or(picture(
             a,
             if under(a, liabilities) {
                 "credit-card"
             } else {
                 "landmark"
             },
-        )
+        ))
     };
     let own: Vec<_> = (own.iter())
         .map(|a| {
             let left = held.get(a).into_iter().flatten();
             let left = left.map(|(c, n)| ((*c).to_owned(), book.precisions.show(*n, c).into()));
             let left: serde_json::Map<String, Value> = left.collect();
-            json!([a, names.own(a), {"icon": icon(a), "left": left, "owed": last(a), "debt": under(a, liabilities)}])
+            json!([a, names.own(a), {"icon": icon(a), "color": color(&set, &group(a)), "left": left, "owed": last(a), "debt": under(a, liabilities)}])
         })
         .collect();
     let leaves: HashMap<&str, String> = (book.accounts.iter().map(String::as_str))
         .filter(|a| (under(a, expenses) || under(a, income)) && open(book, a))
-        .map(|a| (a, names.category(a)))
+        .map(|a| {
+            let given = set.style_of("titles", a);
+            (a, given.map_or_else(|| names.category(a), str::to_owned))
+        })
         .collect();
     let floats = (!claims.is_empty()).then(|| {
         let all = Claims::read(entries, &claims, today).batches;
@@ -1178,8 +1216,8 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
     json!({
         "currencies": in_use,
         "in": currencies,
-        "expense": groups(book, expenses, &used, &names, "layout-grid"),
-        "income": groups(book, income, &used, &names, "banknote"),
+        "expense": groups(book, expenses, &used, &names, "layout-grid", &set),
+        "income": groups(book, income, &used, &names, "banknote", &set),
         "names": leaves,
         "tags": tags,
         "subs": subs(book),
@@ -1187,7 +1225,14 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
         "claims": !claims.is_empty(),
         "ledger": book.ledger.files.first().map(|f| &*f.path),
         "own": own,
-        "often": often(book, today),
+        "often": often(book, today, &set),
+        "unseen": set.list("templates_hidden").len(),
+        "sorted": {"expense": !set.order(expenses).is_empty(), "income": !set.order(income).is_empty()},
+        "roots": {"expense": expenses, "income": income},
+        "funding": set.text_of("default_funding").filter(|a| open(book, a)),
+        "currency": set.text_of("default_currency"),
+        "symbols": SYMBOLS,
+        "colors": COLORS,
         "events": events(entries),
         "floats": floats,
         "people": known,
