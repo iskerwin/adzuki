@@ -1617,7 +1617,13 @@ main a:hover {
 
   body {
     display: block;
+    min-height: 0;
     background: none;
+  }
+
+  /* room below would be a page of its own */
+  .grid {
+    padding-bottom: 0;
   }
 
   .card {
@@ -2578,7 +2584,8 @@ main:has(> .editor) {
 .receipts img { display: block; max-width: 100%; }
 @media print {
   .receipts figure { display: block; width: auto; margin: 0; break-before: page; }
-  .receipts img { max-height: 24cm; margin: 0.5rem auto 0; }
+  /* with its name on one page, on Letter with wide margins too */
+  .receipts img { max-height: 18cm; margin: 0.5rem auto 0; }
 }
 
 @media print {
