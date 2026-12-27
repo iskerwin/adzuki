@@ -62,10 +62,11 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 
 ## Money spent, earned and moved
 
-The form (`src/quick.rs`, `static/edit.js`) sends what was typed, and the server makes the entry from it, so the browser
+The form (`src/quick.rs`, `static/card.js`, `static/card.css`) sends what was typed, and the server makes the entry from it, so the browser
 version writes the same. `crates/adzuki-rava/tests/quick.rs` holds each kind to the letter.
 
-- **The amount** may be a sum (`30+8×2`), rounded once at the end. A phone's number keys have no signs, so the form has.
+- **The amount** may be a sum (`30+8×2`), rounded once at the end. A phone gets the form's own number keys, with signs:
+  held down, `+` is `×`, `−` is `÷` and the delete key clears.
 - **The usual ones**: what was entered often, with its amount when that is always the same; categories and accounts by use.
   A payee, or a narration, fills in its last category and account, but nothing that was chosen by hand.
 - **Another currency**: an account that holds one alone asks for what was charged, or the rate.
@@ -76,12 +77,21 @@ version writes the same. `crates/adzuki-rava/tests/quick.rs` holds each kind to 
 - **Refused**: a claim that is also split or discounted, a fee together with parts, parts that come to more than the
   whole, two currencies in one bill. Those are entered as postings.
 - **An event** that lasts on that day (`custom "event" "tag" "title" until`) tags what is spent, unless taken off.
+- **Petty cash received**: from the claims account, under a link of its own, `float-<who>-<day>`.
+- **On top of a subscription's charge**: `topup: TRUE`, so that it isn't taken for the next period.
+- **Money that is a person's**: `person:` on what is with the people's account.
 - What the ledger has no account for isn't offered: claims, others' shares, fees.
+
+The card follows Ledger X's: saving goes back to the page before, or on to the next entry with the day and the account
+kept; saving with something missing opens the place for it; a usual one with an amount is written at once when held
+down. What isn't saved is kept as a draft in the browser, one for each ledger, but a copy or a refund isn't. A category
+keeps its place on a device. An account is called by its `name:`, or a common English word by its Chinese one, and its
+picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `static/icons-LICENSE`).
 
 ## Left out
 
-- Of Ledger X's form: drafts kept, icons, pinned and hidden categories, top-ups, petty cash received and given back,
-  a person named outside a split.
+- Of Ledger X's form: choosing the categories' pictures, order and names, or pinning a usual one, which it keeps in
+  `ledger-x.json`; that file is neither read nor written. Petty cash given back.
 
 - What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
   accounts, balances checked one account after another, petty cash handed back, saved searches, amounts hidden.
@@ -106,3 +116,5 @@ version writes the same. `crates/adzuki-rava/tests/quick.rs` holds each kind to 
   `crates/adzuki-rava/tests/pages.rs`; clicked through in Chromium and WebKit at 390 and wide.
 - 2026-12-27: the form for money spent, earned and moved. Tested to the letter, refusals too; clicked through in Chromium
   and WebKit at 320, 390 and wide, and at 200% text. Not tried on an iPhone, nor read back by LedgerKit.
+- 2026-12-27: the same form as a card like Ledger X's, with its own keys. Clicked through in Chromium and WebKit at 320,
+  390 and wide, on short screens and at 200% text. Holding, the keyboard and the sheets were not tried on an iPhone.

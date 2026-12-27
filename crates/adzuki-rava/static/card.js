@@ -160,6 +160,7 @@ if (adding) {
     pressed(b, a === f.category.value);
     return b;
   });
+  let was = null;
   const cells = () => {
     if (!simple() || kind() === "transfer") return;
     const all = placed(), mine = holding(f.category.value), room = small.matches ? 7 : 11;
@@ -186,6 +187,8 @@ if (adding) {
     const parts = mine?.accounts.length > 1 ? inner(mine) : [];
     fit($(".within"), ...parts);
     $(".within").hidden = !parts.length;
+    if (mine && mine !== was) $(".within").scrollIntoView({ block: "nearest" });
+    was = mine;
   };
   const everything = $("#all"), search = everything.querySelector(".find");
   const find = (q) => {
@@ -307,6 +310,13 @@ if (adding) {
     return t.toLocaleDateString("sv");
   };
   const summed = () => /\d\s*[-+*/×÷−xX(]/.test(f.sum.value);
+  // too little room for the keys to stay below: all of it is pushed along together
+  const room = () => {
+    adding.classList.remove("long");
+    const m = $(".middle");
+    adding.classList.toggle("long", small.matches && simple() && !adding.classList.contains("writing") && m.clientHeight < 150);
+  };
+  addEventListener("resize", room);
   const show = () => {
     const now = kind(), from = f.from.value, to = f.to.value;
     adding.dataset.now = now;
@@ -333,7 +343,8 @@ if (adding) {
     $(".crossed .other").textContent = when.crossed && in_other !== f.currency.value ? in_other : "";
     f.received.placeholder = now === "transfer" && from === to ? "100.00 USD" : "";
     f.sum.inputMode = small.matches ? "none" : "decimal";
-    f.sum.style.fontSize = `${Math.max(1.25, Math.min(2.25, 20 / Math.max(1, f.sum.value.length)))}rem`;
+    const long = Math.max(1, f.sum.value.length);
+    f.sum.style.fontSize = `max(1rem, min(${Math.max(1.25, Math.min(2.25, 20 / long))}rem, ${100 / long}vw))`;
     $(".currency").textContent = f.currency.value;
     $(".acts .main").classList.toggle("sums", small.matches && simple() && summed());
     if (simple()) {
@@ -378,6 +389,7 @@ if (adding) {
     $(".summary").textContent = text || d.text;
     $(".summary").classList.toggle("empty", !text);
     const set = [marks(), f.flag.checked ? "!" : ""].filter(Boolean).join(" ");
+    room();
     fit($(".further"), icon(now === "expense" && !set ? "ellipsis" : "tag"), html("span", "", set || (now === "expense" ? MORE : TAGS)));
   };
 
@@ -469,8 +481,10 @@ if (adding) {
     clearTimeout(timer);
     asked += 1;
     writing(false);
+    const other = copied;
     empty();
-    if (!stay) return leave();
+    // a refund changes the entry it came from: its page may be gone
+    if (!stay) return other ? location.assign(d.main) : leave();
     within();
     // the next one is of the same day, from the same account
     (simple() ? f.sum : kind() === "transaction" ? f.payee : f.account).focus();
@@ -563,6 +577,7 @@ if (adding) {
   };
   const writing = (on) => {
     adding.classList.toggle("writing", on);
+    room();
     if (on) { f.payee.focus(); suggest(); } else if (small.matches) document.activeElement?.blur();
   };
   $(".summary").addEventListener("click", () => writing(true));

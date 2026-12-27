@@ -41,7 +41,7 @@
 .lines button { height: 2rem; padding: 0; border: 0; background: none; color: var(--second); font-variant-numeric: tabular-nums; text-decoration: underline dotted; text-underline-offset: 3px; }
 .lines .bad { color: var(--bad); }
 
-.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.5rem; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 0.5rem; }
 .choices button { display: flex; align-items: center; justify-content: center; gap: 0.375rem; min-width: 0; height: 2.5rem; padding: 0 0.5rem; }
 .choices button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choices .icon { width: 1rem; height: 1rem; }
@@ -150,8 +150,7 @@
   .sheet.tall { height: min(85dvh, calc(var(--seen, 100dvh) - 1rem)); }
 }
 
-/* too little height for the keys to stay below: all of it is pushed along together */
-@media (max-width: 44.99rem) and (max-height: 38rem), (max-width: 44.99rem) and (max-width: 17rem) {
-  main .adding:not(.writing) { position: static; height: auto; min-height: 100dvh; overflow: visible; }
-  .adding:not(.writing) .middle { overflow: visible; }
+@media (max-width: 44.99rem) {
+  main .adding.long { position: static; height: auto; min-height: 100dvh; overflow: visible; }
+  .long .middle { overflow: visible; }
 }
