@@ -628,7 +628,7 @@ impl Fields {
 }
 
 /// The one `open` in a text, of this account; what the parser doesn't read is an error.
-fn opens(text: &str, account: &str) -> bool {
+pub fn opens(text: &str, account: &str) -> bool {
     let read = parse(FileId(0), "", text);
     let fine = |m: &str| m.starts_with("Invalid account name");
     read.errors.iter().all(|e| fine(&e.message))
@@ -910,7 +910,7 @@ impl Desk<'_> {
                     postings: vec![posting(account, n), posting(from, -n)],
                     ..NewTxn::new(date_of(v, w)?, title(&book, account))
                 };
-                self.put_txn(&book, v, None, &txn)
+                self.put_txn(&book, v, Vec::new(), &txn)
             }
             _ => Err(No::NotThere),
         }

@@ -5,7 +5,8 @@
 For each: the sums the pages show equal an independent reading of the ledger as Beancount loads it; then advances are
 put on claims and taken off, claims paid in full, short, over and in part, categories and vouchers filled in, money
 lent, collected, borrowed and repaid. After each Beancount finds no error, only what was asked changed, and the pages
-agree again. Something not as the page had it: nothing is written.
+agree again. Petty cash is given back, and an
+employer's differences settled. Something not as the page had it: nothing is written.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ HEAD = f"""2020-01-01 open Assets:Bank
 2020-01-01 open Expenses:Food
 2020-01-01 open Expenses:Travel
 2020-01-01 open Income:Difference
+2020-01-01 open Income:Salary:Base
 2020-01-01 open {CLAIMS}
 2020-01-01 open {PERSONAL}
 2020-01-01 open {EMPLOYER}
@@ -95,7 +97,9 @@ def make(rng: random.Random, today: datetime.date) -> tuple[str, list[str]]:
             months = rng.sample(["salary-1", "salary-2", "salary-3"], rng.choice([0, 1, 1, 2]))
             n, marks = rng.choice([10, 20, -10, -20, n]), "".join(f" ^{m}" for m in months)
             two = f"\n  {EMPLOYER}  {rng.choice([10, -10])} {cur}" if rng.random() < 0.3 else ""
-            out.append(f'{day} * "Company" "pay"{marks}\n  {EMPLOYER}  {n} {cur}{two}\n  Assets:Bank')
+            earned = f"\n  Income:Salary:Base  -900 {cur}" if rng.random() < 0.5 else ""
+            who = rng.choice(["Company", "Other Co"])
+            out.append(f'{day} * "{who}" "pay"{marks}\n  {EMPLOYER}  {n} {cur}{two}{earned}\n  {rng.choice(MONEY)}')
         else:
             out.append(f'{day} * "{payee}" "own"\n  {rng.choice(SPENT)}  {n} {cur}\n  Assets:Bank')
     # in the main file and up to two that it includes
@@ -106,6 +110,16 @@ def make(rng: random.Random, today: datetime.date) -> tuple[str, list[str]]:
 
 def under(a: str, root: str) -> bool:
     return a == root or a.startswith(root + ":")
+
+
+def wages_paid(entries, month):
+    """The payee and account of a month's pay, else of the latest."""
+    found = [t for t in entries if isinstance(t, data.Transaction) and any(under(p.account, "Income:Salary") for p in t.postings)]
+    mine = [t for t in found if month in t.links] or [t for t in found if any(x.startswith("salary-") for x in t.links)]
+    if not mine:
+        return "", ""
+    into = [p.account for p in mine[-1].postings if p.account in MONEY and p.units.number > 0]
+    return mine[-1].payee or "", into[0] if into else ""
 
 
 def of_claims(link: str) -> bool:
@@ -205,7 +219,7 @@ def shown(rava: Rava):
     net = {}
     people = rava.get("/people/")
     owing = {}
-    for month, row in re.findall(r'<tr data-month="([^"]*)">(.*?)</tr>', people, re.S):
+    for month, row in re.findall(r'<tbody data-month="([^"]*)">(.*?)</tr>', people, re.S):
         (n, c), = re.findall(N, row)
         owing[month, c] = D(n) if "Owes you" in row else -D(n)
     for name, summary in re.findall(r'data-person="([^"]*)">\s*<summary>(.*?)</summary>', people, re.S):
@@ -250,8 +264,8 @@ def case(job):
             entries, boxes, state = check()
             for step in range(8):
                 before = whole()
-                do = rng.choice(["claim", "claim", "pay", "pay", "fields", "remove", "loan", "loan", "stale", "batch", "batch"])
-                _, _, batches, net, _ = state
+                do = rng.choice(["claim", "claim", "pay", "pay", "fields", "remove", "loan", "loan", "stale", "batch", "batch", "back", "wages", "wages"])
+                _, _, batches, net, owing = state
                 chosen = rng.sample(boxes, min(len(boxes), rng.randrange(1, 4)))
                 chosen = [b for b in chosen if b[3] == chosen[0][3]]
                 named = [{"id": b[0], "was": b[1]} for b in chosen]
@@ -304,6 +318,50 @@ def case(job):
                     a, r = reading(after, today)[2][link, cur]
                     assert a - r == (left - got if keep and got < left else 0), (a, r)
                     seen["short" if got < left else "over" if got > left else "full"] += 1
+                elif do == "back":
+                    left = [(k, a - r) for k, (a, r) in batches.items() if a < r]
+                    if not left:
+                        continue
+                    (link, cur), n = rng.choice(left)
+                    exact = re.search(rf'data-link="{link}" data-owed="([^"]*)" data-currency="{cur}"', rava.get("/claims/"))
+                    body = {"do": "give-back", "link": link, "currency": cur, "owed": exact[1] if exact else str(n), "date": str(today),
+                            "payee": "Co", "account": "Assets:Cash"}
+                    did = f"{body}"
+                    for bad in (body | {"owed": body["owed"] + "1"}, body | {"account": CLAIMS}, body | {"account": "Assets:None"}):
+                        code, r = rava.post("/edit/claim", bad)
+                        assert code in (400, 404) and whole() == before, (bad, code, r)
+                    code, r = rava.post("/edit/claim", body)
+                    if not link.startswith("float-"):
+                        assert not exact and code == 404 and whole() == before, (code, r)
+                        continue
+                    assert code == 200, (code, r)
+                    after, _, _ = loader.load_file(str(f))
+                    now, = [e for e in after if bare(e) not in old]
+                    assert {p.account: p.units for p in now.postings} == {CLAIMS: data.Amount(-n, cur), "Assets:Cash": data.Amount(n, cur)}
+                    assert now.links == {link} and not now.tags and now.payee == "Co"
+                elif do == "wages":
+                    if not owing:
+                        continue
+                    (month, cur), n = rng.choice(list(owing.items()))
+                    page = rava.get("/people/")
+                    exact = re.search(rf'data-link="{month}" data-owed="([^"]*)" data-currency="{cur}"', page)[1]
+                    off = rng.random() < 0.4
+                    to = rng.choice(["Income:Salary:Other", "Expenses:Food"]) if off else "Assets:Bank"
+                    body = {"link": month, "currency": cur, "owed": exact, "date": str(today), "account": to, "off": off}
+                    did = f"wages {body}"
+                    form = page[page.index(f'data-link="{month}" data-owed="{exact}" data-currency="{cur}"') :]
+                    payee, into = wages_paid(fresh, month)
+                    assert re.search(r'name="account" list="accounts" value="([^"]*)"', form)[1] == into, into
+                    for bad in (body | {"owed": exact + "1"}, body | {"account": "Income:Food" if not off else "Assets:Bank"}, body | {"account": EMPLOYER}):
+                        code, r = rava.post("/edit/wages", bad)
+                        assert code == 400 and whole() == before, (bad, code, r)
+                    code, r = rava.post("/edit/wages", body)
+                    assert code == 200, (code, r)
+                    after, _, _ = loader.load_file(str(f))
+                    now, = [e for e in after if bare(e) not in old and isinstance(e, data.Transaction)]
+                    assert {p.account: p.units for p in now.postings} == {EMPLOYER: data.Amount(-n, cur), to: data.Amount(n, cur)}
+                    assert now.links == ({month} if month else set()) and (now.payee or "") == payee, now
+                    seen["written off"] += off
                 elif do in ("fields", "remove"):
                     if not batches:
                         continue
@@ -413,7 +471,7 @@ def main() -> int:
     for p in failed[:3]:
         print(p)
     print(f"{a.cases} ledgers, {len(failed)} differ; " + ", ".join(f"{v} {k}" for k, v in sorted(total.items())))
-    want = {"batch", "claim", "stale", "full", "short", "over", "fields", "remove", "loan", "in full"}
+    want = {"batch", "claim", "stale", "full", "short", "over", "fields", "remove", "loan", "in full", "back", "wages", "written off"}
     missing = want - {k for k, v in total.items() if v}
     if missing and a.cases >= 100:
         print("never met:", ", ".join(sorted(missing)))

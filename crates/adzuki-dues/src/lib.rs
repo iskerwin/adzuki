@@ -5,6 +5,7 @@
 pub mod accounts;
 pub mod claims;
 pub mod people;
+pub mod settle;
 
 use adzuki_core::data::MetaValue;
 

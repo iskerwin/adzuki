@@ -636,6 +636,7 @@ impl Rava {
                 "/edit/batch" => desk.batch(&v),
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
+                "/edit/wages" => desk.wages(&v),
                 "/edit/order" => desk.order(&v),
                 "/edit/undo" => desk.undo(&v),
                 "/edit/settings" => desk.settings(&v),

@@ -3,11 +3,12 @@
 
 use std::sync::Arc;
 
-use adzuki_core::data::{Directive, Kind};
+use adzuki_core::data::{Directive, Kind, Posting};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::Sums;
 use adzuki_dues::claims::{self as claim, Claims, Payment};
-use adzuki_dues::people::{Deal, Lacks, Loan, employer, people as everyone};
+use adzuki_dues::people::{Deal, Difference, Lacks, Loan, employer, people as everyone};
+use adzuki_dues::settle::{self, Settle};
 use adzuki_edit::intent;
 use adzuki_edit::marks;
 use adzuki_query::render::csv_row;
@@ -88,6 +89,10 @@ struct Batch {
     open: Amount,
     /// Something is still to come back.
     owed: bool,
+    /// Petty cash not spent yet.
+    left: bool,
+    /// Where that came in.
+    into: String,
 }
 
 struct SheetRow {
@@ -238,6 +243,25 @@ fn last_payment(entries: &[Arc<Directive>], accounts: &[String], assets: &str) -
     found.unwrap_or_default()
 }
 
+/// The account petty cash came into.
+fn came_into(entries: &[Arc<Directive>], accounts: &[String], link: &str) -> Option<String> {
+    entries.iter().rev().find_map(|d| {
+        let Kind::Transaction {
+            links, postings, ..
+        } = &d.kind
+        else {
+            return None;
+        };
+        let less = |n: &Decimal| n.is_sign_negative() && !n.is_zero();
+        let number = |p: &Posting| p.units.as_ref().and_then(|u| u.number.as_option()).copied();
+        let mine = |p: &&Posting| accounts.contains(&p.account);
+        let handed = |p: &Posting| number(p).is_some_and(|n| less(&n));
+        (links.contains(link) && postings.iter().filter(mine).any(handed)).then_some(())?;
+        let into = postings.iter().find(|p| !mine(p) && !handed(p))?;
+        Some(into.account.clone())
+    })
+}
+
 /// A link for a new claim, of today.
 fn next_link(entries: &[Arc<Directive>], today: Date) -> String {
     let day = today.to_string().replace('-', "");
@@ -318,11 +342,29 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             received: rows.named(b.received, c),
             open: rows.named(open, c),
             owed: !settled && !open.is_sign_negative(),
+            left: !settled && open.is_sign_negative() && b.float(),
+            into: if !settled && b.float() {
+                came_into(entries, &accounts, &b.link).unwrap_or_else(|| page.into.clone())
+            } else {
+                String::new()
+            },
             payer: b.payer.unwrap_or_default(),
             link: b.link,
         });
     }
     html(200, &page)
+}
+
+/// What is open with an employer for one month's pay.
+struct Month {
+    link: String,
+    href: String,
+    last: Date,
+    /// They were paid too much.
+    owed: bool,
+    a: Amount,
+    exact: Decimal,
+    into: String,
 }
 
 struct Theirs {
@@ -346,8 +388,9 @@ struct PeoplePage<'a> {
     currency: String,
     /// Who owes or is owed, then the settled.
     people: [(&'static str, Vec<Theirs>); 2],
-    /// The months open with an employer: the link, where it is read, the day, and what is owed or owed back.
-    employer: Vec<(String, String, Date, bool, Amount)>,
+    /// The months open with an employer.
+    employer: Vec<Month>,
+    write_off: String,
     lending: bool,
     files: Vec<(&'a str, String)>,
 }
@@ -365,6 +408,7 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         unset: !accounts.any() && accounts.employer.is_none(),
         lending: accounts.any(),
         employer: Vec::new(),
+        write_off: format!("{}:Salary:Other", book.ledger.options.root_names()[3]),
         today: ask.today,
         deals: [
             ("lend", w.lend),
@@ -385,7 +429,11 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     if page.unset || !book.ledger.unread.is_empty() {
         return html(200, &page);
     }
-    for d in (accounts.employer.iter()).flat_map(|a| employer(entries, a)) {
+    let theirs = accounts.employer.as_deref().unwrap_or_default();
+    let open = (!theirs.is_empty()).then(|| employer(entries, theirs));
+    for d in open.into_iter().flatten() {
+        let roots = book.ledger.options.root_names();
+        let (_, into) = settle::paid(entries, d.link.as_deref(), theirs, roots);
         let owed = d.number.is_sign_negative();
         let link = d.link.unwrap_or_default();
         let filter = format!("^{link}");
@@ -395,7 +443,15 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             ask.link("/journal/", &[("filter", &filter)])
         };
         let a = rows.named(d.number.abs(), &d.currency);
-        page.employer.push((link, href, d.last, owed, a));
+        page.employer.push(Month {
+            link,
+            href,
+            last: d.last,
+            owed,
+            a,
+            exact: d.number,
+            into,
+        });
     }
     for p in everyone(entries, &accounts) {
         let settled = p.settled();
@@ -418,6 +474,13 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
 fn above_zero(s: &str) -> Option<Decimal> {
     let n = Decimal::from_literal(&s.trim().replace(',', ""))?;
     (!n.is_zero() && !n.is_sign_negative()).then_some(n)
+}
+
+/// Whether `account` can be opened: a name under one of the roots, as the ledger's own reading has it.
+pub fn opens(account: &str, roots: &[&str; 5]) -> bool {
+    let below = |r: &&str| (account.strip_prefix(*r)).is_some_and(|x| x.starts_with(':'));
+    roots.iter().any(below)
+        && crate::accounts::opens(&format!("2000-01-01 open {account}\n"), account)
 }
 
 impl Desk<'_> {
@@ -533,8 +596,14 @@ impl Desk<'_> {
                 }
                 let less = (got - owed).is_sign_negative();
                 let keep = less && v["keep"] == true;
+                let date = self.date(v)?;
+                let (difference, open) = if keep || got == owed {
+                    (None, Vec::new())
+                } else {
+                    book.difference_from(date)
+                };
                 let payment = Payment {
-                    date: self.date(v)?,
+                    date,
                     payee: text(v, "payee").to_owned(),
                     narration: w.payment_note.to_owned(),
                     link: link.to_owned(),
@@ -543,7 +612,7 @@ impl Desk<'_> {
                     currency: currency.to_owned(),
                     into: into.to_owned(),
                     claims: accounts[0].clone(),
-                    difference: if keep { None } else { book.difference() },
+                    difference,
                 };
                 let unnamed = !keep && got != owed && payment.difference.is_none();
                 let txn = payment.txn().filter(|_| !unnamed);
@@ -551,18 +620,99 @@ impl Desk<'_> {
                     let eg = "custom \"adzuki-report\" \"claims-difference\" Income:…";
                     No::Wrong(format!("{} {eg}", w.no_difference))
                 })?;
-                self.put_txn(&book, v, None, &txn)
+                self.put_txn(&book, v, open, &txn)
+            }
+            "give-back" => {
+                let currency = text(v, "currency");
+                let found = (all().batches.into_iter())
+                    .find(|b| b.link == link && b.currency == currency && b.float())
+                    .ok_or(No::NotThere)?;
+                let open = found.open();
+                if open.to_string() != text(v, "owed") || !open.is_sign_negative() || open.is_zero()
+                {
+                    return Err(wrong(w.claim_moved));
+                }
+                let from = text(v, "account").trim();
+                if !book.accounts.contains(from) || mine(from) {
+                    return Err(No::Wrong(format!("{} {from}", w.no_account)));
+                }
+                let txn = Settle {
+                    date: self.date(v)?,
+                    payee: text(v, "payee").to_owned(),
+                    narration: w.float_returned.to_owned(),
+                    link: Some(link.to_owned()),
+                    at: accounts[0].clone(),
+                    open,
+                    currency: currency.to_owned(),
+                    to: from.to_owned(),
+                };
+                self.put_txn(&book, v, Vec::new(), &txn.txn())
             }
             _ => Err(No::NotThere),
         }
     }
 
-    /// A transaction written where it goes, after the `open` of an account it needs.
+    /// What is open for a month's pay: paid late or returned, or written off to an account.
+    pub fn wages(&self, v: &Value) -> Done {
+        let w = self.w();
+        let wrong = |s: &str| No::Wrong(s.to_owned());
+        if !no_line(v) {
+            return Err(wrong(w.not_an_entry));
+        }
+        let book = self.book();
+        let entries = &book.ledger.directives;
+        let theirs = book.owing().employer;
+        let theirs = theirs.filter(|_| book.ledger.unread.is_empty());
+        let theirs = theirs.ok_or(No::NotThere)?;
+        let (link, currency) = (text(v, "link"), text(v, "currency"));
+        let this = |d: &Difference| {
+            d.link.as_deref().unwrap_or_default() == link && d.currency == currency
+        };
+        let found = employer(entries, &theirs).into_iter().find(this);
+        let found = found.filter(|d| d.number.to_string() == text(v, "owed"));
+        let d = found.ok_or_else(|| wrong(w.wages_moved))?;
+        let to = text(v, "account").trim();
+        let date = self.date(v)?;
+        let off = v["off"] == true;
+        let roots = book.ledger.options.root_names();
+        let below = |r: &str| to.strip_prefix(r).is_some_and(|x| x.starts_with(':'));
+        let known = book.accounts.contains(to);
+        // money moves on accounts there are; a write-off may open the account it goes to
+        let fits = if off {
+            !below(roots[0]) && !below(roots[1]) && (known || opens(to, &roots))
+        } else {
+            known && (below(roots[0]) || below(roots[1])) && to != theirs
+        };
+        if !fits {
+            return Err(No::Wrong(format!("{} {to}", w.no_account)));
+        }
+        let (payee, _) = settle::paid(entries, d.link.as_deref(), &theirs, roots);
+        let what = match (off, d.number.is_sign_negative()) {
+            (true, _) => w.written_off,
+            (false, true) => w.pay_returned,
+            (false, false) => w.back_pay,
+        };
+        let month = d.link.as_deref().and_then(settle::month_of);
+        let txn = Settle {
+            date,
+            payee,
+            narration: month.map_or(what.to_owned(), |m| format!("{m} {what}")),
+            link: d.link,
+            at: theirs,
+            open: d.number,
+            currency: d.currency,
+            to: to.to_owned(),
+        };
+        let open = (!known).then(|| (to.to_owned(), format!("{date} open {to}\n")));
+        self.put_txn(&book, v, open.into_iter().collect(), &txn.txn())
+    }
+
+    /// A transaction written where it goes, after the `open`s of the accounts it needs.
     pub fn put_txn(
         &self,
         book: &Book,
         v: &Value,
-        open: Option<(String, String)>,
+        open: Vec<(String, String)>,
         txn: &intent::NewTxn,
     ) -> Done {
         let accounts = txn.postings.iter().map(|p| p.account.clone()).collect();
@@ -665,6 +815,6 @@ impl Desk<'_> {
             Lacks::Key => wrong(w.bad_loan_key),
             Lacks::Taken => wrong(w.loan_key_taken),
         })?;
-        self.put_txn(&book, v, open, &txn)
+        self.put_txn(&book, v, open.into_iter().collect(), &txn)
     }
 }

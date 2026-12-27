@@ -33,7 +33,10 @@ own accounts are known without it ([shared.md](shared.md)):
 - **People**: each posting on their account says who with `person:`; a loan is on `Liabilities:Loan:NAME`, the `name:`
   of its `open` being who. What someone owes is the sum of both.
 - **Employer**: pay that came short or over, by its month's `^salary-…` link. A payment naming several months closes the
-  one it equals. The page only shows what is open; the payment is entered like any other.
+  one it equals. *Settle* takes what is open off the account: the money came or was returned, or nobody will pay it any
+  more, and it goes to an income or expense account (`Income:Salary:Other` unless another is given, opened if need be).
+- **Petty cash** (`^float-…`) pays for advances put on its link; *Give back* returns what is left of it. In the sums it
+  counts with what was spent of it, as on the phone.
 
 ## Steps
 
@@ -93,10 +96,10 @@ picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `stat
 ## Left out
 
 - Of Ledger X's form: choosing the categories' pictures, order and names, or pinning a usual one, which it keeps in
-  `ledger-x.json`; that file is neither read nor written. Petty cash given back.
+  `ledger-x.json`; that file is neither read nor written.
 
 - What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
-  accounts, balances checked one account after another, petty cash handed back, saved searches, amounts hidden.
+  accounts, balances checked one account after another, saved searches, amounts hidden.
 - LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
   readings in `oracle/` were written from them.
 

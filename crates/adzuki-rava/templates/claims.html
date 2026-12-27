@@ -51,7 +51,7 @@
 </table>
 </div>
 <div class="tools"><button class="main" disabled>{{ w.claim_them }}</button><input name="link" value="{{ next }}" list="links" aria-label="{{ w.claim_link }}" spellcheck="false"><output></output></div>
-<datalist id="links"><option value="{{ next }}"></option>{% for l in links %}<option value="{{ l }}"></option>{% endfor %}</datalist>
+<datalist id="links"><option value="{{ next }}"></option>{% for l in links %}<option value="{{ l }}"></option>{% endfor %}</datalist>{% for (_, list) in batches %}{% for b in list %}{% if b.left %}<data hidden value="{{ b.open.exact }}" data-of="{{ b.link }}" data-currency="{{ b.open.currency }}">{{ w.left_after }}</data>{% endif %}{% endfor %}{% endfor %}
 {%- endif %}
 {%- if !older.is_empty() %}
 <p class="older">{{ w.older_waiting }} {% for a in older %}{% include "amount.html" %} {% endfor %}</p>
@@ -68,10 +68,16 @@
 <thead><tr><th scope="col">{{ w.claim_link }}</th><th scope="col">{{ w.date }}</th><th scope="col">{{ w.payer }}</th><th scope="col" class="num">{{ w.advanced }}</th><th scope="col" class="num">{{ w.paid_back }}</th><th scope="col" class="num">{{ w.still_open }}</th></tr></thead>
 {%- for b in list %}
 <tbody data-batch="{{ b.link }}">
-<tr><th scope="row" class="first"><a href="{{ b.href }}">{{ b.link }}</a>{% if b.float %} <small>{{ w.float }}</small>{% endif %}</th><td>{{ b.first }}{% if b.last != b.first %} – {{ b.last }}{% endif %}</td><td>{{ b.payer }}</td><td class="num" data-label="{{ w.advanced }}">{% let a = b.advanced %}{% include "amount.html" %} <small>×{{ b.count }}</small></td><td class="num" data-label="{{ w.paid_back }}">{% let a = b.received %}{% include "amount.html" %}</td><td class="num sum">{% let a = b.open %}{% include "amount.html" %}{% if b.owed %} <button type="button" data-pay aria-expanded="false">{{ w.record_payment }}</button>{% endif %}</td></tr>
+<tr><th scope="row" class="first"><a href="{{ b.href }}">{{ b.link }}</a>{% if b.float %} <small>{{ w.float }}</small>{% endif %}</th><td>{{ b.first }}{% if b.last != b.first %} – {{ b.last }}{% endif %}</td><td>{{ b.payer }}</td><td class="num" data-label="{{ w.advanced }}">{% let a = b.advanced %}{% include "amount.html" %} <small>×{{ b.count }}</small></td><td class="num" data-label="{{ w.paid_back }}">{% let a = b.received %}{% include "amount.html" %}</td><td class="num sum">{% let a = b.open %}{% include "amount.html" %}{% if b.owed %} <button type="button" data-pay aria-expanded="false">{{ w.record_payment }}</button>{% else if b.left %} <button type="button" data-pay aria-expanded="false">{{ w.give_back }}</button>{% endif %}</td></tr>
 {%- if b.owed %}
 <tr class="pay" hidden><td colspan="6"><form autocomplete="off" data-link="{{ b.link }}" data-owed="{{ b.open.exact }}" data-currency="{{ b.open.currency }}">
 <div class="fields"><label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label><label>{{ w.payer }}<input name="payee" value="{% if b.payer.is_empty() %}{{ payer }}{% else %}{{ b.payer }}{% endif %}"></label><label>{{ w.got }} {{ b.open.currency }}<input name="got" value="{{ b.open.exact }}" inputmode="decimal"></label><label class="wide">{{ w.into_account }}<input name="account" list="accounts" value="{{ into }}" spellcheck="false" required></label><label class="check" hidden><input type="checkbox" name="keep" checked>{{ w.keep_open }}</label></div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form></td></tr>
+{%- else if b.left %}
+<tr class="pay" hidden><td colspan="6"><form autocomplete="off" data-back data-link="{{ b.link }}" data-owed="{{ b.open.exact }}" data-currency="{{ b.open.currency }}">
+<div class="fields"><label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label><label>{{ w.payer }}<input name="payee" value="{{ b.payer }}"></label><label class="wide">{{ w.pays_from }}<input name="account" list="accounts" value="{{ b.into }}" spellcheck="false" required></label></div>
 <div class="said" role="status"></div>
 <div class="tools"><button class="main">{{ w.save }}</button></div>
 </form></td></tr>

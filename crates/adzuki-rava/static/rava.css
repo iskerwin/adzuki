@@ -2471,10 +2471,15 @@ main:has(> .editor) {
 .people .plans .num:nth-child(n) { text-align: end; }
 
 .claims .take { width: 2rem; }
-.claims .plans [data-pay] { margin-inline-start: 0.75rem; }
-.claims .plans tbody .pay td:nth-child(n) { white-space: normal; padding: 0.75rem 0; border-top: 0; }
+:is(.claims, .people) .plans [data-pay] { margin-inline-start: 0.75rem; }
+.claims .plans tbody .sum:nth-child(n) { white-space: nowrap; }
+.claims .plans .sum .n { display: inline; }
+:is(.claims, .people) .plans .pay:nth-child(n):hover { background: none; }
+:is(.claims, .people) .plans tbody .pay td:nth-child(n) { white-space: normal; padding: 0.75rem 0; border-top: 0; }
 /* the table may be wider than the page: the form isn't */
-.claims .pay form { position: sticky; inset-inline-start: 0; max-width: min(45rem, calc(100vw - 3.125rem)); }
+:is(.claims, .people) .pay .tools { margin-top: 0.75rem; }
+.people .pay .tabs { margin-bottom: 0.75rem; }
+:is(.claims, .people) .pay form { position: sticky; inset-inline-start: 0; max-width: min(45rem, calc(100vw - 3.125rem)); }
 .claims .waiting .tools { align-items: center; margin-top: 0.75rem; }
 .claims .waiting [name="link"] { width: 13.75rem; }
 .claims .older { margin: 0.75rem 0 0; color: var(--second); }

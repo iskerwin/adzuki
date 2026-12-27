@@ -717,12 +717,17 @@ if (dues) {
       all.checked = chosen.length === boxes.length;
       all.indeterminate = chosen.length > 0 && !all.checked;
       go.disabled = !chosen.length;
-      sum.textContent = [...by].map(([c, n]) => `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${c}`).join("  ");
+      const said = (n, c) => `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${c}`;
+      sum.textContent = [...by].map(([c, n]) => said(n, c)).join("  ");
+      // what petty cash has left once these are on it
+      const link = waiting.elements.link.value.trim(), cash = [...waiting.querySelectorAll("data")].find((x) => x.dataset.of === link);
+      if (cash && by.has(cash.dataset.currency)) sum.textContent += `  ${cash.textContent} ${said(-Number(cash.value) - by.get(cash.dataset.currency), cash.dataset.currency)}`;
     };
     waiting.addEventListener("change", (e) => {
       if (e.target === all) boxes.forEach((b) => { b.checked = all.checked; });
       show();
     });
+    waiting.addEventListener("input", show);
     waiting.addEventListener("submit", (e) => {
       e.preventDefault();
       const entries = boxes.filter((b) => b.checked).map((b) => ({ id: b.dataset.id, was: b.dataset.was }));
@@ -733,11 +738,24 @@ if (dues) {
 
   for (const b of dues.querySelectorAll("[data-pay]")) {
     const row = b.closest("tbody").querySelector(".pay"), f = row.querySelector("form"), got = f.elements.got;
+    f.addEventListener("submit", (e) => {
+      const { link, owed, currency, back, wages } = f.dataset, x = f.elements;
+      if (back === undefined && wages === undefined) return;
+      e.preventDefault();
+      const off = x.off?.value === "1", body = { link, owed, currency, date: x.date.value, account: off ? x.to.value : x.account.value };
+      if (wages !== undefined) ask("/edit/wages", { ...body, off }, f.querySelector(".said"));
+      else ask("/edit/claim", { ...body, do: "give-back", payee: x.payee.value }, f.querySelector(".said"));
+    });
     b.addEventListener("click", () => {
       row.hidden = !row.hidden;
       b.setAttribute("aria-expanded", String(!row.hidden));
-      if (!row.hidden) got.select();
+      if (!row.hidden) got?.select();
     });
+    f.addEventListener("input", () => {
+      f.toggleAttribute("data-dirty", true);
+      for (const e of f.querySelectorAll("[data-for]")) e.hidden = e.dataset.for !== f.elements.off.value;
+    });
+    if (!got) continue;
     const less = () => { f.querySelector(".check").hidden = !(Number(got.value.replaceAll(",", "")) < Number(f.dataset.owed)); };
     f.addEventListener("input", () => { f.toggleAttribute("data-dirty", true); less(); });
     f.addEventListener("submit", (e) => {
