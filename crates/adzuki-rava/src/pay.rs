@@ -323,7 +323,7 @@ pub fn read(book: &Book, rows: &Rows, today: Date, words: [&str; 3]) -> Pay {
 }
 
 /// Each year's pay, the latest first, in the first operating currency where there is a price.
-fn years(book: &Book, rows: &Rows, [deducted, taxed, left]: [&str; 3]) -> Vec<Year> {
+pub fn years(book: &Book, rows: &Rows, [deducted, taxed, left]: [&str; 3]) -> Vec<Year> {
     type Sums = BTreeMap<String, Decimal>;
     #[derive(Default)]
     struct Sum {

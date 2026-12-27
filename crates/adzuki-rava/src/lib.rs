@@ -20,6 +20,7 @@ mod links;
 mod lists;
 pub mod mcp;
 mod money;
+mod overview;
 mod page;
 mod papers;
 mod pay;
@@ -683,7 +684,7 @@ impl Rava {
         };
         if path == "/" {
             let page = book.fava.default_page.as_deref().and_then(links::page);
-            let page = page.unwrap_or_else(|| "/income-statement/".to_owned());
+            let page = page.unwrap_or_else(|| "/overview/".to_owned());
             return Response {
                 location: Some(format!("{}{page}", ledger.base)),
                 ..Response::text(302, "")

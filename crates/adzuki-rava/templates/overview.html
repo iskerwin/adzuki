@@ -1,0 +1,104 @@
+{% extends "shell.html" %}
+{% macro ranked(all) %}
+<table>
+<tbody>
+{%- for r in all.iter() %}
+<tr{% if !r.account.is_empty() %} data-category="{{ r.account }}"{% else %} data-payee="{{ r.name }}"{% endif %}><th scope="row"{% if !r.account.is_empty() %} title="{{ r.account }}"{% endif %}>{% if let Some(h) = r.href %}<a href="{{ h }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %} <small>{{ r.share }}</small></th>
+<td class="meter"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="8"/><rect width="{{ r.width }}" height="8"/></svg></td>
+<td>{% let a = &r.amount %}{% include "amount.html" %}{% if !r.note.is_empty() %} <small>{{ r.note }}</small>{% endif %}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{% endmacro %}
+{% macro notice(n, word, on) %}
+<div class="one" data-notice="{{ n.id }}"><span>{% if n.href.is_empty() %}{{ n.name }}{% else %}<a href="{{ n.href }}">{{ n.name }}</a>{% endif %} <small>{{ n.kind }}{% if !n.note.is_empty() %} · {{ n.note }}{% endif %}{% for (day, href) in &n.entries %} <a href="{{ href }}">{{ day }}</a>{% endfor %}</small></span>
+<span class="num">{% let a = &n.amount %}{% include "amount.html" %} <button type="button" class="fine" data-on="{{ on }}">{{ word }}</button></span></div>
+{% endmacro %}
+{% block content %}
+<div class="grid overview">
+{%- if spans.len() > 0 %}
+<div class="tabs whole">{% for (name, href, on) in spans %}<a href="{{ href }}"{% if *on %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</div>
+{%- endif %}
+{% include "stats.html" %}
+{%- if todo.len() > 0 %}
+<section class="card todo">
+<h2>{{ w.to_do }}</h2>
+{%- for t in todo %}
+<a class="one" href="{{ t.href }}" data-todo="{{ t.name }}"><span>{{ t.name }}{% if !t.note.is_empty() %} <small{% if t.late %} class="bad"{% endif %}>{{ t.note }}</small>{% endif %}</span><span class="num">{% if let Some(a) = t.amount %}{% include "amount.html" %}{% else %}{{ t.count }}{% endif %}</span></a>
+{%- endfor %}
+</section>
+{%- endif %}
+{%- if notices.len() > 0 || fine.len() > 0 %}
+<section class="card notices">
+<h2>{{ w.worth_a_look }}</h2>
+{%- for n in notices.iter().take(3) %}
+{% call notice(n, w.fine, "true") %}{% endcall %}
+{%- endfor %}
+{%- if notices.len() > 3 %}
+<details><summary>{{ w.rest_of }} {{ notices.len() - 3 }}</summary>
+{%- for n in notices.iter().skip(3) %}
+{% call notice(n, w.fine, "true") %}{% endcall %}
+{%- endfor %}
+</details>
+{%- endif %}
+{%- if fine.len() > 0 %}
+<details><summary>{{ w.fine_ones }} {{ fine.len() }}</summary>
+{%- for n in fine %}
+{% call notice(n, w.look_again, "") %}{% endcall %}
+{%- endfor %}
+</details>
+{%- endif %}
+<div class="said" role="status"></div>
+</section>
+{%- endif %}
+{%- if points.len() > 0 %}
+<div class="card chart whole" id="chart" data-draw="months" data-now="{{ now }}">
+{%- for t in points %}
+<details class="figures"><summary>{{ w.figures }}{% if points.len() > 1 %} {{ t.currency }}{% endif %}</summary>
+<table class="points" data-kind="{{ t.kind }}" data-currency="{{ t.currency }}"{% if t.booked %} data-booked{% endif %}>
+<thead><tr><td></td>{% for c in t.columns.iter().take(3) %}<th scope="col" data-key="{{ c.key }}">{{ c.name }}</th>{% endfor %}</tr></thead>
+<tbody>
+{%- for p in t.rows %}
+<tr data-point="{{ p.name }}"><th scope="row"><a href="{{ p.href }}">{{ p.name }}</a></th>{% for a in p.cells.iter().take(3) %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</details>
+{%- endfor %}
+</div>
+{%- endif %}
+{%- for r in categories %}
+<section class="card budgets ranked" data-ranked="categories" data-currency="{{ r.currency }}">
+<div class="tools"><h2>{{ w.by_category }}{% if categories.len() > 1 %} {{ r.currency }}{% endif %}</h2>{% if let Some(s) = since %}<small>{{ w.since }} {{ s }}</small>{% endif %}</div>
+{% call ranked(r.top) %}{% endcall %}
+{%- if r.rest.len() > 0 %}
+<details><summary>{{ w.rest_of }} {{ r.rest.len() }}</summary>
+{% call ranked(r.rest) %}{% endcall %}
+</details>
+{%- endif %}
+</section>
+{%- endfor %}
+{%- for r in payees %}
+<section class="card budgets ranked" data-ranked="payees" data-currency="{{ r.currency }}">
+<div class="tools"><h2>{{ w.payees }}{% if payees.len() > 1 %} {{ r.currency }}{% endif %}</h2><a href="{{ all_payees }}">{{ w.all_of }}</a></div>
+{% call ranked(r.top) %}{% endcall %}
+</section>
+{%- endfor %}
+{%- if facts.len() > 0 %}
+<section class="card facts">
+<h2>{{ w.facts }}</h2>
+{%- for x in facts %}
+<div class="one" data-fact="{{ x.name }}"><span>{% if let Some(h) = x.href %}<a href="{{ h }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}{% if !x.note.is_empty() %} <small>{{ x.note }}</small>{% endif %}</span><span class="num">{% for a in x.amounts %}{% if !loop.first %} / {% endif %}{% include "amount.html" %}{% endfor %}</span></div>
+{%- endfor %}
+</section>
+{%- endif %}
+{%- if largest.len() > 0 %}
+<section class="card largest">
+<h2>{{ w.biggest }}</h2>
+{%- for x in largest %}
+<a class="one" href="{{ x.href }}" data-large="{{ x.date }}"><span>{{ x.name }} <small>{{ x.date }}</small></span><span class="num">{% let a = &x.amount %}{% include "amount.html" %}</span></a>
+{%- endfor %}
+</section>
+{%- endif %}
+</div>
+{% endblock %}

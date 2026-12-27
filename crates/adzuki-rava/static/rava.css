@@ -2751,11 +2751,11 @@ body:has(.changed) .undo {
 .accounts h3 { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0 0.25rem; font-size: 0.8125rem; font-weight: 500; color: var(--second); }
 .accounts .round { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 50%; }
 .accounts .icon { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.accounts .one { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
-.accounts .one > :first-child { overflow-wrap: anywhere; }
-.accounts .one > :last-child { margin-inline-start: auto; }
-.accounts .one .n { display: inline; }
-.accounts .one small { color: var(--muted); }
+:is(.accounts, .overview) .one { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+:is(.accounts, .overview) .one > :first-child { overflow-wrap: anywhere; }
+:is(.accounts, .overview) .one > :last-child { margin-inline-start: auto; }
+:is(.accounts, .overview) .one .n { display: inline; }
+:is(.accounts, .overview) .one small { color: var(--muted); }
 .accounts .one[data-closed] { color: var(--muted); }
 .accounts :is(.one, .group)[hidden] { display: none; }
 .accounts .num { text-align: end; font-variant-numeric: tabular-nums; }
@@ -2866,3 +2866,20 @@ body:has(.changed) .undo {
 .month td i.l3 { width: 8px; height: 8px; }
 .month td i.out { background: var(--bad); }
 .month td i.in { background: var(--good); }
+
+.overview .num { text-align: end; font-variant-numeric: tabular-nums; }
+.overview h2 + .one,
+.overview summary + .one { border-top: 0; }
+.overview small.bad { color: var(--bad); }
+.overview .num button { margin-inline-start: 0.5rem; }
+.overview .ranked { grid-column: span 6; }
+.overview .ranked small { color: var(--muted); font-weight: 400; }
+.overview .ranked th:first-child { width: 34%; overflow-wrap: anywhere; }
+.overview .ranked .meter { width: 34%; }
+.overview .ranked .tools > :last-child:not(h2) { margin-inline-start: auto; }
+.overview .n { display: inline; }
+.overview > .todo:not(:has(+ .notices)),
+.overview > :not(.todo) + .notices { grid-column: 1 / -1; }
+@media screen and (max-width: 51.99rem) {
+  .overview .ranked { grid-column: 1 / -1; }
+}

@@ -179,19 +179,19 @@ pub fn title(book: &Book, account: &str) -> String {
     named.filter(|n| !n.trim().is_empty()).unwrap_or_else(own)
 }
 
-fn cards(book: &Book, today: Date) -> Vec<Card> {
+pub fn cards(book: &Book, today: Date) -> Vec<Card> {
     let base = book.operating_currencies.first().map(String::as_str);
     let liabilities = book.ledger.options.root_names()[1];
     terms::cards(&book.ledger.directives, liabilities, base, today)
 }
 
-fn checks(book: &Book, today: Date) -> Vec<Check> {
+pub fn checks(book: &Book, today: Date) -> Vec<Check> {
     let base = book.operating_currencies.first().map(String::as_str);
     let [assets, liabilities, ..] = book.ledger.options.root_names();
     terms::checks(&book.ledger.directives, [assets, liabilities], base, today)
 }
 
-fn bill(rows: &Rows, c: &Card) -> Bill {
+pub fn bill(rows: &Rows, c: &Card) -> Bill {
     let (book, w, ask) = (rows.book, rows.w, rows.ask);
     let a = |n| rows.named(n, &c.currency);
     let standing = c.standing(ask.today);

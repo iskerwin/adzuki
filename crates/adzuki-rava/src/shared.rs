@@ -306,6 +306,14 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
             }
         }
         "payslip" | "payslip-remove" => return crate::pay::set(book, all, v),
+        // something worth a look that was looked at, by the name Ledger X has for it
+        "fine" if !value.is_empty() => list(all, "alerts_confirmed", |l| {
+            l.retain(|x| x != value);
+            if on {
+                l.push(value.to_owned());
+                l.sort_unstable();
+            }
+        }),
         "any-subscription" => list(all, "subs_ignored", Vec::clear),
         "pin" if !value.is_empty() => list(all, "templates_pinned", |l| {
             l.retain(|x| x != value);

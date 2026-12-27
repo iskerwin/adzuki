@@ -826,7 +826,24 @@ if (list) {
   });
 }
 
-if (card?.dataset.draw) {
+// income and expenses by the month; one leads to its own page, the one shown stands out
+function months(all) {
+  let d = all[0];
+  const tools = html("div", "tools");
+  const legend = html("div", "legend", ...d.columns.map((c) => html("span", "", swatch(c.cls), c.name)));
+  const chart = plot((w, h) => {
+    const now = d.points.findIndex((p) => p.name === card.dataset.now);
+    return drawFlow(d, w, h, now < 0 ? null : now, (i) => { location.href = d.points[i].href; });
+  });
+  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; chart.again(); }));
+  tools.append(legend);
+  card.prepend(tools, chart.box);
+  chart.again();
+}
+
+if (card?.dataset.draw === "months") {
+  months([...card.querySelectorAll(".points")].map(read));
+} else if (card?.dataset.draw) {
   drawList(card.dataset.draw);
 } else if (card) {
   const all = [...card.querySelectorAll(".points")].map(read).filter((d) => d.points.length);

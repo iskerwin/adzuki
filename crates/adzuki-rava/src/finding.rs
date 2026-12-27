@@ -17,6 +17,16 @@ use crate::words::Words;
 /// What a single expense has to come to for Ledger X to call it large, unless the settings say.
 const LARGE: u128 = 2000;
 
+/// What makes a single expense a large one; none is without Ledger X's settings, or with a zero in them.
+pub fn large(book: &Book) -> Option<Decimal> {
+    let set = book.shared();
+    let n = match set.get("large_expense") {
+        v if v.is_null() => set.there().then(|| Decimal::new(false, LARGE, 0)),
+        v => Decimal::from_literal(&v.to_string()),
+    };
+    n.filter(|n| !n.is_zero())
+}
+
 /// The search typed into the journal, which finds an account by its other names too.
 pub fn search(book: &Book, text: &str, today: Date) -> Search {
     let mut names = Names::new();
@@ -111,11 +121,7 @@ impl Finding {
             }
         }
         let mut chips = vec![chip(w.this_month, w.this_month_word)];
-        let large = match set.get("large_expense") {
-            v if v.is_null() => set.there().then(|| Decimal::new(false, LARGE, 0)),
-            v => Decimal::from_literal(&v.to_string()),
-        };
-        if let Some(n) = large.filter(|n| !n.is_zero()) {
+        if let Some(n) = large(book) {
             chips.push(chip(w.large, &format!(">{}", n.to_fixed())));
         }
         if pending {

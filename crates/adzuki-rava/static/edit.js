@@ -1101,6 +1101,15 @@ for (const b of document.querySelectorAll("button.ignore, button.unignore")) {
   }));
 }
 
+for (const b of document.querySelectorAll("button.fine")) {
+  b.addEventListener("click", once(async () => {
+    const change = { do: "fine", value: b.closest("[data-notice]").dataset.notice, on: b.dataset.on === "true" };
+    const r = await send("/edit/settings", { changes: [change] });
+    if (r.status !== 200) return say(b.closest(".notices").querySelector(".said"), r, {});
+    location.reload();
+  }));
+}
+
 // ── accounts, cards and prices ──
 
 const opened = document.querySelector(".grid[data-saved].accounts, .grid[data-saved]:has(> .opening, > .bill)") ?? document.querySelector("form.update");
