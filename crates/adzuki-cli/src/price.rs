@@ -140,7 +140,8 @@ pub fn run(mut a: Args) -> ExitCode {
         }
     } else {
         for path in &a.sources {
-            let ledger = load(path, &FsSource, Stage::Full);
+            let root = adzuki_core::path::normalize(&crate::absolute(path));
+            let ledger = load(&root, &FsSource, Stage::Full);
             if !ledger.unread.is_empty() {
                 eprintln!(
                     "adzuki price: {} files of {path} weren't read",
