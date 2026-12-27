@@ -1,9 +1,10 @@
 //! The pages of what others owe (docs/daily.md): claims, with the sheet of one, and people. What they write is what
 //! the phone reads.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adzuki_core::data::{Directive, Kind, Posting};
+use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::Sums;
 use adzuki_dues::claims::{self as claim, Claims, Payment};
@@ -19,6 +20,7 @@ use serde_json::{Value, json};
 use crate::Response;
 use crate::book::Book;
 use crate::edit::{Desk, Done, No, no_line, short, style, text, was};
+use crate::lists::document_href;
 use crate::page::{Amount, Ask, Rows, Shell, Tool, entry_path, html};
 use crate::pay::{self, Pay};
 use crate::url;
@@ -102,8 +104,11 @@ struct SheetRow {
     category: String,
     usual: String,
     voucher: String,
+    /// The names of its documents.
+    documents: Vec<String>,
     /// What it was for can be filled in: a refund or what a plugin made can't be.
     fill: bool,
+    n: Decimal,
     a: Amount,
 }
 
@@ -112,9 +117,20 @@ struct Sheet {
     payer: String,
     lines: Vec<SheetRow>,
     totals: Vec<Amount>,
+    sums: Sums,
     back: Vec<SheetRow>,
     all: String,
     csv: String,
+    xlsx: String,
+    /// Those of its lines, then the claim's own.
+    documents: Vec<Attached>,
+}
+
+/// A document of a claim, once, with the first line it belongs to.
+struct Attached {
+    of: String,
+    name: String,
+    href: String,
 }
 
 #[derive(Template)]
@@ -142,15 +158,31 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
         payer: String::new(),
         lines: Vec::new(),
         totals: Vec::new(),
+        sums: Sums::new(),
         back: Vec::new(),
         all: ask.link("/claims/", &[]),
         csv: ask.link("/claims/", &[("link", link), ("csv", "1")]),
+        xlsx: ask.link("/claims/", &[("link", link), ("xlsx", "1")]),
+        documents: Vec::new(),
     };
     let mut totals = Sums::new();
+    let mut seen = BTreeSet::new();
+    let mut attach = |to: &mut Vec<Attached>, of: String, files: &[&str]| {
+        for f in files.iter().filter(|f| seen.insert((**f).to_owned())) {
+            to.push(Attached {
+                of: of.clone(),
+                name: file_name(f),
+                href: document_href(&ask.base, f),
+            });
+        }
+    };
     let [.., income, expenses] = book.ledger.options.root_names();
     for l in claim::sheet(&book.ledger.directives, accounts, [income, expenses], link) {
         let row = row(book, ask, l.entry);
         let last = |a: String| a.rsplit(':').next().unwrap_or("").to_owned();
+        let files = documents(book, &book.ledger.directives[l.entry]);
+        let of = format!("{} {}", row.date, row.payee);
+        attach(&mut out.documents, of, &files);
         if l.back {
             if out.payer.is_empty() {
                 out.payer.clone_from(&row.payee);
@@ -173,11 +205,93 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
             category: l.category.unwrap_or_default(),
             usual: l.usual.unwrap_or_default(),
             voucher: l.voucher.unwrap_or_default(),
+            documents: files.into_iter().map(file_name).collect(),
+            n: l.number,
             a: rows.named(l.number, &l.currency),
         });
     }
+    let whole = with_link(book, |l| l == link);
+    attach(&mut out.documents, String::new(), &whole);
     out.totals = amounts(rows, &totals);
+    out.sums = totals;
     out
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or("").to_owned()
+}
+
+fn with_link(book: &Book, fits: impl Fn(&str) -> bool) -> Vec<&str> {
+    let all = book.ledger.directives.iter();
+    all.filter_map(|d| match &d.kind {
+        Kind::Document {
+            filename, links, ..
+        } if links.iter().any(|l| fits(l)) => Some(&**filename),
+        _ => None,
+    })
+    .collect()
+}
+
+/// A transaction's own documents: those it names, and those with one of its links. A link that ties a group together
+/// (a claim, petty cash, refunds, a subscription, a month's pay) doesn't make a document this one's.
+fn documents<'a>(book: &'a Book, d: &Directive) -> Vec<&'a str> {
+    const GROUPS: [&str; 5] = ["reimburse", "float-", "refund", "sub-", "salary-"];
+    let Kind::Transaction {
+        links, postings, ..
+    } = &d.kind
+    else {
+        return Vec::new();
+    };
+    let own = |l: &str| links.contains(l) && !GROUPS.iter().any(|g| l.starts_with(g));
+    let mut out = with_link(book, own);
+    let accounts: Vec<&str> = postings.iter().map(|p| &*p.account).collect();
+    let metas = std::iter::once(&d.meta).chain(postings.iter().filter_map(|p| p.meta.as_ref()));
+    for (k, v) in metas.flat_map(|m| &m.entries) {
+        if let (true, MetaValue::Str(s)) = (k.starts_with("document"), v) {
+            out.extend(book.document(s, &d.meta.file, &accounts));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    out.retain(|f| seen.insert(*f));
+    out
+}
+
+/// What is claimed as a workbook.
+fn as_xlsx(s: &Sheet, w: &Words) -> Option<Vec<u8>> {
+    let mut title = vec![format!("{} {}", w.claims, s.link)];
+    if !s.payer.is_empty() {
+        title.push(format!("{} {}", w.payer, s.payer));
+    }
+    let head = [
+        w.date,
+        w.payee,
+        w.narration,
+        w.paid_with,
+        w.category,
+        w.voucher,
+        w.amount,
+        w.currency,
+        w.documents,
+    ];
+    let line = |l: &SheetRow| adzuki_xlsx::Line {
+        date: l.row.date,
+        texts: [
+            l.row.payee.clone(),
+            l.row.narration.clone(),
+            l.other.clone(),
+            if l.category.is_empty() {
+                l.usual.clone()
+            } else {
+                l.category.clone()
+            },
+            l.voucher.clone(),
+        ],
+        amount: l.n,
+        currency: l.a.currency.clone(),
+        documents: l.documents.join("\n"),
+    };
+    let lines: Vec<_> = s.lines.iter().map(line).collect();
+    adzuki_xlsx::claim(w.claims, &title, head, &lines, w.total, &s.sums).ok()
 }
 
 /// What is claimed as a table for Excel, which takes a file for UTF-8 by its mark. A text it would run as a formula
@@ -310,6 +424,13 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             let csv = as_csv(&s, w);
             return Response::new(200, "text/csv; charset=utf-8", csv)
                 .named(&format!("{name}.csv"));
+        }
+        if url::get(query, "xlsx") == "1" {
+            let name = format!("{}.xlsx", link.replace('/', "-"));
+            return as_xlsx(&s, w).map_or_else(
+                || Response::text(500, "Internal error"),
+                |b| Response::new(200, crate::queries::WORKBOOK, b).named(&name),
+            );
         }
         page.sheet = Some(s);
         return html(200, &page);

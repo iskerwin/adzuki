@@ -70,6 +70,12 @@ own accounts are known without it ([shared.md](shared.md)):
   and other directives between them stay.
 - **CSV** on a claim's sheet: a row for each advance and refund, for Excel. A text it would run as a formula gets `'`
   before it.
+- **Excel** on it: the same as a workbook, with a sum for each currency that follows a changed line, and the names of
+  the documents. Texts are cells of text, so nothing is put before them.
+- **Print with documents**: the claim, then each of its documents, one page each, with the line it belongs to. A line's
+  documents are those it names and those with one of its links, but for links that tie a group together; those with the
+  claim's own link come last, once. PDF pages are drawn by poppler (60 at most) and HEIC and TIFF turned by `sips`, at
+  `/document/?name=…&page=N`; in a browser version neither is there. What couldn't be included is named, on paper too.
 
 ## Money spent, earned and moved
 
@@ -102,11 +108,7 @@ picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `stat
 
 ## Left out
 
-- Of Ledger X's form: choosing the categories' pictures, order and names, or pinning a usual one, which it keeps in
-  `ledger-x.json`; that file is neither read nor written.
-
-- What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
-  accounts, balances checked one account after another, saved searches, amounts hidden.
+- Of what Ledger X's Mac app had: a year in review, prices drawn as candles, amounts hidden.
 - LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
   readings in `oracle/` were written from them.
 

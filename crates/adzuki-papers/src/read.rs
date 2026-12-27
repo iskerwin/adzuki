@@ -223,3 +223,62 @@ fn pdf(path: &str) -> Result<(By, String), Failed> {
     }
     Ok((By::Seen, all))
 }
+
+/// The most pages of a document shown as pictures.
+const SHOWN: usize = 60;
+
+/// How many pictures show a document that a browser doesn't show as one itself.
+pub fn pages(path: &str) -> Result<usize, Failed> {
+    let no = |why: &str| Err(Failed::File(why.to_owned()));
+    match kind(path) {
+        Some(Kind::Pdf) => {
+            let out = run("pdfinfo", &[path], None)?;
+            let out = String::from_utf8_lossy(&out);
+            let n = out.lines().find_map(|l| l.strip_prefix("Pages:"));
+            match n.and_then(|n| n.trim().parse().ok()) {
+                Some(n @ 1..=SHOWN) => Ok(n),
+                Some(0) | None => no("it has no page"),
+                Some(_) => no("it has too many pages"),
+            }
+        }
+        Some(Kind::Picture | Kind::Heic) if std::fs::metadata(path).is_ok() => Ok(1),
+        _ => no("it can't be shown as a picture"),
+    }
+}
+
+/// A page of a document as a JPEG, large enough to print.
+pub fn page(path: &str, page: usize) -> Result<Vec<u8>, Failed> {
+    let n = page.to_string();
+    if let Some(Kind::Pdf) = kind(path) {
+        let args = [
+            "-jpeg",
+            "-scale-to",
+            "1900",
+            "-f",
+            &n,
+            "-l",
+            &n,
+            "-singlefile",
+            path,
+        ];
+        return run("pdftoppm", &args, None);
+    }
+    static NTH: AtomicUsize = AtomicUsize::new(0);
+    let nth = NTH.fetch_add(1, Ordering::Relaxed);
+    let name = format!("adzuki-page-{}-{nth}.jpg", std::process::id());
+    let to = std::env::temp_dir().join(name);
+    let args = [
+        "-s",
+        "format",
+        "jpeg",
+        "-Z",
+        "1900",
+        path,
+        "--out",
+        &to.to_string_lossy(),
+    ];
+    let done = run("sips", &args, None)
+        .and_then(|_| std::fs::read(&to).map_err(|e| Failed::File(e.to_string())));
+    let _ = std::fs::remove_file(&to);
+    done
+}

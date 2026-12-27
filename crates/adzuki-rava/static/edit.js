@@ -770,7 +770,40 @@ if (dues) {
   const sheet = dues.querySelector(".sheet");
   if (sheet) {
     const said = sheet.querySelector(".said");
-    sheet.querySelector("[data-print]").addEventListener("click", () => print());
+    sheet.querySelector("[data-print]").addEventListener("click", () => {
+      sheet.querySelectorAll(".receipts :is(figure, .left-out)").forEach((f) => f.remove());
+      print();
+    });
+    const all = sheet.querySelector("[data-with]");
+    all?.addEventListener("click", once(async () => {
+      const receipts = sheet.querySelector(".receipts"), links = [...receipts.querySelectorAll("li a")], bad = [], label = all.textContent;
+      receipts.querySelectorAll("figure, .left-out").forEach((f) => f.remove());
+      all.disabled = true;
+      const add = async (src, title) => {
+        const img = new Image();
+        img.alt = title;
+        img.src = src;
+        await img.decode();
+        return html("figure", "", html("figcaption", "", title), img);
+      };
+      for (const [i, a] of links.entries()) {
+        all.textContent = `${i + 1}/${links.length}`;
+        const name = [a.nextElementSibling?.textContent, a.textContent].filter(Boolean).join(" · ");
+        try {
+          // what the browser shows itself is taken as it is
+          if (/\.(png|jpe?g|gif|webp)$/i.test(a.textContent)) { receipts.append(await add(a.href, name)); continue; }
+          const r = await fetch(`${a.href}&page=0`), n = Number(r.ok && await r.text());
+          if (!n) throw new Error(a.textContent);
+          const pages = [];
+          for (let p = 1; p <= n; p += 1) pages.push(await add(`${a.href}&page=${p}`, n > 1 ? `${name} (${p}/${n})` : name));
+          receipts.append(...pages);
+        } catch { bad.push(a.textContent); }
+      }
+      if (bad.length) receipts.querySelector("ul").after(html("p", "left-out", `${all.dataset.with}: ${bad.join(", ")}`));
+      all.textContent = label;
+      all.disabled = false;
+      print();
+    }));
     // on paper a field is text, which wraps
     sheet.addEventListener("input", (e) => { if (e.target.parentElement.dataset.text !== undefined) e.target.parentElement.dataset.text = e.target.value; });
     sheet.addEventListener("change", (e) => {

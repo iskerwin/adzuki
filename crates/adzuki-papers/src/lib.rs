@@ -11,4 +11,4 @@ mod read;
 pub use cache::Cache;
 pub use facts::{Facts, plain, snippet};
 pub use matched::{Entries, Found, linked, named};
-pub use read::{By, Failed, Text, readable};
+pub use read::{By, Failed, Text, page, pages, readable};

@@ -10,7 +10,7 @@
 {%- endif %}
 {%- if let Some(s) = sheet %}
 <section class="card whole sheet" data-link="{{ s.link }}">
-<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><a class="csv" href="{{ s.csv }}">CSV</a><button type="button" data-print>{{ w.print }}</button></div>
+<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><a class="csv" href="{{ s.csv }}">CSV</a><a href="{{ s.xlsx }}">Excel</a>{% if !s.documents.is_empty() %}<button type="button" data-with="{{ w.not_printed }}">{{ w.print_all }}</button>{% endif %}<button type="button" data-print>{{ w.print }}</button></div>
 <h2>{{ s.link }}</h2>
 {%- if !s.payer.is_empty() %}<p>{{ w.payer }} {{ s.payer }}</p>{% endif %}
 <div class="scroll">
@@ -32,6 +32,16 @@
 </table>
 </div>
 <div class="said" role="status"></div>
+{%- if !s.documents.is_empty() %}
+<div class="receipts">
+<h2>{{ w.documents }}</h2>
+<ul>
+{%- for d in s.documents %}
+<li><a href="{{ d.href }}">{{ d.name }}</a>{% if !d.of.is_empty() %} <small>{{ d.of }}</small>{% endif %}</li>
+{%- endfor %}
+</ul>
+</div>
+{%- endif %}
 <datalist id="vouchers"><option value="发票"></option><option value="收据"></option><option value="无"></option></datalist>
 </section>
 {%- else if !unset %}

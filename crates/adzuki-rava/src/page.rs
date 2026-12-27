@@ -692,7 +692,10 @@ pub fn render(
             // the ledger's own documents, by the whole path it has for them: no other path is ever read
             let known = book.documents.iter().any(|(_, f)| *f == name)
                 || crate::import::files(book).contains(&name);
-            return if known {
+            let page = url::get(query, "page");
+            return if known && !page.is_empty() {
+                Response::pictured(&name, &page)
+            } else if known {
                 Response::document(&name)
             } else {
                 Response::text(404, "Not found")

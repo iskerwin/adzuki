@@ -234,6 +234,7 @@ pub fn query(
     sheet::give(status, &page, &page.shell, || page.sheet())
 }
 
+pub const WORKBOOK: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 pub const CSV: &str = "/query/result.csv";
 pub const XLSX: &str = "/query/result.xlsx";
 
@@ -253,12 +254,7 @@ pub fn download(book: &Book, w: &Words, f: &Filtered, ask: &Ask, xlsx: bool) -> 
     }
     let commas = book.ledger.options.truthy("render_commas");
     match adzuki_xlsx::workbook(&t, display, commas) {
-        Ok(b) => Response::new(
-            200,
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            b,
-        )
-        .named(&format!("{name}.xlsx")),
+        Ok(b) => Response::new(200, WORKBOOK, b).named(&format!("{name}.xlsx")),
         Err(_) => Response::text(500, "Internal error"),
     }
 }

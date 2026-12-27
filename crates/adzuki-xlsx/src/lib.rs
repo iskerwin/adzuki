@@ -5,7 +5,9 @@ use adzuki_core::data::Date;
 use adzuki_core::display::DisplayPrecision;
 use adzuki_query::exec::Table;
 use adzuki_query::{Type, Value, render};
-use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet, XlsxError};
+use rust_xlsxwriter::{
+    ExcelDateTime, Format, FormatAlign, FormatBorder, Formula, Workbook, Worksheet, XlsxError,
+};
 
 /// `table` as a workbook's bytes: the column names in row 1, then a row per result row, each value as a typed cell.
 pub fn workbook(
@@ -26,6 +28,89 @@ pub fn workbook(
             cell(sheet, r, c as u16, v, *ty, display, commas, &date)?;
         }
     }
+    book.save_to_buffer()
+}
+
+/// A line of a claim: its texts are cells of text, whatever they begin with.
+pub struct Line {
+    pub date: Date,
+    /// Payee, narration, paid with, category, voucher.
+    pub texts: [String; 5],
+    pub amount: Decimal,
+    pub currency: String,
+    pub documents: String,
+}
+
+/// A claim to hand in: what it is, its lines, and a sum for each currency, which follows when a line is changed.
+pub fn claim(
+    name: &str,
+    title: &[String],
+    head: [&str; 9],
+    lines: &[Line],
+    total: &str,
+    totals: &[(String, Decimal)],
+) -> Result<Vec<u8>, XlsxError> {
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    sheet.set_name(name)?;
+    let bold = Format::new().set_bold();
+    let mut r = 0;
+    for (i, t) in title.iter().enumerate() {
+        let plain = Format::new();
+        let format = if i == 0 { &bold } else { &plain };
+        sheet.write_string_with_format(r, 0, t, format)?;
+        r += 1;
+    }
+    r += 1;
+    let wrap = Format::new().set_text_wrap().set_align(FormatAlign::Top);
+    let date = Format::new()
+        .set_num_format("yyyy-mm-dd")
+        .set_align(FormatAlign::Top);
+    let money = |digits: usize| {
+        Format::new()
+            .set_num_format(format!("#,##{}", decimals(digits)))
+            .set_align(FormatAlign::Top)
+    };
+    let under = bold.clone().set_border_bottom(FormatBorder::Thin);
+    for (c, (h, width)) in head
+        .iter()
+        .zip([11, 20, 28, 14, 22, 10, 13, 9, 30])
+        .enumerate()
+    {
+        let c = c as u16;
+        let right = under.clone().set_align(FormatAlign::Right);
+        sheet.write_string_with_format(r, c, *h, if c == 6 { &right } else { &under })?;
+        sheet.set_column_width(c, width)?;
+    }
+    sheet.set_repeat_rows(r, r)?;
+    let first = r + 1;
+    for l in lines {
+        r += 1;
+        match excel_date(l.date) {
+            Some(x) => sheet.write_datetime_with_format(r, 0, &x, &date)?,
+            None => sheet.write_string(r, 0, l.date.to_string())?,
+        };
+        for (c, t) in l.texts.iter().enumerate() {
+            sheet.write_string_with_format(r, c as u16 + 1, t, &wrap)?;
+        }
+        let digits = own_digits(l.amount).max(2);
+        sheet.write_number_with_format(r, 6, number(l.amount), &money(digits))?;
+        sheet.write_string_with_format(r, 7, &l.currency, &wrap)?;
+        sheet.write_string_with_format(r, 8, &l.documents, &wrap)?;
+    }
+    let last = r;
+    for (currency, n) in totals {
+        r += 1;
+        sheet.write_string_with_format(r, 0, total, &bold)?;
+        let (a, z) = (first + 1, last + 1);
+        let sum = format!("=SUMIFS(G{a}:G{z},H{a}:H{z},H{})", r + 1);
+        let sum = Formula::new(sum).set_result(number(*n).to_string());
+        let format = money(own_digits(*n).max(2)).set_bold();
+        sheet.write_formula_with_format(r, 6, sum, &format)?;
+        sheet.write_string_with_format(r, 7, currency, &bold)?;
+    }
+    sheet.set_landscape().set_paper_size(9);
+    sheet.set_print_fit_to_pages(1, 0);
     book.save_to_buffer()
 }
 

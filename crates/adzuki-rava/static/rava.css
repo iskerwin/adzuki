@@ -2534,6 +2534,17 @@ main:has(> .editor) {
 .people .person .plans { margin: 0 0 0.75rem; }
 .people .plans td:not(.num) { white-space: normal; }
 
+.receipts ul { margin: 0; padding: 0; list-style: none; }
+.receipts li { padding-block: 0.25rem; overflow-wrap: anywhere; }
+.receipts .left-out { color: var(--bad); }
+.receipts figure { display: inline-block; width: 8rem; margin: 0.75rem 0.75rem 0 0; vertical-align: top; }
+.receipts figcaption { overflow-wrap: anywhere; font-size: 0.75rem; }
+.receipts img { display: block; max-width: 100%; }
+@media print {
+  .receipts figure { display: block; width: auto; margin: 0; break-before: page; }
+  .receipts img { max-height: 24cm; margin: 0.5rem auto 0; }
+}
+
 @media print {
   .claims .sheet .tools,
   .claims .sheet .off,

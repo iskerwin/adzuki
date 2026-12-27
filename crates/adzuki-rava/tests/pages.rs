@@ -1679,6 +1679,47 @@ fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
 }
 
 #[test]
+fn a_claim_has_its_documents_once() {
+    let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
+        2021-01-05 * \"Taxi\" \"\" ^reimburse-1 ^doc-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\
+        2021-01-06 * \"Rail\" \"\" ^reimburse-1 ^doc-1\n  document: \"c.pdf\"\n  Assets:Owed  2.50 EUR\n  Assets:Bank\n\
+        2021-01-05 document Assets:Bank \"a.pdf\" ^doc-1\n2021-01-05 document Assets:Owed \"b.pdf\" ^reimburse-1\n\
+        2021-01-05 document Assets:Bank \"c.pdf\"\n2021-01-05 document Assets:Bank \"not-this.pdf\"\n";
+    let l = Ledger::new("claim-documents", ledger);
+    // neither is a PDF
+    l.write("a.pdf", "x");
+    l.write("not-known.pdf", "x");
+    let r = l.rava();
+    let (_, html) = get(&r, "/claims/?link=reimburse-1");
+    let list = html.split("class=\"receipts\"").nth(1).unwrap();
+    let list = list.split("</ul>").next().unwrap();
+    let said: Vec<&str> = (list.split("<li>").skip(1))
+        .map(|x| {
+            x.split_once("\">")
+                .unwrap()
+                .1
+                .split("</li>")
+                .next()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "a.pdf</a> <small>2021-01-05 Taxi</small>",
+            "c.pdf</a> <small>2021-01-06 Rail</small>",
+            "b.pdf</a>"
+        ]
+    );
+    // only the ledger's own documents are made into pictures, and what isn't there can't be
+    let href = list.split("href=\"").nth(1).unwrap().split('"').next();
+    let page = |of: &str| get(&r, &format!("/document/{}&page=0", of)).0;
+    let known = href.unwrap().split_once("/document/").unwrap().1;
+    let other = known.replace("a.pdf", "not-known.pdf");
+    assert_eq!((page(known), page(&other)), (415, 404));
+}
+
+#[test]
 fn an_undo_is_of_the_change_it_was_offered_for() {
     let l = Ledger::new("undo", BOUGHT);
     let r = l.rava();

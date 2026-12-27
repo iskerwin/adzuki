@@ -175,7 +175,7 @@ impl Response {
             "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
              base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
         } else {
-            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; \
+            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; \
              form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         };
         let mut all = vec![
@@ -229,6 +229,16 @@ impl Response {
                 .map(|d| d.replacen("attachment", "inline", 1)),
             ..out
         }
+    }
+
+    /// A document as pictures, to print: how many they are (`0`), or one of them.
+    fn pictured(path: &str, page: &str) -> Self {
+        let done = match page.parse() {
+            Ok(0) => adzuki_papers::pages(path).map(|n| Self::text(200, &n.to_string())),
+            Ok(n) => adzuki_papers::page(path, n).map(|b| Self::new(200, "image/jpeg", b)),
+            Err(_) => return Self::text(400, "Not a page"),
+        };
+        done.unwrap_or_else(|e| Self::text(415, &e.to_string()))
     }
 
     fn text(status: u16, body: &str) -> Self {
