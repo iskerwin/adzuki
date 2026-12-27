@@ -89,21 +89,29 @@ addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
 
 // ── a new entry ──
 
-const adding = document.querySelector(".entry-form:not(.loan)");
+const adding = document.querySelector(".entry-form.adding");
 if (adding) {
   let refund = null; // the entry this is the refund of
   const box = adding.querySelector(".postings"), look = adding.querySelector(".look"), said = adding.querySelector(".said");
-  const f = adding.elements;
+  const f = adding.elements, d = adding.dataset, offers = JSON.parse(d.offers);
   const kind = () => adding.querySelector("[name=kind]:checked").value;
+  const simple = () => ["expense", "income", "transfer"].includes(kind());
+  // what is out of sight isn't sent
+  const val = (n) => (f[n] && !f[n].disabled ? f[n].value.trim() : "");
+  const chip = (text, on, title) => {
+    const b = html("button", "", text);
+    b.type = "button";
+    if (title) b.title = title;
+    b.addEventListener("click", () => { on(b); update(); });
+    return b;
+  };
+  const pressed = (b, on) => b.setAttribute("aria-pressed", String(on));
+
+  // ── postings ──
+
   // a number alone is in the usual currency
   const full = (n) => (/^-?[\d,]*\.?\d+$/.test(n.trim()) && box.dataset.currency ? `${n.trim()} ${box.dataset.currency}` : n.trim());
-  const rows = () => {
-    if (kind() !== "quick") return [...box.children].map((r) => ({ account: r.children[0].value.trim(), amount: r.children[1].value.trim() }));
-    // spent, or moved to another account; what is earned comes into the account
-    const category = f.category.value.trim(), from = f.from.value.trim(), amount = full(f.sum.value);
-    const to = [{ account: category, amount }, { account: from, amount: "" }];
-    return category.startsWith(`${adding.dataset.income}:`) ? [{ account: from, amount }, { account: category, amount: "" }] : to;
-  };
+  const rows = () => [...box.children].map((r) => ({ account: r.children[0].value.trim(), amount: r.children[1].value.trim() }));
   const row = (account = "", amount = "") => {
     const a = html("input"), n = html("input"), x = html("button", "", "×"), r = html("div", "posting-row", a, n, x);
     a.setAttribute("list", "accounts");
@@ -122,72 +130,239 @@ if (adding) {
   };
   // there is always an empty row, and two to begin with
   const more = () => { while (box.children.length < 2 || [...box.lastChild.querySelectorAll("input")].some((i) => i.value.trim())) row(); };
-  const kinds = () => {
-    for (const e of adding.querySelectorAll("[data-for]")) {
-      e.hidden = !e.dataset.for.split(" ").includes(kind());
-      for (const i of e.querySelectorAll("input")) i.disabled = e.hidden;
-    }
-    for (const c of adding.querySelectorAll(".chips button")) c.setAttribute("aria-pressed", String(f[c.parentElement.dataset.into].value === c.dataset.account));
+
+  // ── others who pay, and others it is for ──
+
+  const pairs = (n) => adding.querySelector(`[data-list=${n}]`);
+  const pair = (n, first = "") => {
+    const a = html("input"), m = html("input"), x = html("button", "", "×"), who = n === "shares";
+    a.spellcheck = m.spellcheck = false;
+    if (!who) a.setAttribute("list", "accounts");
+    a.placeholder = who ? d.who : box.dataset.account;
+    a.setAttribute("aria-label", a.placeholder);
+    m.placeholder = who ? d.even : box.dataset.amount;
+    m.setAttribute("aria-label", box.dataset.amount);
+    m.inputMode = "decimal";
+    a.value = first;
+    x.type = "button";
+    x.setAttribute("aria-label", d.remove);
+    const r = html("div", "posting-row", a, m, x);
+    x.addEventListener("click", () => { r.remove(); update(); });
+    pairs(n).append(r);
+    return first ? m : a;
   };
-  const entry = () => ({
-    kind: kind() === "quick" ? "transaction" : kind(), date: f.date.value, payee: f.payee.value, narration: f.narration.value, marks: f.marks.value,
-    flag: f.flag.checked ? "!" : "*", account: f.account.value, amount: f.amount.value, comment: f.comment.value,
-    postings: rows(), file: f.file.value, refund,
-  });
+  const listed = (n) => {
+    const at = pairs(n);
+    if (!at || at.closest("[hidden]")) return [];
+    const all = [...at.children].map((r) => ({ first: r.children[0].value.trim(), amount: r.children[1].value.trim() }));
+    return all.filter((x) => x.first || x.amount).map((x) => ({ [n === "shares" ? "name" : "account"]: x.first, amount: x.amount }));
+  };
+
+  // ── what there is to choose from ──
+
+  // set by hand: a payee chosen after it doesn't change it
+  const picked = new Set();
+  const often = adding.querySelector(".often"), groups = adding.querySelector(".groups"), within = adding.querySelector(".within");
+  const happening = adding.querySelector(".events");
+  let shown = "", all = false, events = null;
+  const holding = (a) => (offers[kind()] ?? []).find((g) => g.accounts.includes(a));
+  const choices = () => {
+    const now = `${kind()} ${f.category.value} ${all}`;
+    if (now === shown) return;
+    shown = now;
+    often.replaceChildren(...offers.often.filter((o) => o.kind === kind()).map((o) => {
+      const b = chip(o.amount ? `${o.label} ${o.amount}` : o.label, () => {
+        f.payee.value = o.payee;
+        f.narration.value = o.narration;
+        f.currency.value = o.currency;
+        f.sum.value = o.amount ?? "";
+        [f.from.value, f[o.kind === "transfer" ? "to" : "category"].value] = [o.own, o.of];
+        for (const n of ["from", "to", "category"]) picked.add(n);
+        if (!o.amount) f.sum.focus();
+      }, [o.narration, o.of, o.own].filter(Boolean).join(" · "));
+      b.classList.toggle("due", o.due);
+      return b;
+    }));
+    often.hidden ||= !often.children.length;
+    if (kind() === "transfer" || !simple()) return;
+    const list = offers[kind()], mine = holding(f.category.value);
+    let some = all ? list : list.slice(0, 8);
+    if (mine && !some.includes(mine)) some = [...some.slice(0, -1), mine];
+    groups.replaceChildren(...some.map((g) => {
+      const b = chip(g.name, () => { f.category.value = g.accounts[0]; picked.add("category"); }, g.accounts[0]);
+      pressed(b, g === mine);
+      return b;
+    }));
+    if (list.length > 8) {
+      const b = chip(d.all, () => { all = !all; });
+      b.setAttribute("aria-expanded", String(all));
+      groups.append(b);
+    }
+    within.replaceChildren(...(mine?.accounts.length > 1 ? mine.accounts : []).map((a) => {
+      const b = chip(a.split(":").slice(2).join(":") || mine.name, () => { f.category.value = a; picked.add("category"); }, a);
+      pressed(b, a === f.category.value);
+      return b;
+    }));
+    within.hidden = !within.children.length;
+  };
+  for (const into of ["from", "to"]) {
+    const at = adding.querySelector(`[data-into=${into}]`);
+    at.prepend(...offers.own.map(([a, name]) => chip(name, () => { f[into].value = a; picked.add(into); }, a)));
+  }
+  // what goes on that day, unless it was said otherwise
+  const lasting = () => offers.events.filter((e) => e.from <= f.date.value && (!e.until || e.until >= f.date.value));
+  const marks = () => {
+    const on = lasting().map((e) => e.tag), tags = kind() === "transfer" || !simple() ? [] : (events ?? on).filter((t) => on.includes(t));
+    return [val("marks"), ...tags.map((t) => `#${t}`)].filter(Boolean).join(" ");
+  };
+
+  // ── what is shown ──
+
+  const back = (n) => {
+    const t = new Date();
+    t.setDate(t.getDate() - n);
+    return t.toLocaleDateString("sv");
+  };
+  const show = () => {
+    const now = kind(), from = f.from.value.trim(), to = f.to.value.trim();
+    // what is moved is in the currency of the account it leaves
+    if (now === "transfer" && offers.in[from] && !picked.has("currency")) f.currency.value = offers.in[from];
+    const other = now === "transfer" ? to : from, in_other = offers.in[other];
+    const when = {
+      crossed: Boolean(in_other && f.currency.value !== in_other) || (now === "transfer" && Boolean(from) && from === to),
+      claimed: Boolean(f.claim?.value),
+      unclaimed: now !== "expense" || !f.claim?.value,
+      discounted: Boolean(f.discount.value.trim()),
+      charged: Boolean(f.fee?.value.trim()),
+      separate: Boolean(f.fee?.value.trim()) && f.fee_mode?.value === "separate",
+    };
+    for (const e of adding.querySelectorAll("[data-for], [data-when]")) {
+      e.hidden = Boolean(e.dataset.for && !e.dataset.for.split(" ").includes(now)) || (e.dataset.when ? !when[e.dataset.when] : false);
+    }
+    for (const o of adding.querySelectorAll("[data-only]")) {
+      o.hidden = o.disabled = o.dataset.only !== now;
+      if (o.disabled && o.selected) o.parentElement.value = "";
+    }
+    for (const i of adding.querySelectorAll(".fields :is(input, select), .postings input")) i.disabled = Boolean(i.closest("[data-for][hidden], [data-when][hidden]"));
+    adding.querySelector(".other").textContent = when.crossed && in_other !== f.currency.value ? in_other : "";
+    f.received.placeholder = now === "transfer" && from === to ? "100.00 USD" : "";
+    choices();
+    for (const at of adding.querySelectorAll("[data-into]")) for (const b of at.children) if (b.title) pressed(b, b.title === f[at.dataset.into].value);
+    for (const b of adding.querySelectorAll("[data-back]")) pressed(b, back(Number(b.dataset.back)) === f.date.value);
+    for (const b of adding.querySelectorAll(".who button[data-name]")) pressed(b, listed("shares").some((x) => x.name === b.dataset.name));
+    const on = lasting();
+    happening.replaceChildren(...on.map((e) => {
+      const has = () => (events ?? on.map((x) => x.tag));
+      const b = chip(e.title, () => { events = has().includes(e.tag) ? has().filter((t) => t !== e.tag) : [...has(), e.tag]; }, `#${e.tag}`);
+      pressed(b, has().includes(e.tag));
+      return b;
+    }));
+    happening.hidden ||= !on.length;
+    // what is set in there, while it is closed
+    const word = (n) => { const l = f[n]?.closest("label"); return val(n) && l ? l.firstChild.textContent.trim() : ""; };
+    const names = ["claim", "discount", "fee"].map(word);
+    if (listed("shares").length) names.push(...listed("shares").map((x) => x.name));
+    names.push(...listed("funds").map((x) => x.account.split(":").at(-1)));
+    adding.querySelector(".extra small").textContent = [marks(), val("flag") && f.flag.checked ? "!" : "", ...names].filter(Boolean).join(" · ");
+  };
+
+  const entry = () => {
+    const e = { kind: kind(), flag: f.flag.checked ? "!" : "*", postings: rows(), refund, marks: marks(), funds: listed("funds"), shares: listed("shares") };
+    for (const n of ["date", "payee", "narration", "account", "amount", "comment", "file", "sum", "currency", "category", "from", "to", "received", "rate",
+      "claim", "voucher", "discount", "discount_account", "fee", "fee_mode", "fee_account"]) e[n] = val(n);
+    return e;
+  };
   const filled = () => {
     const e = entry();
-    const typed = kind() === "quick" ? f.sum.value || f.category.value : e.postings.some((p) => p.account || p.amount);
-    return Boolean(e.payee || e.narration || e.account || e.amount || e.comment || typed);
+    return Boolean(e.payee || e.narration || e.account || e.amount || e.comment || (simple() ? e.sum || e.category || e.to : e.postings.some((p) => p.account || p.amount)));
   };
   let timer, asked = 0;
   const preview = () => {
     clearTimeout(timer);
     adding.toggleAttribute("data-dirty", filled());
     timer = setTimeout(async () => {
-      const mine = (asked += 1);
-      const e = entry();
-      const enough = kind() === "quick" ? f.sum.value.trim() && f.category.value && f.from.value : e.kind === "transaction" ? e.postings.filter((p) => p.account).length > 1 : e.account && (e.amount || e.comment);
+      const mine = (asked += 1), e = entry(), is = adding.querySelector("output");
+      if (simple() && /\d\s*[-+*/×÷−xX]/.test(e.sum)) {
+        load(`/sum?of=${encodeURIComponent(e.sum)}&in=${encodeURIComponent(e.currency)}`).then((r) => {
+          if (mine !== asked) return;
+          is.hidden = !r?.is;
+          is.textContent = r?.is ? `= ${r.is}` : "";
+        });
+      } else is.hidden = true;
+      const enough = simple() ? e.sum && e.from && (e.category || e.to || e.claim)
+        : e.kind === "transaction" ? e.postings.filter((p) => p.account).length > 1 : e.account && (e.amount || e.comment);
       const r = enough ? await send("/edit/add", { ...e, look: true }) : {};
       if (mine !== asked) return;
-      look.hidden = !r.text;
-      look.replaceChildren(r.text ? `${r.file}\n\n${r.text}` : "", ...(r.errors ?? []).map((x) => html("span", "bad", `\n${x}`)));
+      look.hidden = !r.text && !r.error;
+      // the column the numbers are written in is out of a phone's sight
+      const text = matchMedia("(max-width: 44.99rem)").matches ? r.text?.replace(/(\S) {2,}(?=-?\d)/g, "$1  ") : r.text;
+      look.replaceChildren(text ? `${r.file}\n\n${text}` : r.error ? html("span", "bad", r.error) : "", ...(r.errors ?? []).map((x) => html("span", "bad", `\n${x}`)));
     }, 300);
   };
+  const update = () => { show(); more(); said.replaceChildren(); preview(); };
+
   const save = once(async (force) => {
-    // without an amount it would be written as nothing spent
-    if (kind() === "quick" && !f.sum.value.trim()) return f.sum.focus();
+    // the first thing that is missing
+    if (simple()) {
+      const lacks = ["sum", kind() === "transfer" ? "" : val("claim") ? "" : "category", "from", kind() === "transfer" ? "to" : ""].find((n) => n && !val(n));
+      if (lacks) return f[lacks].focus();
+    }
     const r = await send("/edit/add", { ...entry(), force });
-    say(said, r, adding.dataset, () => save(true));
+    say(said, r, d, () => save(true));
     if (r.status !== 200) return;
     clearTimeout(timer);
     asked += 1;
-    for (const n of ["payee", "narration", "marks", "account", "amount", "comment", "sum", "category"]) f[n].value = "";
+    // the next one is of the same day, from the same account
+    for (const n of ["payee", "narration", "marks", "account", "amount", "comment", "sum", "category", "to", "received", "rate", "claim", "voucher", "discount", "fee", "fee_mode", "fee_account"]) if (f[n]) f[n].value = "";
+    for (const n of ["shares", "funds"]) pairs(n)?.replaceChildren();
     f.flag.checked = false;
-    refund = null;
+    refund = events = null;
+    picked.delete("category");
+    picked.delete("to");
     history.replaceState(null, "", location.pathname);
     box.replaceChildren();
     more();
     look.hidden = true;
+    adding.querySelector("output").hidden = true;
     adding.removeAttribute("data-dirty");
-    kinds();
-    ({ transaction: f.payee, quick: f.sum }[kind()] ?? f.account).focus();
+    adding.querySelector(".extra").open = false;
+    show();
+    (simple() ? f.sum : kind() === "transaction" ? f.payee : f.account).focus();
   });
   adding.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
-  adding.addEventListener("input", (e) => { if (e.target.name === "kind") localStorage.setItem("kind", kind()); kinds(); more(); said.replaceChildren(); preview(); });
-  // the last transaction with the payee fills what is still empty
+  adding.addEventListener("input", (e) => {
+    const n = e.target.name;
+    if (n === "kind") {
+      localStorage.setItem("kind", kind());
+      // a category of the other kind isn't one of this
+      if (!holding(f.category.value)) { f.category.value = ""; picked.delete("category"); }
+      picked.delete("currency");
+      look.hidden = true;
+    } else if (n) picked.add(n);
+    update();
+  });
+
+  // ── what is known of a payee ──
+
+  // the last transaction with the payee, or of the text, fills what wasn't chosen
+  const known = async (by) => {
+    const now = kind(), q = new URLSearchParams({ kind: now, payee: f.payee.value.trim() });
+    if (by === "narration") q.set("narration", f.narration.value.trim());
+    const last = await load(`/last?${q}`);
+    if (!last || now !== kind()) return;
+    if (by === "payee") adding.querySelector("#said").replaceChildren(...last.said.map((x) => { const o = html("option"); o.value = x; return o; }));
+    if (!last.of) return;
+    const of = now === "transfer" ? "to" : "category";
+    if (!picked.has(of) && (by === "payee" || !f[of].value)) f[of].value = last.of;
+    if (!picked.has("from")) f.from.value = last.own;
+    show();
+    preview();
+  };
+  f.narration.addEventListener("change", () => { if (simple() && f.narration.value.trim()) known("narration"); });
   f.payee.addEventListener("change", async () => {
-    if (kind() === "quick") {
-      if (!f.payee.value || f.category.value) return;
-      const last = (await load(`/last?payee=${encodeURIComponent(f.payee.value)}`))?.postings;
-      if (last?.length !== 2 || f.category.value) return;
-      const [from, to] = last[0].amount.startsWith("-") || !last[0].amount ? last : [last[1], last[0]];
-      const earned = from.account.startsWith(`${adding.dataset.income}:`);
-      f.category.value = (earned ? from : to).account;
-      f.from.value = (earned ? to : from).account;
-      kinds();
-      return preview();
-    }
-    if (!f.payee.value || rows().some((p) => p.account || p.amount)) return;
+    if (!f.payee.value.trim()) return;
+    if (simple()) return known("payee");
+    if (rows().some((p) => p.account || p.amount)) return;
     const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`);
     if (!last || rows().some((p) => p.account || p.amount)) return;
     f.narration.value ||= last.narration;
@@ -196,24 +371,50 @@ if (adding) {
     more();
     preview();
   });
-  for (const c of adding.querySelectorAll(".chips button")) {
-    c.addEventListener("click", () => {
-      const into = f[c.parentElement.dataset.into];
-      into.value = c.dataset.account;
-      into.dispatchEvent(new Event("input", { bubbles: true }));
+
+  // ── buttons ──
+
+  // a phone's number keys have no signs: these keep the keys up
+  for (const b of adding.querySelectorAll(".ops button")) {
+    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    b.addEventListener("click", () => {
+      const at = f.sum.selectionStart ?? f.sum.value.length;
+      f.sum.setRangeText(b.textContent, at, f.sum.selectionEnd ?? at, "end");
+      f.sum.focus();
+      update();
     });
   }
-  f.from.value = adding.querySelector("[data-into=from] button")?.dataset.account ?? "";
+  for (const b of adding.querySelectorAll("[data-back]")) b.addEventListener("click", () => { f.date.value = back(Number(b.dataset.back)); update(); });
+  adding.querySelector(".swap").addEventListener("click", () => {
+    [f.from.value, f.to.value] = [f.to.value, f.from.value];
+    // what came in is what is sent now
+    if (val("received")) [f.sum.value, f.received.value] = [f.received.value, f.sum.value];
+    picked.delete("currency");
+    update();
+  });
+  const who = adding.querySelector(".who");
+  who?.append(...offers.people.map((name) => {
+    const b = chip(name, () => {
+      const had = [...pairs("shares").children].find((r) => r.children[0].value.trim() === name);
+      if (had) had.remove(); else pair("shares", name);
+    });
+    b.dataset.name = name;
+    return b;
+  }), chip("+", () => pair("shares").focus()));
+  who?.lastChild.setAttribute("aria-label", d.who);
+  adding.querySelector(".fund").addEventListener("click", () => { pair("funds").focus(); update(); });
+
+  f.from.value = offers.own[0]?.[0] ?? "";
+  const first = offers.in[f.from.value];
+  if (first) f.currency.value = first;
   const usual = adding.querySelector(`[name=kind][value="${localStorage.getItem("kind")}"]`);
   if (usual) usual.checked = true;
   more();
-  kinds();
-  if (kind() === "quick") f.sum.focus();
   // from an entry that is there: the same again, or its refund
   const asked_for = new URLSearchParams(location.search), like = asked_for.get("like") ?? asked_for.get("refund");
+  if (like) adding.querySelector("[name=kind][value=transaction]").checked = true;
+  show();
   if (like) {
-    adding.querySelector("[name=kind][value=transaction]").checked = true;
-    kinds();
     load(`/like?id=${encodeURIComponent(like)}${asked_for.has("refund") ? "&refund=1" : ""}`).then((v) => {
       if (!v.postings) return say(said, { status: 404, error: v.error }, {});
       f.payee.value = v.payee;
@@ -223,10 +424,11 @@ if (adding) {
       box.replaceChildren();
       v.postings.forEach((p) => row(p.account, p.amount));
       more();
+      show();
       preview();
       f.date.focus();
     });
-  }
+  } else if (simple()) f.sum.focus();
 }
 
 // ── one entry ──

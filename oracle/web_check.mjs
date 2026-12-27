@@ -112,6 +112,9 @@ async function writes(at) {
       "add with an error": () => ["/edit/add", { ...shop, postings: [shop.postings[0], { account: "Assets:None", amount: "" }] }],
       "add a balance": () => ["/edit/add", { kind: "balance", date: "2026-04-01", account: "Assets:Cash", amount: "-13.50 EUR" }],
       "add a note": () => ["/edit/add", { kind: "note", date: "2026-04-02", account: "Assets:Cash", comment: "counted" }],
+      "spend": () => ["/edit/add", { kind: "expense", date: "2026-04-11", sum: "10÷3+1", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market", narration: "tea" }],
+      "move": () => ["/edit/add", { kind: "transfer", date: "2026-04-12", sum: "20", currency: "EUR", from: "Assets:Bank", to: "Assets:Cash" }],
+      "spend without an amount": () => ["/edit/add", { kind: "expense", date: "2026-04-11", sum: "", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash" }],
       "change": async (s) => { const x = await entry(s, "Streamly"); return ["/edit/entry", { ...x, text: '2026-03-01 * "Streamly" "Films"\n  Expenses:Fun  9 EUR\n  Assets:Bank\n' }]; },
       "delete": async (s) => ["/edit/delete", { ...(await entry(s, "Market")), force: true }],
       "save a source": async (s) => { const x = await source(s, "main.beancount"); return ["/edit/source", { file: join(at, "main.beancount"), was: x.was, text: `${x.text}\n; the end\n` }]; },
@@ -134,7 +137,7 @@ async function writes(at) {
         answers.push([status, body.replace(/"version":"?\d+"?/, "")]);
       }
       assert.deepEqual(answers[0], answers[1], name);
-      const want = { "add with an error": 422 }[name] ?? 200;
+      const want = { "add with an error": 422, "spend without an amount": 400 }[name] ?? 200;
       assert.equal(answers[0][0], want, `${name}: ${answers[0][1]}`);
       const disk = new Map(under(at).map((p) => [p, readFileSync(p).toString("latin1")]));
       const ours = new Map([...e.files.all.keys()].sort().map((p) => [p, Buffer.from(e.files.bytes(p)).toString("latin1")]));

@@ -132,7 +132,8 @@ Each has its own Done-when; together they are M5's.
 - **Writing** (`src/edit.rs`, `src/forms.rs`, `src/editor.rs`, `static/edit.js`):
   - *An entry's page* (from its date in the journal): its lines, to change or delete, and the balances of its accounts
     before and after it. An entry a plugin or a `pad` made has none.
-  - *A new entry* (key `n`): a transaction, a balance check or a note, shown as it will be written and in which file,
+  - *A new entry* (key `n`): money spent, earned or moved (docs/daily.md), a transaction by its postings, a balance check
+    or a note, shown as it will be written and in which file,
     with the errors it would add. A payee fills the form from its last transaction. The text must read back as the one
     entry asked for. It goes before the latest `insert-entry` option that fits, else by date in `default-file`, else in
     the file of the transaction before it; the person can pick another of the ledger's files.

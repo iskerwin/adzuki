@@ -384,16 +384,21 @@ impl Desk<'_> {
     pub fn add(&self, v: &Value) -> Done {
         let book = self.book();
         let w = self.w();
-        let new = New::read(v, style(&book), w).map_err(No::Wrong)?;
-        let one = [(new.date, new.text.clone(), new.accounts)];
+        let (new, open) = New::read(&book, v, w).map_err(No::Wrong)?;
+        // an account it needs is opened in the same write
+        let open = open.map(|(account, text)| (new.date, text, vec![account]));
+        let mut one: Vec<_> = open.into_iter().collect();
+        one.push((new.date, new.text.clone(), new.accounts));
         let link = self.refunded(&book, &v["refund"], &new.text)?;
         let written = self.put_with(&book, text(v, "file"), &one, link)?;
-        let file = written[0].file.clone();
+        let file = written[written.len() - 1].file.clone();
+        let text: Vec<&str> = one.iter().map(|(_, text, _)| text.as_str()).collect();
+        let text = text.join("\n");
         let written = written.into_iter().map(|p| (p.file, p.now)).collect();
         let look = v["look"] == true;
         let force = (!look).then_some(v["force"] == true);
         let mut done = self.write(&book, written, force)?;
-        done["text"] = new.text.into();
+        done["text"] = text.into();
         done["file"] = short(&book, &file).into();
         Ok(done)
     }
@@ -910,7 +915,9 @@ struct New {
 }
 
 impl New {
-    fn read(v: &Value, style: Style, w: &Words) -> Result<Self, String> {
+    /// With it an account it needs opened first, and the text that does.
+    fn read(book: &Book, v: &Value, w: &Words) -> Result<(Self, Option<(String, String)>), String> {
+        let style = style(book);
         if !no_line(v) {
             return Err(w.not_an_entry.to_owned());
         }
@@ -919,7 +926,14 @@ impl New {
             parse_date(field("date")).and_then(|(y, m, d)| Date::new(y.into(), m.into(), d.into()));
         let date = date.ok_or(w.bad_date)?;
         let account = field("account").to_owned();
+        let of = |t: &NewTxn| t.postings.iter().map(|p| p.account.clone()).collect();
+        let mut open = None;
         let (written, accounts) = match field("kind") {
+            _ if let Some(made) = crate::quick::read(book, v, date, w) => {
+                let txn;
+                (txn, open) = made?;
+                (intent::render(&txn, style), of(&txn))
+            }
             "balance" => (
                 format!("{date} balance {account} {}\n", field("amount")),
                 vec![account],
@@ -946,10 +960,6 @@ impl New {
                         .map(|m| m.trim_start_matches(['^', '#']).to_owned())
                         .collect()
                 };
-                let accounts = postings
-                    .iter()
-                    .map(|p: &NewPosting| p.account.clone())
-                    .collect();
                 let txn = NewTxn {
                     flag: if field("flag") == "!" { '!' } else { '*' },
                     payee: Some(field("payee").to_owned()).filter(|p| !p.is_empty()),
@@ -958,7 +968,7 @@ impl New {
                     postings,
                     ..NewTxn::new(date, field("narration"))
                 };
-                (intent::render(&txn, style), accounts)
+                (intent::render(&txn, style), of(&txn))
             }
         };
         let new = Self {
@@ -967,7 +977,7 @@ impl New {
             accounts,
         };
         new.check(w)?;
-        Ok(new)
+        Ok((new, open))
     }
 
     /// The text must read back as the one entry asked for.

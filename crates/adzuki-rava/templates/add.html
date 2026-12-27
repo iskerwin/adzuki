@@ -1,37 +1,75 @@
 {% extends "shell.html" %}
 {% block content %}
 <div class="grid slim">
-<form class="card whole entry-form" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-income="{{ income }}" autocomplete="off">
+<form class="card whole entry-form adding" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-offers="{{ offers }}" data-all="{{ w.all_of_them }}" data-remove="{{ w.remove }}" data-who="{{ w.who }}" data-even="{{ w.even_split }}" autocomplete="off">
 <div class="tabs" role="radiogroup" aria-label="{{ w.kind }}">
 {%- for (value, name) in kinds %}
 <label><input type="radio" name="kind" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ name }}</label>
 {%- endfor %}
 </div>
+<div class="chips often" data-for="expense income transfer"></div>
 <div class="fields">
-<label class="wide" data-for="quick">{{ w.amount }}<input name="sum" inputmode="decimal" placeholder="100.00 {{ currency }}" spellcheck="false"></label>
-{%- for (name, accounts) in common %}
-<div class="wide" data-for="quick">
-<label>{% if *name == "from" %}{{ w.paid_from }}{% else %}{{ w.quick_for }}{% endif %}<input name="{{ name }}" list="accounts" spellcheck="false"></label>
-<div class="chips" data-into="{{ name }}">{% for (a, short) in accounts %}<button type="button" data-account="{{ a }}" title="{{ a }}">{{ short }}</button>{% endfor %}</div>
+<div class="wide sum" data-for="expense income transfer">
+<label>{{ w.amount }}<input name="sum" inputmode="decimal" placeholder="0.00" spellcheck="false"></label>
+<select name="currency" aria-label="{{ w.currency }}">{% for c in currencies %}<option>{{ c }}</option>{% endfor %}</select>
+<output hidden></output>
+<div class="chips ops">{% for op in ["+", "−", "×", "÷"] %}<button type="button">{{ op }}</button>{% endfor %}</div>
 </div>
-{%- endfor %}
+<div class="wide" data-for="expense income">
+<label>{{ w.quick_for }}<input name="category" list="accounts" spellcheck="false"></label>
+<div class="chips groups"></div>
+<div class="chips within"></div>
+</div>
+<div class="wide" data-for="expense income transfer">
+<label><span data-for="expense">{{ w.paying }}</span><span data-for="income">{{ w.received_into }}</span><span data-for="transfer">{{ w.moved_from }}</span><input name="from" list="accounts" spellcheck="false"></label>
+<div class="chips" data-into="from"></div>
+</div>
+<div class="wide" data-for="transfer">
+<label>{{ w.moved_to }}<input name="to" list="accounts" spellcheck="false"></label>
+<div class="chips" data-into="to"><button type="button" class="swap">⇅ {{ w.swap }}</button></div>
+</div>
+<label class="crossed" data-for="expense income transfer" data-when="crossed"><span><span data-for="expense">{{ w.charged }}</span><span data-for="income transfer">{{ w.came_in }}</span> <b class="other"></b></span><input name="received" inputmode="decimal" spellcheck="false"></label>
+<label data-for="expense income" data-when="crossed">{{ w.rate_of }}<input name="rate" inputmode="decimal" spellcheck="false"></label>
+<div>
 <label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label>
-<label data-for="transaction quick">{{ w.payee }}<input name="payee" list="payees"></label>
-<label class="wide" data-for="transaction quick">{{ w.narration }}<input name="narration"></label>
-<label data-for="transaction quick">{{ w.marks }}<input name="marks" placeholder="#tag ^link" spellcheck="false"></label>
-<label data-for="transaction quick" class="check"><input type="checkbox" name="flag" value="!">{{ w.pending }}</label>
+<div class="chips days"><button type="button" data-back="0">{{ w.today_is }}</button><button type="button" data-back="1">{{ w.yesterday }}</button></div>
+</div>
+<label data-for="expense income transfer transaction">{{ w.payee }}<input name="payee" list="payees"></label>
+<label class="wide" data-for="expense income transfer transaction">{{ w.narration }}<input name="narration" list="said"></label>
 <label class="wide" data-for="balance note">{{ w.account }}<input name="account" list="accounts" spellcheck="false"></label>
 <label data-for="balance">{{ w.amount }}<input name="amount" placeholder="100.00 {{ currency }}" spellcheck="false"></label>
 <label class="wide" data-for="note">{{ w.narration }}<input name="comment"></label>
 </div>
 <div class="postings" data-for="transaction" data-account="{{ w.account }}" data-amount="{{ w.amount }}" data-currency="{{ currency }}" data-remove="{{ w.remove }}"></div>
+<details class="extra">
+<summary>{{ w.more_of_it }}<small></small></summary>
 <div class="fields">
+<label data-for="expense income transfer transaction">{{ w.marks }}<input name="marks" placeholder="#tag ^link" spellcheck="false"></label>
+<label data-for="expense income transfer transaction" class="check"><input type="checkbox" name="flag" value="!">{{ w.pending }}</label>
+<div class="wide chips events" data-for="expense income"></div>
+{%- if let Some(floats) = floats %}
+<label data-for="expense">{{ w.claiming }}<select name="claim"><option value="">{{ w.not_claimed }}</option><option value="own">{{ w.my_money }}</option>{% for (link, name) in floats %}<option value="{{ link }}">{{ w.float }} {{ name }}</option>{% endfor %}</select></label>
+<label data-for="expense" data-when="claimed">{{ w.voucher }}<input name="voucher" list="vouchers"></label>
+<datalist id="vouchers"><option value="发票"></option><option value="收据"></option><option value="无"></option></datalist>
+{%- endif %}
+{%- if people %}
+<div class="wide" data-for="expense" data-when="unclaimed"><p>{{ w.shared_with }}</p><div class="pairs" data-list="shares"></div><div class="chips who"></div></div>
+{%- endif %}
+<div class="wide" data-for="expense"><p>{{ w.also_paid }}</p><div class="pairs" data-list="funds"></div><div class="chips"><button type="button" class="fund">+ {{ w.add_one }}</button></div></div>
+<label data-for="expense" data-when="unclaimed">{{ w.discount }}<input name="discount" inputmode="decimal" spellcheck="false"></label>
+<label data-for="expense" data-when="discounted">{{ w.discount_goes }}<input name="discount_account" list="accounts" value="{{ rewards }}" spellcheck="false"></label>
+{%- if fees %}
+<label data-for="expense transfer" data-when="unclaimed">{{ w.fee_word }}<input name="fee" inputmode="decimal" spellcheck="false"></label>
+<label data-for="expense transfer" data-when="charged">{{ w.fee_mode }}<select name="fee_mode"><option value="">{{ w.fee_added }}</option><option value="included" data-only="transfer">{{ w.fee_included }}</option><option value="deducted" data-only="transfer">{{ w.fee_deducted }}</option><option value="separate">{{ w.fee_separate }}</option></select></label>
+<label class="wide" data-for="expense transfer" data-when="separate">{{ w.fee_payer }}<input name="fee_account" list="accounts" spellcheck="false"></label>
+{%- endif %}
 <label class="wide">{{ w.goes_in }}<select name="file"><option value="">{{ w.automatic }}</option>{% for (path, name) in files %}<option value="{{ path }}">{{ name }}</option>{% endfor %}</select></label>
 </div>
+</details>
 <pre class="look" hidden></pre>
-<div class="said" role="status"></div>
-<div class="tools"><button class="main" type="submit">{{ w.save }}</button></div>
+<div class="tools"><div class="said" role="status"></div><button class="main" type="submit">{{ w.save }}</button></div>
 <datalist id="payees">{% for p in payees %}<option value="{{ p }}"></option>{% endfor %}</datalist>
+<datalist id="said"></datalist>
 </form>
 </div>
 {% endblock %}

@@ -60,7 +60,28 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 - **CSV** on a claim's sheet: a row for each advance and refund, for Excel. A text it would run as a formula gets `'`
   before it.
 
+## Money spent, earned and moved
+
+The form (`src/quick.rs`, `static/edit.js`) sends what was typed, and the server makes the entry from it, so the browser
+version writes the same. `crates/adzuki-rava/tests/quick.rs` holds each kind to the letter.
+
+- **The amount** may be a sum (`30+8×2`), rounded once at the end. A phone's number keys have no signs, so the form has.
+- **The usual ones**: what was entered often, with its amount when that is always the same; categories and accounts by use.
+  A payee, or a narration, fills in its last category and account, but nothing that was chosen by hand.
+- **Another currency**: an account that holds one alone asks for what was charged, or the rate.
+- **Spent**: on a claim (`#reimbursed`, `category:`, `voucher:`, or petty cash's link); split with others (`person:`, the
+  odd cents stay with the one who paid); from several accounts; with a discount, to an income account; with a bank's fee.
+- **Moved**: `#transfer`; `#fx` with `exchange_rate:` between currencies; a card's repayment has neither. A fee is on
+  top, included, taken off what came in, or paid from elsewhere (`fee_mode:`, `fee_account:`).
+- **Refused**: a claim that is also split or discounted, a fee together with parts, parts that come to more than the
+  whole, two currencies in one bill. Those are entered as postings.
+- **An event** that lasts on that day (`custom "event" "tag" "title" until`) tags what is spent, unless taken off.
+- What the ledger has no account for isn't offered: claims, others' shares, fees.
+
 ## Left out
+
+- Of Ledger X's form: drafts kept, icons, pinned and hidden categories, top-ups, petty cash received and given back,
+  a person named outside a split.
 
 - What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
   accounts, balances checked one account after another, petty cash handed back, saved searches, amounts hidden.
@@ -83,3 +104,5 @@ The ledger names the accounts, as it does for reports; the pages are there once 
 - 2026-12-25: on the real ledger (read only), each of the new pages takes 3–12 ms.
 - 2026-12-26: an entry copied, its refund, undo, a day's order and a claim's CSV. Tests in
   `crates/adzuki-rava/tests/pages.rs`; clicked through in Chromium and WebKit at 390 and wide.
+- 2026-12-27: the form for money spent, earned and moved. Tested to the letter, refusals too; clicked through in Chromium
+  and WebKit at 320, 390 and wide, and at 200% text. Not tried on an iPhone, nor read back by LedgerKit.
