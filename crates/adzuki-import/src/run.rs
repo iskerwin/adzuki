@@ -15,8 +15,13 @@ pub const TOO_LARGE: u64 = 8 * 1024 * 1024;
 /// The configuration in a file, its rules checked.
 pub fn config(path: &str) -> Result<Config, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let config = Config::parse(&text).map_err(|e| format!("{path}: {e}"))?;
-    compiled(&config).map_err(|e| format!("{path}: {e}"))?;
+    parse(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+/// A configuration's text, its rules with it.
+pub fn parse(text: &str) -> Result<Config, String> {
+    let config = Config::parse(text)?;
+    compiled(&config)?;
     Ok(config)
 }
 

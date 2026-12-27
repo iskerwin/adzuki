@@ -33,7 +33,17 @@ own accounts are known without it ([shared.md](shared.md)):
 - **People**: each posting on their account says who with `person:`; a loan is on `Liabilities:Loan:NAME`, the `name:`
   of its `open` being who. What someone owes is the sum of both.
 - **Employer**: pay that came short or over, by its month's `^salary-…` link. A payment naming several months closes the
-  one it equals. The page only shows what is open; the payment is entered like any other.
+  one it equals. *Settle* takes what is open off the account: the money came or was returned, or nobody will pay it any
+  more, and it goes to an income or expense account (`Income:Salary:Other` unless another is given, opened if need be).
+- **Pay**: with `ledger-x.json` there, an employer's payslip can be set: its items, each with an account, whether it is
+  taken off, and a usual amount. *Record pay* enters a month as one transaction with a posting for each account, linked
+  `^salary-NAME-YYYYMM`; what didn't come, or came too much, is put on the employer's account. `payslip_days` keeps the
+  days due and `payslip_items` what each item was, when several share an account. The form begins with the usual
+  amounts, else with the last month's. The same month a second time is asked about. NAME is the payslip's, else the one
+  the employer's pay has had; it isn't made up. Below are the years: what was earned by account, deductions
+  (`Income:Salary:Deduction`), tax (`Expenses:Government:IncomeTax`) and what was left.
+- **Petty cash** (`^float-…`) pays for advances put on its link; *Give back* returns what is left of it. In the sums it
+  counts with what was spent of it, as on the phone.
 
 ## Steps
 
@@ -60,6 +70,12 @@ own accounts are known without it ([shared.md](shared.md)):
   and other directives between them stay.
 - **CSV** on a claim's sheet: a row for each advance and refund, for Excel. A text it would run as a formula gets `'`
   before it.
+- **Excel** on it: the same as a workbook, with a sum for each currency that follows a changed line, and the names of
+  the documents. Texts are cells of text, so nothing is put before them.
+- **Print with documents**: the claim, then each of its documents, one page each, with the line it belongs to. A line's
+  documents are those it names and those with one of its links, but for links that tie a group together; those with the
+  claim's own link come last, once. PDF pages are drawn by poppler (60 at most) and HEIC and TIFF turned by `sips`, at
+  `/document/?name=…&page=N`; in a browser version neither is there. What couldn't be included is named, on paper too.
 
 ## Money spent, earned and moved
 
@@ -90,13 +106,22 @@ down. What isn't saved is kept as a draft in the browser, one for each ledger, b
 keeps its place on a device. An account is called by its `name:`, or a common English word by its Chinese one, and its
 picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `static/icons-LICENSE`).
 
+## Amounts hidden
+
+The eye beside the ledger's name hides amounts, in every ledger, until it is pressed again. The browser keeps that like
+the language, never the ledger. It is done on the server: no page has the amounts in its source. A number is dots, a
+chart isn't drawn, and a page that is mostly amounts or forms filled with them (an entry, the plans, claims, people,
+imports, the editor, queries, history, sync, errors) only offers to show them. Shares in percent, how long a bar is, counts
+and what a narration says stay. A download, the API and MCP give the amounts all the same, and so does the
+warning before a change of one's own that would leave a balance below nothing.
+
+`oracle/veil_diff.py` serves a ledger and the same one with every amount three times as large: hidden, their pages have to
+be the same byte for byte.
+
 ## Left out
 
-- Of Ledger X's form: choosing the categories' pictures, order and names, or pinning a usual one, which it keeps in
-  `ledger-x.json`; that file is neither read nor written. Petty cash given back.
+- Statements as workbooks (`.xlsx`): saved as CSV they are read ([import.md](import.md)).
 
-- What Ledger X's Mac app also has: payslips, a year in review, prices fetched and drawn as candles, opening and closing
-  accounts, balances checked one account after another, petty cash handed back, saved searches, amounts hidden.
 - LedgerKit doesn't build here, so nothing of M10 was read back by it. The formats follow its rules, and the independent
   readings in `oracle/` were written from them.
 
@@ -120,3 +145,6 @@ picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `stat
   and WebKit at 320, 390 and wide, and at 200% text. Not tried on an iPhone, nor read back by LedgerKit.
 - 2026-12-27: the same form as a card like Ledger X's, with its own keys. Clicked through in Chromium and WebKit at 320,
   390 and wide, on short screens and at 200% text. Holding, the keyboard and the sheets were not tried on an iPhone.
+- 2026-12-27: documents taken away and back, a statement's columns matched on the page, accounts drawn as cards, amounts
+  hidden. `oracle/map_diff.py`: 1,000 random statements, none read wrong; `oracle/veil_diff.py`: twelve ledgers' 8,800 pages
+  tell nothing. Clicked through in Chromium and WebKit at 390 and wide.

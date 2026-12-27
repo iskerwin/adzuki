@@ -608,7 +608,7 @@ fn several_ledgers_are_apart() {
     let r = Rava::new(&[path(&one), path(&two)], Some(Lang::En), move || today);
     assert_eq!(
         r.respond("/", "").location.as_deref(),
-        Some("/@main/income-statement/")
+        Some("/@main/overview/")
     );
     let (status, html) = get(&r, "/@main/income-statement/?time=2021");
     assert!(status == 200 && html.contains("Expenses:Food"));
@@ -1679,6 +1679,68 @@ fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
 }
 
 #[test]
+fn petty_cash_given_back_isnt_spent() {
+    let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
+        2021-01-02 * \"Co\" \"\" ^float-1\n  Assets:Owed  -20 EUR\n  Assets:Bank\n\
+        2021-01-05 * \"Taxi\" \"\" ^float-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n";
+    let l = Ledger::new("float-back", ledger);
+    let r = l.rava();
+    let body = json!({"do": "give-back", "link": "float-1", "currency": "EUR", "owed": "-7.50", "date": "2021-01-09", "payee": "Co", "account": "Assets:Bank"});
+    let (status, done) = post(&r, "/edit/claim", &body);
+    assert_eq!(status, 200, "{done}");
+    let (_, csv) = get(&r, "/claims/?link=float-1&csv=1");
+    assert_eq!(csv.lines().count(), 2, "{csv}");
+    let (_, html) = get(&r, "/claims/?link=float-1");
+    let foot = html.split("<tfoot>").nth(1).unwrap();
+    let of = |n: usize| foot.split("data-n=\"").nth(n).unwrap().split('"').next();
+    assert_eq!(
+        (of(1), of(2), of(3)),
+        (Some("12.50"), Some("20"), Some("-7.50"))
+    );
+}
+
+#[test]
+fn a_claim_has_its_documents_once() {
+    let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
+        2021-01-05 * \"Taxi\" \"\" ^reimburse-1 ^doc-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\
+        2021-01-06 * \"Rail\" \"\" ^reimburse-1 ^doc-1\n  document: \"c.pdf\"\n  Assets:Owed  2.50 EUR\n  Assets:Bank\n\
+        2021-01-05 document Assets:Bank \"a.pdf\" ^doc-1\n2021-01-05 document Assets:Owed \"b.pdf\" ^reimburse-1\n\
+        2021-01-05 document Assets:Bank \"c.pdf\"\n2021-01-05 document Assets:Bank \"not-this.pdf\"\n";
+    let l = Ledger::new("claim-documents", ledger);
+    // neither is a PDF
+    l.write("a.pdf", "x");
+    l.write("not-known.pdf", "x");
+    let r = l.rava();
+    let (_, html) = get(&r, "/claims/?link=reimburse-1");
+    let list = html.split("class=\"receipts\"").nth(1).unwrap();
+    let list = list.split("</ul>").next().unwrap();
+    let said: Vec<&str> = (list.split("<li>").skip(1))
+        .map(|x| {
+            x.split_once("\">")
+                .unwrap()
+                .1
+                .split("</li>")
+                .next()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "a.pdf</a> <small>2021-01-05 Taxi</small>",
+            "c.pdf</a> <small>2021-01-06 Rail</small>",
+            "b.pdf</a>"
+        ]
+    );
+    // only the ledger's own documents are made into pictures, and what isn't there can't be
+    let href = list.split("href=\"").nth(1).unwrap().split('"').next();
+    let page = |of: &str| get(&r, &format!("/document/{}&page=0", of)).0;
+    let known = href.unwrap().split_once("/document/").unwrap().1;
+    let other = known.replace("a.pdf", "not-known.pdf");
+    assert_eq!((page(known), page(&other)), (415, 404));
+}
+
+#[test]
 fn an_undo_is_of_the_change_it_was_offered_for() {
     let l = Ledger::new("undo", BOUGHT);
     let r = l.rava();
@@ -1727,4 +1789,116 @@ fn an_advance_refunded_is_claimed_for_less() {
     let (_, html) = get(&r, "/claims/?link=reimburse-1");
     let foot = html.split("<tfoot>").nth(1).unwrap();
     assert!(foot.contains("10.00"), "{foot}");
+}
+
+#[test]
+fn what_is_worth_a_look_has_ledger_xs_names_and_is_put_away() {
+    let l = Ledger::new(
+        "looks",
+        r#"option "operating_currency" "CNY"
+2021-01-01 open Assets:Bank
+2021-01-01 open Expenses:Food
+2021-06-10 * "Shop" "two"
+  Expenses:Food  12.5 CNY
+  Assets:Bank
+2021-06-10 * "Shop" "two"
+  Assets:Bank  -12.50 CNY
+  Expenses:Food  12.500 CNY
+2021-06-11 * "Shop" "large"
+  Expenses:Food  3000 CNY
+  Assets:Bank
+"#,
+    );
+    let settings = l.0.join("ledger-x.json");
+    let twice = "dup|2021-06-10|Shop|two|Assets:Bank -12.50 CNY;Expenses:Food 12.50 CNY";
+    let large = "large|2021-06-11|Shop|large|Assets:Bank -3000.00 CNY;Expenses:Food 3000.00 CNY";
+    let of = |html: &str, id: &str| html.contains(&format!("data-notice=\"{id}\""));
+    let (_, html) = get(&l.rava(), "/overview/");
+    // what is large is Ledger X's to say
+    assert!(of(&html, twice) && !of(&html, large));
+    std::fs::write(&settings, "{}").unwrap();
+    let (_, html) = get(&l.rava(), "/overview/");
+    assert!(of(&html, twice) && of(&html, large));
+    assert!(!html.contains("Looked at"));
+    std::fs::write(
+        &settings,
+        format!("{{\"alerts_confirmed\": [\"{twice}\"]}}"),
+    )
+    .unwrap();
+    assert!(get(&l.rava(), "/overview/").1.contains("Looked at 1"));
+    // another year isn't about today
+    assert!(!of(&get(&l.rava(), "/overview/?time=2020").1, large));
+}
+
+#[test]
+fn a_document_taken_away_comes_back_as_it_was() {
+    let l = Ledger::new(
+        "bin",
+        "option \"documents\" \"papers\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n\
+         2021-03-05 * \"Cafe\" \"\"\n  document: \"2021-03-05 a.txt\"\n  note: \"x\"\n  Expenses:Food  2 EUR\n    document: \"papers/Assets/Bank/2021-03-05 a.txt\"\n  Assets:Bank\n\n\
+         2021-03-06 document Assets:Bank \"papers/Assets/Bank/2021-03-05 a.txt\"\n\n\
+         2021-03-07 * \"Other\" \"\"\n  document: \"2021-03-07 b.txt\"\n  Expenses:Food  3 EUR\n  Assets:Bank\n",
+    );
+    let folder = l.0.join("papers/Assets/Bank");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("2021-03-05 a.txt");
+    std::fs::write(&file, "one").unwrap();
+    std::fs::write(folder.join("2021-03-07 b.txt"), "two").unwrap();
+    let main = l.0.join("main.bean");
+    let read = || std::fs::read_to_string(&main).unwrap();
+    let was = read();
+    let r = l.rava().with_data(&l.0.join("data"));
+    let named = json!({"file": file.to_str().unwrap()});
+    let kept = || get(&r, "/documents/").1.matches("days left").count();
+    let id = || {
+        let (_, html) = get(&r, "/documents/");
+        let rest = html.split("class=\"gone\"").nth(1).unwrap().to_owned();
+        let id = rest.split("data-id=\"").nth(1).unwrap();
+        id.split('"').next().unwrap().to_owned()
+    };
+
+    // out of the entry only: the file stays, and so does an entry of its own
+    assert_eq!(post(&r, "/edit/unlink", &named).0, 200);
+    assert!(file.exists() && read().contains("document Assets:Bank"));
+    assert!(!read().contains("document: \"2021-03-05 a.txt\"") && read().contains("note: \"x\""));
+    assert_eq!(post(&r, "/edit/unlink", &named).0, 404);
+    std::fs::write(&main, &was).unwrap();
+
+    // away, and back to the letter
+    assert_eq!(post(&r, "/edit/discard", &named).0, 200);
+    assert!(!file.exists() && !read().contains("a.txt") && read().contains("b.txt"));
+    assert_eq!(kept(), 1);
+    assert_eq!(post(&r, "/edit/restore", &json!({"id": "../x"})).0, 404);
+    let (status, said) = post(&r, "/edit/restore", &json!({"id": id()}));
+    assert_eq!((status, &said["said"]), (200, &json!(null)));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
+    assert_eq!((read(), kept()), (was.clone(), 0));
+
+    // the entry changed meanwhile, or another file is there
+    assert_eq!(post(&r, "/edit/discard", &named).0, 200);
+    std::fs::write(&main, read().replace("\"Cafe\"", "\"Bar\"")).unwrap();
+    std::fs::write(&file, "new").unwrap();
+    assert_eq!(post(&r, "/edit/restore", &json!({"id": id()})).0, 400);
+    assert_eq!(
+        (std::fs::read_to_string(&file).unwrap(), kept()),
+        ("new".to_owned(), 1)
+    );
+    std::fs::remove_file(&file).unwrap();
+    let (status, said) = post(&r, "/edit/restore", &json!({"id": id()}));
+    assert!(status == 200 && said["said"].is_string(), "{said}");
+    assert!(
+        file.exists()
+            && read().contains("\"Bar\"")
+            && !read().contains("document: \"2021-03-05 a.txt\"")
+    );
+    // only the ledger's own documents
+    assert_eq!(
+        post(
+            &r,
+            "/edit/discard",
+            &json!({"file": main.to_str().unwrap()})
+        )
+        .0,
+        404
+    );
 }

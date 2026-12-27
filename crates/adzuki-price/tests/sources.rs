@@ -40,6 +40,14 @@ fn mock() -> (String, Arc<Mutex<Vec<String>>>) {
                         times.join(",")
                     ),
                 )
+            } else if path.contains("/DAYS?") {
+                // 23:00 UTC is the next day in Shanghai; the second has no lowest price, the last comes twice
+                (
+                    "200 OK",
+                    r#"{"chart":{"result":[{"meta":{"gmtoffset":28800},"timestamp":[1709506800,1709593200,1709679600,1709690000],
+                        "indicators":{"quote":[{"open":[2,3,4,4],"high":[4,5,8,10],"low":[1,null,2,2],"close":[2.5,3,5,8]}]}}],"error":null}}"#
+                        .to_owned(),
+                )
             } else {
                 (
                     "404 Not Found",
@@ -168,4 +176,36 @@ fn an_inverted_source_turns_the_rate_around() {
         ("USD", "KITE")
     );
     assert_eq!(prices[0].number.to_string(), "3");
+}
+
+#[test]
+fn a_days_prices_are_by_the_exchanges_dates_and_turned_around() {
+    let (url, _) = mock();
+    let days = |s: &[Source]| {
+        let http = adzuki_price::sources::Http::new(Some(url.clone()));
+        let days = adzuki_price::sources::candles(&http, s, jiff::Timestamp::UNIX_EPOCH);
+        days.map(|all| {
+            let all = all.into_iter();
+            all.map(|d| (d.date.to_string(), d.prices))
+                .collect::<Vec<_>>()
+        })
+    };
+    let at = |d: &str, p| (d.to_owned(), p);
+    assert_eq!(
+        days(&[source("DAYS", false)]).unwrap(),
+        [
+            at("2024-03-04", [2.0, 4.0, 1.0, 2.5]),
+            at("2024-03-06", [4.0, 10.0, 2.0, 8.0])
+        ]
+    );
+    assert_eq!(
+        days(&[source("DAYS", true)]).unwrap()[1],
+        at("2024-03-06", [0.25, 0.5, 0.1, 0.125])
+    );
+    assert!(days(&[source("NONE", false)]).is_err());
+    let other = Source {
+        module: "ecbrates".into(),
+        ..source("USD-EUR", false)
+    };
+    assert!(days(&[other]).unwrap_err().contains("Yahoo"));
 }

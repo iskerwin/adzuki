@@ -306,6 +306,7 @@ pub(crate) fn call(desk: &Desk, op: &Operation, v: &Value) -> Answered {
             json!({"error": "there is no such entry or file"}).to_string(),
         ),
         Err(No::Wrong(e)) => (400, json!({"error": e}).to_string()),
+        Err(No::Twice(e)) => (422, json!({"error": e}).to_string()),
         Err(No::Strained(all)) => (
             422,
             json!({"error": "not written: an account would run short", "errors": all}).to_string(),

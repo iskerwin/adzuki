@@ -4,7 +4,8 @@
 <div class="grid">
 {%- if let Some(p) = chosen %}
 <div class="card chart beside" id="chart" data-draw="prices" data-pair="{{ p.base }}/{{ p.quote }}">
-<div class="tools"><h2>{{ p.base }} / {{ p.quote }}</h2></div>
+<div class="tools"><h2>{{ p.base }} / {{ p.quote }}</h2>{% if quotes %}<button type="button" class="candles" data-base="{{ p.base }}" data-quote="{{ p.quote }}" data-words="{{ w.price }}|{{ w.by_day }}|{{ w.by_week }}|{{ w.day_first }}|{{ w.day_high }}|{{ w.day_low }}|{{ w.day_last }}|{{ w.rose }}|{{ w.fell }}">{{ w.candles }}</button>{% endif %}</div>
+<div class="said" role="status"></div>
 <details class="figures"><summary>{{ w.figures }}</summary>
 <table class="points" data-kind="prices">
 <thead><tr><td></td><th scope="col">{{ p.quote }}</th></tr></thead>

@@ -8,7 +8,8 @@ use std::sync::Arc;
 use adzuki_core::data::{Amount, Directive, Kind, Meta, Posting};
 use adzuki_core::{Date, Decimal, FileId, Span};
 
-use crate::config::{AmountColumn, Importer, Name, Order, TextColumn};
+use crate::config::{AmountColumn, Columns, Importer, Name, Order, TextColumn};
+use crate::map::looks_dated;
 use crate::text::{decode, rows};
 use adzuki_core::pystr::strip;
 
@@ -90,6 +91,35 @@ pub(crate) fn readable(d: Directive) -> Result<Directive, String> {
     }
 }
 
+/// What a row moved; none when it moved nothing.
+fn moved(c: &Columns, row: &[String], names: Option<&Names>) -> Result<Option<Decimal>, String> {
+    let Some(a) = &c.amount else {
+        let one = |a: &Option<AmountColumn>| match a {
+            Some(a) if strip(cell(row, resolve(&a.column, names)?)?).is_empty() => Ok(None),
+            Some(a) => amount(a, row, names).map(Some),
+            None => Ok(None),
+        };
+        let (out, into) = (one(&c.out)?, one(&c.into)?);
+        // the other column is often zero rather than empty
+        let out = out.filter(|n| !n.is_zero() || into.is_none());
+        return Ok(match (into, out) {
+            (Some(i), Some(o)) => Some(i - o),
+            (None, Some(o)) => Some(-o),
+            (i, None) => i,
+        });
+    };
+    let Some(d) = &c.direction else {
+        return amount(a, row, names).map(Some);
+    };
+    let word = strip(cell(row, resolve(&d.column, names)?)?);
+    let is = |all: &[String]| all.iter().any(|w| w == word);
+    Ok(match (is(&d.out), is(&d.into)) {
+        (true, _) => Some(-amount(a, row, names)?),
+        (_, true) => Some(amount(a, row, names)?),
+        _ => None,
+    })
+}
+
 /// The entries of the statement at `path` (`bytes` its content). An error is beangulp's exception for the file.
 pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>, String> {
     let decoded = decode(bytes, &i.encoding)?;
@@ -125,7 +155,11 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
             continue;
         }
         let line = first + n as u32;
-        let date_cell = cell(&row, resolve(&c.date.column, names)?)?;
+        let date_at = resolve(&c.date.column, names)?;
+        if i.skip_undated && !row.get(date_at).is_some_and(|d| looks_dated(d)) {
+            continue;
+        }
+        let date_cell = cell(&row, date_at)?;
         let date =
             adzuki_core::pytime::strptime(strip(date_cell), &c.date.format).ok_or_else(|| {
                 format!(
@@ -149,7 +183,9 @@ pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>,
         let account = get(&c.account)?.unwrap_or_else(|| i.account.clone());
         let currency = get(&c.currency)?.unwrap_or_else(|| i.currency.clone());
         let narration = text(&c.narration, &row, names)?;
-        let number = amount(&c.amount, &row, names)?;
+        let Some(number) = moved(c, &row, names)? else {
+            continue;
+        };
         let meta = Meta::new(file.clone(), line);
         let posting = Posting {
             account: account.clone(),

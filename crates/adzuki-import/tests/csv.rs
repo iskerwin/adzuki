@@ -49,3 +49,35 @@ fn order_is_inferred_per_file() {
     assert_eq!(lines(&up), [2, 3]);
     assert_eq!(lines(&down), [3, 2]);
 }
+
+#[test]
+fn amounts_in_two_columns_and_by_a_word() {
+    let head = "[[importer]]\nname = \"x\"\nfiles = \"*\"\naccount = \"Assets:Bank\"\ncurrency = \"EUR\"\nskip_undated = true\n[importer.columns]\ndate = { column = \"Day\" }\nnarration = \"Text\"\n";
+    let read = |columns: &str, text: &str| {
+        let c = adzuki_import::Config::parse(&format!("{head}{columns}")).unwrap();
+        let all = adzuki_import::extract(&c.importers[0], "x.csv", text.as_bytes()).unwrap();
+        let amounts = all.iter().map(|d| match &d.kind {
+            adzuki_core::data::Kind::Transaction { postings, .. } => postings[0]
+                .units
+                .as_ref()
+                .unwrap()
+                .number
+                .as_option()
+                .unwrap()
+                .to_string(),
+            _ => String::new(),
+        });
+        amounts.collect::<Vec<_>>()
+    };
+    let two = "out = { column = \"Out\" }\nin = { column = \"In\" }\n";
+    let rows = "Day,Text,Out,In\n2026-01-01,a,2.50,\n2026-01-02,b,,3\n2026-01-03,c,0.00,4\n2026-01-04,opening,,\nTotal,,2.50,7\n";
+    assert_eq!(read(two, rows), ["-2.50", "3", "4"]);
+    let word = "amount = { column = \"Sum\" }\ndirection = { column = \"Type\", out = [\"DR\"], in = [\"CR\"] }\n";
+    let rows =
+        "Day,Text,Sum,Type\n2026-01-01,a,2.50,DR\n2026-01-02,b,3,CR\n2026-01-03,c,4,failed\n";
+    assert_eq!(read(word, rows), ["-2.50", "3"]);
+    let both = format!("{head}amount = {{ column = 2 }}\n{two}");
+    assert!(adzuki_import::Config::parse(&both).is_err());
+    let neither = format!("{head}payee = \"Text\"\n");
+    assert!(adzuki_import::Config::parse(&neither).is_err());
+}

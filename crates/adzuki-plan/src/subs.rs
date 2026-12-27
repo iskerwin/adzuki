@@ -41,6 +41,9 @@ pub struct Sub {
     /// The next charge its last plan sets.
     pub next: Option<Date>,
     pub trial: Option<Date>,
+    /// When the plan in force began, or began again, and when it came to its present state.
+    pub since: Date,
+    pub state_since: Date,
     /// Its lines, by their place among the entries, and which of them skip a day.
     pub lines: Vec<(usize, bool)>,
     /// The charges paid on top of the one before, and those given back.
@@ -155,6 +158,7 @@ struct Read<'a> {
     plan: Option<(Every, Decimal, String)>,
     /// When the plan in force began, or began again.
     since: Date,
+    state_since: Date,
     on: bool,
     status: Status,
     lines: Vec<(usize, bool)>,
@@ -177,6 +181,7 @@ impl<'a> Read<'a> {
             name,
             plan: None,
             since: d.date,
+            state_since: d.date,
             on: true,
             status: Status::Active,
             lines: Vec::new(),
@@ -207,6 +212,7 @@ impl<'a> Read<'a> {
             }
         }
         let mut skip = false;
+        let state = self.status;
         if let (Some(e), Some((n, c))) = (every, paid) {
             let said = d.meta.get("status").map(|s| told(s).to_lowercase());
             self.status = said.map_or(Status::Active, |s| Status::of(&s));
@@ -234,6 +240,9 @@ impl<'a> Read<'a> {
             if !now {
                 self.next = None;
             }
+        }
+        if self.status != state {
+            self.state_since = d.date;
         }
         self.at = d;
         self.lines.push((at, skip));
@@ -449,6 +458,8 @@ pub(crate) fn read(entries: &[&Directive], expenses: &str) -> (Vec<Rule>, Vec<Pr
                 topups,
                 refunds,
                 status: r.status,
+                since: r.since,
+                state_since: r.state_since,
                 number,
                 currency: currency.clone(),
                 account: r.account,

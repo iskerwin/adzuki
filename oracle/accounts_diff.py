@@ -355,7 +355,11 @@ def case(job):
                             bad.append(f"seed {seed}: still closed")
                 elif kind == "price":
                     n = D(rng.randrange(1, 99999)) / 10000
-                    pairs = re.findall(r'data-base="([^"]*)" data-quote="([^"]*)"', rava.get("/prices/"))
+                    # the button for a pair's days names it too
+                    pairs = list(dict.fromkeys(re.findall(r'data-base="([^"]*)" data-quote="([^"]*)"', rava.get("/prices/"))))
+                    if pairs:
+                        twice = [{"base": b, "quote": q, "price": "2"} for b, q in pairs[:1] * 2]
+                        write("/edit/prices", {"date": str(today), "prices": twice}, False)
                     if pairs and write("/edit/prices", {"date": str(today), "prices": [{"base": b, "quote": q, "price": f"{n}"} for b, q in pairs]}, back=0.3):
                         got = [(e.currency, e.amount) for e in load() if isinstance(e, data.Price) and e.date == today]
                         if sorted(got) != sorted((b, data.Amount(n, q)) for b, q in pairs):

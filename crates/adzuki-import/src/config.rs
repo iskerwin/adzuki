@@ -23,7 +23,12 @@
 //! balance = { column = 5 }
 //! ```
 //!
-//! Each setting is one of beangulp's `CSVImporter` (`beangulp.importers.csvbase`): `files` is its `identify`,
+//! Not in beangulp: instead of `amount`, `out = { column = "Paid out" }` and `in = { column = "Paid in" }`, two
+//! columns without signs; `direction = { column = "Type", out = ["Debit"], in = ["Credit"] }` beside an `amount`
+//! without one, where a row with neither word is passed over; and `skip_undated = true`, which passes over rows with
+//! nothing like a day in the date's column.
+//!
+//! Each other setting is one of beangulp's `CSVImporter` (`beangulp.importers.csvbase`): `files` is its `identify`,
 //! `header` its `names`, `delimiter` and `quote` its `dialect`, the columns its `Column`, `Columns`, `Date` and
 //! `Amount` fields. A column is named by its header or numbered from 0. Substitutions are Rust regular expressions
 //! (`$1` in a replacement). `[[rule]]` tables, in the same file, set what a statement doesn't say (see
@@ -86,6 +91,9 @@ pub struct Importer {
     #[serde(default = "hash")]
     pub comments: String,
     pub order: Option<Order>,
+    /// CSV: rows with nothing like a day where the date should be (totals, notes) are passed over.
+    #[serde(default)]
+    pub skip_undated: bool,
     /// CSV only, and required there.
     pub columns: Option<Columns>,
 }
@@ -113,7 +121,13 @@ pub enum Order {
 #[serde(deny_unknown_fields)]
 pub struct Columns {
     pub date: DateColumn,
-    pub amount: AmountColumn,
+    pub amount: Option<AmountColumn>,
+    /// Instead of `amount`, two columns without signs: what went out of the account, and what came in.
+    pub out: Option<AmountColumn>,
+    #[serde(rename = "in")]
+    pub into: Option<AmountColumn>,
+    /// Which way `amount` goes, when another column says it.
+    pub direction: Option<Direction>,
     pub narration: TextColumn,
     pub payee: Option<TextColumn>,
     pub balance: Option<AmountColumn>,
@@ -147,6 +161,17 @@ pub struct AmountColumn {
     /// Regex substitutions, in order, before the number is read.
     #[serde(default)]
     pub subs: Vec<(String, String)>,
+}
+
+/// The words for each way. A row with another word (`not counted`, a payment that failed) moved nothing: it is passed
+/// over.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Direction {
+    pub column: Name,
+    pub out: Vec<String>,
+    #[serde(rename = "in")]
+    pub into: Vec<String>,
 }
 
 /// A text field: one column, or several joined.
@@ -201,6 +226,14 @@ impl Config {
             let pdf = i.format == Format::Pdf;
             if csv && i.columns.is_none() {
                 return wrong("a CSV importer needs `columns`");
+            }
+            if let Some(c) = &i.columns {
+                if c.amount.is_some() == (c.out.is_some() || c.into.is_some()) {
+                    return wrong("`columns` needs either `amount`, or `out` and `in`");
+                }
+                if c.direction.is_some() && c.amount.is_none() {
+                    return wrong("`direction` is for `amount`");
+                }
             }
             if !csv && i.columns.is_some() {
                 return wrong("only a CSV importer has `columns`");
@@ -341,7 +374,7 @@ tag = { column = "Tag", default = "none" }
             (',', true, "utf8")
         );
         assert!(matches!(
-            i.columns.as_ref().unwrap().amount.column,
+            i.columns.as_ref().unwrap().amount.as_ref().unwrap().column,
             Name::Index(2)
         ));
         assert!(

@@ -35,19 +35,21 @@ async function engine(main, version, token) {
   return e;
 }
 
-const PAGES = ["income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
+const PAGES = ["overview/", "payees/", "income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
   "documents/", "options/", "errors/", "planning/", "claims/", "people/", "accounts/", "editor/", "add/", "query/"];
 const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week", "?search=food%7C%E6%9C%AC%E6%9C%88%20%3E2&month=latest"];
 const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",
   "SELECT account, sum(number) WHERE year = 2025 GROUP BY 1 ORDER BY 2 DESC"];
 
 // what has to differ: the token, the link to what the browser keeps where history was, and no link to sync, as there
-// is no git, nor a button to ask for prices; and texts of documents aren't read in a browser
-const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/data-version="[^"]*"/, "")
+// is no git, nor buttons to ask for prices; and texts of documents aren't read in a browser, nor
+// are documents taken away kept there
+const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/ data-bin>/, ">").replace(/data-version="[^"]*"/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
   .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
   .replace(/\n<a href="\/sync\/[^"]*"[^>]*>Sync<\/a>/, "")
   .replace(/<button type="button" class="get">[^<]*<\/button>/, "")
+  .replace(/<button type="button" class="candles"[^>]*>[^<]*<\/button>/, "")
   .replace(/<a href="\/history\/[^"]*">[^<]*<\/a>/, "");
 
 const LEDGER = `option "operating_currency" "EUR"
@@ -128,6 +130,14 @@ async function writes(at) {
       "put in a statement": () => ["/edit/statement?name=jan.csv", "Date,Text,Amount\n2026-01-20,Tea,-2.50\n"],
       "import": () => ["/edit/import", { entries: ['2026-01-20 * "Tea"\n  Assets:Bank  -2.50 EUR\n  Expenses:Food\n'], file: "" }],
       "file the statement": () => ["/edit/move", { file: join(at, "statements/jan.csv"), name: "jan.csv", account: "Assets:Bank", folder: "papers", date: "2026-01-31" }],
+      "unlink a document": () => ["/edit/unlink", { file: join(at, "papers/Expenses/Food/2026-02-10 bill.txt") }],
+      "put in a statement of another kind": () => ["/edit/statement?name=other 1.txt", "Card 1\r\nWhen;Merchant;Paid out;Paid in\r\n05/02/2026;Tea;1.234,50;\r\n25/02/2026;Pay;;2,00\r\nTotal;;;\r\n"],
+      "settle its columns": async (s) => {
+        const query = new URLSearchParams({ map: join(at, "statements/other 1.txt"), account: "Assets:Bank" }).toString();
+        const page = await s.get(`/import/?${query}`);
+        assert.ok(page.includes("2 entries, 1 rows passed over") && page.includes("-1234.50 EUR"), page.slice(page.indexOf("<main")));
+        return ["/edit/importer", { query, was: /data-was="(\w+)"/.exec(page)[1] }];
+      },
       "shared settings": () => ["/edit/settings", { changes: [{ do: "title", group: "Expenses:Food", value: "吃" }, { do: "file", group: "transactions", value: "years/{year}.beancount" }] }],
       "a setting that doesn't fit": () => ["/edit/settings", { changes: [{ do: "file", group: "price", value: "../x" }] }],
       "spend into a new file": () => ["/edit/add", { kind: "expense", date: "2027-01-11", sum: "4", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market" }],
@@ -181,9 +191,11 @@ try {
       const journal = text(e.ask({ do: "get", target: "/journal/", ...said }).body);
       asked.push(...[...journal.matchAll(/href="(\/entry\/\d+[^"]*)"/g)].slice(0, 5).map((m) => m[1].replaceAll("&amp;", "&")));
       asked.push(...[...journal.matchAll(/href="(\/account\/[^"]*)"/g)].slice(0, 5).map((m) => m[1].replaceAll("&amp;", "&")));
-      for (const target of asked) {
-        const ours = e.ask({ do: "get", target, ...said });
-        const r = await fetch(base + target, { headers: { "Accept-Language": "en" }, redirect: "manual" });
+      const veiled = PAGES.map((p) => [`/${p}`, "on"]);
+      for (const [target, veil] of [...asked.map((t) => [t, ""]), ...veiled]) {
+        const ours = e.ask({ do: "get", target, veil, ...said });
+        const r = await fetch(base + target, { headers: { "Accept-Language": "en", Cookie: `rava-veil=${veil}` }, redirect: "manual" });
+        assert.equal(text(ours.body).includes("data-veiled"), veil === "on", target);
         const theirs = await r.text();
         assert.equal(ours.status, r.status, `${ledger} ${target}`);
         assert.equal(plain(text(ours.body)), plain(theirs), `${ledger} ${target}`);

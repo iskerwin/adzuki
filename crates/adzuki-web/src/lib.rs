@@ -82,10 +82,11 @@ fn answer(v: &Value, body: &[u8]) -> (Value, Vec<u8>) {
     r.keep(number("kept"));
     let target = text("target");
     // the service worker keeps the choice, as a cookie can't be
-    let language = Wish::of(text("chosen"), text("language"));
+    let mut wish = Wish::of(text("chosen"), text("language"));
+    wish.veiled = v["veil"] == "on";
     let done: Response = match text("do") {
-        "get" => r.respond(target, language),
-        "post" => r.post(target, text("token"), body, language),
+        "get" => r.respond(target, wish),
+        "post" => r.post(target, text("token"), body, wish),
         _ => return (json!({"version": r.version(0)}), Vec::new()),
     };
     let head = json!({"status": done.status, "headers": done.headers(), "version": r.version(0)});

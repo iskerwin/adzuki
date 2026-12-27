@@ -23,6 +23,8 @@ option "documents" "papers"
 2026-01-01 custom "adzuki-report" "claims" Assets:Owed
 
 2026-02-02 * "Railway" "to a client" #reimbursed ^reimburse-1
+  document: "2026-02-03 rail.png"
+  document-2: "2026-02-03 bank-2024-01.pdf"
   Assets:Owed  50.00 EUR
   Assets:Cash
 
@@ -36,6 +38,7 @@ option "documents" "papers"
 L
 printf 'option "title" "Other"\n2026-01-01 open Assets:Cash\n' > "$T/other.beancount"
 cp crates/adzuki-import/tests/pdf/*.pdf "$T/papers/Assets/Cash/" 2>/dev/null || true
+sips -s format png "crates/adzuki-import/tests/pdf/bank-2024-01.pdf" --out "$T/papers/Assets/Cash/2026-02-03 rail.png" >/dev/null
 for f in "$T"/papers/Assets/Cash/*.pdf; do mv "$f" "$T/papers/Assets/Cash/2026-02-03 $(basename "$f")"; done
 # a repository with a remote and a hook, and the environment that the Finder gives
 export GIT_CONFIG_GLOBAL=/dev/null

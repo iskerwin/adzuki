@@ -9,7 +9,7 @@
 <script src="/static/rava.js" defer></script>
 <script src="/static/edit.js" defer></script>
 </head>
-<body data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}" data-token="{{ shell.token }}" data-folders="{{ shell.folders }}" data-undo="{{ w.undo }}|{{ w.undone }}" data-attach="{{ w.attach }}" data-move="{{ w.move_document }}" data-words="{{ w.file }}|{{ w.file_name }}|{{ w.date }}|{{ w.account }}|{{ w.folder }}|{{ w.save }}|{{ w.close }}"{% if shell.reload %} data-reload{% endif %}>
+<body data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}" data-token="{{ shell.token }}" data-folders="{{ shell.folders }}" data-undo="{{ w.undo }}|{{ w.undone }}" data-attach="{{ w.attach }}" data-move="{{ w.move_document }}" data-words="{{ w.file }}|{{ w.file_name }}|{{ w.date }}|{{ w.account }}|{{ w.folder }}|{{ w.save }}|{{ w.close }}"{% if shell.reload %} data-reload{% endif %}{% if shell.veiled %} data-veiled{% endif %}>
 <header>
 <div class="head">
 <button type="button" class="menu" aria-label="{{ w.pages }}" aria-expanded="false" aria-controls="pages"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
@@ -18,6 +18,7 @@
 {%- else %}
 <details class="ledger"><summary>{{ shell.title }}</summary>{% for (name, href) in shell.others %}<a href="{{ href }}">{{ name }}</a>{% endfor %}</details>
 {%- endif %}
+<button type="button" class="veil" data-veil="{% if shell.veiled %}off{% else %}on{% endif %}" aria-label="{% if shell.veiled %}{{ w.show_amounts }}{% else %}{{ w.hide_amounts }}{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>{% if shell.veiled %}<path d="M4 20 20 4"/>{% endif %}</svg></button>
 {%- if let Some(l) = shell.add %}
 <a class="add" href="{{ l.href }}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}</a>
 {%- endif %}
@@ -42,7 +43,7 @@
 {%- if shell.timed %}
 <div class="when">
 {%- if let Some(h) = shell.before %}<a href="{{ h }}" aria-label="{{ w.previous }}">‹</a>{% endif -%}
-<input name="time" value="{{ shell.time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}"{% if let Some(r) = shell.range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
+<input name="time" value="{{ shell.time }}" placeholder="{{ shell.shown }}" aria-label="{{ w.time }}"{% if let Some(r) = shell.range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
 {%- if let Some(h) = shell.after %}<a href="{{ h }}" aria-label="{{ w.next }}">›</a>{% endif -%}
 </div>
 {%- endif %}

@@ -5,6 +5,7 @@ mod account;
 mod accounts;
 mod again;
 pub mod api;
+mod bin;
 mod book;
 mod dues;
 mod edit;
@@ -18,10 +19,13 @@ mod import;
 mod journal;
 mod links;
 mod lists;
+mod map;
 pub mod mcp;
 mod money;
+mod overview;
 mod page;
 mod papers;
+mod pay;
 mod plan;
 mod queries;
 mod quick;
@@ -33,6 +37,7 @@ mod sync;
 pub mod url;
 mod words;
 
+use adzuki_report::prices::Prices;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 
@@ -64,6 +69,16 @@ pub type Quotes = Box<
         + Sync,
 >;
 
+/// A pair's days, each with its first, highest, lowest and last price; or why there are none.
+pub type Candles = Box<
+    dyn Fn(
+            &[Arc<adzuki_core::data::Directive>],
+            &(String, String),
+        ) -> Result<Vec<(String, [f64; 4])>, String>
+        + Send
+        + Sync,
+>;
+
 pub struct Rava {
     ledgers: Vec<Ledger>,
     /// The language of every page; without one, each request's `Accept-Language` decides.
@@ -76,8 +91,11 @@ pub struct Rava {
     api_token: Option<String>,
     /// Where the documents' texts are kept.
     cache: Option<Cache>,
+    /// Where documents taken away are kept for a while.
+    bin: Option<bin::Bin>,
     /// Who is asked for prices; in a browser nobody can be.
     quotes: Option<Quotes>,
+    candles: Option<Candles>,
     /// In a browser, how many files are changed and only there.
     kept: Option<usize>,
     /// In a browser, whether they are to be committed to a repository on GitHub.
@@ -95,40 +113,56 @@ struct Ledger {
     written: Mutex<Option<edit::Written>>,
 }
 
-/// The language a request wants its page in.
+/// How a request wants its page: the language, and whether amounts are shown.
 #[derive(Clone, Copy, Default)]
 pub struct Wish<'a> {
     /// The one chosen on the options page: before `--lang` and what the ledger says.
     pub chosen: Option<Lang>,
     /// Its `Accept-Language`.
     pub accepts: &'a str,
+    /// Whether its pages are to be without amounts.
+    pub veiled: bool,
 }
 
 impl<'a> From<&'a str> for Wish<'a> {
     fn from(accepts: &'a str) -> Self {
-        let chosen = None;
-        Self { chosen, accepts }
+        Self {
+            accepts,
+            ..Self::default()
+        }
     }
 }
 
 impl<'a> Wish<'a> {
     /// `cookies` are the request's, where a choice is kept.
     pub fn new(cookies: &str, accepts: &'a str) -> Self {
-        let mut cookies = cookies.split(';').map(str::trim);
-        let kept = cookies.find_map(|c| c.strip_prefix("rava-language="));
-        Self::of(kept.unwrap_or(""), accepts)
+        let mut each = cookies.split(';').map(str::trim);
+        let veiled = each.clone().any(|c| c == "rava-veil=on");
+        let kept = each.find_map(|c| c.strip_prefix("rava-language="));
+        Self {
+            veiled,
+            ..Self::of(kept.unwrap_or(""), accepts)
+        }
     }
 
     /// `chosen` is `zh`, `en` or anything else for none.
     pub fn of(chosen: &str, accepts: &'a str) -> Self {
-        let chosen = words::named(chosen);
-        Self { chosen, accepts }
+        Self {
+            chosen: words::named(chosen),
+            accepts,
+            veiled: false,
+        }
     }
 }
 
-/// Keeps the language in the browser, for every ledger; `auto` forgets it.
-fn choose(v: &serde_json::Value) -> Response {
-    let choice = match v["language"].as_str() {
+/// Keeps a choice in the browser, for every ledger: the language, which `auto` forgets, or that amounts are hidden.
+fn choose(what: &str, v: &serde_json::Value) -> Response {
+    let choice = match v[what].as_str() {
+        Some("on") if what == "veil" => {
+            "rava-veil=on; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly"
+        }
+        Some("off") if what == "veil" => "rava-veil=; Path=/; Max-Age=0; SameSite=Strict; HttpOnly",
+        _ if what == "veil" => return Response::text(400, "Neither on nor off"),
         Some("zh") => "rava-language=zh; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly",
         Some("en") => "rava-language=en; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly",
         Some("auto") => "rava-language=; Path=/; Max-Age=0; SameSite=Strict; HttpOnly",
@@ -174,7 +208,7 @@ impl Response {
             "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
              base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
         } else {
-            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; \
+            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; \
              form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         };
         let mut all = vec![
@@ -228,6 +262,16 @@ impl Response {
                 .map(|d| d.replacen("attachment", "inline", 1)),
             ..out
         }
+    }
+
+    /// A document as pictures, to print: how many they are (`0`), or one of them.
+    fn pictured(path: &str, page: &str) -> Self {
+        let done = match page.parse() {
+            Ok(0) => adzuki_papers::pages(path).map(|n| Self::text(200, &n.to_string())),
+            Ok(n) => adzuki_papers::page(path, n).map(|b| Self::new(200, "image/jpeg", b)),
+            Err(_) => return Self::text(400, "Not a page"),
+        };
+        done.unwrap_or_else(|e| Self::text(415, &e.to_string()))
     }
 
     fn text(status: u16, body: &str) -> Self {
@@ -289,10 +333,12 @@ impl Rava {
             today: Box::new(today),
             token: token(),
             quotes: None,
+            candles: None,
             kept: None,
             github: false,
             api_token: None,
             cache: Cache::user(),
+            bin: bin::Bin::user(),
         }
     }
 
@@ -300,6 +346,27 @@ impl Rava {
     pub fn with_quotes(mut self, quotes: Quotes) -> Self {
         self.quotes = Some(quotes);
         self
+    }
+
+    /// Asks `candles` for a pair's days when its chart is told to.
+    pub fn with_candles(mut self, candles: Candles) -> Self {
+        self.candles = Some(candles);
+        self
+    }
+
+    /// The days of a pair the prices page lists. Nothing is written.
+    fn candles(&self, book: &Book, v: &serde_json::Value) -> edit::Done {
+        let ask = self.candles.as_ref().ok_or(edit::No::NotThere)?;
+        let text = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+        let pair = (text("base"), text("quote"));
+        let prices = Prices::new(book.ledger.directives.iter().map(|d| &**d));
+        let listed = prices.pairs(&book.operating_currencies);
+        let known = listed.contains(&(&*pair.0, &*pair.1));
+        if !known {
+            return Err(edit::No::NotThere);
+        }
+        let days = ask(&book.ledger.directives, &pair).map_err(edit::No::Wrong)?;
+        Ok(json!({ "days": days }))
     }
 
     /// Prices for what the prices page lists. Nothing is written: they go in the page's fields.
@@ -312,6 +379,12 @@ impl Rava {
             json!({"base": q.base, "quote": q.quote, "price": q.price, "date": q.date.to_string()})
         });
         Ok(json!({"prices": found.collect::<Vec<_>>(), "errors": errors}))
+    }
+
+    /// Keeps the documents taken away in `dir` instead of where the user's are.
+    pub fn with_data(mut self, dir: &std::path::Path) -> Self {
+        self.bin = Some(bin::Bin::at(dir));
+        self
     }
 
     /// Keeps the documents' texts in `dir` instead of the user's cache folder.
@@ -463,6 +536,7 @@ impl Rava {
         let book = self.book(nth)?;
         let tray = sheet::Tray::default();
         let site = page::Site {
+            veiled: false,
             tray: Some(&tray),
             base: &ledger.base,
             others: Vec::new(),
@@ -473,6 +547,7 @@ impl Rava {
             quotes: false,
             github: false,
             cache: None,
+            bin: None,
         };
         page::render(&book, &place, query, lang, (self.today)(), site);
         tray.into_inner()
@@ -621,21 +696,30 @@ impl Rava {
                 return Response::text(400, "Not JSON");
             };
             if path == "/edit/language" {
-                return choose(&v);
+                return choose("language", &v);
+            }
+            if path == "/edit/veil" {
+                return choose("veil", &v);
             }
             let done = match path {
                 "/edit/entry" => desk.change_entry(&v),
                 "/edit/delete" => desk.delete_entry(&v),
                 "/edit/add" => desk.add(&v),
                 "/edit/import" => desk.import(&v),
+                "/edit/importer" => desk.importer(&v),
                 "/edit/source" => desk.save_source(&v),
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),
                 "/edit/link" => desk.link_document(&v),
+                "/edit/unlink" => desk.unlink_document(&v),
+                "/edit/discard" => desk.discard_document(self.bin.as_ref(), &v),
+                "/edit/restore" => desk.restore_document(self.bin.as_ref(), &v),
                 "/edit/sync" => desk.sync(&v),
                 "/edit/batch" => desk.batch(&v),
                 "/edit/claim" => desk.claim(&v),
                 "/edit/loan" => desk.loan(&v),
+                "/edit/wages" => desk.wages(&v),
+                "/edit/payslip" => desk.payslip(&v),
                 "/edit/order" => desk.order(&v),
                 "/edit/undo" => desk.undo(&v),
                 "/edit/settings" => desk.settings(&v),
@@ -646,6 +730,7 @@ impl Rava {
                 "/edit/card" => desk.card(&v),
                 "/edit/prices" => desk.prices(&v),
                 "/edit/quotes" => self.quotes(&book),
+                "/edit/candles" => self.candles(&book, &v),
                 "/edit/read" => {
                     papers::read(&book, self.cache.as_ref(), &v).map_err(edit::No::Wrong)
                 }
@@ -664,13 +749,17 @@ impl Rava {
         if path == "/version" {
             return Response::text(200, &lock(&ledger.shelf).version().to_string());
         }
-        let (book, version) = {
+        let (book, version, root) = {
             let mut shelf = lock(&ledger.shelf);
-            (Arc::clone(shelf.current()), shelf.version())
+            (
+                Arc::clone(shelf.current()),
+                shelf.version(),
+                shelf.root().to_owned(),
+            )
         };
         if path == "/" {
             let page = book.fava.default_page.as_deref().and_then(links::page);
-            let page = page.unwrap_or_else(|| "/income-statement/".to_owned());
+            let page = page.unwrap_or_else(|| "/overview/".to_owned());
             return Response {
                 location: Some(format!("{}{page}", ledger.base)),
                 ..Response::text(302, "")
@@ -693,7 +782,13 @@ impl Rava {
             "/last" => {
                 let (kind, payee) = (url::get(query, "kind"), url::get(query, "payee"));
                 let last = if kind.is_empty() {
-                    desk(lang).last_of(&payee)
+                    let mut last = desk(lang).last_of(&payee);
+                    if wish.veiled {
+                        for p in last["postings"].as_array_mut().into_iter().flatten() {
+                            p["amount"] = "".into();
+                        }
+                    }
+                    last
                 } else {
                     quick::last(&book, &kind, &payee, &url::get(query, "narration"))
                 };
@@ -730,10 +825,12 @@ impl Rava {
             version,
             token: &self.token,
             chosen: wish.chosen,
+            veiled: wish.veiled,
             kept: self.kept,
             quotes: self.quotes.is_some(),
             github: self.github,
             cache: self.cache.as_ref(),
+            bin: self.bin.as_ref().map(|b| (b, root)),
         };
         page::render(&book, &place, query, lang, (self.today)(), site)
     }

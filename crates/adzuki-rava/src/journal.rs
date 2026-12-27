@@ -15,7 +15,7 @@ use crate::Response;
 use crate::book::Book;
 use crate::finding::Finding;
 use crate::lists::document_href;
-use crate::money::exact;
+use crate::money::{DOTS, exact, veiled};
 use crate::page::{Amount, Asked, Rows, Shell, entry_path};
 use crate::sheet::{self, Sheet};
 use crate::words::Words;
@@ -345,6 +345,11 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
                     },
                 });
             e.text.clone_from(narration);
+            // what Beancount writes of its own entries tells the amounts
+            if veiled() && matches!(flag, 'P' | 'S' | 'T' | 'C') {
+                let end = narration.find(|c: char| c == '(' || c.is_ascii_digit());
+                e.text.truncate(end.unwrap_or(narration.len()));
+            }
             e.postings = postings
                 .iter()
                 .map(|p| line(rows, p, to(&p.account), &d.meta.file))
@@ -510,6 +515,7 @@ fn metadata(rows: &Rows, m: &Meta, file: &str, accounts: &[&str]) -> Vec<(String
 pub fn value(v: &MetaValue) -> String {
     match v {
         MetaValue::Str(s) | MetaValue::Account(s) => s.clone(),
+        MetaValue::Number(_) if veiled() => DOTS.to_owned(),
         MetaValue::Number(n) => n.to_string(),
         MetaValue::Date(d) => d.to_string(),
         MetaValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_owned(),

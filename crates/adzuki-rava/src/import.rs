@@ -18,7 +18,7 @@ use crate::page::{Ask, Shell, entry_path, html};
 use crate::url;
 use crate::words::Words;
 
-fn from_ledger(book: &Book, p: &str) -> String {
+pub fn from_ledger(book: &Book, p: &str) -> String {
     let root = book.ledger.files.first();
     let top = root.map_or("", |f| path::dirname(&f.path));
     path::normalize(&path::join(top, p))
@@ -50,13 +50,17 @@ fn run_tops(book: &Book) -> Vec<String> {
 }
 
 /// The importers. A ledger Fava reads too names its Python file there: the TOML one beside it is taken.
-fn config(book: &Book, w: &Words) -> Result<Config, String> {
+pub fn config_path(book: &Book) -> Option<String> {
     let named = book.fava.import_config.as_deref().filter(|c| !c.is_empty());
-    let named = from_ledger(book, named.ok_or(w.no_importers)?);
-    let toml = match named.strip_suffix(".py") {
+    let named = from_ledger(book, named?);
+    Some(match named.strip_suffix(".py") {
         Some(stem) => format!("{stem}.toml"),
         None => named,
-    };
+    })
+}
+
+fn config(book: &Book, w: &Words) -> Result<Config, String> {
+    let toml = config_path(book).ok_or(w.no_importers)?;
     if !std::path::Path::new(&toml).is_file() {
         return Err(format!("{} {}", w.no_toml, short(book, &toml)));
     }
@@ -98,17 +102,22 @@ struct Page<'a> {
     shell: Shell<'a>,
     /// Why nothing can be imported.
     problems: Vec<String>,
-    /// Whether a statement can be put in a folder.
-    upload: bool,
     statements: Vec<Statement>,
-    unread: Vec<(String, String)>,
+    /// Its name, where it is shown, and where its columns are settled.
+    unread: Vec<(String, String, Option<String>)>,
     reviewed: Option<Vec<Reviewed>>,
     all: String,
     joined: usize,
     files: Vec<(&'a str, String)>,
 }
 
-fn proposed(book: &Book, ask: &Ask, d: &Directive, dup: Option<&Directive>, own: &str) -> Proposed {
+pub fn proposed(
+    book: &Book,
+    ask: &Ask,
+    d: &Directive,
+    dup: Option<&Directive>,
+    own: &str,
+) -> Proposed {
     let text = adzuki_edit::print::entry(d, false);
     let (mut what, mut amount, mut others, mut open) = (String::new(), None, String::new(), false);
     match &d.kind {
@@ -156,13 +165,20 @@ fn proposed(book: &Book, ask: &Ask, d: &Directive, dup: Option<&Directive>, own:
 }
 
 pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> Response {
+    if !url::get(query, "map").is_empty() {
+        return crate::map::render(book, w, shell, ask, query);
+    }
     let mut problems = Vec::new();
     let dirs = folders(book);
-    if dirs.is_empty() {
-        problems.push(w.no_import_dirs.to_owned());
-    }
-    let config = config(book, w).map_err(|e| problems.push(e)).ok();
     let all = files(book);
+    // without any, a statement's columns can be settled here
+    let mut config = config(book, w).map_err(|e| problems.push(e)).ok();
+    if config_path(book).is_none()
+        && (dirs.is_empty() || all.iter().any(|f| crate::map::mappable(f)))
+    {
+        problems.clear();
+        config = Config::parse("").ok();
+    }
     let (mut statements, mut unread) = (Vec::new(), Vec::new());
     for f in &all {
         let name = short(book, f);
@@ -178,9 +194,12 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             }),
             Some(Err(e)) => {
                 problems.push(e);
-                unread.push((name, href));
+                unread.push((name, href, None));
             }
-            _ => unread.push((name, href)),
+            _ => {
+                let map = crate::map::mappable(f).then(|| ask.link("/import/", &[("map", f)]));
+                unread.push((name, href, map));
+            }
         }
     }
     let asked: Vec<String> = url::all(query)
@@ -229,7 +248,6 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             w,
             shell,
             problems,
-            upload: !dirs.is_empty(),
             all: ask.link("/import/", &every),
             statements,
             unread,
@@ -298,8 +316,17 @@ impl Desk<'_> {
     pub fn upload_statement(&self, query: &str, body: &[u8]) -> Done {
         let book = self.book();
         let top = folders(&book).into_iter().next();
-        let top = top.ok_or_else(|| No::Wrong(self.w().no_import_dirs.to_owned()))?;
         let name = self.file_name(&url::get(query, "name"))?;
+        let Some(top) = top else {
+            // the first statement of all: from now on they are looked for there
+            let to = format!("{}/{name}", crate::map::first_folder(&book));
+            self.create(&book, &to, body)?;
+            return self
+                .set_option("import-dirs", crate::map::FOLDER)
+                .inspect_err(|_| {
+                    let _ = std::fs::remove_file(&to);
+                });
+        };
         self.create(&book, &format!("{top}/{name}"), body)
     }
 }

@@ -38,7 +38,7 @@ async function send(path, body, raw) {
 
 // a change to entries can be taken back until the ledger is another; the source editor has its own way back, and a
 // document's file isn't text
-const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order|account|check|card|prices|subscription|budget)$/;
+const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|unlink|batch|claim|loan|wages|payslip|order|account|check|card|prices|subscription|budget)$/;
 const [W_UNDO, W_UNDONE] = site.undo.split("|"), UNDO = `rava-undo${base}`;
 function offer(now, text) {
   document.querySelector(".undo")?.remove();
@@ -198,6 +198,49 @@ function document_dialog({ file, from, entry, account, date, dated, then }) {
   d.showModal();
 }
 
+// a document taken out of its entries, or away with its file
+function taking(card) {
+  if (!card?.dataset?.remove) return;
+  const [W_DELETE, W_UNLINK, W_DELETE_FILE, W_KEPT] = card.dataset.remove.split("|"), bin = "bin" in card.dataset;
+  for (const row of card.querySelectorAll("table.documents tbody tr")) {
+    if (!bin && !("named" in row.dataset)) continue;
+    const b = html("button", "move", bin ? W_DELETE : W_UNLINK);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const d = html("dialog", "put"), said = html("div", "said"), close = html("button", "", W_CLOSE);
+      const does = (word, path, first) => {
+        const x = html("button", first ? "main" : "", word);
+        x.type = "button";
+        x.addEventListener("click", once(async () => {
+          const r = await send(path, { file: row.dataset.name });
+          if (r.status !== 200) return say(said, r, {});
+          location.reload();
+        }));
+        return x;
+      };
+      close.type = "button";
+      close.addEventListener("click", () => d.close());
+      d.addEventListener("close", () => d.remove());
+      const ways = [...(bin ? [does(W_DELETE_FILE, "/edit/discard", true)] : []), ...("named" in row.dataset ? [does(W_UNLINK, "/edit/unlink", !bin)] : [])];
+      d.append(html("p", "", row.querySelector("a").textContent), ...(bin ? [html("p", "hint", W_KEPT)] : []), said, html("div", "tools", ...ways, close));
+      document.body.append(d);
+      d.showModal();
+    });
+    row.cells[3].append(b);
+  }
+  for (const b of card.querySelectorAll(".gone button")) {
+    b.addEventListener("click", once(async () => {
+      const r = await send("/edit/restore", { id: b.dataset.id });
+      if (r.status !== 200) return void b.after(html("span", "bad", ` ${r.error}`));
+      if (r.said) sessionStorage.setItem("told", r.said);
+      location.reload();
+    }));
+  }
+  const told = sessionStorage.getItem("told");
+  sessionStorage.removeItem("told");
+  if (told) card.prepend(html("p", "said", told));
+}
+
 if (site.folders) {
   const documents = document.querySelector("[data-preview]") ?? (location.pathname === `${base}/documents/` ? document.querySelector("main") : null);
   if (location.pathname === `${base}/documents/`) {
@@ -238,6 +281,7 @@ if (site.folders) {
     put(file, { id: t.dataset.id, was });
   });
 }
+taking(document.querySelector("[data-remove]"));
 
 // ── the source ──
 
@@ -504,6 +548,36 @@ if (statements) {
   }
 }
 
+// the columns of a statement no importer takes: each choice shows what it makes of the file
+if (document.querySelector(".mapping")) {
+  const main = document.querySelector("main");
+  const asked = (f) => new URLSearchParams(new FormData(f)).toString();
+  let last = 0;
+  main.addEventListener("change", async (e) => {
+    const f = e.target.closest(".mapping");
+    if (!f) return;
+    const n = ++last, name = e.target.name, url = `${location.pathname}?${asked(f)}`;
+    const page = new DOMParser().parseFromString(await (await fetch(url)).text(), "text/html").querySelector(".mapping");
+    if (n !== last || !page) return;
+    const over = f.querySelector(".scroll")?.scrollLeft ?? 0;
+    f.replaceWith(page);
+    history.replaceState(null, "", url);
+    if (page.querySelector(".scroll")) page.querySelector(".scroll").scrollLeft = over;
+    page.elements[name]?.focus();
+  });
+  main.addEventListener("submit", async (e) => {
+    const f = e.target.closest(".mapping");
+    if (!f) return;
+    e.preventDefault();
+    const save = f.querySelector(".main");
+    save.disabled = true;
+    const r = await send("/edit/importer", { query: asked(f), was: f.dataset.was });
+    if (r.status === 200) return location.assign(`${location.pathname}?${new URLSearchParams({ file: r.file })}`);
+    save.disabled = false;
+    say(f.querySelector(".said"), r, {});
+  });
+}
+
 const review = document.querySelector(".review");
 if (review) {
   const all = [...review.querySelectorAll("tbody")], said = review.querySelector(".said"), main = review.querySelector("button.main");
@@ -696,10 +770,10 @@ if (dues) {
     location.reload();
   };
   const ask = (path, body, box) => {
-    const go = once(async (force) => {
-      const r = await send(path, { ...body, force });
+    const go = once(async (force, twice) => {
+      const r = await send(path, { ...body, force, twice });
       if (r.status === 200) return saved(r);
-      say(box, r, words, () => go(true));
+      say(box, r, words, () => (r.twice ? go(force, true) : go(true, twice)));
     });
     return go(false);
   };
@@ -717,12 +791,17 @@ if (dues) {
       all.checked = chosen.length === boxes.length;
       all.indeterminate = chosen.length > 0 && !all.checked;
       go.disabled = !chosen.length;
-      sum.textContent = [...by].map(([c, n]) => `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${c}`).join("  ");
+      const said = (n, c) => `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${c}`;
+      sum.textContent = [...by].map(([c, n]) => said(n, c)).join("  ");
+      // what petty cash has left once these are on it
+      const link = waiting.elements.link.value.trim(), cash = [...waiting.querySelectorAll("data")].find((x) => x.dataset.of === link);
+      if (cash && by.has(cash.dataset.currency)) sum.textContent += `  ${cash.textContent} ${said(-Number(cash.value) - by.get(cash.dataset.currency), cash.dataset.currency)}`;
     };
     waiting.addEventListener("change", (e) => {
       if (e.target === all) boxes.forEach((b) => { b.checked = all.checked; });
       show();
     });
+    waiting.addEventListener("input", show);
     waiting.addEventListener("submit", (e) => {
       e.preventDefault();
       const entries = boxes.filter((b) => b.checked).map((b) => ({ id: b.dataset.id, was: b.dataset.was }));
@@ -733,11 +812,24 @@ if (dues) {
 
   for (const b of dues.querySelectorAll("[data-pay]")) {
     const row = b.closest("tbody").querySelector(".pay"), f = row.querySelector("form"), got = f.elements.got;
+    f.addEventListener("submit", (e) => {
+      const { link, owed, currency, back, wages } = f.dataset, x = f.elements;
+      if (back === undefined && wages === undefined) return;
+      e.preventDefault();
+      const off = x.off?.value === "1", body = { link, owed, currency, date: x.date.value, account: off ? x.to.value : x.account.value };
+      if (wages !== undefined) ask("/edit/wages", { ...body, off }, f.querySelector(".said"));
+      else ask("/edit/claim", { ...body, do: "give-back", payee: x.payee.value }, f.querySelector(".said"));
+    });
     b.addEventListener("click", () => {
       row.hidden = !row.hidden;
       b.setAttribute("aria-expanded", String(!row.hidden));
-      if (!row.hidden) got.select();
+      if (!row.hidden) got?.select();
     });
+    f.addEventListener("input", () => {
+      f.toggleAttribute("data-dirty", true);
+      for (const e of f.querySelectorAll("[data-for]")) e.hidden = e.dataset.for !== f.elements.off.value;
+    });
+    if (!got) continue;
     const less = () => { f.querySelector(".check").hidden = !(Number(got.value.replaceAll(",", "")) < Number(f.dataset.owed)); };
     f.addEventListener("input", () => { f.toggleAttribute("data-dirty", true); less(); });
     f.addEventListener("submit", (e) => {
@@ -752,7 +844,40 @@ if (dues) {
   const sheet = dues.querySelector(".sheet");
   if (sheet) {
     const said = sheet.querySelector(".said");
-    sheet.querySelector("[data-print]").addEventListener("click", () => print());
+    sheet.querySelector("[data-print]").addEventListener("click", () => {
+      sheet.querySelectorAll(".receipts :is(figure, .left-out)").forEach((f) => f.remove());
+      print();
+    });
+    const all = sheet.querySelector("[data-with]");
+    all?.addEventListener("click", once(async () => {
+      const receipts = sheet.querySelector(".receipts"), links = [...receipts.querySelectorAll("li a")], bad = [], label = all.textContent;
+      receipts.querySelectorAll("figure, .left-out").forEach((f) => f.remove());
+      all.disabled = true;
+      const add = async (src, title) => {
+        const img = new Image();
+        img.alt = title;
+        img.src = src;
+        await img.decode();
+        return html("figure", "", html("figcaption", "", title), img);
+      };
+      for (const [i, a] of links.entries()) {
+        all.textContent = `${i + 1}/${links.length}`;
+        const name = [a.nextElementSibling?.textContent, a.textContent].filter(Boolean).join(" · ");
+        try {
+          // what the browser shows itself is taken as it is
+          if (/\.(png|jpe?g|gif|webp)$/i.test(a.textContent)) { receipts.append(await add(a.href, name)); continue; }
+          const r = await fetch(`${a.href}&page=0`), n = Number(r.ok && await r.text());
+          if (!n) throw new Error(a.textContent);
+          const pages = [];
+          for (let p = 1; p <= n; p += 1) pages.push(await add(`${a.href}&page=${p}`, n > 1 ? `${name} (${p}/${n})` : name));
+          receipts.append(...pages);
+        } catch { bad.push(a.textContent); }
+      }
+      if (bad.length) receipts.querySelector("ul").after(html("p", "left-out", `${all.dataset.with}: ${bad.join(", ")}`));
+      all.textContent = label;
+      all.disabled = false;
+      print();
+    }));
     // on paper a field is text, which wraps
     sheet.addEventListener("input", (e) => { if (e.target.parentElement.dataset.text !== undefined) e.target.parentElement.dataset.text = e.target.value; });
     sheet.addEventListener("change", (e) => {
@@ -765,6 +890,64 @@ if (dues) {
         ask("/edit/claim", { do: "remove", link: sheet.dataset.link, entries: [{ id, was }] }, said);
       });
     }
+  }
+
+  for (const slip of dues.querySelectorAll(".slip")) {
+    const month = slip.querySelector("form.record"), set = slip.querySelector("form.set"), open = [...slip.querySelectorAll("[data-open]")];
+    for (const b of open) {
+      b.addEventListener("click", () => {
+        for (const o of open) {
+          const f = slip.querySelector(`form.${o.dataset.open}`);
+          f.hidden = o === b ? !f.hidden : true;
+          o.setAttribute("aria-expanded", String(!f.hidden));
+        }
+      });
+    }
+    if (month) {
+      const x = month.elements, items = [...month.querySelectorAll("[data-item]")], gap = month.querySelector(".gap"), d = month.closest(".wages").dataset;
+      // for show: the server adds up what is written
+      const plain = (s) => {
+        const t = s.replaceAll(/[,，\s]/g, "").replaceAll(/[−–]/g, "-");
+        return /^[\d.+-]*$/.test(t) ? (t.match(/[+-]?[\d.]+/g) ?? []).reduce((n, p) => n + Number(p), 0) : NaN;
+      };
+      const said = (n) => (Number.isNaN(n) ? "…" : n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      const show = () => {
+        const add = (off) => items.filter((i) => ("off" in i.dataset) === off).reduce((n, i) => n + plain(i.value), 0);
+        const gross = add(false), off = add(true), net = gross - off;
+        for (const [k, n] of Object.entries({ gross, off, net })) month.querySelector(`[data-sum=${k}]`).textContent = said(n);
+        x.received.placeholder = said(net);
+        const left = x.received.value.trim() ? net - plain(x.received.value) : 0;
+        gap.textContent = Math.abs(left) > 0.004 ? `${left > 0 ? d.short : d.over} ${said(Math.abs(left))}` : "";
+      };
+      month.addEventListener("input", () => { month.toggleAttribute("data-dirty", true); show(); });
+      month.addEventListener("submit", (e) => {
+        e.preventDefault();
+        ask("/edit/payslip", {
+          employer: month.dataset.employer, month: x.month.value, date: x.date.value, days: x.days.value, received: x.received.value, account: x.account.value,
+          values: Object.fromEntries(items.map((i) => [i.dataset.item, i.value])),
+        }, month.querySelector(".said"));
+      });
+      show();
+    }
+    const change = (c) => ask("/edit/settings", { changes: [{ group: set.dataset.was, ...c }] }, set.querySelector(".said"));
+    set.addEventListener("input", () => set.toggleAttribute("data-dirty", true));
+    set.addEventListener("click", (e) => {
+      const lines = set.querySelector(".lines");
+      if (e.target.matches(".less")) {
+        if (lines.children.length > 1) { e.target.closest(".line").remove(); set.toggleAttribute("data-dirty", true); }
+      } else if (e.target.matches(".add-line")) {
+        const next = lines.lastElementChild.cloneNode(true);
+        for (const i of next.querySelectorAll("input:not([name=on])")) { i.value = ""; i.checked = false; }
+        lines.append(next);
+        next.querySelector("input").focus();
+      } else if (e.target.matches(".off")) change({ do: "payslip-remove" });
+    });
+    set.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const of = (row, name) => row.querySelector(`[name=${name}]`), x = set.elements;
+      const items = [...set.querySelectorAll(".line")].map((l) => ({ name: of(l, "name").value, account: of(l, "on").value, amount: of(l, "amount").value, deduct: of(l, "deduct").checked }));
+      change({ do: "payslip", slip: { employer: x.employer.value, slug: x.slug.value, account: x.account.value, items } });
+    });
   }
 
   const loan = dues.querySelector("form.loan");
@@ -865,6 +1048,12 @@ for (const b of document.querySelectorAll("[data-language]")) {
     } catch { /* kept without it */ }
     globalThis.webkit?.messageHandlers?.language?.postMessage(language);
     location.reload();
+  });
+}
+
+for (const b of document.querySelectorAll("[data-veil]")) {
+  b.addEventListener("click", async () => {
+    if ((await send("/edit/veil", { veil: b.dataset.veil })).status === 200) location.reload();
   });
 }
 
@@ -992,6 +1181,15 @@ for (const b of document.querySelectorAll("button.ignore, button.unignore")) {
   }));
 }
 
+for (const b of document.querySelectorAll("button.fine")) {
+  b.addEventListener("click", once(async () => {
+    const change = { do: "fine", value: b.closest("[data-notice]").dataset.notice, on: b.dataset.on === "true" };
+    const r = await send("/edit/settings", { changes: [change] });
+    if (r.status !== 200) return say(b.closest(".notices").querySelector(".said"), r, {});
+    location.reload();
+  }));
+}
+
 // ── accounts, cards and prices ──
 
 const opened = document.querySelector(".grid[data-saved].accounts, .grid[data-saved]:has(> .opening, > .bill)") ?? document.querySelector("form.update");
@@ -1079,6 +1277,15 @@ if (opened) {
     find.addEventListener("input", show);
     closed?.addEventListener("click", () => { closed.setAttribute("aria-pressed", String(closed.getAttribute("aria-pressed") !== "true")); show(); });
     show();
+    // how the accounts are drawn is this browser's
+    const faces = opened.querySelector("button.faces");
+    const draw = (on) => { opened.classList.toggle("faced", on); faces.setAttribute("aria-pressed", String(on)); };
+    draw(localStorage.getItem("faces") === "1");
+    faces.addEventListener("click", () => {
+      const on = !opened.classList.contains("faced");
+      if (on) localStorage.setItem("faces", "1"); else localStorage.removeItem("faces");
+      draw(on);
+    });
     const opening = opened.querySelector(".opening"), f = opening.querySelector("form");
     for (const b of opened.querySelectorAll("[data-open]")) {
       b.addEventListener("click", () => {

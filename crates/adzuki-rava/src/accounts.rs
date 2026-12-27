@@ -1,7 +1,7 @@
 //! Accounts (docs/accounts.md): opened, changed, closed; cards' bills and what is paid on them; balances checked
 //! against the bank's; and prices written by hand or asked for.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use adzuki_core::data::{Directive, Kind, MetaValue, PostingCost};
 use adzuki_core::{Date, Decimal, FileId};
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::book::Book;
 use crate::edit::{Desk, Done, No, entry_source, no_line, short, source, style, text, was};
+use crate::money::veiled;
 use crate::page::{Amount, Ask, Rows, Shell, html};
 use crate::shared::COLORS;
 use crate::words::Words;
@@ -179,19 +180,19 @@ pub fn title(book: &Book, account: &str) -> String {
     named.filter(|n| !n.trim().is_empty()).unwrap_or_else(own)
 }
 
-fn cards(book: &Book, today: Date) -> Vec<Card> {
+pub fn cards(book: &Book, today: Date) -> Vec<Card> {
     let base = book.operating_currencies.first().map(String::as_str);
     let liabilities = book.ledger.options.root_names()[1];
     terms::cards(&book.ledger.directives, liabilities, base, today)
 }
 
-fn checks(book: &Book, today: Date) -> Vec<Check> {
+pub fn checks(book: &Book, today: Date) -> Vec<Check> {
     let base = book.operating_currencies.first().map(String::as_str);
     let [assets, liabilities, ..] = book.ledger.options.root_names();
     terms::checks(&book.ledger.directives, [assets, liabilities], base, today)
 }
 
-fn bill(rows: &Rows, c: &Card) -> Bill {
+pub fn bill(rows: &Rows, c: &Card) -> Bill {
     let (book, w, ask) = (rows.book, rows.w, rows.ask);
     let a = |n| rows.named(n, &c.currency);
     let standing = c.standing(ask.today);
@@ -302,8 +303,20 @@ struct Waits {
     debt: bool,
 }
 
+/// A number that is always the same for a name (FNV-1a).
+fn number(name: &str) -> usize {
+    let mut h = 0x811c_9dc5_u32;
+    for b in name.bytes() {
+        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    }
+    (h >> 8) as usize
+}
+
 struct One {
     account: String,
+    /// Its card's, when it is drawn as one: the pattern and the letter on it.
+    pattern: usize,
+    letter: String,
     title: String,
     href: String,
     holds: Vec<Amount>,
@@ -318,6 +331,8 @@ struct Group {
     symbol: String,
     color: String,
     styled: bool,
+    /// The colour of its cards: its own, or always the same one.
+    face: &'static str,
     accounts: Vec<One>,
 }
 
@@ -357,7 +372,12 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     }
     let rows = Rows::plain(book, w, ask);
     let [assets, liabilities, ..] = book.ledger.options.root_names();
-    for c in checks(book, ask.today) {
+    let waiting = if veiled() {
+        Vec::new()
+    } else {
+        checks(book, ask.today)
+    };
+    for c in waiting {
         page.waits.push(Waits {
             title: title(book, &c.account),
             href: ask.to_account(&c.account),
@@ -403,9 +423,14 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         };
         let closed = !a.open_on(ask.today);
         page.closed += usize::from(closed);
+        let title = names.get(a.name).cloned().unwrap_or_default();
+        let leaf = a.name.rsplit(':').next().unwrap_or("");
+        let said = if title.is_empty() { leaf } else { &title };
         let one = One {
             account: a.name.to_owned(),
-            title: names.get(a.name).cloned().unwrap_or_default(),
+            pattern: number(a.name) % 4,
+            letter: said.chars().next().map_or(String::new(), String::from),
+            title,
             href: ask.to_account(a.name),
             holds: (held.get(a.name).into_iter().flatten())
                 .filter(|(_, n)| own && !n.is_zero())
@@ -438,6 +463,11 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
                 .unwrap_or("")
                 .to_owned(),
             styled: own && id.contains(':'),
+            face: match COLORS.iter().find(|c| **c == color) {
+                _ if !own => "",
+                Some(c) => c,
+                None => COLORS[number(&id) % COLORS.len()],
+            },
             accounts: vec![one],
             id,
         });
@@ -628,7 +658,7 @@ impl Fields {
 }
 
 /// The one `open` in a text, of this account; what the parser doesn't read is an error.
-fn opens(text: &str, account: &str) -> bool {
+pub fn opens(text: &str, account: &str) -> bool {
     let read = parse(FileId(0), "", text);
     let fine = |m: &str| m.starts_with("Invalid account name");
     read.errors.iter().all(|e| fine(&e.message))
@@ -910,7 +940,7 @@ impl Desk<'_> {
                     postings: vec![posting(account, n), posting(from, -n)],
                     ..NewTxn::new(date_of(v, w)?, title(&book, account))
                 };
-                self.put_txn(&book, v, None, &txn)
+                self.put_txn(&book, v, Vec::new(), &txn)
             }
             _ => Err(No::NotThere),
         }
@@ -926,6 +956,7 @@ impl Desk<'_> {
         let known = pairs(&book);
         let mut new = Vec::new();
         let mut over: Vec<(String, TextEdit)> = Vec::new();
+        let mut given = HashSet::new();
         for p in v["prices"].as_array().into_iter().flatten() {
             let (base, quote, typed) = (text(p, "base"), text(p, "quote"), text(p, "price"));
             if typed.trim().is_empty() {
@@ -943,6 +974,10 @@ impl Desk<'_> {
             } else {
                 date_of(p, w)?
             };
+            // a pair has one price a day
+            if !given.insert((base, quote, day)) {
+                return Err(No::NotThere);
+            }
             let line = format!("{day} price {base}  {} {quote}\n", n.to_fixed());
             let line = adzuki_edit::format(&line, style(&book));
             let had = |d: &Directive| {

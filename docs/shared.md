@@ -23,7 +23,10 @@ adzuki's Rava reads the file and changes it. Without one, everything is as it wa
 | `default_funding`, `default_currency` | The options page: what a new entry begins with. The payee's last account, a draft and what is chosen by hand go before it; money moved is in its account's currency |
 | `files`, `rules` | The options page: which file a new entry goes to |
 | `receivable` | The claims account, when the ledger names none (`custom "adzuki-report" "claims"`). With the file there, Ledger X's other accounts are known too: `Income:ReimbExcess`, `Assets:Receivable:Personal`, `Assets:Receivable:Employer`, `Liabilities:Loan` |
-| `searches`, `large_expense` | The journal's search (docs/search.md) |
+| `payslips` | *Pay* on the People page (docs/daily.md): an employer's items. Each is written with every key Ledger X needs, as it reads all of them or none |
+| `searches`, `large_expense` | The journal's search (docs/search.md); `large_expense` is also what the overview finds large |
+| `alerts_confirmed` | What the overview found worth a look and was looked at (docs/insight.md), by the names Ledger X gives them |
+| `networth_exclude` | Accounts left out of the overview's net worth |
 | The others | Not used yet; kept |
 
 ## Which file

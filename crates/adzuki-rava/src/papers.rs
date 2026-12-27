@@ -11,6 +11,7 @@ use askama::Template;
 use serde_json::{Value, json};
 
 use crate::Response;
+use crate::bin::{Bin, Gone};
 use crate::book::Book;
 use crate::edit::{entry_source, mark};
 use crate::lists::document_href;
@@ -30,6 +31,8 @@ struct Entry {
 
 struct Paper {
     file: String,
+    /// Whether an entry names it.
+    named: bool,
     name: String,
     href: String,
     date: String,
@@ -50,6 +53,9 @@ struct DocumentsPage<'a> {
     /// The filters, which a search keeps.
     kept: Vec<(&'static str, String)>,
     papers: Vec<Paper>,
+    /// Whether one can be taken away and brought back.
+    kept_a_while: bool,
+    gone: Vec<Gone>,
     asked: String,
     /// How many have text that wasn't read yet.
     unread: usize,
@@ -62,8 +68,9 @@ pub fn render(
     status: u16,
     seen: Option<(&Filtered, &Asked)>,
     query: &str,
-    cache: Option<&Cache>,
+    (cache, bin): (Option<&Cache>, Option<(&Bin, String)>),
 ) -> Response {
+    let named = crate::bin::named(book);
     let asked_text = url::get(query, "text");
     let words = asked_text.trim();
     let mut papers = Vec::new();
@@ -109,6 +116,7 @@ pub fn render(
             let marks: Vec<String> = marks.chain(links.iter().map(|l| format!("^{l}"))).collect();
             papers.push(Paper {
                 file: filename.clone(),
+                named: named.contains(filename),
                 name: name.to_owned(),
                 href: document_href(&asked.ask.base, filename),
                 date: d.date.to_string(),
@@ -135,6 +143,8 @@ pub fn render(
         kept: kept.map(|(k, v)| (k, v.clone())).collect(),
         shell,
         papers,
+        kept_a_while: bin.is_some(),
+        gone: bin.map_or_else(Vec::new, |(bin, root)| bin.list(&root)),
         asked: asked_text,
         unread,
     };

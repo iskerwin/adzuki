@@ -18,10 +18,11 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::money;
 use crate::sheet::{Block, Line, Sheet};
 use crate::url;
 use crate::words::{self, Words};
-use crate::{account, finding, forms, journal, links, lists, plan, queries};
+use crate::{account, finding, forms, journal, links, lists, overview, plan, queries};
 use crate::{history, papers, sheet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -138,30 +139,30 @@ pub struct Stat {
 }
 
 /// What a chart draws, as a table: the script reads the places from it, and shows its text.
-struct Points {
-    kind: &'static str,
-    currency: String,
-    interval: &'static str,
+pub struct Points {
+    pub kind: &'static str,
+    pub currency: String,
+    pub interval: &'static str,
     /// Whether income is kept as a negative number.
-    booked: bool,
-    columns: Vec<Column>,
-    rows: Vec<Point>,
+    pub booked: bool,
+    pub columns: Vec<Column>,
+    pub rows: Vec<Point>,
     /// The categories' and sources' sums over the whole period.
-    sums: Vec<Amount>,
+    pub sums: Vec<Amount>,
 }
 
-struct Column {
-    key: &'static str,
-    name: String,
-    account: String,
-    color: usize,
+pub struct Column {
+    pub key: &'static str,
+    pub name: String,
+    pub account: String,
+    pub color: usize,
 }
 
-struct Point {
-    name: String,
+pub struct Point {
+    pub name: String,
     /// The page of this interval alone.
-    href: String,
-    cells: Vec<Amount>,
+    pub href: String,
+    pub cells: Vec<Amount>,
 }
 
 pub struct Link {
@@ -187,6 +188,8 @@ pub struct Choice {
 pub struct Shell<'a> {
     /// Whether the ledger is kept in a browser, where there is no git.
     pub local: bool,
+    /// Whether amounts are hidden.
+    pub veiled: bool,
     /// Where the page is put if it is wanted without its HTML.
     pub tray: Option<&'a sheet::Tray>,
     pub title: &'a str,
@@ -212,6 +215,8 @@ pub struct Shell<'a> {
     /// What the form keeps besides its fields.
     pub hidden: Vec<(&'static str, String)>,
     pub time: String,
+    /// The period shown while none is asked for.
+    pub shown: String,
     pub account: String,
     pub filter: String,
     pub conversions: Vec<Choice>,
@@ -365,6 +370,8 @@ pub enum Place {
 /// The pages that aren't a report or a journal.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
+    Overview,
+    Payees,
     Statistics,
     Documents,
     Events,
@@ -385,7 +392,9 @@ pub enum Tool {
 }
 
 impl Tool {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 19] = [
+        Self::Overview,
+        Self::Payees,
         Self::Statistics,
         Self::Documents,
         Self::Events,
@@ -407,6 +416,8 @@ impl Tool {
 
     fn path(self) -> &'static str {
         match self {
+            Self::Overview => "/overview/",
+            Self::Payees => "/payees/",
             Self::Statistics => "/statistics/",
             Self::Documents => "/documents/",
             Self::Events => "/events/",
@@ -429,6 +440,8 @@ impl Tool {
 
     fn name(self, w: &Words) -> &'static str {
         match self {
+            Self::Overview => w.overview,
+            Self::Payees => w.payees,
             Self::Statistics => w.statistics,
             Self::Documents => w.documents,
             Self::Events => w.events,
@@ -496,6 +509,7 @@ pub fn account_path(name: &str) -> String {
 }
 
 /// What a request asks for: the filters every page keeps, and what one page shows of its own.
+#[derive(Clone)]
 pub struct Ask {
     /// What the ledger's addresses begin with.
     pub base: String,
@@ -645,6 +659,10 @@ impl Ask {
 
 pub fn html(status: u16, page: &impl Template) -> Response {
     match page.render() {
+        Ok(html) if money::veiled() => {
+            let html = money::without_figures(&html);
+            Response::new(status, "text/html; charset=utf-8", html)
+        }
         Ok(html) => Response::new(status, "text/html; charset=utf-8", html),
         Err(_) => Response::text(500, "Internal error"),
     }
@@ -652,6 +670,8 @@ pub fn html(status: u16, page: &impl Template) -> Response {
 
 /// Where a ledger's pages are among the server's.
 pub struct Site<'a> {
+    /// Whether amounts are hidden.
+    pub veiled: bool,
     pub kept: Option<usize>,
     /// Whether prices can be asked for.
     pub quotes: bool,
@@ -663,6 +683,8 @@ pub struct Site<'a> {
     /// Changes when the ledger does.
     pub version: usize,
     pub cache: Option<&'a adzuki_papers::Cache>,
+    /// The documents taken away, and the ledger they are of.
+    pub bin: Option<(&'a crate::bin::Bin, String)>,
     pub token: &'a str,
     /// The language the browser keeps, if one was chosen.
     pub chosen: Option<Lang>,
@@ -692,7 +714,10 @@ pub fn render(
             // the ledger's own documents, by the whole path it has for them: no other path is ever read
             let known = book.documents.iter().any(|(_, f)| *f == name)
                 || crate::import::files(book).contains(&name);
-            return if known {
+            let page = url::get(query, "page");
+            return if known && !page.is_empty() {
+                Response::pictured(&name, &page)
+            } else if known {
                 Response::document(&name)
             } else {
                 Response::text(404, "Not found")
@@ -712,11 +737,18 @@ pub fn render(
         }
         _ => {}
     }
+    let _veil = money::Veil::new(site.veiled);
     let path = place.path();
     let own = ask.own(place);
     let own_refs: Vec<(&str, &str)> = own.iter().map(|(k, v)| (*k, &**v)).collect();
     let here = |time: &str| ask.link_at(&path, time, &ask.filter, &own_refs);
-    let near = |step| neighbor(&ask.time, step).map(|t| here(&t));
+    // the overview is of this month unless told
+    let shown = if ask.time.is_empty() && matches!(place, Place::Tool(Tool::Overview)) {
+        format!("{:04}-{:02}", today.year, today.month)
+    } else {
+        ask.time.clone()
+    };
+    let near = |step| neighbor(&shown, step).map(|t| here(&t));
     let reports = Report::ALL.into_iter().map(|r| Link {
         name: r.name(w).to_owned(),
         href: ask.link(r.path(), &[]),
@@ -781,7 +813,8 @@ pub fn render(
     if !ask.search.is_empty() {
         hidden.push(("search", ask.search.clone()));
     }
-    if tool.is_some() || writes {
+    let sums = matches!(tool, Some(Tool::Overview | Tool::Payees));
+    if !sums && (tool.is_some() || writes) {
         // these pages show amounts as they are, but the next one may not
         let kept = [
             ("conversion", ask.conversion_asked()),
@@ -795,6 +828,7 @@ pub fn render(
     }
     let mut shell = Shell {
         local: site.kept.is_some(),
+        veiled: site.veiled,
         tray: site.tray,
         title: &book.title,
         heading: match place {
@@ -820,7 +854,10 @@ pub fn render(
         nav: vec![
             Group {
                 name: w.reports,
-                links: reports.chain(tools(&[Tool::Statistics])).collect(),
+                links: (tools(&[Tool::Overview]).into_iter())
+                    .chain(reports)
+                    .chain(tools(&[Tool::Payees, Tool::Statistics]))
+                    .collect(),
             },
             Group {
                 name: w.entries,
@@ -861,7 +898,7 @@ pub fn render(
         token: site.token,
         folders: crate::edit::document_folders(book).join("\n"),
         hidden,
-        conversions: if tool.is_some() || writes {
+        conversions: if !sums && (tool.is_some() || writes) {
             Vec::new()
         } else {
             conversions(book, &ask.conversion, w)
@@ -881,6 +918,11 @@ pub fn render(
         filtered: by_entry,
         always: whole && tool != Some(Tool::Plan),
         time: ask.time.clone(),
+        shown: if shown.is_empty() {
+            w.time.to_owned()
+        } else {
+            shown.clone()
+        },
         account: ask.account.clone(),
         filter: ask.filter.clone(),
     };
@@ -906,11 +948,18 @@ pub fn render(
     if let Place::Account(a) = place {
         shell.dot = Rows::plain(book, w, &ask).dot(a);
     }
+    if site.veiled && place.is_covered() {
+        shell.timed = false;
+        shell.filtered = false;
+        shell.conversions.clear();
+        shell.always = true;
+        return html(200, &Covered { w, shell });
+    }
     let filtered_at = |time: &str| filtered(book, time, chosen(), (w, today));
     let mut status = 200;
     // an incomplete ledger's totals are wrong: none is shown (deviation 21)
     let f = if book.ledger.unread.is_empty() {
-        match filtered_at(&ask.time) {
+        match filtered_at(&shown) {
             Ok(f) => {
                 let range = f.range.map(|r| (r.begin, r.end_inclusive()));
                 shell.range = range.map(|(a, b)| format!("{a} – {b}"));
@@ -964,8 +1013,14 @@ pub fn render(
         }
         Place::Entry(id) => forms::entry(book, *id, w, shell, &ask),
         Place::Tool(tool) => match tool {
+            Tool::Overview => {
+                overview::render(book, w, shell, status, seen, (&shown, &filtered_at))
+            }
+            Tool::Payees => overview::payees(book, w, shell, status, seen),
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
-            Tool::Documents => papers::render(book, w, shell, status, seen, query, site.cache),
+            Tool::Documents => {
+                papers::render(book, w, shell, status, seen, query, (site.cache, site.bin))
+            }
             Tool::Events => lists::events(w, shell, status, f.as_ref()),
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask, site.quotes),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),
@@ -984,6 +1039,36 @@ pub fn render(
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")
+        }
+    }
+}
+
+/// In place of a page that is mostly amounts, or a form to be sent back with them, while they are hidden.
+#[derive(Template)]
+#[template(path = "covered.html")]
+struct Covered<'a> {
+    w: &'a Words,
+    shell: Shell<'a>,
+}
+
+impl Place {
+    /// Whether it isn't shown at all while amounts are hidden.
+    fn is_covered(&self) -> bool {
+        match self {
+            Self::Entry(_) => true,
+            Self::Tool(t) => matches!(
+                t,
+                Tool::Query
+                    | Tool::Errors
+                    | Tool::Editor
+                    | Tool::Import
+                    | Tool::Plan
+                    | Tool::History
+                    | Tool::Sync
+                    | Tool::Claims
+                    | Tool::People
+            ),
+            _ => false,
         }
     }
 }
@@ -1129,7 +1214,7 @@ pub fn time_of(r: DateRange, i: Interval) -> String {
 }
 
 /// The year, quarter or month `step` after the one `time` names.
-fn neighbor(time: &str, step: i32) -> Option<String> {
+pub fn neighbor(time: &str, step: i32) -> Option<String> {
     let number = |s: &str, digits: usize| {
         (s.len() == digits && s.bytes().all(|b| b.is_ascii_digit()))
             .then(|| s.parse::<i32>().ok())?
@@ -1270,7 +1355,7 @@ fn fill(
 
 /// The currencies with a column of their own: the operating ones there are amounts in; in a ledger without any, the
 /// one most accounts have.
-fn main_currencies(book: &Book, roots: &[TreeNode]) -> Vec<String> {
+pub fn main_currencies(book: &Book, roots: &[TreeNode]) -> Vec<String> {
     fn count<'a>(n: &'a TreeNode, out: &mut BTreeMap<&'a str, usize>) {
         let cost = n.cost.iter().flat_map(|c| c.0.iter());
         for (c, _) in n.balance.iter().chain(cost) {
@@ -1322,7 +1407,7 @@ pub fn find(t: &Totals, currency: &str) -> Option<Decimal> {
 }
 
 /// Where to draw a number; the page's text never comes from it.
-fn place(n: Decimal) -> f64 {
+pub fn place(n: Decimal) -> f64 {
     n.to_string().parse().unwrap_or(0.0)
 }
 
@@ -1597,7 +1682,7 @@ impl<'a> Rows<'a> {
 
     pub fn signed(&self, n: Decimal, currency: &str) -> String {
         let text = self.book.precisions.show(n, currency);
-        if n.is_sign_negative() || n.is_zero() {
+        if n.is_sign_negative() || n.is_zero() || money::veiled() {
             text
         } else {
             format!("+{text}")
@@ -1725,7 +1810,7 @@ impl<'a> Rows<'a> {
     }
 
     /// Income, expenses and the net profit in each interval, the expenses by category and the income by source.
-    fn flow(
+    pub fn flow(
         &self,
         f: &Filtered,
         asked: &Asked,
@@ -1926,7 +2011,7 @@ impl<'a> Rows<'a> {
     }
 }
 
-fn node<'n>(n: &'n TreeNode, account: &str) -> Option<&'n TreeNode> {
+pub fn node<'n>(n: &'n TreeNode, account: &str) -> Option<&'n TreeNode> {
     if n.account == account {
         return Some(n);
     }

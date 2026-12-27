@@ -5,6 +5,7 @@
 pub mod camt;
 pub mod config;
 pub mod csv;
+pub mod map;
 pub mod ofx;
 pub mod pdf;
 pub mod qif;

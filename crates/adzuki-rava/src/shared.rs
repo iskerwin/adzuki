@@ -58,6 +58,20 @@ impl Book {
         claim::difference(&self.ledger.directives).or_else(|| self.usual_name(DIFFERENCE))
     }
 
+    /// Where a difference goes, and the `open` it needs: with shared settings Ledger X's account is meant even before
+    /// the first one.
+    pub fn difference_from(&self, date: Date) -> (Option<String>, Vec<(String, String)>) {
+        if let Some(a) = self.difference() {
+            return (Some(a), Vec::new());
+        }
+        let usual = self.ledger.options.root_names()[3] == "Income" && self.shared().there();
+        let open = usual.then(|| (DIFFERENCE.to_owned(), format!("{date} open {DIFFERENCE}\n")));
+        (
+            usual.then(|| DIFFERENCE.to_owned()),
+            open.into_iter().collect(),
+        )
+    }
+
     pub fn owing(&self) -> Accounts {
         let mut a = Accounts::read(&self.ledger.directives);
         a.receivable = a.receivable.or_else(|| self.usual_name(PEOPLE));
@@ -291,6 +305,15 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
                 set(all, "searches", kept.into());
             }
         }
+        "payslip" | "payslip-remove" => return crate::pay::set(book, all, v),
+        // something worth a look that was looked at, by the name Ledger X has for it
+        "fine" if !value.is_empty() => list(all, "alerts_confirmed", |l| {
+            l.retain(|x| x != value);
+            if on {
+                l.push(value.to_owned());
+                l.sort_unstable();
+            }
+        }),
         "any-subscription" => list(all, "subs_ignored", Vec::clear),
         "pin" if !value.is_empty() => list(all, "templates_pinned", |l| {
             l.retain(|x| x != value);

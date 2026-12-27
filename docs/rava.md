@@ -15,7 +15,7 @@ browser. It is its own design, not a copy of Fava's pages; the numbers on the pa
 | Safety | 127.0.0.1 only; a request naming another host is refused, so another site's name can't be pointed at it; a strict content policy (nothing inline, nothing from elsewhere). Writes will also need a same-origin request with a token. Documents: only those the ledger names |
 | Incomplete ledgers | A ledger with an unread file shows which, and no numbers (deviation 21) |
 | Interface | Its URLs and HTML are Rava's own and may change; the versioned HTTP API is M8's |
-| Words | English and Chinese: the one chosen on the options page, or else from `--lang`, the ledger's `language` option or the browser's language. The choice is kept by the browser (a cookie, for every ledger and port; in the browser version its database) and never in the ledger; in the desktop app the menu follows it |
+| Words | English and Chinese: the one chosen on the options page, or else from `--lang`, the ledger's `language` option or the browser's language. The choice is kept by the browser (a cookie, for every ledger and port; in the browser version its database) and never in the ledger; in the desktop app the menu follows it. Whether amounts are hidden is kept the same way ([daily.md](daily.md)) |
 
 ## Layout
 
@@ -67,6 +67,7 @@ Each has its own Done-when; together they are M5's.
 | (none in Fava) Documents: search, the entry each belongs to | M7c, done (docs/planning.md) | `adzuki-papers` |
 | (none in Fava) Sync, claims, people, many entries at once, quick entry | M10, done (docs/daily.md) | `adzuki-history`, `adzuki-dues`, `adzuki-edit` |
 | (none in Fava) Accounts: open, change, close, cards' bills, balances to check, prices by hand or fetched | Done (docs/accounts.md) | `adzuki-dues`, `adzuki-edit`, `adzuki-price` |
+| (none in Fava) The overview and the payees | Done (docs/insight.md) | `adzuki-report` |
 | (none in Fava) The journal's search and calendar | Done (docs/search.md) | `adzuki-report` |
 | (none in Fava) History, backup | M7b, done (docs/planning.md) | `adzuki-history` |
 | Help | Rava's own, once there is something to explain | |
@@ -146,13 +147,18 @@ Each has its own Done-when; together they are M5's.
     their bytes, line endings included.
   - *Documents*: added, dropped on an account or an entry (which then names it), renamed or moved; never over another
     file, and not when an entry names the one to be moved.
+  - *Taken away*: a document can be taken out of the entries that name it, or away with its file. The file is copied to
+    a folder of adzuki's own first (`$ADZUKI_DATA`, or `adzuki` in the system's place for programs' data), where git and
+    backups don't see it, and stays there for 30 days. Bringing it back never writes over another file; an entry that
+    changed meanwhile is left as it is, and the page says so. In a browser documents are only taken out of entries.
   - *What was typed stays* when a change is refused, and a changed ledger doesn't reload a page with unsaved text.
   - Tests: `tests/pages.rs` compares the bytes on disk after each kind of write and each refusal. In a browser, at three
     widths, on a fictional ledger with CRLF line endings: an entry added, changed, deleted; documents added, dropped and
     moved; completion, a fix, formatting, saving; a file changed meanwhile, in the entry's page and in the editor.
 - **Import** (`src/import.rs`, `adzuki_import::run`, shared with `adzuki import`): the statements in the folders of
   `import-dirs`, each with the importer that takes it; new ones are added or dropped there, and an imported one is
-  moved to the documents. Reviewing one, several or all of them shows each entry with its amount, the account a rule
+  moved to the documents. One no importer takes has its columns settled on a page of its own (`src/map.rs`,
+  docs/import.md). Reviewing one, several or all of them shows each entry with its amount, the account a rule
   gave it or a field for one (the same account goes to the others of the same description), and its source to edit.
   Duplicates are left unchosen, with a link to the entry the ledger has. What is chosen goes into the file picked, as
   `--write` puts it there, or each entry where a new one goes. Importers are adzuki's TOML file (docs/import.md): the

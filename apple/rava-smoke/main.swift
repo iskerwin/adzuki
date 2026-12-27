@@ -114,7 +114,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     app.open(dir.appendingPathComponent("./main.beancount"))
     check(app.ledgers.count == 1, "one window for one ledger")
     let p = app.ledgers[0]
-    await p.at("/income-statement/")
+    await p.at("/overview/")
     await p.js("localStorage.setItem('smoke', 'kept')")
     await p.picture("income.png")
 
@@ -159,6 +159,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await p.js("setTimeout(() => document.querySelector('.delete').click())")
     await until("deleting") { text(ledger) == was }
     await until("page after deleting") { p.web.url?.path().contains("/entry/") == false && !p.web.isLoading }
+    try? await Task.sleep(for: .milliseconds(300))
 
     // what is typed holds the page: a link, going back, reloading, closing, quitting
     await p.go("/editor/")
@@ -247,6 +248,18 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     let sheet = PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))!
     check(sheet.pageCount == 1 && !sheet.string!.contains("Take off"), "only the sheet: \(sheet.string!)")
 
+    // and with its documents by the other: a picture, and a PDF where poppler is
+    try? FileManager.default.removeItem(at: dir.appendingPathComponent("sheet.pdf"))
+    await p.js("document.querySelector('[data-with]').click()")
+    await until("the documents as a PDF") { PDFDocument(url: dir.appendingPathComponent("sheet.pdf")) != nil }
+    let whole = PDFDocument(url: dir.appendingPathComponent("sheet.pdf"))!
+    let poppler = FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/pdftoppm")
+    let statement = PDFDocument(url: dir.appendingPathComponent("papers/Assets/Cash/2026-02-03 bank-2024-01.pdf"))!.pageCount
+    check(whole.pageCount == 2 + (poppler ? statement : 0), "a page for each: \(whole.pageCount) \(whole.string!)")
+    let second = whole.page(at: 1)!.thumbnail(of: NSSize(width: 60, height: 80), for: .mediaBox)
+    let dots = NSBitmapImageRep(data: second.tiffRepresentation!)!
+    check((0..<dots.pixelsHigh).contains { y in (0..<dots.pixelsWide).contains { x in y > 8 && (dots.colorAt(x: x, y: y)?.brightnessComponent ?? 1) < 0.8 } }, "the picture is on it")
+
     // what changed is committed and pushed, by git and the hooks of the person's own
     await p.go("/sync/")
     await p.js("document.querySelector('[name=message]').value = 'From the app'; document.querySelector('form button.main, button.main').click()")
@@ -286,7 +299,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     // a second ledger has its own; closing it ends that
     app.open(other)
     let q = app.ledgers[1]
-    await q.at("/income-statement/")
+    await q.at("/overview/")
     let pid = q.engine.pid!
     q.window.performClose(nil)
     await until("end of its server") { !alive(pid) }
@@ -300,7 +313,7 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     check(defaults.stringArray(forKey: "open") == [ledger.path], "open last time: \(defaults.stringArray(forKey: "open") ?? [])")
     app.open(ledger)
     let p = app.ledgers[0]
-    await p.at("/income-statement/")
+    await p.at("/overview/")
     check(await p.js("return localStorage.getItem('smoke')") as? String == "kept", "what the pages keep")
     quit()
 }

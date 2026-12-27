@@ -11,6 +11,7 @@
 <div><dt>{{ w.free_credit }}</dt><dd>{% include "amount.html" %}</dd></div>
 {%- endif %}
 </dl>
+{%- if !shell.veiled %}
 <details><summary>{{ w.pay_card }}</summary>
 <form class="entry-form" data-do="pay" autocomplete="off">
 <div class="fields">
@@ -32,5 +33,6 @@
 <div class="tools"><button class="main">{{ w.save }}</button></div>
 </form>
 </details>
+{%- endif %}
 </div>
 {%- endif %}

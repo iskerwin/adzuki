@@ -9,15 +9,22 @@
 {{ today }} custom "adzuki-report" "employer" Assets:Receivable:Employer</pre>
 </div>
 {%- else %}
+{%- include "wages.html" %}
 {%- if !employer.is_empty() %}
 <section class="card whole">
 <h2>{{ w.employer }}</h2>
 <table class="plans employer">
-<tbody>
-{%- for (link, href, last, owed, a) in employer %}
-<tr data-month="{{ link }}"><td>{% if href.is_empty() %}{{ w.unnamed }}{% else %}<a href="{{ href }}">{{ link }}</a>{% endif %}</td><td>{{ last }}</td><td class="num">{% if *owed %}{{ w.you_owe }}{% else %}{{ w.owes_you }}{% endif %} {% include "amount.html" %}</td></tr>
-{%- endfor %}
+{%- for m in employer %}
+<tbody data-month="{{ m.link }}">
+<tr><td>{% if m.href.is_empty() %}{{ w.unnamed }}{% else %}<a href="{{ m.href }}">{{ m.link }}</a>{% endif %}</td><td>{{ m.last }}</td><td class="num">{% if m.owed %}{{ w.you_owe }}{% else %}{{ w.owes_you }}{% endif %} {% let a = m.a %}{% include "amount.html" %} <button type="button" data-pay aria-expanded="false">{{ w.settle }}</button></td></tr>
+<tr class="pay" hidden><td colspan="3"><form class="entry-form" autocomplete="off" data-wages data-link="{{ m.link }}" data-owed="{{ m.exact }}" data-currency="{{ m.a.currency }}">
+<div class="tabs" role="radiogroup"><label><input type="radio" name="off" value="" checked>{% if m.owed %}{{ w.wages_went }}{% else %}{{ w.wages_came }}{% endif %}</label><label><input type="radio" name="off" value="1">{{ w.write_off }}</label></div>
+<div class="fields"><label>{{ w.date }}<input type="date" name="date" value="{{ today }}" required></label><label class="wide" data-for="">{% if m.owed %}{{ w.pays_from }}{% else %}{{ w.into_account }}{% endif %}<input name="account" list="accounts" value="{{ m.into }}" spellcheck="false"></label><label class="wide" data-for="1" hidden>{{ w.off_to }}<input name="to" list="accounts" value="{{ write_off }}" spellcheck="false"></label></div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>
+</form></td></tr>
 </tbody>
+{%- endfor %}
 </table>
 </section>
 {%- endif %}
@@ -62,6 +69,8 @@
 <div class="tools"><button class="main">{{ w.save }}</button></div>
 <datalist id="people">{% for (_, list) in people %}{% for p in list %}{% if !p.name.is_empty() %}<option value="{{ p.name }}"></option>{% endif %}{% endfor %}{% endfor %}</datalist>
 </form>
+{%- else if employer.is_empty() && pay.slips.is_empty() && pay.years.is_empty() %}
+<div class="card whole"><p>{{ w.nothing_here }}</p><div class="said" role="status"></div></div>
 {%- endif %}
 {%- endif %}
 </div>

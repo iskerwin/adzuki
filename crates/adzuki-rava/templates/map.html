@@ -1,0 +1,38 @@
+{% extends "shell.html" %}
+{% block content %}
+<div class="grid rows">
+<form class="card whole mapping" data-was="{{ was }}" autocomplete="off">
+<h2>{{ name }}</h2>
+<input type="hidden" name="map" value="{{ file }}"><input type="hidden" name="of" value="{{ header }}">
+{%- if columns.len() > 0 %}
+<div class="fields">
+<label>{{ w.account }}<input name="account" list="accounts" value="{{ account }}" spellcheck="false"></label>
+<label>{{ w.currency }}<input name="currency" value="{{ given }}" placeholder="{{ currency }}" spellcheck="false"></label>
+<label>{{ w.header_line }}<input name="header" type="number" min="1" value="{{ header }}"></label>
+{%- if dates.len() > 1 %}
+<label>{{ day }}<select name="date">{% for (d, is) in dates %}<option value="{{ d }}"{% if *d == *date %} selected{% endif %}>{{ is }}</option>{% endfor %}</select></label>
+{%- else %}<input type="hidden" name="date" value="{{ date }}">
+{%- endif %}
+<label>{{ w.like_files }}<input name="files" value="{{ like }}" spellcheck="false"></label>
+</div>
+<div class="scroll"><table class="sheet">
+<thead><tr>
+{%- for c in columns %}<th scope="col"><select name="c{{ loop.index0 }}" aria-label="{{ c.name }}"{% if !c.role.is_empty() %} class="on"{% endif %}>{% for (k, n) in roles %}<option value="{{ k }}"{% if *k == c.role %} selected{% endif %}>{{ n }}</option>{% endfor %}</select><span>{{ c.name }}</span></th>{% endfor %}</tr></thead>
+<tbody>{% for r in rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{%- if words.len() > 0 %}
+<div class="fields ways"><input type="hidden" name="ways" value="{{ ways }}">
+{%- for x in words %}<label>{{ x.text }}<select name="w{{ loop.index0 }}"><option value="out"{% if x.way == "out" %} selected{% endif %}>{{ w.money_out }}</option><option value="in"{% if x.way == "in" %} selected{% endif %}>{{ w.money_in }}</option><option value="none"{% if x.way.is_empty() %} selected{% endif %}>{{ w.not_counted }}</option></select></label>{% endfor %}
+</div>
+{%- endif %}
+{%- endif %}
+{%- if entries.len() > 0 %}
+<table class="read-as">
+{%- for e in entries %}<tr><td>{{ e.date }}</td><td>{{ e.what }}</td><td>{{ e.amount }}</td></tr>{% endfor %}
+</table>
+{%- endif %}
+<div class="said{% if entries.is_empty() %} bad{% endif %}" role="status">{% if let Some(p) = problem %}{{ p }}{% endif %}</div>
+<div class="tools"><button class="main"{% if !ready.clone() %} disabled{% endif %}>{{ w.save_review }}</button><span>{{ count }}</span></div>
+</form>
+</div>
+{% endblock %}

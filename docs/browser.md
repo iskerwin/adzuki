@@ -22,6 +22,7 @@ The pages are the server's own, byte for byte, but for what isn't there:
 
 - **The files on disk aren't touched.** A copy is opened; the changed files are downloaded, with their folders, to be put back. The sidebar counts those not downloaded yet, until the user says the file was saved, and removing or replacing the ledger asks first. A browser can clear what it keeps, and Safari may after a week without a visit, so what isn't downloaded isn't safe.
 - One ledger at a time, up to 200 MB (of a repository, what is loaded at first). Hidden files and folders are left out.
+- Documents can't be deleted, as there is nowhere to keep them for a while.
 - No history (there is no git), no reading of documents' text, no PDF statements, no plugins: a ledger that names one says so among its errors. No HTTP API and no MCP.
 
 ## A ledger from GitHub

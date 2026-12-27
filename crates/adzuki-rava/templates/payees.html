@@ -1,0 +1,22 @@
+{% extends "shell.html" %}
+{% block content %}
+{%- if lines.is_empty() %}
+<p class="nothing">{{ w.nothing }}</p>
+{%- else %}
+<div class="grid rows">
+<div class="card whole">
+<div class="scroll">
+<table class="list payees">
+<thead><tr><th scope="col">{{ w.payees }}</th><th scope="col" class="num">{{ w.spent_there }}</th><th scope="col" class="num">{{ w.received }}</th><th scope="col" class="num">{{ w.count }}</th><th scope="col">{{ w.last_day }}</th></tr></thead>
+<tbody>
+{%- for l in lines %}
+<tr data-name="{{ l.name }}"><th scope="row">{% if let Some(h) = l.href %}<a href="{{ h }}">{{ l.name }}</a>{% else %}{{ l.name }}{% endif %}</th>
+<td class="num">{% for a in l.spent %}{% include "amount.html" %}{% endfor %}</td><td class="num">{% for a in l.received %}{% include "amount.html" %}{% endfor %}</td><td class="num"><span data-n="{{ l.count }}">{{ l.count }}</span></td><td>{{ l.last }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</div>
+{%- endif %}
+{% endblock %}

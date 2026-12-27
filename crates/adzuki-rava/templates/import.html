@@ -27,7 +27,7 @@
 </div>
 </form>
 {%- else %}
-<section class="card whole statements" data-written="{{ w.written }}"{% if upload.clone() %} data-upload="{{ w.upload }}"{% endif %}>
+<section class="card whole statements" data-written="{{ w.written }}" data-upload="{{ w.upload }}">
 {%- if statements.len() > 1 %}
 <div class="tools"><a class="go" href="{{ all }}">{{ w.review_all }}</a></div>
 {%- endif %}
@@ -41,7 +41,7 @@
 {%- endif %}
 {%- if unread.len() > 0 %}
 <details{% if statements.is_empty() %} open{% endif %}><summary>{{ w.no_importer_for }} ({{ unread.len() }})</summary>
-<ul>{% for (name, href) in unread %}<li><a href="{{ href }}" target="_blank" rel="noopener">{{ name }}</a></li>{% endfor %}</ul></details>
+<ul>{% for (name, href, map) in unread %}<li><a href="{{ href }}" target="_blank" rel="noopener">{{ name }}</a>{% if let Some(m) = map %} <a class="go" href="{{ m }}">{{ w.map_columns }}</a>{% endif %}</li>{% endfor %}</ul></details>
 {%- endif %}
 </section>
 {%- endif %}

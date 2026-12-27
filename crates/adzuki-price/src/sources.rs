@@ -16,6 +16,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::fetch::Quote;
+use crate::spec::Source;
 
 /// The sources adzuki has, by the name `price` metadata gives them.
 pub const NAMES: [&str; 7] = [
@@ -32,6 +33,31 @@ pub const NAMES: [&str; 7] = [
 pub struct Http {
     agent: ureq::Agent,
     mock: Option<String>,
+}
+
+/// A day's first, highest, lowest and last price.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Candle {
+    pub date: jiff::civil::Date,
+    pub prices: [f64; 4],
+}
+
+/// The last year's days of the first of `sources` there is at Yahoo, the only one that has more than a day's last price.
+pub fn candles(http: &Http, sources: &[Source], now: Timestamp) -> Result<Vec<Candle>, String> {
+    let Some(s) = sources.iter().find(|s| s.module == "yahoo") else {
+        return Err("Only Yahoo has the prices within a day".to_owned());
+    };
+    let now = now.as_second();
+    let mut days = Yahoo::candles(http, &s.symbol, now - 366 * 86_400, now)?;
+    if s.invert {
+        days.retain(|d| d.prices.iter().all(|n| *n > 0.0));
+        for d in &mut days {
+            let [open, high, low, close] = d.prices.map(|n| 1.0 / n);
+            // the highest is the lowest the other way round
+            d.prices = [open, low, high, close];
+        }
+    }
+    Ok(days)
 }
 
 /// A response: status and body.
@@ -292,6 +318,48 @@ impl Yahoo {
             time: *t,
             currency: currency.clone(),
         }))
+    }
+
+    /// A ticker's days from one time to another, by the exchange's own dates; one without all four prices is left out.
+    fn candles(http: &Http, ticker: &str, from: i64, to: i64) -> Result<Vec<Candle>, String> {
+        let url = http.url("yahoo", YAHOO, &format!("/v8/finance/chart/{ticker}"));
+        let mut query = vec![
+            ("period1", from.to_string()),
+            ("period2", to.to_string()),
+            ("interval", "1d".to_owned()),
+        ];
+        query.extend(YAHOO_PARAMS.map(|(k, v)| (k, v.to_owned())));
+        let (status, body) = http.get(&url, &query, &[("User-Agent", BROWSER)])?;
+        let r = Self::result(status, &body, "chart")?;
+        let east = r.pointer("/meta/gmtoffset").and_then(Value::as_i64);
+        let list = |path: &str| r.pointer(path).and_then(Value::as_array);
+        let sides =
+            ["open", "high", "low", "close"].map(|k| list(&format!("/indicators/quote/0/{k}")));
+        let times = list("/timestamp");
+        let mut days: Vec<Candle> = Vec::new();
+        for (i, t) in times.into_iter().flatten().enumerate() {
+            let of = |side: &Option<&Vec<Value>>| (*side)?.get(i)?.as_f64();
+            let [Some(open), Some(high), Some(low), Some(close)] = sides.each_ref().map(of) else {
+                continue;
+            };
+            let Some(t) = t.as_i64() else { continue };
+            let Ok(t) = Timestamp::from_second(t + east.unwrap_or(0)) else {
+                continue;
+            };
+            let day = Candle {
+                date: utc_date(t),
+                prices: [open, high, low, close],
+            };
+            // the day that goes on can come twice, the later as it stands
+            match days.last_mut() {
+                Some(last) if last.date == day.date => *last = day,
+                _ => days.push(day),
+            }
+        }
+        if days.is_empty() {
+            return Err(format!("Yahoo returned no data for ticker {ticker}"));
+        }
+        Ok(days)
     }
 
     fn chart(http: &Http, ticker: &str, period1: i64, period2: i64) -> Result<Series, String> {
