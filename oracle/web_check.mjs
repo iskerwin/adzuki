@@ -35,7 +35,7 @@ async function engine(main, version, token) {
   return e;
 }
 
-const PAGES = ["income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
+const PAGES = ["overview/", "payees/", "income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
   "documents/", "options/", "errors/", "planning/", "claims/", "people/", "accounts/", "editor/", "add/", "query/"];
 const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week", "?search=food%7C%E6%9C%AC%E6%9C%88%20%3E2&month=latest"];
 const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",

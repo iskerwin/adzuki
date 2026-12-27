@@ -212,6 +212,8 @@ pub struct Shell<'a> {
     /// What the form keeps besides its fields.
     pub hidden: Vec<(&'static str, String)>,
     pub time: String,
+    /// The period shown while none is asked for.
+    pub shown: String,
     pub account: String,
     pub filter: String,
     pub conversions: Vec<Choice>,
@@ -903,6 +905,11 @@ pub fn render(
         filtered: by_entry,
         always: whole && tool != Some(Tool::Plan),
         time: ask.time.clone(),
+        shown: if shown.is_empty() {
+            w.time.to_owned()
+        } else {
+            shown.clone()
+        },
         account: ask.account.clone(),
         filter: ask.filter.clone(),
     };

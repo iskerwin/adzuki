@@ -1417,7 +1417,7 @@ main a:hover {
 
 /* a whole date has room, where fields don't grow with their text */
 @media screen and (max-width: 44.99rem) {
-  .when input[value^="2"] {
+  .when input[value*="-"] {
     min-width: 7rem;
   }
 }

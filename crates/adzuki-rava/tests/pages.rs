@@ -608,7 +608,7 @@ fn several_ledgers_are_apart() {
     let r = Rava::new(&[path(&one), path(&two)], Some(Lang::En), move || today);
     assert_eq!(
         r.respond("/", "").location.as_deref(),
-        Some("/@main/income-statement/")
+        Some("/@main/overview/")
     );
     let (status, html) = get(&r, "/@main/income-statement/?time=2021");
     assert!(status == 200 && html.contains("Expenses:Food"));
@@ -1789,4 +1789,39 @@ fn an_advance_refunded_is_claimed_for_less() {
     let (_, html) = get(&r, "/claims/?link=reimburse-1");
     let foot = html.split("<tfoot>").nth(1).unwrap();
     assert!(foot.contains("10.00"), "{foot}");
+}
+
+#[test]
+fn what_is_worth_a_look_has_ledger_xs_names_and_is_put_away() {
+    let l = Ledger::new(
+        "looks",
+        r#"option "operating_currency" "CNY"
+2021-01-01 open Assets:Bank
+2021-01-01 open Expenses:Food
+2021-06-10 * "Shop" "two"
+  Expenses:Food  12.5 CNY
+  Assets:Bank
+2021-06-10 * "Shop" "two"
+  Assets:Bank  -12.50 CNY
+  Expenses:Food  12.500 CNY
+2021-06-11 * "Shop" "large"
+  Expenses:Food  3000 CNY
+  Assets:Bank
+"#,
+    );
+    let settings = l.0.join("ledger-x.json");
+    let twice = "dup|2021-06-10|Shop|two|Assets:Bank -12.50 CNY;Expenses:Food 12.50 CNY";
+    let large = "large|2021-06-11|Shop|large|Assets:Bank -3000.00 CNY;Expenses:Food 3000.00 CNY";
+    let of = |html: &str, id: &str| html.contains(&format!("data-notice=\"{id}\""));
+    let (_, html) = get(&l.rava(), "/overview/");
+    // what is large is Ledger X's to say
+    assert!(of(&html, twice) && !of(&html, large));
+    std::fs::write(&settings, "{}").unwrap();
+    let (_, html) = get(&l.rava(), "/overview/");
+    assert!(of(&html, twice) && of(&html, large));
+    assert!(!html.contains("Looked at"));
+    std::fs::write(&settings, format!("{{\"alerts_confirmed\": [\"{twice}\"]}}")).unwrap();
+    assert!(get(&l.rava(), "/overview/").1.contains("Looked at 1"));
+    // another year isn't about today
+    assert!(!of(&get(&l.rava(), "/overview/?time=2020").1, large));
 }

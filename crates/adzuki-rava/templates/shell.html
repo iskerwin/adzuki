@@ -42,7 +42,7 @@
 {%- if shell.timed %}
 <div class="when">
 {%- if let Some(h) = shell.before %}<a href="{{ h }}" aria-label="{{ w.previous }}">‹</a>{% endif -%}
-<input name="time" value="{{ shell.time }}" placeholder="{{ w.time }}" aria-label="{{ w.time }}"{% if let Some(r) = shell.range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
+<input name="time" value="{{ shell.time }}" placeholder="{{ shell.shown }}" aria-label="{{ w.time }}"{% if let Some(r) = shell.range %} title="{{ r }}"{% endif %} list="times" autocomplete="off" spellcheck="false">
 {%- if let Some(h) = shell.after %}<a href="{{ h }}" aria-label="{{ w.next }}">›</a>{% endif -%}
 </div>
 {%- endif %}

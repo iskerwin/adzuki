@@ -209,12 +209,32 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     ];
     let [income, net, expenses] = income_statement(f, conversion);
     let roots = [income, expenses];
+    let before = range.begin.add_days(-1).unwrap_or(range.begin);
+    let last = range.end_inclusive();
+    let worth = |day: Date| worth(book, conversion, &f.prices, day, at);
+    let (from, to) = (worth(before), worth(last));
+    // what is owned counts too, and a month without anything has its zeros
+    let used = main_currencies(book, &roots);
+    let own = book.operating_currencies.iter().enumerate();
+    let mut main: Vec<String> = own
+        .filter(|(i, c)| *i == 0 || used.contains(c) || find(&to, c).is_some_and(|n| !n.is_zero()))
+        .map(|(_, c)| c.clone())
+        .collect();
+    if main.is_empty() {
+        main = used;
+    }
+    if main.is_empty() {
+        main.extend(to.iter().next().map(|(c, _)| c.to_owned()));
+    }
+    if main.is_empty() {
+        return;
+    }
     let rows = Rows {
         book,
         end: Some(range.end),
         w,
         ask,
-        main: main_currencies(book, &roots),
+        main,
         sorted: true,
     };
     let [income, expenses] = &roots;
@@ -272,10 +292,6 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         stat("income", w.income, income, 0),
         stat("net", &kept, &net, 1),
     ];
-    let before = range.begin.add_days(-1).unwrap_or(range.begin);
-    let last = range.end_inclusive();
-    let worth = |day: Date| worth(book, conversion, &f.prices, day, at);
-    let (from, to) = (worth(before), worth(last));
     let mut change = to.clone();
     for (c, n) in from.iter() {
         change.add(c, -*n);
@@ -696,42 +712,30 @@ fn categories(
     let gone = old.iter().flat_map(|o| &o.children).map(|n| &*n.account);
     names.extend(gone.filter(|a| node(expenses, a).is_none()));
     ranking(rows, |c| {
-        let sum = |n: Option<&TreeNode>, own: bool| {
-            let t = n.map(|n| if own { &n.balance } else { &n.balance_children });
-            t.and_then(|t| find(t, c)).unwrap_or(Decimal::ZERO)
+        let sum = |n: Option<&TreeNode>| {
+            let t = n.and_then(|n| find(&n.balance_children, c));
+            t.unwrap_or(Decimal::ZERO)
         };
-        let change = |account: &str, own: bool, n: Decimal| {
-            let Some(old) = old else { return String::new() };
-            let now = now.map_or(n, |now| sum(node(&now[2], account), own));
-            let off = now - sum(node(old, account), own);
-            if off.is_zero() {
-                String::new()
-            } else {
-                rows.signed(off, c)
-            }
-        };
-        let one = |account: &str, own: bool| {
-            let n = sum(node(expenses, account), own);
-            let name = if own {
-                rows.w.other
-            } else {
-                let last = account.rsplit(':').next().unwrap_or(account);
-                set.style_of("titles", account).unwrap_or(last)
-            };
+        let one = |account: &&str| {
+            let n = sum(node(expenses, account));
+            let change = old.map(|old| {
+                let now = now.map_or(n, |now| sum(node(&now[2], account)));
+                now - sum(node(old, account))
+            });
+            let last = account.rsplit(':').next().unwrap_or(account);
             Ranked {
-                name: name.to_owned(),
-                account: account.to_owned(),
+                name: set.style_of("titles", account).unwrap_or(last).to_owned(),
+                account: (*account).to_owned(),
                 href: rows.href(account),
-                note: change(account, own, n),
+                note: change
+                    .filter(|n| !n.is_zero())
+                    .map_or(String::new(), |n| rows.signed(n, c)),
                 amount: rows.amount(n, c),
                 width: String::new(),
                 share: String::new(),
             }
         };
-        let mut all: Vec<Ranked> = names.iter().map(|a| one(a, false)).collect();
-        // what is on the root itself
-        all.push(one(&expenses.account, true));
-        all
+        names.iter().map(one).collect()
     })
 }
 
@@ -872,8 +876,9 @@ fn facts(
     if !mean.is_empty() {
         out.push(fact(w.a_month_spent, mean));
     }
+    // in the first currency: one line each
     for (name, end) in [w.dearest, w.cheapest].into_iter().zip(ends) {
-        for (month, amount) in end {
+        if let Some((month, amount)) = end.into_iter().next() {
             out.push(Fact {
                 href: Some(ask.link_at("/overview/", &month, &ask.filter, &[])),
                 note: month,
@@ -1080,7 +1085,7 @@ mod tests {
             ("3.10000", "3.10"),
             ("1.00000000004", "1.00"),
         ] {
-            assert_eq!(number_text(Decimal::from_literal(n).unwrap()), text);
+            assert_eq!(number_text(Decimal::from_python_str(n).unwrap()), text);
         }
     }
 }
