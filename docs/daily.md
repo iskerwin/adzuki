@@ -111,8 +111,8 @@ picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `stat
 The eye beside the ledger's name hides amounts, in every ledger, until it is pressed again. The browser keeps that like
 the language, never the ledger. It is done on the server: no page has the amounts in its source. A number is dots, a
 chart isn't drawn, and a page that is mostly amounts or forms filled with them (an entry, the plans, claims, people,
-imports, the editor, queries, history, sync, errors) only offers to show them. Shares in percent, how long a bar is, counts,
-market prices and what a narration says stay. A download, the API and MCP give the amounts all the same, and so does the
+imports, the editor, queries, history, sync, errors) only offers to show them. Shares in percent, how long a bar is, counts
+and what a narration says stay. A download, the API and MCP give the amounts all the same, and so does the
 warning before a change of one's own that would leave a balance below nothing.
 
 `oracle/veil_diff.py` serves a ledger and the same one with every amount three times as large: hidden, their pages have to
@@ -146,5 +146,5 @@ be the same byte for byte.
 - 2026-12-27: the same form as a card like Ledger X's, with its own keys. Clicked through in Chromium and WebKit at 320,
   390 and wide, on short screens and at 200% text. Holding, the keyboard and the sheets were not tried on an iPhone.
 - 2026-12-27: documents taken away and back, a statement's columns matched on the page, accounts drawn as cards, amounts
-  hidden. `oracle/map_diff.py`: 1,000 random statements, none read wrong; `oracle/veil_diff.py`: ten ledgers' 7,400 pages
+  hidden. `oracle/map_diff.py`: 1,000 random statements, none read wrong; `oracle/veil_diff.py`: twelve ledgers' 8,800 pages
   tell nothing. Clicked through in Chromium and WebKit at 390 and wide.

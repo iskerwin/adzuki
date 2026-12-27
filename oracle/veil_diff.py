@@ -60,6 +60,8 @@ class Served:
             return ""
         body = body.replace(self.base, "")
         # each run's own, and the mark of a source that is sent back with a change to it
+        # what is left over of an entry is three times as large too, and may be an error in one only: their number is no amount
+        body = re.sub(r'(<a href="/errors/[^>]*>Errors)<b>\d+</b>', r"\1", body)
         return re.sub(r'data-(token|version|was)="[^"]*"', "", body)
 
     def stop(self) -> None:
@@ -79,9 +81,6 @@ def check(adzuki: str, ledger: Path, at: Path) -> tuple[int, int, list[str]]:
         for p in root.rglob("*.beancount"):
             p.write_text(change(p.read_text(errors="surrogateescape")), errors="surrogateescape")
         main = root / ledger.name
-        # what is left over of an entry is three times as large too: it is an error in both or in neither
-        with main.open("a") as f:
-            f.write('\noption "inferred_tolerance_multiplier" "20"\n')
         roots.append(main)
     a, b = Served(adzuki, roots[0]), Served(adzuki, roots[1])
     wrong, differ = [], 0
