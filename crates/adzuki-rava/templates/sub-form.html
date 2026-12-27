@@ -1,0 +1,18 @@
+<div class="fields">
+{%- if f.name.is_empty() || adding %}
+<label class="wide">{{ w.name_word }}<input name="name" value="{{ f.name }}" required></label>
+{%- endif %}
+<label>{{ w.amount }}<input name="amount" value="{{ f.amount }}" inputmode="decimal" required></label>
+<label>{{ w.currency }}<input name="currency" value="{{ f.currency }}" autocapitalize="characters" spellcheck="false" required></label>
+<label>{{ w.every }}<select name="every">{% for (v, n) in f.choices %}<option value="{{ v }}"{% if *v == f.every %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label>{% if adding %}{{ w.started_on }}{% else %}{{ w.effective }}{% endif %}<input type="date" name="date" value="{{ f.date }}" required></label>
+<label class="wide">{{ w.category }}<input name="account" value="{{ f.account }}" list="accounts" autocapitalize="none" spellcheck="false" required></label>
+<label class="wide">{{ w.pay_from }}<input name="funding" value="{{ f.funding }}" list="accounts" autocapitalize="none" spellcheck="false" required></label>
+<label class="wide">{{ w.payee }}<input name="payee" value="{{ f.payee }}"></label>
+<label>{{ w.next_charge }}<input type="date" name="next" value="{{ f.next }}"></label>
+<label>{{ w.trial_until }}<input type="date" name="trial" value="{{ f.trial }}"></label>
+<label class="check"><input type="checkbox" name="manual"{% if f.manual %} checked{% endif %}>{{ w.by_hand }}</label>
+<label class="check"><input type="checkbox" name="varies"{% if f.varies %} checked{% endif %}>{{ w.amount_varies }}</label>
+</div>
+<div class="said" role="status"></div>
+<div class="tools"><button class="main">{{ w.save }}</button></div>

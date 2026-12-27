@@ -27,6 +27,7 @@ mod quick;
 mod server;
 mod shared;
 pub mod sheet;
+mod subs;
 mod sync;
 pub mod url;
 mod words;
@@ -638,6 +639,8 @@ impl Rava {
                 "/edit/undo" => desk.undo(&v),
                 "/edit/settings" => desk.settings(&v),
                 "/edit/account" => desk.account(&v),
+                "/edit/subscription" => desk.subscription(&v),
+                "/edit/budget" => desk.budget(&v),
                 "/edit/check" => desk.check(&v),
                 "/edit/card" => desk.card(&v),
                 "/edit/prices" => desk.prices(&v),

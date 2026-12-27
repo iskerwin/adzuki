@@ -2075,7 +2075,7 @@ main:has(> .editor) {
   font-weight: 500;
 }
 
-.proposals .skip {
+.proposals :is(.skip, .as-sub, .ignore) {
   position: static;
   width: auto;
   height: auto;
@@ -2087,7 +2087,7 @@ main:has(> .editor) {
   font-size: 0.75rem;
 }
 
-.proposals .skip::before {
+.proposals :is(.skip, .as-sub, .ignore)::before {
   content: none;
 }
 
@@ -2729,3 +2729,32 @@ body:has(.changed) .undo {
 .update .quote > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .update .quote :is(small, time) { color: var(--muted); }
 .update .quote input { width: 9rem; text-align: end; font-variant-numeric: tabular-nums; }
+
+/* subscriptions and budgets */
+.subs > details { border-top: 1px solid var(--line); }
+.subs summary { cursor: pointer; }
+.sub > summary { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: minmax(0, 1fr) auto minmax(11rem, auto); gap: 0 1.25rem; align-items: baseline; padding: 0.625rem 0; list-style: none; }
+.limits .sub > summary { grid-template-columns: minmax(0, 1fr) auto; }
+.sub > summary::-webkit-details-marker { display: none; }
+.sub > summary:hover .who { text-decoration: underline; }
+.sub .who { overflow-wrap: anywhere; }
+.sub .due-on { color: var(--second); font-variant-numeric: tabular-nums; }
+.sub .cost { text-align: end; }
+.sub :is(.cost, .sums, .num) .n { display: inline; font-variant-numeric: tabular-nums; }
+.sub small { color: var(--muted); }
+.sub[open] { padding-bottom: 0.75rem; }
+.sub .charges { width: auto; margin: 0.25rem 0 0.5rem; }
+.sub .charges td { padding: 0.25rem 1.25rem 0.25rem 0; border: 0; text-align: start; }
+.sub .charges .num { text-align: end; }
+.sub .sums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; margin: 0.25rem 0 0.5rem; color: var(--second); }
+.sub .act { display: inline-block; margin-inline-end: 1rem; vertical-align: top; }
+.sub .act[open] { display: block; margin: 0.5rem 0; }
+.sub :is(.topup, .skip-next) { min-height: 0; padding: 0.25rem 0; border: 0; background: none; color: var(--accent); font-size: 0.8125rem; }
+.subs .adding > summary { padding: 0.625rem 0; }
+.subs form { margin-top: 0.5rem; }
+.sub h3 { margin: 0.75rem 0 0; font-size: 0.8125rem; font-weight: 500; color: var(--second); }
+@media (width <= 40rem) {
+  .sub > summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .sub .cost { grid-area: 1 / 2; }
+  .sub .due-on { grid-area: 2 / 1; }
+}

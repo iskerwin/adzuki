@@ -38,7 +38,7 @@ async function send(path, body, raw) {
 
 // a change to entries can be taken back until the ledger is another; the source editor has its own way back, and a
 // document's file isn't text
-const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order|account|check|card|prices)$/;
+const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|order|account|check|card|prices|subscription|budget)$/;
 const [W_UNDO, W_UNDONE] = site.undo.split("|"), UNDO = `rava-undo${base}`;
 function offer(now, text) {
   document.querySelector(".undo")?.remove();
@@ -889,6 +889,68 @@ if (settings) {
   });
 }
 
+// ── subscriptions and budgets ──
+
+for (const card of document.querySelectorAll(".subs, form.join")) {
+  const words = card.dataset, W = card.matches(".limits") ? "/edit/budget" : "/edit/subscription";
+  const ask = (body, box) => {
+    const go = once(async (force) => {
+      const r = await send(W, { ...body, force });
+      if (r.status !== 200) return say(box, r, words, () => go(true));
+      sessionStorage.setItem("opened", r.file ? `${words.saved} ${r.file}` : words.saved);
+      for (const f of document.querySelectorAll("[data-dirty]")) f.removeAttribute("data-dirty");
+      // an entry that is written anew has another address
+      if (words.back) location.assign(words.back); else location.reload();
+    });
+    return go(false);
+  };
+  const value = (e) => (e.type === "checkbox" ? e.checked : e.value);
+  const first = (e) => (e.type === "checkbox" ? e.defaultChecked : e.tagName === "SELECT" ? ([...e.options].find((o) => o.defaultSelected) ?? e.options[0])?.value : e.defaultValue);
+  if (card.matches("form")) {
+    const { id, was } = document.querySelector(".entry-source").dataset;
+    card.addEventListener("submit", (e) => {
+      e.preventDefault();
+      ask({ do: "join", name: card.elements.name.value, id, was }, card.querySelector(".said"));
+    });
+    continue;
+  }
+  for (const f of card.querySelectorAll("form")) {
+    f.addEventListener("input", () => f.toggleAttribute("data-dirty", true));
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const act = e.submitter?.value, { next: _, ...own } = f.closest(".sub")?.dataset ?? {}, fields = [...f.elements].filter((x) => x.name);
+      // of one that is there, what was changed; the day it counts from is always said
+      const said = fields.filter((x) => W === "/edit/budget" || f.dataset.do !== "change" || x.name === "date" || value(x) !== first(x));
+      ask({ ...own, do: act && act !== "stop" ? act : f.dataset.do, stop: act === "stop", ...Object.fromEntries(said.map((x) => [x.name, value(x)])), entries: f.entries }, f.querySelector(".said"));
+    });
+  }
+  for (const b of card.querySelectorAll(".skip-next, .topup")) {
+    const own = b.closest(".sub"), row = b.closest("tr")?.dataset;
+    const body = row ? { do: "topup", on: b.dataset.on === "true", ...row } : { do: "skip" };
+    b.addEventListener("click", () => ask({ ...own.dataset, ...body }, own.querySelector(":scope > .said")));
+  }
+}
+for (const b of document.querySelectorAll(".as-sub")) {
+  b.addEventListener("click", () => {
+    const box = document.querySelector(".subs .adding"), f = box.querySelector("form"), d = b.dataset;
+    f.elements.every.replaceChildren(...d.choices.split("|").filter(Boolean).map((c) => new Option(c.slice(c.indexOf("=") + 1), c.slice(0, c.indexOf("=")))));
+    for (const k of ["name", "amount", "currency", "every", "date", "account", "funding", "payee"]) f.elements[k].value = d[k];
+    f.elements.varies.checked = d.varies === "true";
+    f.entries = JSON.parse(d.entries);
+    f.toggleAttribute("data-dirty", true);
+    box.open = true;
+    box.scrollIntoView({ block: "center" });
+    f.elements.name.focus();
+  });
+}
+for (const b of document.querySelectorAll("button.ignore")) {
+  b.addEventListener("click", once(async () => {
+    const r = await send("/edit/settings", { changes: [{ do: "not-a-subscription", value: b.dataset.value, on: true }] });
+    if (r.status !== 200) return say(b.closest("form").querySelector(".said"), r, b.closest("form").dataset);
+    location.reload();
+  }));
+}
+
 // ── accounts, cards and prices ──
 
 const opened = document.querySelector(".grid[data-saved].accounts, .grid[data-saved]:has(> .opening, > .bill)") ?? document.querySelector("form.update");
@@ -1044,6 +1106,8 @@ if (opened) {
       ask("/edit/prices", { date: opened.elements.date.value, prices }, said);
     });
   }
+}
+{
   const before = sessionStorage.getItem("opened");
   if (before) {
     const box = html("p", "done", before);

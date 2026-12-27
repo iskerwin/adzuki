@@ -132,6 +132,8 @@ async function writes(at) {
       "a setting that doesn't fit": () => ["/edit/settings", { changes: [{ do: "file", group: "price", value: "../x" }] }],
       "spend into a new file": () => ["/edit/add", { kind: "expense", date: "2027-01-11", sum: "4", currency: "EUR", category: "Expenses:Food", from: "Assets:Cash", payee: "Market" }],
       "open an account": () => ["/edit/account", { do: "open", account: "Liabilities:Card", date: "2026-01-01", name: "Blue", currencies: "EUR", statement_day: "5", due_day: "20" }],
+      "a subscription": () => ["/edit/subscription", { do: "new", name: "Tunes", every: "monthly", amount: "5", currency: "EUR", date: "2026-01-02", account: "Expenses:Food", funding: "Assets:Cash" }],
+      "a budget": () => ["/edit/budget", { do: "new", account: "Expenses:Food", every: "monthly", amount: "50", currency: "EUR", date: "2026-01-01" }],
       "undo": async (s) => ["/edit/undo", { version: (await s.get("/version")).trim() }],
     };
     let written = 0;

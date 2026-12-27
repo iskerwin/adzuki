@@ -8,6 +8,12 @@
 <div class="said" role="status"></div>
 <div class="tools"><button class="main" type="submit">{{ w.save }}</button>{% if let Some(h) = like %}<a href="{{ h }}">{{ w.copy_entry }}</a>{% endif %}{% if let Some(h) = refund %}<a href="{{ h }}">{{ w.refund }}</a>{% endif %}{% if !shell.local %}<a href="{{ history }}">{{ w.entry_history }}</a>{% endif %}<button type="button" class="attach" hidden>{{ w.attach }}</button><button type="button" class="delete">{{ w.delete }}</button></div>
 </form>
+{%- if joins.len() > 0 %}
+<form class="card below join" data-back="{{ journal }}" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+<div class="tools"><label>{{ w.join_sub }} <select name="name">{% for n in joins %}<option>{{ n }}</option>{% endfor %}</select></label><button>{{ w.save }}</button></div>
+<div class="said" role="status"></div>
+</form>
+{%- endif %}
 {%- if context.len() > 0 %}
 <div class="card below">
 <table class="context">

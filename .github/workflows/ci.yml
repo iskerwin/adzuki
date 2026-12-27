@@ -110,6 +110,7 @@ jobs:
           uv run shared_diff.py ../target/release/adzuki 200
           # cards' bills and balances to check equal an independent reading's, and only what was asked is written
           uv run accounts_diff.py ../target/release/adzuki 200
+          uv run subs_diff.py ../target/release/adzuki 200
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
           uv run history_diff.py ../target/release/adzuki 200
           # the entry found for each fictional receipt, a PDF or a picture of one, is its own

@@ -9,7 +9,7 @@ use adzuki_core::{Date, Decimal};
 use adzuki_dues::claims::{self as claim, Claims};
 use adzuki_dues::people::{PERSON, people};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
-use adzuki_plan::Plans;
+use adzuki_plan::subs;
 use adzuki_settings::{Settings, texts};
 use serde_json::{Value, json};
 
@@ -211,10 +211,9 @@ impl<'a> Money<'a> {
 }
 
 /// The subscriptions' links.
-fn subs(book: &Book) -> Vec<String> {
-    let expenses = book.ledger.options.root_names()[4];
-    let plans = Plans::new(book.ledger.directives.iter().map(|d| &**d), expenses);
-    let subs = plans.rules.into_iter().filter_map(|r| r.sub);
+fn links(book: &Book) -> Vec<String> {
+    let rules = crate::plan::plans(book).rules;
+    let subs = rules.into_iter().filter_map(|r| r.sub);
     subs.map(|s| s.link).collect()
 }
 
@@ -636,8 +635,22 @@ impl<'a> Form<'a> {
                 }
             }
         }
+        // a charge of the one subscription it can be
+        let marked = t.links.iter().any(|l| l.starts_with("sub-"));
+        if !earned
+            && !marked
+            && let Some((n, c)) = postings.first().and_then(|p| p.units.as_ref())
+        {
+            let plans = crate::plan::plans(self.book);
+            let payee = t.payee.as_deref().unwrap_or(&t.narration);
+            let one = subs::matching(&plans.rules, payee, &postings[0].account, *n, c);
+            t.links
+                .extend(one.and_then(|r| Some(r.sub.as_ref()?.link.clone())));
+        }
         // on top of a subscription's charge, not a new period of it
-        if self.v["topup"] == true && !earned && t.links.iter().any(|l| subs(self.book).contains(l))
+        if self.v["topup"] == true
+            && !earned
+            && t.links.iter().any(|l| links(self.book).contains(l))
         {
             t.meta.push(("topup".to_owned(), "TRUE".to_owned()));
         }
@@ -1220,7 +1233,7 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
         "income": groups(book, income, &used, &names, "banknote", &set),
         "names": leaves,
         "tags": tags,
-        "subs": subs(book),
+        "subs": links(book),
         "personal": who.receivable,
         "claims": !claims.is_empty(),
         "ledger": book.ledger.files.first().map(|f| &*f.path),

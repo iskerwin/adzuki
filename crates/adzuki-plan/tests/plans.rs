@@ -160,3 +160,30 @@ fn a_suggestion_pasted_is_a_plan() {
     assert!(seen.iter().all(|o| !o.open()), "{seen:?}");
     assert_eq!(suggest(&p, &l.directives, &seen, today), []);
 }
+
+#[test]
+fn what_was_bought_before_is_not_of_it() {
+    let mut text = String::from("2020-01-01 open Assets:A\n2020-01-01 open Expenses:B\n");
+    // the same shop two years before, and once at another price
+    for (d, n) in [
+        ("2024-03-05", "20.00"),
+        ("2025-12-05", "90.00"),
+        ("2026-01-05", "18.00"),
+        ("2026-02-05", "20.00"),
+        ("2026-03-05", "20.00"),
+        ("2026-04-05", "20.00"),
+        ("2026-05-05", "20.00"),
+        ("2026-06-05", "20.00"),
+        ("2026-07-05", "20.00"),
+        ("2026-08-05", "20.00"),
+    ] {
+        text.push_str(&format!(
+            "{d} * \"Shop\" \"x\"\n  Assets:A  -{n} USD\n  Expenses:B\n"
+        ));
+    }
+    let l = ledger(&text);
+    let found = suggest(&plans(&l), &l.directives, &[], on(2026, 8, 20));
+    assert_eq!(found.len(), 1);
+    let first = l.directives[found[0].at[0]].date;
+    assert_eq!((found[0].at.len(), first), (8, on(2026, 1, 5)));
+}

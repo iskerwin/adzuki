@@ -18,6 +18,7 @@ adzuki's Rava reads the file and changes it. Without one, everything is as it wa
 | Key | Here |
 |---|---|
 | `categories` | *Arrange categories* on the card (⋯): order, own names, pictures, colours, and which are left off the card (they stay under *All*). Pictures are Lucide's, chosen for each of Apple's symbols; a symbol without one shows the usual picture and is kept |
+| `subs_ignored` | *Ignore* on a recurring transaction found on the Planning page |
 | `templates_pinned`, `templates_hidden` | *Usual entries* on the card (⋯): those pinned come first |
 | `default_funding`, `default_currency` | The options page: what a new entry begins with. The payee's last account, a draft and what is chosen by hand go before it; money moved is in its account's currency |
 | `files`, `rules` | The options page: which file a new entry goes to |

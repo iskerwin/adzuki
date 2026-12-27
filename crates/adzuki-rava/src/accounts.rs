@@ -32,7 +32,7 @@ fn zero() -> Decimal {
 }
 
 /// What was typed for an amount, which may be a sum; `None` for anything else.
-fn typed(book: &Book, text: &str, currency: &str) -> Option<Decimal> {
+pub fn typed(book: &Book, text: &str, currency: &str) -> Option<Decimal> {
     let text = text.trim().replace([',', ' '], "").replace('\u{2212}', "-");
     let (minus, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -165,7 +165,7 @@ pub struct Bill {
 }
 
 /// What an account is called: its `name`, or else its last parts.
-fn title(book: &Book, account: &str) -> String {
+pub fn title(book: &Book, account: &str) -> String {
     let named = book.ledger.directives.iter().find_map(|d| match &d.kind {
         Kind::Open { account: a, .. } if a == account => Some(said(d.meta.get(terms::NAME))),
         _ => None,

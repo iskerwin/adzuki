@@ -48,6 +48,9 @@
 {%- if offers.len() > 0 && !due_first %}
 {% include "offers.html" %}
 {%- endif %}
+{%- if complete %}
+{% include "subs.html" %}
+{%- endif %}
 {%- if rules.len() > 0 %}
 <section class="card whole">
 <div class="scroll">

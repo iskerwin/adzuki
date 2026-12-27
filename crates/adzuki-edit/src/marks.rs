@@ -229,6 +229,13 @@ pub fn set_meta(
     }
 }
 
+/// The comment after an entry's head.
+pub fn head_comment(src: &str, entry: Range<usize>) -> Option<&str> {
+    let e = Lines::of(src, entry);
+    let t = e.lines.first()?.iter().find(|t| t.kind == K::Comment)?;
+    Some(src[e.range(t)].trim_end())
+}
+
 /// The currencies and the booking method of an `open`, whose comment stays.
 pub fn set_open(
     src: &str,

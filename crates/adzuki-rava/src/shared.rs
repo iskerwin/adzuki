@@ -30,7 +30,7 @@ impl Book {
     }
 
     /// `account` or one under it is in the ledger.
-    fn has(&self, account: &str) -> bool {
+    pub fn has(&self, account: &str) -> bool {
         let under = |a: &String| {
             a.strip_prefix(account)
                 .is_some_and(|r| r.is_empty() || r.starts_with(':'))
@@ -247,6 +247,13 @@ fn apply(book: &Book, all: &mut Map<String, Value>, v: &Value) -> Option<()> {
                         root != income && root != expenses
                     });
                 });
+            }
+        }),
+        // a payee's transactions that aren't a subscription
+        "not-a-subscription" if !value.is_empty() => list(all, "subs_ignored", |l| {
+            l.retain(|x| x != value);
+            if on {
+                l.push(value.to_owned());
             }
         }),
         "pin" if !value.is_empty() => list(all, "templates_pinned", |l| {
