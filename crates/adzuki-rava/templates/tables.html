@@ -38,7 +38,7 @@
 {% include "grid.html" %}
 </div>
 {%- endfor %}
-{%- if !to_check.is_empty() %}
+{%- if !to_check.is_empty() && !shell.veiled %}
 <div class="card whole">
 <div class="tools"><h2>{{ w.to_check }}</h2></div>
 <pre>{{ to_check }}</pre>

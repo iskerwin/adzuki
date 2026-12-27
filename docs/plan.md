@@ -115,7 +115,7 @@ core     types and errors; no IO, no global state
 
 ## What is left
 
-Of what is planned, step 7 of Ledger X's features is unbuilt. Open, each waiting for something outside this repository:
+All that is planned is built. Open, each waiting for something outside this repository:
 
 | | What | Waits for |
 |---|---|---|

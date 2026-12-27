@@ -121,7 +121,7 @@ impl Finding {
             }
         }
         let mut chips = vec![chip(w.this_month, w.this_month_word)];
-        if let Some(n) = large(book) {
+        if let Some(n) = large(book).filter(|_| !crate::money::veiled()) {
             chips.push(chip(w.large, &format!(">{}", n.to_fixed())));
         }
         if pending {

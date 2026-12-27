@@ -113,40 +113,56 @@ struct Ledger {
     written: Mutex<Option<edit::Written>>,
 }
 
-/// The language a request wants its page in.
+/// How a request wants its page: the language, and whether amounts are shown.
 #[derive(Clone, Copy, Default)]
 pub struct Wish<'a> {
     /// The one chosen on the options page: before `--lang` and what the ledger says.
     pub chosen: Option<Lang>,
     /// Its `Accept-Language`.
     pub accepts: &'a str,
+    /// Whether its pages are to be without amounts.
+    pub veiled: bool,
 }
 
 impl<'a> From<&'a str> for Wish<'a> {
     fn from(accepts: &'a str) -> Self {
-        let chosen = None;
-        Self { chosen, accepts }
+        Self {
+            accepts,
+            ..Self::default()
+        }
     }
 }
 
 impl<'a> Wish<'a> {
     /// `cookies` are the request's, where a choice is kept.
     pub fn new(cookies: &str, accepts: &'a str) -> Self {
-        let mut cookies = cookies.split(';').map(str::trim);
-        let kept = cookies.find_map(|c| c.strip_prefix("rava-language="));
-        Self::of(kept.unwrap_or(""), accepts)
+        let mut each = cookies.split(';').map(str::trim);
+        let veiled = each.clone().any(|c| c == "rava-veil=on");
+        let kept = each.find_map(|c| c.strip_prefix("rava-language="));
+        Self {
+            veiled,
+            ..Self::of(kept.unwrap_or(""), accepts)
+        }
     }
 
     /// `chosen` is `zh`, `en` or anything else for none.
     pub fn of(chosen: &str, accepts: &'a str) -> Self {
-        let chosen = words::named(chosen);
-        Self { chosen, accepts }
+        Self {
+            chosen: words::named(chosen),
+            accepts,
+            veiled: false,
+        }
     }
 }
 
-/// Keeps the language in the browser, for every ledger; `auto` forgets it.
-fn choose(v: &serde_json::Value) -> Response {
-    let choice = match v["language"].as_str() {
+/// Keeps a choice in the browser, for every ledger: the language, which `auto` forgets, or that amounts are hidden.
+fn choose(what: &str, v: &serde_json::Value) -> Response {
+    let choice = match v[what].as_str() {
+        Some("on") if what == "veil" => {
+            "rava-veil=on; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly"
+        }
+        Some("off") if what == "veil" => "rava-veil=; Path=/; Max-Age=0; SameSite=Strict; HttpOnly",
+        _ if what == "veil" => return Response::text(400, "Neither on nor off"),
         Some("zh") => "rava-language=zh; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly",
         Some("en") => "rava-language=en; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly",
         Some("auto") => "rava-language=; Path=/; Max-Age=0; SameSite=Strict; HttpOnly",
@@ -520,6 +536,7 @@ impl Rava {
         let book = self.book(nth)?;
         let tray = sheet::Tray::default();
         let site = page::Site {
+            veiled: false,
             tray: Some(&tray),
             base: &ledger.base,
             others: Vec::new(),
@@ -679,7 +696,10 @@ impl Rava {
                 return Response::text(400, "Not JSON");
             };
             if path == "/edit/language" {
-                return choose(&v);
+                return choose("language", &v);
+            }
+            if path == "/edit/veil" {
+                return choose("veil", &v);
             }
             let done = match path {
                 "/edit/entry" => desk.change_entry(&v),
@@ -762,7 +782,13 @@ impl Rava {
             "/last" => {
                 let (kind, payee) = (url::get(query, "kind"), url::get(query, "payee"));
                 let last = if kind.is_empty() {
-                    desk(lang).last_of(&payee)
+                    let mut last = desk(lang).last_of(&payee);
+                    if wish.veiled {
+                        for p in last["postings"].as_array_mut().into_iter().flatten() {
+                            p["amount"] = "".into();
+                        }
+                    }
+                    last
                 } else {
                     quick::last(&book, &kind, &payee, &url::get(query, "narration"))
                 };
@@ -799,6 +825,7 @@ impl Rava {
             version,
             token: &self.token,
             chosen: wish.chosen,
+            veiled: wish.veiled,
             kept: self.kept,
             quotes: self.quotes.is_some(),
             github: self.github,

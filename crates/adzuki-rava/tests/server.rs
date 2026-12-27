@@ -193,11 +193,11 @@ fn a_chosen_language_is_kept_in_a_cookie() {
     for none in ["", "a=b", "rava-language=xx", "x-rava-language=zh"] {
         assert_eq!(page(none), (false, "auto".into()), "{none}");
     }
-    let choose = |body: &str| {
+    let send = |what: &str, body: &str| {
         let mut s = connect(port);
         let n = body.len();
         let post = format!(
-            "POST /edit/language HTTP/1.1\r\n{host}Origin: http://localhost:{port}\r\n\
+            "POST /edit/{what} HTTP/1.1\r\n{host}Origin: http://localhost:{port}\r\n\
              X-Rava-Token: {token}\r\nContent-Length: {n}\r\n\r\n{body}"
         );
         s.write_all(post.as_bytes()).unwrap();
@@ -206,6 +206,7 @@ fn a_chosen_language_is_kept_in_a_cookie() {
         let cookie = cookie.map(|c| c.split("\r\n").next().unwrap().to_owned());
         (status, cookie.unwrap_or_default())
     };
+    let choose = |body: &str| send("language", body);
     let (status, cookie) = choose(r#"{"language":"zh"}"#);
     assert_eq!(status, 200);
     assert!(
@@ -214,4 +215,16 @@ fn a_chosen_language_is_kept_in_a_cookie() {
     );
     assert!(choose(r#"{"language":"auto"}"#).1.contains("Max-Age=0"));
     assert_eq!(choose(r#"{"language":"fr"}"#), (400, String::new()));
+    let (status, cookie) = send("veil", r#"{"veil":"on"}"#);
+    assert_eq!(status, 200);
+    assert!(
+        cookie.starts_with("rava-veil=on; Path=/; Max-Age=31536000;"),
+        "{cookie}"
+    );
+    assert!(
+        send("veil", r#"{"veil":"off"}"#)
+            .1
+            .starts_with("rava-veil=; Path=/; Max-Age=0;")
+    );
+    assert_eq!(send("veil", r#"{"veil":1}"#), (400, String::new()));
 }

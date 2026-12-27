@@ -191,9 +191,11 @@ try {
       const journal = text(e.ask({ do: "get", target: "/journal/", ...said }).body);
       asked.push(...[...journal.matchAll(/href="(\/entry\/\d+[^"]*)"/g)].slice(0, 5).map((m) => m[1].replaceAll("&amp;", "&")));
       asked.push(...[...journal.matchAll(/href="(\/account\/[^"]*)"/g)].slice(0, 5).map((m) => m[1].replaceAll("&amp;", "&")));
-      for (const target of asked) {
-        const ours = e.ask({ do: "get", target, ...said });
-        const r = await fetch(base + target, { headers: { "Accept-Language": "en" }, redirect: "manual" });
+      const veiled = PAGES.map((p) => [`/${p}`, "on"]);
+      for (const [target, veil] of [...asked.map((t) => [t, ""]), ...veiled]) {
+        const ours = e.ask({ do: "get", target, veil, ...said });
+        const r = await fetch(base + target, { headers: { "Accept-Language": "en", Cookie: `rava-veil=${veil}` }, redirect: "manual" });
+        assert.equal(text(ours.body).includes("data-veiled"), veil === "on", target);
         const theirs = await r.text();
         assert.equal(ours.status, r.status, `${ledger} ${target}`);
         assert.equal(plain(text(ours.body)), plain(theirs), `${ledger} ${target}`);

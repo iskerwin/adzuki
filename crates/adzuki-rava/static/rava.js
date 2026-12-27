@@ -679,6 +679,8 @@ if (ask) {
   }
 }
 
+// without amounts there is nothing to draw
+if ("veiled" in document.body.dataset) document.getElementById("chart")?.remove();
 const card = document.getElementById("chart");
 const side = document.getElementById("side");
 // an account: its balance as it changed, day by day, and its change in each interval

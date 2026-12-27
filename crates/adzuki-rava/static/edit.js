@@ -1051,6 +1051,12 @@ for (const b of document.querySelectorAll("[data-language]")) {
   });
 }
 
+for (const b of document.querySelectorAll("[data-veil]")) {
+  b.addEventListener("click", async () => {
+    if ((await send("/edit/veil", { veil: b.dataset.veil })).status === 200) location.reload();
+  });
+}
+
 // what the ledger's folder keeps for new entries: each is written when it is changed
 const settings = document.querySelector("form.settings");
 if (settings) {

@@ -352,6 +352,8 @@ if (adding) {
     const o = own.get(a), c = Object.keys(o?.left ?? {}).includes(f.currency.value) ? f.currency.value : offers.in[a] ?? Object.keys(o?.left ?? {})[0];
     if (!c) return "";
     const sign = o.debt ? -1 : 1, was = o.left[c] ?? "0", n = Number(was.replaceAll(",", "").replace("−", "-")), places = Math.max(2, (was.split(".")[1] ?? "").length);
+    // hidden with the other amounts
+    if (Number.isNaN(n)) return "";
     const said = (x) => (x * sign || 0).toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
     const now = by && c === of ? ` → ${said(n + by)}` : "";
     return `${o.debt ? d.owing : d.left} ${said(n)}${now} ${c}`;

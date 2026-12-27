@@ -115,6 +115,8 @@ jobs:
           uv run subs_diff.py ../target/release/adzuki 200
           uv run search_diff.py ../target/release/adzuki 200
           uv run insight_diff.py ../target/release/adzuki 100
+          # with amounts hidden, a ledger's pages are those of the same ledger with every amount three times as large
+          uv run veil_diff.py ../target/release/adzuki ledgers/rava.beancount ledgers/budgets.beancount ledgers/rava-lists.beancount ledgers/unicode.beancount
           # a statement nobody described yet is read as it was made
           uv run map_diff.py ../target/release/adzuki 400
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed

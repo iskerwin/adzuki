@@ -1,7 +1,7 @@
 //! Accounts (docs/accounts.md): opened, changed, closed; cards' bills and what is paid on them; balances checked
 //! against the bank's; and prices written by hand or asked for.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use adzuki_core::data::{Directive, Kind, MetaValue, PostingCost};
 use adzuki_core::{Date, Decimal, FileId};
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::book::Book;
 use crate::edit::{Desk, Done, No, entry_source, no_line, short, source, style, text, was};
+use crate::money::veiled;
 use crate::page::{Amount, Ask, Rows, Shell, html};
 use crate::shared::COLORS;
 use crate::words::Words;
@@ -371,7 +372,12 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     }
     let rows = Rows::plain(book, w, ask);
     let [assets, liabilities, ..] = book.ledger.options.root_names();
-    for c in checks(book, ask.today) {
+    let waiting = if veiled() {
+        Vec::new()
+    } else {
+        checks(book, ask.today)
+    };
+    for c in waiting {
         page.waits.push(Waits {
             title: title(book, &c.account),
             href: ask.to_account(&c.account),
@@ -950,6 +956,7 @@ impl Desk<'_> {
         let known = pairs(&book);
         let mut new = Vec::new();
         let mut over: Vec<(String, TextEdit)> = Vec::new();
+        let mut given = HashSet::new();
         for p in v["prices"].as_array().into_iter().flatten() {
             let (base, quote, typed) = (text(p, "base"), text(p, "quote"), text(p, "price"));
             if typed.trim().is_empty() {
@@ -967,6 +974,10 @@ impl Desk<'_> {
             } else {
                 date_of(p, w)?
             };
+            // a pair has one price a day
+            if !given.insert((base, quote, day)) {
+                return Err(No::NotThere);
+            }
             let line = format!("{day} price {base}  {} {quote}\n", n.to_fixed());
             let line = adzuki_edit::format(&line, style(&book));
             let had = |d: &Directive| {

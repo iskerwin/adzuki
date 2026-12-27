@@ -23,9 +23,9 @@ class Store {
   alone = (work) => (this.#queue = this.#queue.catch(() => {}).then(work));
   about = async () => structuredClone(this.#rest.ledger);
   files = async () => [...this.#files];
-  #language;
-  language = async () => this.#language;
-  choose = async (l) => { this.#language = l; };
+  #choices = {};
+  choices = async () => ({ ...this.#choices });
+  choose = async (what, value) => { this.#choices[what] = value; };
   remote = async () => structuredClone({ base: this.#rest.base, sending: this.#rest.sending, key: this.#rest.key });
   replace = async (about, files, remote = {}) => {
     this.#files = new Map(files);
@@ -319,6 +319,11 @@ const checks = {
     assert((await ask("/options/")).text.includes('<html lang="zh-CN"'));
     assert.equal((await speak("xx")).status, 400);
     await speak("auto");
+    const veil = (veil) => ask("/edit/veil", { method: "POST", headers: { "X-Rava-Token": token }, body: JSON.stringify({ veil }) });
+    assert.equal((await veil("on")).status, 200);
+    assert((await ask("/income-statement/")).text.includes("data-veiled"));
+    assert.equal((await veil("off")).status, 200);
+    assert(!(await ask("/income-statement/")).text.includes("data-veiled"));
     assert((await ask("/options/")).text.includes('<html lang="en"'));
     assert.deepEqual((await store.about()).changed, []);
     const { was } = JSON.parse((await ask(`/source?file=${encodeURIComponent(MAIN_AT)}`)).text);

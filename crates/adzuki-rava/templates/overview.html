@@ -11,8 +11,8 @@
 </table>
 {% endmacro %}
 {% macro notice(n, word, on) %}
-<div class="one" data-notice="{{ n.id }}"><span>{% if n.href.is_empty() %}{{ n.name }}{% else %}<a href="{{ n.href }}">{{ n.name }}</a>{% endif %} <small>{{ n.kind }}{% if !n.note.is_empty() %} · {{ n.note }}{% endif %}{% for (day, href) in &n.entries %} <a href="{{ href }}">{{ day }}</a>{% endfor %}</small></span>
-<span class="num">{% let a = &n.amount %}{% include "amount.html" %} <button type="button" class="fine" data-on="{{ on }}">{{ word }}</button></span></div>
+<div class="one" data-notice="{% if !shell.veiled %}{{ n.id }}{% endif %}"><span>{% if n.href.is_empty() %}{{ n.name }}{% else %}<a href="{{ n.href }}">{{ n.name }}</a>{% endif %} <small>{{ n.kind }}{% if !n.note.is_empty() %} · {{ n.note }}{% endif %}{% for (day, href) in &n.entries %} <a href="{{ href }}">{{ day }}</a>{% endfor %}</small></span>
+<span class="num">{% let a = &n.amount %}{% include "amount.html" %} {% if !shell.veiled %}<button type="button" class="fine" data-on="{{ on }}">{{ word }}</button>{% endif %}</span></div>
 {% endmacro %}
 {% block content %}
 <div class="grid overview">

@@ -100,6 +100,42 @@ header {
   display: none;
 }
 
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.head > .add {
+  grid-column: 1 / -1;
+}
+
+.veil {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.veil svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.covered {
+  margin: 4rem 0;
+  text-align: center;
+}
+
 .ledger {
   padding: 0.5rem;
   font-size: 0.875rem;

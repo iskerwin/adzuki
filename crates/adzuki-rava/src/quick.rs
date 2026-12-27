@@ -17,6 +17,7 @@ use crate::book::Book;
 use crate::edit::text;
 use crate::icons::{SYMBOLS, chinese, of_symbol, picture};
 use crate::journal::parts;
+use crate::money::veiled;
 use crate::shared::{COLORS, usual_id};
 use crate::words::Words;
 
@@ -930,7 +931,7 @@ fn often(book: &Book, today: Date, set: &Settings) -> Vec<Value> {
             };
             let row = json!({
                 "kind": p.kind, "label": label, "payee": o.payee, "narration": o.narration, "of": p.of, "own": p.own,
-                "currency": p.currency, "amount": usual.map(|n| n.to_fixed()), "due": due,
+                "currency": p.currency, "amount": usual.filter(|_| !veiled()).map(|n| n.to_fixed()), "due": due,
                 "id": id(o), "pinned": pin(o).is_some(),
             });
             (pin(o).unwrap_or(usize::MAX), due, o.dates.len(), row)
@@ -1192,7 +1193,7 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
             (a, given.map_or_else(|| names.category(a), str::to_owned))
         })
         .collect();
-    let floats = (!claims.is_empty()).then(|| {
+    let floats = (!claims.is_empty() && !veiled()).then(|| {
         let all = Claims::read(entries, &claims, today).batches;
         let left = all
             .iter()

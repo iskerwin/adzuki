@@ -18,6 +18,7 @@ use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
+use crate::money;
 use crate::sheet::{Block, Line, Sheet};
 use crate::url;
 use crate::words::{self, Words};
@@ -187,6 +188,8 @@ pub struct Choice {
 pub struct Shell<'a> {
     /// Whether the ledger is kept in a browser, where there is no git.
     pub local: bool,
+    /// Whether amounts are hidden.
+    pub veiled: bool,
     /// Where the page is put if it is wanted without its HTML.
     pub tray: Option<&'a sheet::Tray>,
     pub title: &'a str,
@@ -656,6 +659,10 @@ impl Ask {
 
 pub fn html(status: u16, page: &impl Template) -> Response {
     match page.render() {
+        Ok(html) if money::veiled() => {
+            let html = money::without_figures(&html);
+            Response::new(status, "text/html; charset=utf-8", html)
+        }
         Ok(html) => Response::new(status, "text/html; charset=utf-8", html),
         Err(_) => Response::text(500, "Internal error"),
     }
@@ -663,6 +670,8 @@ pub fn html(status: u16, page: &impl Template) -> Response {
 
 /// Where a ledger's pages are among the server's.
 pub struct Site<'a> {
+    /// Whether amounts are hidden.
+    pub veiled: bool,
     pub kept: Option<usize>,
     /// Whether prices can be asked for.
     pub quotes: bool,
@@ -728,6 +737,7 @@ pub fn render(
         }
         _ => {}
     }
+    let _veil = money::Veil::new(site.veiled);
     let path = place.path();
     let own = ask.own(place);
     let own_refs: Vec<(&str, &str)> = own.iter().map(|(k, v)| (*k, &**v)).collect();
@@ -818,6 +828,7 @@ pub fn render(
     }
     let mut shell = Shell {
         local: site.kept.is_some(),
+        veiled: site.veiled,
         tray: site.tray,
         title: &book.title,
         heading: match place {
@@ -937,6 +948,13 @@ pub fn render(
     if let Place::Account(a) = place {
         shell.dot = Rows::plain(book, w, &ask).dot(a);
     }
+    if site.veiled && place.is_covered() {
+        shell.timed = false;
+        shell.filtered = false;
+        shell.conversions.clear();
+        shell.always = true;
+        return html(200, &Covered { w, shell });
+    }
     let filtered_at = |time: &str| filtered(book, time, chosen(), (w, today));
     let mut status = 200;
     // an incomplete ledger's totals are wrong: none is shown (deviation 21)
@@ -1021,6 +1039,36 @@ pub fn render(
         },
         Place::Download { .. } | Place::Document | Place::Export => {
             Response::text(404, "Not found")
+        }
+    }
+}
+
+/// In place of a page that is mostly amounts, or a form to be sent back with them, while they are hidden.
+#[derive(Template)]
+#[template(path = "covered.html")]
+struct Covered<'a> {
+    w: &'a Words,
+    shell: Shell<'a>,
+}
+
+impl Place {
+    /// Whether it isn't shown at all while amounts are hidden.
+    fn is_covered(&self) -> bool {
+        match self {
+            Self::Entry(_) => true,
+            Self::Tool(t) => matches!(
+                t,
+                Tool::Query
+                    | Tool::Errors
+                    | Tool::Editor
+                    | Tool::Import
+                    | Tool::Plan
+                    | Tool::History
+                    | Tool::Sync
+                    | Tool::Claims
+                    | Tool::People
+            ),
+            _ => false,
         }
     }
 }
@@ -1634,7 +1682,7 @@ impl<'a> Rows<'a> {
 
     pub fn signed(&self, n: Decimal, currency: &str) -> String {
         let text = self.book.precisions.show(n, currency);
-        if n.is_sign_negative() || n.is_zero() {
+        if n.is_sign_negative() || n.is_zero() || money::veiled() {
             text
         } else {
             format!("+{text}")

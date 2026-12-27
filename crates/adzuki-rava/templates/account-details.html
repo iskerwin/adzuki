@@ -1,4 +1,4 @@
-{%- if let Some(f) = o.form %}
+{%- if let Some(f) = o.form && !shell.veiled %}
 <details class="card whole opening"><summary>{% if f.id.is_empty() %}{{ w.open_account }}{% else %}{{ w.account_details }}{% if let Some((day, _, _)) = o.closed %} · {{ w.closed_word }} {{ day }}{% endif %}{% endif %}</summary>
 <form class="entry-form terms" autocomplete="off" data-do="{% if f.id.is_empty() %}open{% else %}change{% endif %}" data-id="{{ f.id }}" data-was="{{ f.was }}" data-account="{{ f.account }}">
 {% include "account-form.html" %}
