@@ -674,6 +674,8 @@ pub struct Site<'a> {
     /// Changes when the ledger does.
     pub version: usize,
     pub cache: Option<&'a adzuki_papers::Cache>,
+    /// The documents taken away, and the ledger they are of.
+    pub bin: Option<(&'a crate::bin::Bin, String)>,
     pub token: &'a str,
     /// The language the browser keeps, if one was chosen.
     pub chosen: Option<Lang>,
@@ -998,7 +1000,9 @@ pub fn render(
             }
             Tool::Payees => overview::payees(book, w, shell, status, seen),
             Tool::Statistics => lists::statistics(book, w, shell, status, seen, today),
-            Tool::Documents => papers::render(book, w, shell, status, seen, query, site.cache),
+            Tool::Documents => {
+                papers::render(book, w, shell, status, seen, query, (site.cache, site.bin))
+            }
             Tool::Events => lists::events(w, shell, status, f.as_ref()),
             Tool::Prices => lists::prices(book, w, shell, status, f.as_ref(), &ask, site.quotes),
             Tool::Holdings => queries::holdings(book, w, shell, status, seen, &ask),

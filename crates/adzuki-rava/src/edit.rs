@@ -214,7 +214,7 @@ impl Desk<'_> {
         lock(&self.ledger.shelf).version().to_string()
     }
 
-    fn root(&self) -> String {
+    pub fn root(&self) -> String {
         lock(&self.ledger.shelf).root().to_owned()
     }
 

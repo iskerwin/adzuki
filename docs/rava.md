@@ -147,6 +147,10 @@ Each has its own Done-when; together they are M5's.
     their bytes, line endings included.
   - *Documents*: added, dropped on an account or an entry (which then names it), renamed or moved; never over another
     file, and not when an entry names the one to be moved.
+  - *Taken away*: a document can be taken out of the entries that name it, or away with its file. The file is copied to
+    a folder of adzuki's own first (`$ADZUKI_DATA`, or `adzuki` in the system's place for programs' data), where git and
+    backups don't see it, and stays there for 30 days. Bringing it back never writes over another file; an entry that
+    changed meanwhile is left as it is, and the page says so. In a browser documents are only taken out of entries.
   - *What was typed stays* when a change is refused, and a changed ledger doesn't reload a page with unsaved text.
   - Tests: `tests/pages.rs` compares the bytes on disk after each kind of write and each refusal. In a browser, at three
     widths, on a fictional ledger with CRLF line endings: an entry added, changed, deleted; documents added, dropped and

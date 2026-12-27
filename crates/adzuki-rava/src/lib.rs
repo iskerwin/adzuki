@@ -5,6 +5,7 @@ mod account;
 mod accounts;
 mod again;
 pub mod api;
+mod bin;
 mod book;
 mod dues;
 mod edit;
@@ -89,6 +90,8 @@ pub struct Rava {
     api_token: Option<String>,
     /// Where the documents' texts are kept.
     cache: Option<Cache>,
+    /// Where documents taken away are kept for a while.
+    bin: Option<bin::Bin>,
     /// Who is asked for prices; in a browser nobody can be.
     quotes: Option<Quotes>,
     candles: Option<Candles>,
@@ -318,6 +321,7 @@ impl Rava {
             github: false,
             api_token: None,
             cache: Cache::user(),
+            bin: bin::Bin::user(),
         }
     }
 
@@ -358,6 +362,12 @@ impl Rava {
             json!({"base": q.base, "quote": q.quote, "price": q.price, "date": q.date.to_string()})
         });
         Ok(json!({"prices": found.collect::<Vec<_>>(), "errors": errors}))
+    }
+
+    /// Keeps the documents taken away in `dir` instead of where the user's are.
+    pub fn with_data(mut self, dir: &std::path::Path) -> Self {
+        self.bin = Some(bin::Bin::at(dir));
+        self
     }
 
     /// Keeps the documents' texts in `dir` instead of the user's cache folder.
@@ -519,6 +529,7 @@ impl Rava {
             quotes: false,
             github: false,
             cache: None,
+            bin: None,
         };
         page::render(&book, &place, query, lang, (self.today)(), site);
         tray.into_inner()
@@ -678,6 +689,9 @@ impl Rava {
                 "/edit/others" => desk.save_others(&v),
                 "/edit/move" => desk.move_document(&v),
                 "/edit/link" => desk.link_document(&v),
+                "/edit/unlink" => desk.unlink_document(&v),
+                "/edit/discard" => desk.discard_document(self.bin.as_ref(), &v),
+                "/edit/restore" => desk.restore_document(self.bin.as_ref(), &v),
                 "/edit/sync" => desk.sync(&v),
                 "/edit/batch" => desk.batch(&v),
                 "/edit/claim" => desk.claim(&v),
@@ -713,9 +727,13 @@ impl Rava {
         if path == "/version" {
             return Response::text(200, &lock(&ledger.shelf).version().to_string());
         }
-        let (book, version) = {
+        let (book, version, root) = {
             let mut shelf = lock(&ledger.shelf);
-            (Arc::clone(shelf.current()), shelf.version())
+            (
+                Arc::clone(shelf.current()),
+                shelf.version(),
+                shelf.root().to_owned(),
+            )
         };
         if path == "/" {
             let page = book.fava.default_page.as_deref().and_then(links::page);
@@ -783,6 +801,7 @@ impl Rava {
             quotes: self.quotes.is_some(),
             github: self.github,
             cache: self.cache.as_ref(),
+            bin: self.bin.as_ref().map(|b| (b, root)),
         };
         page::render(&book, &place, query, lang, (self.today)(), site)
     }

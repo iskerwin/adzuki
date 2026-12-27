@@ -1829,3 +1829,76 @@ fn what_is_worth_a_look_has_ledger_xs_names_and_is_put_away() {
     // another year isn't about today
     assert!(!of(&get(&l.rava(), "/overview/?time=2020").1, large));
 }
+
+#[test]
+fn a_document_taken_away_comes_back_as_it_was() {
+    let l = Ledger::new(
+        "bin",
+        "option \"documents\" \"papers\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n\
+         2021-03-05 * \"Cafe\" \"\"\n  document: \"2021-03-05 a.txt\"\n  note: \"x\"\n  Expenses:Food  2 EUR\n    document: \"papers/Assets/Bank/2021-03-05 a.txt\"\n  Assets:Bank\n\n\
+         2021-03-06 document Assets:Bank \"papers/Assets/Bank/2021-03-05 a.txt\"\n\n\
+         2021-03-07 * \"Other\" \"\"\n  document: \"2021-03-07 b.txt\"\n  Expenses:Food  3 EUR\n  Assets:Bank\n",
+    );
+    let folder = l.0.join("papers/Assets/Bank");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("2021-03-05 a.txt");
+    std::fs::write(&file, "one").unwrap();
+    std::fs::write(folder.join("2021-03-07 b.txt"), "two").unwrap();
+    let main = l.0.join("main.bean");
+    let read = || std::fs::read_to_string(&main).unwrap();
+    let was = read();
+    let r = l.rava().with_data(&l.0.join("data"));
+    let named = json!({"file": file.to_str().unwrap()});
+    let kept = || get(&r, "/documents/").1.matches("days left").count();
+    let id = || {
+        let (_, html) = get(&r, "/documents/");
+        let rest = html.split("class=\"gone\"").nth(1).unwrap().to_owned();
+        let id = rest.split("data-id=\"").nth(1).unwrap();
+        id.split('"').next().unwrap().to_owned()
+    };
+
+    // out of the entry only: the file stays, and so does an entry of its own
+    assert_eq!(post(&r, "/edit/unlink", &named).0, 200);
+    assert!(file.exists() && read().contains("document Assets:Bank"));
+    assert!(!read().contains("document: \"2021-03-05 a.txt\"") && read().contains("note: \"x\""));
+    assert_eq!(post(&r, "/edit/unlink", &named).0, 404);
+    std::fs::write(&main, &was).unwrap();
+
+    // away, and back to the letter
+    assert_eq!(post(&r, "/edit/discard", &named).0, 200);
+    assert!(!file.exists() && !read().contains("a.txt") && read().contains("b.txt"));
+    assert_eq!(kept(), 1);
+    assert_eq!(post(&r, "/edit/restore", &json!({"id": "../x"})).0, 404);
+    let (status, said) = post(&r, "/edit/restore", &json!({"id": id()}));
+    assert_eq!((status, &said["said"]), (200, &json!(null)));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
+    assert_eq!((read(), kept()), (was.clone(), 0));
+
+    // the entry changed meanwhile, or another file is there
+    assert_eq!(post(&r, "/edit/discard", &named).0, 200);
+    std::fs::write(&main, read().replace("\"Cafe\"", "\"Bar\"")).unwrap();
+    std::fs::write(&file, "new").unwrap();
+    assert_eq!(post(&r, "/edit/restore", &json!({"id": id()})).0, 400);
+    assert_eq!(
+        (std::fs::read_to_string(&file).unwrap(), kept()),
+        ("new".to_owned(), 1)
+    );
+    std::fs::remove_file(&file).unwrap();
+    let (status, said) = post(&r, "/edit/restore", &json!({"id": id()}));
+    assert!(status == 200 && said["said"].is_string(), "{said}");
+    assert!(
+        file.exists()
+            && read().contains("\"Bar\"")
+            && !read().contains("document: \"2021-03-05 a.txt\"")
+    );
+    // only the ledger's own documents
+    assert_eq!(
+        post(
+            &r,
+            "/edit/discard",
+            &json!({"file": main.to_str().unwrap()})
+        )
+        .0,
+        404
+    );
+}

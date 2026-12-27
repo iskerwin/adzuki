@@ -38,7 +38,7 @@ async function send(path, body, raw) {
 
 // a change to entries can be taken back until the ledger is another; the source editor has its own way back, and a
 // document's file isn't text
-const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|batch|claim|loan|wages|payslip|order|account|check|card|prices|subscription|budget)$/;
+const UNDOABLE = /^\/edit\/(entry|delete|add|import|link|unlink|batch|claim|loan|wages|payslip|order|account|check|card|prices|subscription|budget)$/;
 const [W_UNDO, W_UNDONE] = site.undo.split("|"), UNDO = `rava-undo${base}`;
 function offer(now, text) {
   document.querySelector(".undo")?.remove();
@@ -198,6 +198,49 @@ function document_dialog({ file, from, entry, account, date, dated, then }) {
   d.showModal();
 }
 
+// a document taken out of its entries, or away with its file
+function taking(card) {
+  if (!card?.dataset?.remove) return;
+  const [W_DELETE, W_UNLINK, W_DELETE_FILE, W_KEPT] = card.dataset.remove.split("|"), bin = "bin" in card.dataset;
+  for (const row of card.querySelectorAll("table.documents tbody tr")) {
+    if (!bin && !("named" in row.dataset)) continue;
+    const b = html("button", "move", bin ? W_DELETE : W_UNLINK);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const d = html("dialog", "put"), said = html("div", "said"), close = html("button", "", W_CLOSE);
+      const does = (word, path, first) => {
+        const x = html("button", first ? "main" : "", word);
+        x.type = "button";
+        x.addEventListener("click", once(async () => {
+          const r = await send(path, { file: row.dataset.name });
+          if (r.status !== 200) return say(said, r, {});
+          location.reload();
+        }));
+        return x;
+      };
+      close.type = "button";
+      close.addEventListener("click", () => d.close());
+      d.addEventListener("close", () => d.remove());
+      const ways = [...(bin ? [does(W_DELETE_FILE, "/edit/discard", true)] : []), ...("named" in row.dataset ? [does(W_UNLINK, "/edit/unlink", !bin)] : [])];
+      d.append(html("p", "", row.querySelector("a").textContent), ...(bin ? [html("p", "hint", W_KEPT)] : []), said, html("div", "tools", ...ways, close));
+      document.body.append(d);
+      d.showModal();
+    });
+    row.cells[3].append(b);
+  }
+  for (const b of card.querySelectorAll(".gone button")) {
+    b.addEventListener("click", once(async () => {
+      const r = await send("/edit/restore", { id: b.dataset.id });
+      if (r.status !== 200) return void b.after(html("span", "bad", ` ${r.error}`));
+      if (r.said) sessionStorage.setItem("told", r.said);
+      location.reload();
+    }));
+  }
+  const told = sessionStorage.getItem("told");
+  sessionStorage.removeItem("told");
+  if (told) card.prepend(html("p", "said", told));
+}
+
 if (site.folders) {
   const documents = document.querySelector("[data-preview]") ?? (location.pathname === `${base}/documents/` ? document.querySelector("main") : null);
   if (location.pathname === `${base}/documents/`) {
@@ -238,6 +281,7 @@ if (site.folders) {
     put(file, { id: t.dataset.id, was });
   });
 }
+taking(document.querySelector("[data-remove]"));
 
 // ── the source ──
 
