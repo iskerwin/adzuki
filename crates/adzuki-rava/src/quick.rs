@@ -2,17 +2,19 @@
 //! typed; the transaction is made here, so that the browser version writes the same.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::claims::{self as claim, Claims};
 use adzuki_dues::people::{Accounts, PERSON, people};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
+use adzuki_plan::Plans;
 use serde_json::{Value, json};
 
 use crate::book::Book;
 use crate::edit::text;
+use crate::icons::{chinese, picture};
 use crate::journal::parts;
 use crate::words::Words;
 
@@ -204,6 +206,14 @@ impl<'a> Money<'a> {
                 .get(account)
                 .is_some_and(|all| all.contains_key(currency))
     }
+}
+
+/// The subscriptions' links.
+fn subs(book: &Book) -> Vec<String> {
+    let expenses = book.ledger.options.root_names()[4];
+    let plans = Plans::new(book.ledger.directives.iter().map(|d| &**d), expenses);
+    let subs = plans.rules.into_iter().filter_map(|r| r.sub);
+    subs.map(|s| s.link).collect()
 }
 
 fn fees(book: &Book) -> Option<String> {
@@ -616,6 +626,20 @@ impl<'a> Form<'a> {
                 p.units = p.units.take().map(|(n, c)| (-n, c));
             }
         }
+        if shares.is_empty() {
+            let who = self.field("person");
+            let place = Accounts::read(entries).receivable;
+            for p in postings.iter_mut().filter(|_| !who.is_empty()) {
+                if place.as_ref().is_some_and(|a| under(&p.account, a)) {
+                    p.meta.push((PERSON.to_owned(), quoted(who)));
+                }
+            }
+        }
+        // on top of a subscription's charge, not a new period of it
+        if self.v["topup"] == true && !earned && t.links.iter().any(|l| subs(self.book).contains(l))
+        {
+            t.meta.push(("topup".to_owned(), "TRUE".to_owned()));
+        }
         t.postings = postings;
         if let Some((n, c)) = fee {
             if !self.takes(payer, c) {
@@ -623,6 +647,49 @@ impl<'a> Form<'a> {
             }
             self.charge(&mut t, payer, n, c, fee_mode)?;
         }
+        Ok((t, opens))
+    }
+
+    /// Petty cash: money handed over before it is spent, owed on the claims account until claims use it up.
+    fn advanced(&self, date: Date) -> Result<Made, String> {
+        let w = self.w;
+        let into = self.account("from")?;
+        let entries = &self.book.ledger.directives;
+        let claims = claim::accounts(entries).into_iter().next();
+        let claims = claims.ok_or(w.no_claims)?;
+        let named = Some(self.field("currency")).filter(|c| !c.is_empty());
+        let currency = named.or_else(|| self.money.of(into)).unwrap_or("");
+        let (n, c) = self.amount(self.field("sum"), currency)?;
+        if !self.takes(into, c) {
+            let own = self.money.of(into).unwrap_or(c);
+            return Err(format!("{} {own}", w.one_currency));
+        }
+        let mut t = self.txn(date);
+        let Some(from) = &t.payee else {
+            return self.says(w.float_from);
+        };
+        let taken = |l: &str| {
+            entries.iter().any(|d| match &d.kind {
+                Kind::Transaction { links, .. } | Kind::Document { links, .. } => links.contains(l),
+                _ => false,
+            })
+        };
+        let words = from.to_lowercase();
+        let words = words.split(|c: char| !c.is_ascii_alphanumeric());
+        let words: Vec<_> = words.filter(|x| !x.is_empty()).collect();
+        let day = date.to_string().replace('-', "");
+        let link = [&["float"][..], &words, &[&day]].concat().join("-");
+        let more = (2..).map(|i| format!("{link}-{i}"));
+        let link = std::iter::once(link.clone())
+            .chain(more)
+            .find(|l| !taken(l));
+        t.links.extend(link);
+        if t.narration.is_empty() {
+            w.float_received.clone_into(&mut t.narration);
+        }
+        t.postings = vec![post(&claims, -n, c), post(into, n, c)];
+        let known = self.book.accounts.contains(&claims);
+        let opens = (!known).then(|| (claims.clone(), format!("{date} open {claims}\n")));
         Ok((t, opens))
     }
 
@@ -694,7 +761,7 @@ fn institution(account: &str) -> &str {
 /// The transaction the form asks for, or why there is none; `None` when the form is another one.
 pub fn read(book: &Book, v: &Value, date: Date, w: &Words) -> Option<Result<Made, String>> {
     let kind = text(v, "kind");
-    if !matches!(kind, "expense" | "income" | "transfer") {
+    if !matches!(kind, "expense" | "income" | "transfer" | "float") {
         return None;
     }
     let form = Form {
@@ -705,6 +772,7 @@ pub fn read(book: &Book, v: &Value, date: Date, w: &Words) -> Option<Result<Made
     };
     Some(match kind {
         "transfer" => form.moved(date),
+        "float" => form.advanced(date),
         k => form.spent(date, k == "income"),
     })
 }
@@ -860,7 +928,29 @@ fn closed(book: &Book, account: &str) -> bool {
 }
 
 /// The accounts under a root by their first part below it, the ones used most first; in each, too.
-fn groups(book: &Book, root: &str, used: &HashMap<&str, usize>) -> Vec<Value> {
+fn groups(
+    book: &Book,
+    root: &str,
+    used: &HashMap<&str, usize>,
+    names: &Names,
+    icon: &'static str,
+) -> Vec<Value> {
+    // the one in each that was used last, on a claim too
+    let mut last: HashMap<&str, &str> = HashMap::new();
+    for d in &book.ledger.directives {
+        let Kind::Transaction { postings, .. } = &d.kind else {
+            continue;
+        };
+        for p in postings {
+            let was = match p.meta.as_ref().and_then(|m| m.get(claim::CATEGORY)) {
+                Some(MetaValue::Str(s) | MetaValue::Account(s)) => s.as_str(),
+                _ => p.account.as_str(),
+            };
+            if let Some(rest) = was.strip_prefix(root).and_then(|r| r.strip_prefix(':')) {
+                last.insert(rest.split(':').next().unwrap_or(rest), was);
+            }
+        }
+    }
     let mut all: Vec<(&str, Vec<&str>)> = Vec::new();
     for a in book.accounts.iter().filter(|a| open(book, a)) {
         let Some(rest) = a.strip_prefix(root).and_then(|r| r.strip_prefix(':')) else {
@@ -877,8 +967,62 @@ fn groups(book: &Book, root: &str, used: &HashMap<&str, usize>) -> Vec<Value> {
         list.sort_by_key(|a| (Reverse(n(a)), *a));
     }
     all.sort_by_key(|(name, list)| (Reverse(list.iter().map(|a| n(a)).sum::<usize>()), *name));
-    let row = |(name, list)| json!({"name": name, "accounts": list});
+    let row = |(name, list): (&str, Vec<&str>)| {
+        let id = format!("{root}:{name}");
+        let last = last.get(name).filter(|a| list.contains(*a));
+        let last = last.copied().unwrap_or(list[0]);
+        let own = if list.len() == 1 { list[0] } else { &id };
+        json!({"id": id, "name": names.group(own, name), "icon": picture(own, icon), "accounts": list, "last": last})
+    };
     all.into_iter().map(row).collect()
+}
+
+/// What accounts are called: the `name:` they were opened with, else their last part, in Chinese when it is a common
+/// word and the page is.
+struct Names<'a> {
+    given: HashMap<&'a str, &'a str>,
+    chinese: bool,
+}
+
+impl<'a> Names<'a> {
+    fn read(book: &'a Book, w: &Words) -> Self {
+        let mut given = HashMap::new();
+        for d in &book.ledger.directives {
+            if let Kind::Open { account, .. } = &d.kind
+                && let Some(MetaValue::Str(s)) = d.meta.get("name")
+                && !s.trim().is_empty()
+            {
+                given.insert(account.as_str(), s.trim());
+            }
+        }
+        Self {
+            given,
+            chinese: w.lang.starts_with("zh"),
+        }
+    }
+
+    fn part(&self, part: &str) -> String {
+        let chinese = chinese(part).filter(|_| self.chinese);
+        chinese.unwrap_or(part).to_owned()
+    }
+
+    fn group(&self, account: &str, part: &str) -> String {
+        let given = self.given.get(account);
+        given.map_or_else(|| self.part(part), |s| (*s).to_owned())
+    }
+
+    fn category(&self, account: &str) -> String {
+        self.group(account, leaf(account))
+    }
+
+    fn own(&self, account: &str) -> String {
+        let (last, at) = (leaf(account), institution(account));
+        // "Savings" says little without the bank
+        if !self.given.contains_key(account) && chinese(last).is_some() && at != last {
+            return format!("{at} {}", self.part(last));
+        }
+        self.group(account, short(account))
+    }
 }
 
 /// The ledger's happenings (`custom "event" TAG TITLE UNTIL`): what is written while one lasts is marked with it.
@@ -917,7 +1061,7 @@ fn events(directives: &[std::sync::Arc<Directive>]) -> Vec<Value> {
 }
 
 /// All the form offers.
-pub fn offers(book: &Book, today: Date) -> Value {
+pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
     let [assets, liabilities, _, income, expenses] = book.ledger.options.root_names();
     let entries = &book.ledger.directives;
     let money = Money::read(book);
@@ -947,10 +1091,57 @@ pub fn offers(book: &Book, today: Date) -> Value {
         .iter()
         .filter_map(|a| Some((*a, money.of(a)?)))
         .collect();
-    own.retain(|a| used.contains_key(a) && !owed.iter().any(|o| under(a, o)));
-    own.sort_by_key(|a| (Reverse(used[a]), *a));
-    own.truncate(6);
-    let own: Vec<_> = own.iter().map(|a| json!([a, short(a)])).collect();
+    let names = Names::read(book, w);
+    let times = |a: &str| used.get(a).copied().unwrap_or(0);
+    let last = |a: &str| owed.iter().any(|o| under(a, o));
+    own.sort_by_key(|a| (last(a), Reverse(times(a)), *a));
+    // what is in each, before what is written now
+    let mut held: HashMap<&str, BTreeMap<&str, Decimal>> = HashMap::new();
+    let mut tags: Vec<&str> = Vec::new();
+    for d in entries {
+        let Kind::Transaction {
+            postings, tags: t, ..
+        } = &d.kind
+        else {
+            continue;
+        };
+        for t in t {
+            tags.retain(|o| o != t);
+            tags.push(t);
+        }
+        for p in postings {
+            if let Some((n, c)) = p.units.as_ref().and_then(parts) {
+                let had = held.entry(&p.account).or_default().entry(c);
+                let had = had.or_insert(Decimal::new(false, 0, 0));
+                *had = *had + n;
+            }
+        }
+    }
+    let ours = ["transfer", "fx", "reimbursed", "refund", "reimbursement"];
+    tags.retain(|t| !ours.contains(t));
+    let tags: Vec<&str> = tags.into_iter().rev().take(24).collect();
+    let icon = |a: &str| {
+        picture(
+            a,
+            if under(a, liabilities) {
+                "credit-card"
+            } else {
+                "landmark"
+            },
+        )
+    };
+    let own: Vec<_> = (own.iter())
+        .map(|a| {
+            let left = held.get(a).into_iter().flatten();
+            let left = left.map(|(c, n)| ((*c).to_owned(), book.precisions.show(*n, c).into()));
+            let left: serde_json::Map<String, Value> = left.collect();
+            json!([a, names.own(a), {"icon": icon(a), "left": left, "owed": last(a), "debt": under(a, liabilities)}])
+        })
+        .collect();
+    let leaves: HashMap<&str, String> = (book.accounts.iter().map(String::as_str))
+        .filter(|a| (under(a, expenses) || under(a, income)) && open(book, a))
+        .map(|a| (a, names.category(a)))
+        .collect();
     let floats = (!claims.is_empty()).then(|| {
         let all = Claims::read(entries, &claims, today).batches;
         let left = all
@@ -962,7 +1153,7 @@ pub fn offers(book: &Book, today: Date) -> Value {
         })
         .collect::<Vec<_>>()
     });
-    let names = who.receivable.is_some().then(|| {
+    let known = who.receivable.is_some().then(|| {
         let mut all = people(entries, &who);
         all.retain(|p| !p.name.is_empty());
         all.sort_by_key(|p| p.settled());
@@ -988,13 +1179,19 @@ pub fn offers(book: &Book, today: Date) -> Value {
     json!({
         "currencies": in_use,
         "in": currencies,
-        "expense": groups(book, expenses, &used),
-        "income": groups(book, income, &used),
+        "expense": groups(book, expenses, &used, &names, "layout-grid"),
+        "income": groups(book, income, &used, &names, "banknote"),
+        "names": leaves,
+        "tags": tags,
+        "subs": subs(book),
+        "personal": who.receivable,
+        "claims": !claims.is_empty(),
+        "ledger": book.ledger.files.first().map(|f| &*f.path),
         "own": own,
         "often": often(book, today),
         "events": events(entries),
         "floats": floats,
-        "people": names,
+        "people": known,
         "fees": fees(book).is_some(),
         "rewards": if open(book, &rewards) { rewards } else { String::new() },
     })

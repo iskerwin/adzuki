@@ -38,6 +38,7 @@ pub fn editor_href(book: &Book, ask: &Ask, file: &str, line: u32) -> String {
 #[template(path = "add.html")]
 struct Add<'a> {
     w: &'a Words,
+    icons: &'static str,
     shell: Shell<'a>,
     kinds: [(&'static str, &'static str); 6],
     /// What the script offers to choose from.
@@ -46,6 +47,7 @@ struct Add<'a> {
     floats: Option<Vec<(String, String)>>,
     people: bool,
     fees: bool,
+    claims: bool,
     rewards: String,
     today: Date,
     currency: &'a str,
@@ -63,13 +65,14 @@ pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
     }
     let mut payees: Vec<(&str, usize)> = used.into_iter().filter(|(p, _)| !p.is_empty()).collect();
     payees.sort_by_key(|(p, n)| (std::cmp::Reverse(*n), *p));
-    let offers = crate::quick::offers(book, today);
+    let offers = crate::quick::offers(book, today, w);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let name = |v: &Value| v.as_str().map(str::to_owned);
     html(
         200,
         &Add {
             w,
+            icons: include_str!("../static/icons.svg"),
             shell,
             kinds: [
                 ("expense", w.spent),
@@ -89,6 +92,7 @@ pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
                 all.iter().filter_map(pair).collect()
             }),
             people: offers["people"].is_array(),
+            claims: offers["claims"] == true,
             fees: offers["fees"] == true,
             rewards: name(&offers["rewards"]).unwrap_or_default(),
             offers: offers.to_string(),
