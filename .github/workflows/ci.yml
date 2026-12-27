@@ -119,6 +119,8 @@ jobs:
           uv run veil_diff.py ../target/release/adzuki ledgers/rava.beancount ledgers/budgets.beancount ledgers/planning.beancount ledgers/rava-many.beancount ledgers/rava-lists.beancount ledgers/unicode.beancount
           # a statement nobody described yet is read as it was made
           uv run map_diff.py ../target/release/adzuki 400
+          # an account renamed or merged is the same ledger under the other name, and undo puts every file back
+          uv run rename_diff.py ../target/release/adzuki 300
           # adzuki history's balances equal those of Beancount on the checkouts, and its entries and blame what was changed
           uv run history_diff.py ../target/release/adzuki 200
           # the entry found for each fictional receipt, a PDF or a picture of one, is its own

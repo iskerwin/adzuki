@@ -83,7 +83,7 @@ fn the_configuration_says_what_each_format_needs() {
         ),
         (
             "format = \"ofx\"\n[importer.columns]\ndate = { column = 0 }\namount = { column = 1 }\nnarration = 2\n",
-            "only a CSV importer",
+            "only a CSV or XLSX importer",
         ),
         (
             "currency = \"EUR\"\naccounts = { \"1\" = \"Assets:B\" }\n[importer.columns]\ndate = { column = 0 }\namount = { column = 1 }\nnarration = 2\n",

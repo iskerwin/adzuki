@@ -29,6 +29,7 @@ mod pay;
 mod plan;
 mod queries;
 mod quick;
+mod rename;
 mod server;
 mod shared;
 pub mod sheet;

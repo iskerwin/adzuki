@@ -8,7 +8,7 @@ use std::sync::Arc;
 use adzuki_core::data::{Amount, Directive, Kind, Meta, Posting};
 use adzuki_core::{Date, Decimal, FileId, Span};
 
-use crate::config::{AmountColumn, Columns, Importer, Name, Order, TextColumn};
+use crate::config::{AmountColumn, Columns, Format, Importer, Name, Order, TextColumn};
 use crate::map::looks_dated;
 use crate::text::{decode, rows};
 use adzuki_core::pystr::strip;
@@ -122,12 +122,18 @@ fn moved(c: &Columns, row: &[String], names: Option<&Names>) -> Result<Option<De
 
 /// The entries of the statement at `path` (`bytes` its content). An error is beangulp's exception for the file.
 pub fn extract(i: &Importer, path: &str, bytes: &[u8]) -> Result<Vec<Directive>, String> {
-    let decoded = decode(bytes, &i.encoding)?;
-    let lines = decoded.split_inclusive('\n').skip(i.skip_lines);
-    let kept: Vec<&str> = lines
-        .filter(|l| i.comments.is_empty() || !l.starts_with(&i.comments))
-        .collect();
-    let mut table = rows(kept, i.delimiter, i.quote).into_iter();
+    let comment = |l: &str| !i.comments.is_empty() && l.starts_with(&i.comments);
+    let table = if i.format == Format::Xlsx {
+        let all = crate::xlsx::rows(bytes, i.sheet.as_deref())?.into_iter();
+        let all = all.skip(i.skip_lines);
+        all.filter(|r| !r.first().is_some_and(|c| comment(c)))
+            .collect()
+    } else {
+        let decoded = decode(bytes, &i.encoding)?;
+        let lines = decoded.split_inclusive('\n').skip(i.skip_lines);
+        rows(lines.filter(|l| !comment(l)), i.delimiter, i.quote)
+    };
+    let mut table = table.into_iter();
     let names: Option<Names> = if i.header {
         let headers = table
             .next()

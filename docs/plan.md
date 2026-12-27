@@ -44,7 +44,7 @@ Everything a bookkeeping tool needs, each with the milestone that brings it; lat
 | Reports | Balances, trial balance, balance sheet, income statement, cash flow, journal and register, holdings, capital gains, returns, net worth over time, budgets against actuals, statistics; any period, any currency | M4 |
 | Lint | Configurable rules beyond validation (naming, missing assertions, stale prices, unused accounts) | M4 |
 | Rava | The web interface, Rust server and browser front end: every report, the query console, documents, a source editor on the language server, quick entry, import review; also as a desktop app | M5 |
-| Import | Bank and card statements (CSV, OFX, QIF, camt.053, PDF), rules for payee and account, duplicate detection, matching transfers, review before writing | M6 |
+| Import | Bank and card statements (CSV, Excel, OFX, QIF, camt.053, PDF), rules for payee and account, duplicate detection, matching transfers, review before writing | M6 |
 | Reconcile | Statement balances against the ledger, suggested balance assertions, unmatched entries | M6 |
 | Prices | Exchange rates, stocks, funds and crypto from configured sources, scheduled, cached | M6 |
 | Planning | Recurring and scheduled transactions, subscriptions, budgets, forecasts, goals | M7 |

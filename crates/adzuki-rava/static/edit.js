@@ -1228,7 +1228,29 @@ if (opened) {
     name?.addEventListener("input", kinds);
     if (name) kinds();
   }
-  for (const f of opened.querySelectorAll("form.shut")) {
+  for (const f of opened.querySelectorAll("form.called")) {
+    const said = f.querySelector(".said"), button = f.querySelector("button"), name = button.textContent;
+    const what = () => ({ do: "rename", account: f.dataset.account, to: f.elements.to.value });
+    f.addEventListener("input", () => said.replaceChildren());
+    // what it comes to first, then the same once more
+    f.addEventListener("submit", once(async (e) => {
+      e.preventDefault();
+      const r = await send("/edit/account", { ...what(), look: true });
+      if (r.status !== 200) return say(said, r, words);
+      said.classList.remove("bad");
+      const go = html("button", "main", r.merge ? words.merge : name);
+      go.type = "button";
+      const done = once(async (force) => {
+        const r = await send("/edit/account", { ...what(), force });
+        if (r.status !== 200) return say(said, r, words, () => done(true));
+        sessionStorage.setItem("opened", words.saved);
+        location.assign(base + r.to);
+      });
+      go.addEventListener("click", () => done(false));
+      said.replaceChildren(html("ul", "", ...r.said.map((x) => html("li", "", x))), go);
+    }));
+  }
+  for (const f of opened.querySelectorAll("form.shut:not(.called)")) {
     f.addEventListener("submit", (e) => {
       e.preventDefault();
       ask("/edit/account", { do: "close", account: f.dataset.account, date: f.elements.date.value }, f.querySelector(".said"));

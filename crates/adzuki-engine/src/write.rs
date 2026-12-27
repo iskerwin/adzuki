@@ -62,7 +62,16 @@ pub fn target(root: &str, file: &str) -> String {
 }
 
 /// `writes` checked against the ledger at `root`, with the includes the main file then needs.
-pub fn prepare(root: &str, mut writes: Vec<Write>) -> Result<Change, String> {
+pub fn prepare(root: &str, writes: Vec<Write>) -> Result<Change, String> {
+    prepare_as(root, writes, &str::to_owned)
+}
+
+/// The same, where an error the ledger had may be told in other words after the change: `said` gives them.
+pub fn prepare_as(
+    root: &str,
+    mut writes: Vec<Write>,
+    said: &dyn Fn(&str) -> String,
+) -> Result<Change, String> {
     let mut overlay = Overlay::new(&FsSource);
     for w in &writes {
         overlay.set(w.path.clone(), w.now.clone());
@@ -104,7 +113,7 @@ pub fn prepare(root: &str, mut writes: Vec<Write>) -> Result<Change, String> {
         }
         overlay.set(root.to_owned(), writes[i].now.clone());
     }
-    let mut seen = messages(&load(root, &FsSource, Stage::Full).errors);
+    let mut seen = messages(&load(root, &FsSource, Stage::Full).errors, said);
     let ledger = load(root, &overlay, Stage::Full);
     let added = ledger
         .errors
@@ -260,10 +269,10 @@ fn replace(w: &Write) -> Result<(), WriteError> {
     })
 }
 
-fn messages(errors: &[Error]) -> HashMap<String, usize> {
+fn messages(errors: &[Error], said: &dyn Fn(&str) -> String) -> HashMap<String, usize> {
     let mut m = HashMap::new();
     for e in errors {
-        *m.entry(e.message.clone()).or_default() += 1;
+        *m.entry(said(&e.message)).or_default() += 1;
     }
     m
 }

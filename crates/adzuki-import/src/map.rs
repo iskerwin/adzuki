@@ -1,4 +1,4 @@
-//! A CSV statement nobody has described yet: what its columns seem to be, and the `[[importer]]` table that says so
+//! A CSV statement or a workbook nobody has described yet: what its columns seem to be, and the `[[importer]]` table that says so
 //! once each has been settled.
 
 use std::collections::HashMap;
@@ -8,6 +8,7 @@ use adzuki_core::pystr::strip;
 use adzuki_core::pytime::strptime;
 
 use crate::text::{decode, rows};
+use crate::xlsx;
 
 /// What a column is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,8 +53,8 @@ impl Role {
 
 /// How the file is laid out.
 pub struct Sheet {
-    pub encoding: &'static str,
-    pub delimiter: char,
+    /// The encoding and the delimiter of a text; none is a workbook's.
+    pub text: Option<(&'static str, char)>,
     /// The lines before the columns' names, or before the first row where they have none.
     pub skip: usize,
     pub header: bool,
@@ -198,9 +199,21 @@ pub fn way(word: &str) -> Option<bool> {
 
 const HEADERS: usize = 60;
 
+fn has_day(r: &[String]) -> bool {
+    r.iter().any(|c| looks_dated(c))
+}
+
 impl Sheet {
     /// `header` is the line of the columns' names, from 1, when it was said.
     pub fn read(bytes: &[u8], header: Option<usize>) -> Result<Self, String> {
+        if xlsx::is_old(bytes) {
+            return Err(xlsx::OLD.into());
+        }
+        if xlsx::is(bytes) {
+            let all = xlsx::rows(bytes, None)?;
+            let at = Self::top(&all, all.len(), header)?;
+            return Ok(Self::from(None, at, all.into_iter().skip(at)));
+        }
         let known = ["utf-8-sig", "gb18030", "latin-1"];
         let mut read = known
             .iter()
@@ -210,13 +223,12 @@ impl Sheet {
             return Err("not a text".into());
         }
         let lines: Vec<&str> = text.split_inclusive('\n').collect();
-        let split = |i: usize, d: char| rows([lines[i]], d, '"').pop().unwrap_or_default();
-        let near = lines.len().min(HEADERS);
-        let full = |r: &[String]| r.iter().filter(|c| !strip(c).is_empty()).count();
+        let split = |l: &str, d: char| rows([l], d, '"').pop().unwrap_or_default();
+        let near = &lines[..lines.len().min(HEADERS)];
         // the one that makes the most lines alike
         let alike = |d: char| {
             let mut counts: HashMap<usize, usize> = HashMap::new();
-            for n in (0..near).map(|i| split(i, d).len()).filter(|n| *n > 1) {
+            for n in near.iter().map(|l| split(l, d).len()).filter(|n| *n > 1) {
                 *counts.entry(n).or_default() += 1;
             }
             // of two that make as many alike, the one with more columns: a tab may end each number
@@ -224,44 +236,44 @@ impl Sheet {
         };
         let delimiter = [',', '|', '\t', ';'].into_iter().max_by_key(|d| alike(*d));
         let delimiter = delimiter.unwrap_or(',');
-        let has_day = |r: &[String]| r.iter().any(|c| looks_dated(c));
-        let at = match header {
-            Some(n) => n.saturating_sub(1).min(lines.len().saturating_sub(1)),
-            None => {
-                let first = (0..near).find(|i| {
-                    let r = split(*i, delimiter);
-                    full(&r) > 1 && has_day(&r)
-                });
-                // names stand right above the first row
-                let first = first.ok_or("no line with a day in it")?;
-                let above = (0..first).rev().find(|i| !strip(lines[*i]).is_empty());
-                let names = |i: &usize| {
-                    let r = split(*i, delimiter);
-                    full(&r) > 1 && !r.iter().any(|c| numeric(c))
-                };
-                above.filter(names).unwrap_or(first)
-            }
-        };
-        if lines.is_empty() {
-            return Err("an empty file".into());
+        let near: Vec<_> = near.iter().map(|l| split(l, delimiter)).collect();
+        let at = Self::top(&near, lines.len(), header)?;
+        let table = rows(lines[at..].iter().copied(), delimiter, '"').into_iter();
+        Ok(Self::from(Some((encoding, delimiter)), at, table))
+    }
+
+    /// The row the table starts at, from 0, of the first ones of `count`.
+    fn top(all: &[Vec<String>], count: usize, header: Option<usize>) -> Result<usize, String> {
+        if let Some(n) = header {
+            let last = count.checked_sub(1).ok_or("an empty file")?;
+            return Ok(n.saturating_sub(1).min(last));
         }
-        let header = !has_day(&split(at, delimiter));
-        let mut table = rows(lines[at..].iter().copied(), delimiter, '"').into_iter();
-        let names = if header {
-            let row = table.next().unwrap_or_default();
-            row.iter().map(|c| strip(c).to_owned()).collect()
-        } else {
-            Vec::new()
-        };
-        let rows: Vec<Vec<String>> = table.filter(|r| !r.is_empty()).collect();
-        Ok(Self {
-            encoding,
-            delimiter,
-            skip: at,
+        let near = &all[..all.len().min(HEADERS)];
+        let full = |r: &[String]| r.iter().filter(|c| !strip(c).is_empty()).count();
+        // names stand right above the first row
+        let first = near.iter().position(|r| full(r) > 1 && has_day(r));
+        let first = first.ok_or("no line with a day in it")?;
+        let above = (0..first).rev().find(|i| full(&near[*i]) > 0);
+        let names = |i: &usize| full(&near[*i]) > 1 && !near[*i].iter().any(|c| numeric(c));
+        Ok(above.filter(names).unwrap_or(first))
+    }
+
+    fn from(
+        text: Option<(&'static str, char)>,
+        skip: usize,
+        table: impl Iterator<Item = Vec<String>>,
+    ) -> Self {
+        let mut table = table.peekable();
+        let named = table.next_if(|r| !has_day(r));
+        let header = named.is_some();
+        let names = named.unwrap_or_default();
+        Self {
+            text,
+            skip,
             header,
-            names,
-            rows,
-        })
+            names: names.iter().map(|c| strip(c).to_owned()).collect(),
+            rows: table.filter(|r| !r.is_empty()).collect(),
+        }
     }
 
     pub fn width(&self) -> usize {
@@ -480,18 +492,23 @@ impl Mapping {
             let _ = writeln!(s, "{k} = {v}");
         };
         line("name", quoted(&self.name));
+        if sheet.text.is_none() {
+            line("format", quoted("xlsx"));
+        }
         line("files", quoted(&self.files));
         line("account", quoted(&self.account));
         line("currency", quoted(&self.currency));
-        line("encoding", quoted(sheet.encoding));
+        if let Some((encoding, _)) = sheet.text {
+            line("encoding", quoted(encoding));
+        }
         if sheet.skip > 0 {
             line("skip_lines", sheet.skip.to_string());
         }
         if !sheet.header {
             line("header", "false".into());
         }
-        if sheet.delimiter != ',' {
-            line("delimiter", quoted(&sheet.delimiter.to_string()));
+        if let Some((_, delimiter)) = sheet.text.filter(|(_, d)| *d != ',') {
+            line("delimiter", quoted(&delimiter.to_string()));
         }
         line("comments", quoted(""));
         line("skip_undated", "true".into());

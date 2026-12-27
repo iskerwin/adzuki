@@ -48,7 +48,12 @@ days = 3
 
 PDF statements need `pdftotext` (poppler).
 
-None of it has to be written by hand for a CSV statement: put it in on Rava's import page (the first one makes the
+A workbook (`format = "xlsx"`) is read as a CSV is: its days as `%Y-%m-%d`, those shown with a time as
+`%Y-%m-%d %H:%M:%S`, its numbers without separators. `skip_lines` counts the sheet's rows, columns are numbered from the
+first with anything in it, and `sheet = "2026"` names the sheet when it isn't the first one shown with a statement on it.
+An old `.xls`, or a workbook with a password, has to be saved as `.xlsx` without one first.
+
+None of it has to be written by hand for a CSV statement or a workbook: put it in on Rava's import page (the first one makes the
 folder and the option) and choose *Match columns*. The page guesses the encoding, the delimiter, the line of names, what
 each column is, how days and numbers are written and which way each word points (`Debit`, `Credit`), and shows the
 entries that makes; saving adds an `[[importer]]` table to `import.toml`, whose other lines stay as they are. Three
@@ -63,8 +68,8 @@ in = { column = "Paid in" }
 direction = { column = "Type", out = ["Debit"], in = ["Credit"] }
 ```
 
-`oracle/map_diff.py` makes fictional statements in random layouts from entries, and wants the same entries back.
-Workbooks (`.xlsx`) aren't read: save them as CSV first.
+`oracle/map_diff.py` makes fictional statements in random layouts from entries, half of them workbooks (openpyxl), and
+wants the same entries back.
 
 ## Steps
 
