@@ -302,8 +302,20 @@ struct Waits {
     debt: bool,
 }
 
+/// A number that is always the same for a name (FNV-1a).
+fn number(name: &str) -> usize {
+    let mut h = 0x811c_9dc5_u32;
+    for b in name.bytes() {
+        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    }
+    (h >> 8) as usize
+}
+
 struct One {
     account: String,
+    /// Its card's, when it is drawn as one: the pattern and the letter on it.
+    pattern: usize,
+    letter: String,
     title: String,
     href: String,
     holds: Vec<Amount>,
@@ -318,6 +330,8 @@ struct Group {
     symbol: String,
     color: String,
     styled: bool,
+    /// The colour of its cards: its own, or always the same one.
+    face: &'static str,
     accounts: Vec<One>,
 }
 
@@ -403,9 +417,14 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         };
         let closed = !a.open_on(ask.today);
         page.closed += usize::from(closed);
+        let title = names.get(a.name).cloned().unwrap_or_default();
+        let leaf = a.name.rsplit(':').next().unwrap_or("");
+        let said = if title.is_empty() { leaf } else { &title };
         let one = One {
             account: a.name.to_owned(),
-            title: names.get(a.name).cloned().unwrap_or_default(),
+            pattern: number(a.name) % 4,
+            letter: said.chars().next().map_or(String::new(), String::from),
+            title,
             href: ask.to_account(a.name),
             holds: (held.get(a.name).into_iter().flatten())
                 .filter(|(_, n)| own && !n.is_zero())
@@ -438,6 +457,11 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
                 .unwrap_or("")
                 .to_owned(),
             styled: own && id.contains(':'),
+            face: match COLORS.iter().find(|c| **c == color) {
+                _ if !own => "",
+                Some(c) => c,
+                None => COLORS[number(&id) % COLORS.len()],
+            },
             accounts: vec![one],
             id,
         });

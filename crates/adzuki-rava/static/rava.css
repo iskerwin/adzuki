@@ -2912,3 +2912,38 @@ dialog.put > p { margin: 0 0 0.5rem; }
 .read-as td:last-child { padding-inline-end: 0; text-align: end; white-space: nowrap; }
 .statements li .go { margin-inline-start: 0.75rem; }
 .read-as td:nth-child(2) { text-align: start; }
+
+/* accounts drawn as cards, in their group's colour: white on each is 5:1 or more */
+.f-red { --face: #bf2f36; }
+.f-orange { --face: #ad560a; }
+.f-yellow { --face: #826200; }
+.f-green { --face: #257a36; }
+.f-mint { --face: #0a7765; }
+.f-teal { --face: #0c7182; }
+.f-cyan { --face: #0a6e95; }
+.f-blue { --face: #2867d8; }
+.f-indigo { --face: #5650d6; }
+.f-purple { --face: #8a3bb9; }
+.f-pink { --face: #bd2c6c; }
+.f-brown { --face: #7d5a39; }
+
+.faced [class*="f-"].group:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.75rem; }
+.faced .group h3 { grid-column: 1 / -1; margin-bottom: 0; }
+.faced [class*="f-"] .one:not([hidden]) {
+  position: relative; display: flex; flex-flow: column; flex-wrap: nowrap; justify-content: space-between; gap: 0.5rem;
+  min-height: 7.5rem; padding: 0.875rem 1rem; overflow: hidden; border: 0; border-radius: 0.75rem;
+  background-color: var(--face); color: #fff;
+}
+.faced [class*="f-"] .one :is(*, small) { color: inherit; }
+.faced [class*="f-"] .one > * { position: relative; }
+.faced [class*="f-"] .one > :first-child { font-weight: 500; }
+.faced [class*="f-"] .one small { display: block; font-weight: 400; }
+.faced [class*="f-"] .one > :last-child { margin: 0; font-size: 1.0625rem; text-align: start; }
+.faced [class*="f-"] .one[data-closed] { opacity: 0.6; }
+.faced [class*="f-"] .one::after { content: attr(data-letter); position: absolute; inset-block-end: 0; inset-inline-end: 0.5rem; font-size: 5rem; font-weight: 600; line-height: 1; opacity: 0.14; pointer-events: none; }
+.faced [class*="f-"] .p-0 { background-image: repeating-linear-gradient(135deg, #0000 0 0.75rem, rgb(0 0 0 / 7%) 0.75rem 1.5rem); }
+.faced [class*="f-"] .p-1 { background-image: repeating-radial-gradient(circle at 100% 0, #0000 0 1rem, rgb(0 0 0 / 7%) 1rem 2rem); }
+.faced [class*="f-"] .p-2 { background-image: radial-gradient(rgb(0 0 0 / 12%) 0.125rem, #0000 0.1875rem); background-size: 0.875rem 0.875rem; }
+.faced [class*="f-"] .p-3 { background-image: linear-gradient(rgb(0 0 0 / 8%) 1px, #0000 1px), linear-gradient(90deg, rgb(0 0 0 / 8%) 1px, #0000 1px); background-size: 1rem 1rem; }
+@media print { .faced [class*="f-"] .one { print-color-adjust: exact; } }
+.accounts .all > .tools button[aria-pressed="true"] { background: var(--pick); border-color: var(--accent); }

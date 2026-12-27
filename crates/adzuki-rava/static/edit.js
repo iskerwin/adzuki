@@ -1271,6 +1271,15 @@ if (opened) {
     find.addEventListener("input", show);
     closed?.addEventListener("click", () => { closed.setAttribute("aria-pressed", String(closed.getAttribute("aria-pressed") !== "true")); show(); });
     show();
+    // how the accounts are drawn is this browser's
+    const faces = opened.querySelector("button.faces");
+    const draw = (on) => { opened.classList.toggle("faced", on); faces.setAttribute("aria-pressed", String(on)); };
+    draw(localStorage.getItem("faces") === "1");
+    faces.addEventListener("click", () => {
+      const on = !opened.classList.contains("faced");
+      if (on) localStorage.setItem("faces", "1"); else localStorage.removeItem("faces");
+      draw(on);
+    });
     const opening = opened.querySelector(".opening"), f = opening.querySelector("form");
     for (const b of opened.querySelectorAll("[data-open]")) {
       b.addEventListener("click", () => {
