@@ -2011,7 +2011,8 @@ main:has(> .editor) {
   }
 
   .posting-row > input + input {
-    flex: 0 1 7.5rem;
+    flex: 1 1 5rem;
+    max-width: 7.5rem;
   }
 
   .posting-row > button {
