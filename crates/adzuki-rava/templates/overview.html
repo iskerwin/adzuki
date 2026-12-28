@@ -17,7 +17,8 @@
 {% block content %}
 <div class="grid overview">
 {%- if spans.len() > 0 %}
-<div class="tabs whole">{% for (name, href, on) in spans %}<a href="{{ href }}"{% if *on %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</div>
+<div class="tabs whole">{% for (name, href, on) in spans %}<a href="{{ href }}"{% if *on %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
+{%- for s in stats.iter().take(1) %}{% for a in s.amounts.iter().take(1) %}<small>{{ a.currency }}{% if let Some(t) = since %} · {{ w.since }} {{ t }}{% endif %}</small>{% endfor %}{% endfor %}</div>
 {%- endif %}
 {% include "stats.html" %}
 {%- if spans.len() > 0 && stats.is_empty() %}<p class="nothing">{{ w.nothing }}</p>{% endif %}

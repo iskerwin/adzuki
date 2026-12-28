@@ -2491,6 +2491,8 @@ main:has(> .editor) {
     grid-column: 2 / -1;
     grid-row: 3;
     width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .proposals tr.raw:not([hidden]),
@@ -3110,6 +3112,68 @@ body:has(.changed) .undo {
 .overview .ranked .parts { display: block; font-size: 0.75rem; }
 .overview .ranked .parts .n { white-space: nowrap; }
 .overview .ranked .tools > :last-child:not(h2) { margin-inline-start: auto; }
+
+/* the figures: each amount and its change alone. The currency and the time compared with are said once, above them; what
+   an amount is made of is in the statements */
+.overview .tabs > small { margin-inline-start: auto; color: var(--second); }
+.overview .stats :is(.parts, .since, b:first-of-type i, .since + .n i) { display: none; }
+.overview .stats .n { white-space: nowrap; }
+.overview .stats small .n:not(:last-child) { margin-inline-end: 0.5rem; }
+.payees tbody th { vertical-align: top; }
+
+@media screen and (max-width: 44.99rem) {
+  /* a line for each, as in the cards under it */
+  .grid.overview .stats { grid-template-columns: 1fr auto auto; gap: 0 0.75rem; padding: 0.25rem 0.75rem; background: var(--paper); }
+  .grid.overview .stats > div {
+    display: grid;
+    grid-auto-flow: dense;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    padding: 0.5rem 0;
+  }
+  .grid.overview .stats > div + div { border-top: 1px solid var(--line); }
+  .grid.overview .stats p { grid-column: 1; white-space: nowrap; }
+  .grid.overview .stats b { grid-column: 2; margin: 0; text-align: end; white-space: nowrap; }
+  .grid.overview .stats b:first-of-type { font-size: 1.125rem; line-height: 1.5rem; }
+  .grid.overview .stats small:not(.parts, .unconverted) { display: contents; }
+  .grid.overview .stats small:not(.parts) > .n { grid-column: 3; margin: 0; text-align: end; white-space: nowrap; }
+
+  .overview .ranked .meter { display: none; }
+  .overview .ranked th:first-child { width: auto; }
+
+  /* a figure on one line, where two stand side by side */
+  .stats b:first-of-type { font-size: 1.125rem; line-height: 1.75rem; }
+  .stats b .n { white-space: nowrap; }
+  .stats b:first-of-type i { font-size: 0.8125rem; }
+
+  .list:not(.payees) td:not(:first-child) { padding-inline-start: 0.625rem; }
+
+  /* a payee: the name and what was spent, then when and how often, then what was received */
+  .payees,
+  .payees tbody { display: block; }
+  .payees thead { display: none; }
+  .payees tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(auto, 50%);
+    grid-template-rows: auto 1fr;
+    column-gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .payees tr:first-child { border-top: 0; }
+  .payees tbody :is(th, td) { width: auto; min-width: 0; padding: 0; border: 0; }
+  .payees tbody th { grid-area: 1 / 1 / 2 / 3; }
+  .payees td:nth-child(2) { grid-area: 1 / 3 / 3 / 4; white-space: normal; }
+  .payees td:nth-child(5) { grid-area: 2 / 1; }
+  .payees td:nth-child(4) { grid-area: 2 / 2; text-align: start; }
+  .payees td:nth-child(4)::before { content: "×"; }
+  .payees .received { grid-area: 3 / 1 / 4 / 4; white-space: normal; }
+  .payees .received::before { content: attr(data-label); }
+  .payees .received:empty { display: none; }
+  .payees :is(td:nth-child(n + 3), .n + .n) { color: var(--second); font-size: 0.8125rem; }
+  .payees :is(.received .n, .n + .n) { display: inline-block; margin-inline-start: 0.5rem; white-space: nowrap; }
+}
 .overview .n { display: inline; }
 .overview > .todo:not(:has(+ .notices)),
 .overview > :not(.todo) + .notices { grid-column: 1 / -1; }

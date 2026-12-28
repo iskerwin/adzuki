@@ -1622,6 +1622,10 @@ fn the_overview_ranks_currencies_together() {
         .map(|n| n.split('"').next().unwrap())
         .collect();
     assert_eq!(all[..3], ["28.0", "5", "20"], "{spent}");
+    // the currency of the figures is said once, beside the month and the year
+    let above = html.split("class=\"tabs whole\"").nth(1).unwrap();
+    let above = above.split("</div>").next().unwrap();
+    assert_eq!(above.matches("<small>CNY").count(), 1, "{above}");
     // 10 CNY and 20 HKD at 0.9, with the 20 HKD beside; what has no price is by itself
     for kind in ["categories", "payees"] {
         let all = of(kind);
