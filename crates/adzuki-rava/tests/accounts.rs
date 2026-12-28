@@ -158,6 +158,12 @@ fn the_group_has_its_picture_and_the_account_its_name() {
         page.contains("t-green") && page.contains("First &#60;bank&#62;"),
         "{page}"
     );
+    // there is nothing in it, so it waits behind its button
+    assert!(
+        page.contains("data-empty hidden title=\"Assets:Bank:One\"")
+            && page.contains("class=\"empty\""),
+        "{page}"
+    );
     assert!(
         std::fs::read_to_string(d.0.join("ledger-x.json"))
             .unwrap()

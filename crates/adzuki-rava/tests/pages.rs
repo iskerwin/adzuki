@@ -1585,6 +1585,12 @@ fn the_overview_ranks_currencies_together() {
             })
             .collect()
     };
+    let spent = html.split("data-stat=\"expenses\"").nth(1).unwrap();
+    let spent = spent.split("</div>").next().unwrap();
+    let all: Vec<&str> = (spent.split("data-n=\"").skip(1))
+        .map(|n| n.split('"').next().unwrap())
+        .collect();
+    assert_eq!(all[..3], ["28.0", "5", "20"], "{spent}");
     // 10 CNY and 20 HKD at 0.9, with the 20 HKD beside; what has no price is by itself
     for kind in ["categories", "payees"] {
         let all = of(kind);

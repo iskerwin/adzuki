@@ -100,7 +100,7 @@ Each has its own Done-when; together they are M5's.
     in a card of their own, each with its totals and the accounts that have it. From three operating currencies on the
     sections are one table over the whole width, with a column for each.
   - *Accounts* are drawn as a tree, as `tree` does in a terminal. In the wide table every account is open at first; a
-    button folds or opens all.
+    button folds or opens all. A figure above says how the first currency changed; the table has the others.
 - **An account's page and the journal** (`/account/NAME/`, `/journal/`), reached from every account name on a page:
   - *The account*: its balance; what was added and taken off in the period, without what the period opened with (income
     and expenses instead compare their total with the period before); its balance day by day and its change in each

@@ -266,6 +266,7 @@ class Fava:
             stats = {"total": self.stat(total.balance_children, "", main)}
         if len(main) > 2:  # of many currencies the first, and those there is something in
             stats = {k: [[a for i, a in enumerate(v) if i == 0 or a[1]] for v in both] for k, both in stats.items()}
+            stats = {k: [now, change[:1]] for k, (now, change) in stats.items()}  # the others' are left out
         empty = not any(len(r) > 1 for r in trees.values()) and not others
         if empty:
             return {"trees": {}, "others": [], "stats": {}, "charts": {}}

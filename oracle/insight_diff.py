@@ -235,7 +235,8 @@ def stats(page):
     out = {}
     for key, body in re.findall(r'<div data-stat="(\w+)">(.*?)</div>', page, re.S):
         now, _, then = body.partition("<small>")
-        out[key] = [{c: D(n) for n, c in re.findall(N, x)} for x in (now, then)]
+        now, _, parts = now.partition('<small class="parts">')
+        out[key] = [{c: D(n) for n, c in re.findall(N, x)} for x in (now, then, parts)]
     return out
 
 
@@ -243,22 +244,36 @@ def near(a, b):
     return abs(a - b) < D("1e-15") * max(1, abs(b))
 
 
-def same(got, want, sign=1):
-    """The figures shown are those wanted, and none that has a column is missing."""
-    return all(near(n, sign * want.get(c, D(0))) for c, n in got.items())
-
-
 def check(b, page, begin, end, to):
     year = begin.month == begin.day == 1 and end == begin.replace(year=begin.year + 1)
     a_month = begin.day == 1 and end == month(begin, 1)
     going = begin <= b.today < end
     s = stats(page)
+    # one amount in the first currency of all there is a price for, those it is made of under it, and each other by itself
+    first = next(iter(s["expenses"][0]))
+    used = {c for v in s.values() for x in v for c in x} | set(re.findall(r'data-kind="flow" data-currency="(\w+)"', page))
+    rate = {c: D(1) if c == first else b.rate(c, first, end - DAY) for c in used}
+
+    def value(sums, c):
+        if c != first:
+            return sums.get(c, D(0))
+        return sum((sums.get(x, D(0)) * r for x, r in rate.items() if r is not None), D(0))
+
+    def figure(got, sums, sign=1):
+        sums = {c: sign * n for c, n in sums.items() if c in used}
+        want = {c: value(sums, c) for c in used if c == first or rate[c] is None and sums.get(c)}
+        return got.keys() == want.keys() and all(near(got[c], n) for c, n in want.items())
+
+    def made_of(got, sums, sign=1):
+        return got == {c: sign * n for c, n in sums.items() if n and c in used and c != first and rate[c] is not None}
+
     now = {r: b.of(r, begin, end, to) for r in ("Expenses", "Income")}
     now["net"] = b.sum((p for t in b.txns if begin <= t.date < end for p in t.postings if under(p.account, "Expenses") or under(p.account, "Income")), end - DAY, to)
     for key, root in (("expenses", "Expenses"), ("income", "Income"), ("net", "net")):
-        if "CNY" not in s[key][0] or not same(s[key][0], now[root], 1 if key == "expenses" else -1):
+        sign = 1 if key == "expenses" else -1
+        if first != "CNY" or not figure(s[key][0], now[root], sign) or not made_of(s[key][2], now[root], sign):
             return f"{key} {s[key][0]} for {now[root]}"
-    if not same(s["worth"][0], b.worth(end, to)):
+    if not figure(s["worth"][0], b.worth(end, to)) or not made_of(s["worth"][2], b.worth(end, to)):
         return f"worth {s['worth'][0]} for {b.worth(end, to)}"
     if (year or a_month) and s["expenses"][1]:
         if year:
@@ -273,11 +288,11 @@ def check(b, page, begin, end, to):
         for key, root, sign in (("expenses", "Expenses", 1), ("income", "Income", -1)):
             x, y = b.of(root, begin, till, to), b.of(root, old, stop, to)
             want = {c: x.get(c, D(0)) - y.get(c, D(0)) for c in {*x, *y}}
-            if not same(s[key][1], want, sign):
+            if not figure(s[key][1], want, sign):
                 return f"change of {key} {s[key][1]} for {want}"
         if a_month:
             x, y = b.worth(end, to), b.worth(begin, to)
-            if not same(s["worth"][1], {c: x.get(c, D(0)) - y.get(c, D(0)) for c in {*x, *y}}):
+            if not figure(s["worth"][1], {c: x.get(c, D(0)) - y.get(c, D(0)) for c in {*x, *y}}):
                 return "change of worth"
     # the bars
     last = month(end - DAY, 0)
@@ -292,16 +307,8 @@ def check(b, page, begin, end, to):
         if any(any(v) for v in got.values()):
             return f"bars of other months {sorted(got)}"
     # one ranking in the first currency of all there is a price for, one for each other
-    cats, shown = rows(page, "categories"), s["expenses"][0]
-    first = next(iter(shown))
-    rate = {c: D(1) if c == first else b.rate(c, first, end - DAY) for c in shown}
-    ranked = [c for c in shown if c == first or rate[c] is None]
-
-    def value(sums, c):
-        if c != first:
-            return sums.get(c, D(0))
-        return sum((sums.get(x, D(0)) * r for x, r in rate.items() if r is not None), D(0))
-
+    cats = rows(page, "categories")
+    ranked = [first, *(c for c in used if rate[c] is None)]
     if {c for c, _ in cats} - set(ranked):
         return f"categories in {sorted({c for c, _ in cats})}, not {ranked}"
     for c in ranked:

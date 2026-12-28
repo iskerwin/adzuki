@@ -4,6 +4,9 @@ Rava's Accounts page (`/accounts/`) and what an account's own page adds to Fava'
 cards' bills; balances checked against the bank's; prices. The metadata and the rules are Ledger X's, read from its
 documentation, so both show the same. Check: `oracle/accounts_diff.py`.
 
+The list has each group's accounts by the name after the group's, in as many columns as fit. Those with nothing in them and
+the closed ones wait behind a button each; a search finds them too.
+
 ## What the ledger says
 
 ```beancount

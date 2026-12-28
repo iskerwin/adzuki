@@ -843,19 +843,21 @@ function start(all) {
       svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.cls })),
       html("span", "", i.text),
     ])));
-    side.hidden = !items.length && !p;
+    // the chart keeps its width where only this currency has nothing
+    side.hidden = !p && !all.some((x) => x.sums.some((s) => s.n));
   }
 
   if (flow) tools.append(tabs([text.flow, text.category, text.source, text.makeup], 0, (i) => { view = i; if (i === 3) picked = null; again(); }));
   else tools.append(html("h2", "", text.worth));
   if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
-  if (flow) tools.append(shapes);
-  tools.append(legend, ...card.querySelectorAll(".every"));
+  tools.append(...card.querySelectorAll(".every"));
+  // in a row of its own, so that nothing moves with how much there is to say
+  const keys = flow ? [html("div", "tools keys", shapes, legend)] : [];
   if (!flow) {
     side.append(html("div", "tools", html("h2", "", side.dataset.makeup), shapes), makeup.box);
     side.hidden = !leaves(document.querySelector("[data-root]")?.dataset.root ?? "", d.currency).some((t) => t.n);
   }
-  card.prepend(tools, chart.box);
+  card.prepend(tools, ...keys, chart.box);
   again();
 }
 function expensesRoot() {
