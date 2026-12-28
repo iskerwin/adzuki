@@ -1,6 +1,6 @@
 //! A month or a year at a glance, what there is to do and to look at, and who was paid (docs/insight.md).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use adzuki_core::data::{Directive, Kind, Posting};
 use adzuki_core::{Date, Decimal};
@@ -10,6 +10,7 @@ use adzuki_report::inventory::{Balance, Conversion, Totals, add_posting};
 use adzuki_report::period::{DateRange, Interval};
 use adzuki_report::prices::Prices;
 use adzuki_report::tree::TreeNode;
+use adzuki_report::valuation::{self, Valuation};
 use adzuki_report::{Filtered, income_statement};
 use askama::Template;
 
@@ -47,87 +48,47 @@ struct Ranked {
     note: String,
 }
 
-/// What a period's currencies are worth in the first of them, at its last day's prices.
-struct Values<'a> {
-    main: &'a [String],
-    /// By the currency's place; none without a price.
-    rates: Vec<Option<Decimal>>,
+/// A figure as one amount, with what it is made of in other currencies; one without a price stays beside it.
+fn together(rows: &Rows, values: &Valuation, mut s: Stat) -> Stat {
+    let first = values.first();
+    let totals = |all: &[Amount]| {
+        let mut t = Totals::default();
+        all.iter().for_each(|a| t.add(&a.currency, a.exact));
+        t
+    };
+    let shown = |all: Vec<Amount>| -> Vec<Amount> {
+        let own = |a: &Amount| a.currency == *first || !a.exact.is_zero();
+        all.into_iter().filter(own).collect()
+    };
+    let (now, change) = (totals(&s.amounts), totals(&s.change));
+    s.parts = parts(rows, values, &now, first);
+    s.amounts = shown(rows.whole(&values.valued(&now), false));
+    if !s.change.is_empty() {
+        s.change = shown(rows.changes(&values.valued(&change), false));
+    }
+    s
 }
 
-impl<'a> Values<'a> {
-    fn new(main: &'a [String], f: &Filtered) -> Self {
-        let rate = |c: &String| match &main[0] {
-            first if first == c => Some(Decimal::new(false, 1, 0)),
-            first => f.prices.get(c, first, f.price_date()),
-        };
-        Self {
-            main,
-            rates: main.iter().map(rate).collect(),
-        }
+/// The amounts in it that are in other currencies.
+fn parts(rows: &Rows, values: &Valuation, t: &Totals, c: &str) -> Vec<Amount> {
+    if c != values.first() {
+        return Vec::new();
     }
+    (values.priced())
+        .filter_map(|c| Some((c, find(t, c).filter(|n| !n.is_zero())?)))
+        .map(|(c, n)| rows.amount(n, c))
+        .collect()
+}
 
-    /// The currencies that are ranked: the first, for all there is a price for, and each other by itself.
-    fn ranked(&self) -> impl Iterator<Item = &'a String> {
-        let others = self.main.iter().zip(&self.rates).skip(1);
-        (self.main.iter().take(1)).chain(others.filter(|(_, r)| r.is_none()).map(|(c, _)| c))
-    }
+/// Adds the currencies there is something in.
+fn note(t: &Totals, into: &mut BTreeSet<String>) {
+    into.extend(t.iter().map(|(c, _)| c.clone()));
+}
 
-    /// How much there is in a currency that is ranked.
-    fn of(&self, t: &Totals, c: &str) -> Decimal {
-        if c != self.main[0] {
-            return find(t, c).unwrap_or(Decimal::ZERO);
-        }
-        (self.main.iter().zip(&self.rates)).fold(Decimal::ZERO, |sum, (c, rate)| {
-            match (find(t, c), rate) {
-                (Some(n), Some(rate)) => sum + n * *rate,
-                _ => sum,
-            }
-        })
-    }
-
-    /// A figure as one amount, with what it is made of in other currencies; one without a price stays beside it.
-    fn together(&self, rows: &Rows, mut s: Stat) -> Stat {
-        let first = &self.main[0];
-        let totals = |all: &[Amount]| {
-            let mut t = Totals::default();
-            all.iter().for_each(|a| t.add(&a.currency, a.exact));
-            t
-        };
-        let apart = |t: &Totals| {
-            let mut out = Totals::default();
-            for c in self.ranked().skip(1) {
-                if let Some(n) = find(t, c).filter(|n| !n.is_zero()) {
-                    out.add(c, n);
-                }
-            }
-            out.add(first, self.of(t, first));
-            out
-        };
-        let shown = |all: Vec<Amount>| -> Vec<Amount> {
-            let own = |a: &Amount| a.currency == *first || !a.exact.is_zero();
-            all.into_iter().filter(own).collect()
-        };
-        let (now, change) = (totals(&s.amounts), totals(&s.change));
-        s.parts = self.parts(rows, &now, first);
-        s.amounts = shown(rows.whole(&apart(&now), false));
-        if !s.change.is_empty() {
-            s.change = shown(rows.changes(&apart(&change), false));
-        }
-        s
-    }
-
-    /// The amounts in it that are in other currencies.
-    fn parts(&self, rows: &Rows, t: &Totals, c: &str) -> Vec<Amount> {
-        if c != self.main[0] {
-            return Vec::new();
-        }
-        let others = self.main.iter().zip(&self.rates).skip(1);
-        others
-            .filter(|(_, rate)| rate.is_some())
-            .filter_map(|(c, _)| Some((c, find(t, c).filter(|n| !n.is_zero())?)))
-            .map(|(c, n)| rows.amount(n, c))
-            .collect()
-    }
+/// Adds those of each account in a tree: what an account has can cancel out in the ones above it.
+fn note_tree(n: &TreeNode, into: &mut BTreeSet<String>) {
+    note(&n.balance, into);
+    n.children.iter().for_each(|c| note_tree(c, into));
 }
 
 /// One currency's ranking: those shown at once, and the others.
@@ -316,15 +277,6 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     if main.is_empty() {
         return;
     }
-    let rows = Rows {
-        book,
-        end: Some(range.end),
-        w,
-        ask,
-        main,
-        sorted: true,
-    };
-    let [income, expenses] = &roots;
 
     // a year that goes on, beside the same days of the one before
     let past = if year && going {
@@ -355,6 +307,27 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         });
     let until = same_days.then(|| at(&format!("{:04}-01-01 - {today}", today.year)).ok());
     let now = until.flatten().map(|f| income_statement(&f, conversion));
+
+    // the operating currencies come first, but whatever else there is something in counts too
+    let mut held = BTreeSet::new();
+    let compared = old.iter().chain(&now).flatten();
+    (roots.iter().chain(compared)).for_each(|n| note_tree(n, &mut held));
+    [&from, &to].into_iter().for_each(|t| note(t, &mut held));
+    let spent = spendings(book, f, conversion);
+    for (_, t) in &spent {
+        note(t, &mut held);
+    }
+    held.retain(|c| !main.contains(c));
+    main.extend(held);
+    let rows = Rows {
+        book,
+        end: Some(range.end),
+        w,
+        ask,
+        main,
+        sorted: true,
+    };
+    let [income, expenses] = &roots;
     // the figures are of the whole period, their change of the days there are to compare
     let stat = |key, name: &str, n: &TreeNode, i: usize| {
         let mut s = rows.stat(key, name, n, old.as_ref().map(|o| &o[i]));
@@ -364,8 +337,9 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         s
     };
     let mut kept = w.left_over.to_owned();
-    let values = Values::new(&rows.main, f);
-    if values.ranked().count() == 1 {
+    let values = Valuation::new(&rows.main[0], &rows.main[1..], &f.prices, f.price_date());
+    let whole = |n: &TreeNode| (values.unpriced()).all(|c| find(&n.balance_children, c).is_none());
+    if whole(income) && whole(&net) {
         let [i, n] = [income, &net].map(|x| values.of(&x.balance_children, &rows.main[0]));
         if i.is_sign_negative() && !i.is_zero() {
             kept = format!("{kept} · {:.0}%", percent(n, i));
@@ -393,7 +367,7 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     };
     page.stats.push(worth);
     let stats = std::mem::take(&mut page.stats).into_iter();
-    page.stats = stats.map(|s| values.together(&rows, s)).collect();
+    page.stats = stats.map(|s| together(&rows, &values, s)).collect();
 
     if going {
         page.todo = todo(&rows, ask);
@@ -414,14 +388,7 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     };
     let end = month(last, 1).and_then(|d| d.add_days(-1)).unwrap_or(last);
     if let Ok(f) = at(&format!("{first} - {end}")) {
-        let [income, _, expenses] = income_statement(&f, conversion);
-        let months = Asked {
-            ask,
-            conversion: Conversion::parse(&ask.conversion),
-            interval: Interval::Month,
-            href: asked.href,
-        };
-        page.points = rows.flow(&f, &months, &income, &expenses);
+        page.points = bars(&rows, &f, asked);
     }
     if one_month {
         page.now = time_of(range, Interval::Month);
@@ -437,9 +404,44 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     page.payees = top_payees(&rows, &values, &who, f, conversion);
     page.all_payees = ask.link("/payees/", &[]);
     if year {
-        page.facts = facts(&rows, f, conversion, &page.points, [&from, &to]);
-        page.largest = largest(&rows, &values, f, conversion);
+        page.facts = facts(&rows, &values, f, conversion, &page.points, [&from, &to]);
+        page.largest = largest(&rows, &values, spent);
     }
+}
+
+/// Each month's income and expenses as its own overview has them: in the first currency at the month's last prices, and
+/// apart in each other one there was no price for by then.
+fn bars(rows: &Rows, f: &Filtered, asked: &Asked) -> Vec<Points> {
+    let first = &rows.main[0];
+    let own = Conversion::parse(&rows.ask.conversion);
+    let conversion = Conversion::Together(Box::new(own), first.clone());
+    let [income, _, expenses] = income_statement(f, &conversion);
+    let asked = Asked {
+        ask: rows.ask,
+        conversion,
+        interval: Interval::Month,
+        href: asked.href,
+    };
+    rows.flow(f, &asked, &income, &expenses)
+}
+
+/// What each of the period's transactions with an expense spent.
+fn spendings<'f>(
+    book: &Book,
+    f: &'f Filtered,
+    conversion: &Conversion,
+) -> Vec<(&'f std::sync::Arc<Directive>, Totals)> {
+    let [.., expenses] = book.ledger.options.root_names();
+    let mut out = Vec::new();
+    for d in &f.entries {
+        if let Kind::Transaction { postings, .. } = &d.kind
+            && f.range.is_none_or(|r| r.begin <= d.date && d.date < r.end)
+            && let Some(b) = of(postings, expenses)
+        {
+            out.push((d, conversion.apply(&b, &f.prices, f.price_date())));
+        }
+    }
+    out
 }
 
 /// What is owned less what is owed at the end of a day, without the accounts Ledger X's settings leave out of it.
@@ -699,22 +701,10 @@ fn notices(rows: &Rows) -> Vec<Notice> {
         let Some(s) = &r.sub else { continue };
         let paid = |i: usize| {
             let (n, c) = subs::paid(&entries[i], s, expenses)?;
-            if c == s.currency {
-                return Some((n, false));
-            }
-            let mut b = Balance::default();
-            if let Kind::Transaction { postings, .. } = &entries[i].kind {
-                let one = postings.iter().find(|p| {
-                    let u = p.units.as_ref();
-                    u.is_some_and(|u| {
-                        u.number.as_option() == Some(&n)
-                            && u.currency.as_option().is_some_and(|x| x == c)
-                    })
-                });
-                sum(one, &mut b);
-            }
-            let to = Conversion::parse(&s.currency).apply(&b, &prices, Some(entries[i].date));
-            Some((find(&to, &s.currency).unwrap_or(n), true))
+            // without a price that day, there is nothing to compare
+            let day = Some(entries[i].date);
+            let n = valuation::worth(n, c, &s.currency, &prices, day)?;
+            Some((n, c != s.currency))
         };
         let plain = |i: &&usize| !s.topups.contains(i) && !s.refunds.contains(i);
         let mut own = s.charges.iter().filter(plain).rev();
@@ -763,9 +753,9 @@ fn notices(rows: &Rows) -> Vec<Notice> {
 }
 
 /// The largest first, with bars.
-fn ranking(values: &Values, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
+fn ranking(values: &Valuation, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
     let mut out = Vec::new();
-    for c in values.ranked() {
+    for c in values.apart() {
         let mut top = all(c);
         top.retain(|r| !r.amount.exact.is_zero());
         top.sort_by(|a, b| (b.amount.exact.cmp(&a.amount.exact)).then_with(|| a.name.cmp(&b.name)));
@@ -797,7 +787,7 @@ fn ranking(values: &Values, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
 
 fn categories(
     rows: &Rows,
-    values: &Values,
+    values: &Valuation,
     expenses: &TreeNode,
     old: Option<&TreeNode>,
     now: Option<&[TreeNode; 3]>,
@@ -825,7 +815,7 @@ fn categories(
                     .filter(|n| !n.is_zero())
                     .map_or(String::new(), |n| rows.signed(n, c)),
                 amount: rows.amount(n, c),
-                parts: own.map_or(Vec::new(), |n| values.parts(rows, &n.balance_children, c)),
+                parts: own.map_or(Vec::new(), |n| parts(rows, values, &n.balance_children, c)),
                 width: String::new(),
                 share: String::new(),
             }
@@ -919,7 +909,7 @@ fn of_payee(ask: &Ask, payee: &str, unlike: &HashSet<String>) -> Option<String> 
 
 fn top_payees(
     rows: &Rows,
-    values: &Values,
+    values: &Valuation,
     all: &BTreeMap<&str, Payee>,
     f: &Filtered,
     conversion: &Conversion,
@@ -937,7 +927,7 @@ fn top_payees(
                 href: of_payee(rows.ask, name, &unlike),
                 note: format!("×{count}"),
                 amount: rows.amount(values.of(t, c), c),
-                parts: values.parts(rows, t, c),
+                parts: parts(rows, values, t, c),
                 width: String::new(),
                 share: String::new(),
             })
@@ -951,6 +941,7 @@ fn top_payees(
 
 fn facts(
     rows: &Rows,
+    values: &Valuation,
     f: &Filtered,
     conversion: &Conversion,
     points: &[Points],
@@ -1004,13 +995,10 @@ fn facts(
             });
         }
     }
-    for (a, b) in rows
-        .whole(from, false)
-        .into_iter()
-        .zip(rows.whole(to, false))
-    {
-        if !(a.exact.is_zero() && b.exact.is_zero()) {
-            out.push(fact(w.worth_over, vec![a, b]));
+    for c in values.apart() {
+        let both = [from, to].map(|t| values.of(t, c));
+        if both.iter().any(|n| !n.is_zero()) {
+            out.push(fact(w.worth_over, both.map(|n| rows.amount(n, c)).into()));
         }
     }
     let claims = book.claims();
@@ -1090,39 +1078,28 @@ fn facts(
     out
 }
 
-fn largest(rows: &Rows, values: &Values, f: &Filtered, conversion: &Conversion) -> Vec<Large> {
+/// The largest expenses, then those of each currency without a price.
+fn largest(
+    rows: &Rows,
+    values: &Valuation,
+    spent: Vec<(&std::sync::Arc<Directive>, Totals)>,
+) -> Vec<Large> {
     let (book, ask) = (rows.book, rows.ask);
-    let [.., expenses] = book.ledger.options.root_names();
-    let (Some(range), Some(c)) = (f.range, rows.main.first()) else {
-        return Vec::new();
-    };
     let place: HashMap<*const Directive, usize> = (book.ledger.directives.iter().enumerate())
         .map(|(i, d)| (std::sync::Arc::as_ptr(d), i))
         .collect();
-    let mut all: Vec<(Decimal, usize)> = Vec::new();
-    for d in f
-        .entries
-        .iter()
-        .filter(|d| range.begin <= d.date && d.date < range.end)
-    {
-        let Kind::Transaction { postings, .. } = &d.kind else {
-            continue;
-        };
-        let (Some(b), Some(i)) = (
-            of(postings, expenses),
-            place.get(&std::sync::Arc::as_ptr(d)),
-        ) else {
-            continue;
-        };
-        let t = conversion.apply(&b, &f.prices, f.price_date());
-        let n = values.of(&t, c);
-        if n > Decimal::ZERO {
-            all.push((n, *i));
-        }
-    }
-    all.sort_by(|(a, i), (b, j)| b.cmp(a).then(i.cmp(j)));
-    (all.into_iter())
-        .filter_map(|(n, i)| {
+    let all: Vec<(usize, Totals)> = spent
+        .into_iter()
+        .filter_map(|(d, t)| Some((*place.get(&std::sync::Arc::as_ptr(d))?, t)))
+        .collect();
+    let mut out = Vec::new();
+    for c in values.apart() {
+        let mut top: Vec<(Decimal, usize)> = (all.iter())
+            .map(|(i, t)| (values.of(t, c), *i))
+            .filter(|(n, _)| *n > Decimal::ZERO)
+            .collect();
+        top.sort_by(|(a, i), (b, j)| b.cmp(a).then(i.cmp(j)));
+        let shown = top.into_iter().filter_map(|(n, i)| {
             let d = &book.ledger.directives[i];
             Some(Large {
                 date: d.date.to_string(),
@@ -1130,9 +1107,10 @@ fn largest(rows: &Rows, values: &Values, f: &Filtered, conversion: &Conversion) 
                 name: called(d),
                 amount: rows.amount(n, c),
             })
-        })
-        .take(LARGEST)
-        .collect()
+        });
+        out.extend(shown.take(LARGEST));
+    }
+    out
 }
 
 struct Line {

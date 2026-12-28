@@ -1,6 +1,6 @@
 //! Writing new text into a ledger's files after checking it with the engine, as `add`, `import --write` and Rava do: a
-//! file the ledger doesn't read yet gets an include in the main file, and what errors the change adds is told. A file
-//! changed on disk since it was read is never overwritten.
+//! file the ledger doesn't read yet gets an include in the main file, and what errors the change adds is told. The writer
+//! checks for intervening edits before each replacement and rollback.
 
 use std::collections::HashMap;
 use std::io::{ErrorKind, Write as _};
@@ -138,8 +138,10 @@ pub fn prepare_as(
 static WRITING: Mutex<()> = Mutex::new(());
 
 impl Change {
-    /// Writes every file, or none: nothing when one isn't as it was read, and those written are put back when a later
-    /// one can't be.
+    /// Writes every file; nothing when one isn't as it was read, and those written are put back when a later one can't
+    /// be. One that something else changed since it was written stays as it is, and what couldn't be put back is told
+    /// along with the first error. Another process isn't kept out: a change it makes between the check of a file and
+    /// its writing can be lost.
     pub fn commit(self) -> Result<(), WriteError> {
         commit(&self.writes)
     }
@@ -173,7 +175,7 @@ pub fn revert(writes: &[Write]) -> Result<(), WriteError> {
     put(&back.collect::<Vec<_>>())?;
     for w in new {
         left(w)?;
-        std::fs::remove_file(&w.path).map_err(|e| WriteError::Io(format!("{}: {e}", w.path)))?;
+        remove(&w.path)?;
     }
     Ok(())
 }
@@ -185,16 +187,35 @@ fn commit(writes: &[Write]) -> Result<(), WriteError> {
 
 /// By the one writer.
 fn put(writes: &[Write]) -> Result<(), WriteError> {
+    put_with(writes, &replace, &remove)
+}
+
+type Replace<'a> = &'a dyn Fn(&Write) -> Result<(), WriteError>;
+type Remove<'a> = &'a dyn Fn(&str) -> Result<(), WriteError>;
+
+/// [`put`], with what touches the disk given, so that tests can make it fail.
+fn put_with(writes: &[Write], replace: Replace, remove: Remove) -> Result<(), WriteError> {
     for w in writes {
         check(w)?;
     }
     for (i, w) in writes.iter().enumerate() {
         // again just before: writing the others took time
         if let Err(e) = check(w).and_then(|()| replace(w)) {
-            for done in writes[..i].iter().rev() {
-                undo(done);
-            }
-            return Err(e);
+            // one that can't be put back doesn't keep the others from it
+            let left: Vec<String> = writes[..i]
+                .iter()
+                .rev()
+                .filter_map(|done| undo(done, replace, remove).err())
+                .map(|e| e.to_string())
+                .collect();
+            return Err(if left.is_empty() {
+                e
+            } else {
+                WriteError::Io(format!(
+                    "{e}; not everything could be put back: {}",
+                    left.join("; ")
+                ))
+            });
         }
     }
     Ok(())
@@ -208,19 +229,23 @@ fn check(w: &Write) -> Result<(), WriteError> {
     }
 }
 
-fn undo(w: &Write) {
-    match &w.was {
-        Some(was) => {
-            let _ = replace(&Write {
-                path: w.path.clone(),
-                was: Some(w.now.clone()),
-                now: was.clone(),
-            });
-        }
-        None => {
-            let _ = std::fs::remove_file(&w.path);
-        }
+/// Puts back the file `w` wrote, unless it isn't as it was left.
+fn undo(w: &Write, replace: Replace, remove: Remove) -> Result<(), WriteError> {
+    let back = Write {
+        path: w.path.clone(),
+        was: Some(w.now.clone()),
+        now: w.was.clone().unwrap_or_default(),
+    };
+    check(&back)?;
+    if w.was.is_some() {
+        replace(&back)
+    } else {
+        remove(&w.path)
     }
+}
+
+fn remove(path: &str) -> Result<(), WriteError> {
+    std::fs::remove_file(path).map_err(|e| WriteError::Io(format!("{path}: {e}")))
 }
 
 /// Puts the new text in place at once: a reader finds the old file or the new one, never half of one.
@@ -362,6 +387,117 @@ mod tests {
         assert!(commit(&all).is_err());
         assert_eq!(read(&a).unwrap().unwrap(), "a");
         assert_eq!(d.names(), ["a", "shut"]);
+    }
+
+    fn full() -> WriteError {
+        WriteError::Io("disk full".to_owned())
+    }
+
+    /// Files `a` (there before) and `new` (not there before), then `b`, whose writing fails after `meanwhile`.
+    fn failing_at_b(d: &Folder, meanwhile: &dyn Fn()) -> Result<(), WriteError> {
+        let (a, new, b) = (d.file("a"), d.file("new"), d.file("b"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let all = [
+            write(&a, Some("a"), "A"),
+            write(&new, None, "N"),
+            write(&b, Some("b"), "B"),
+        ];
+        let fails = |w: &Write| {
+            if w.path == b {
+                assert_eq!(read(&a).unwrap().unwrap(), "A");
+                assert_eq!(read(&new).unwrap().unwrap(), "N");
+                meanwhile();
+                return Err(full());
+            }
+            replace(w)
+        };
+        put_with(&all, &fails, &remove)
+    }
+
+    #[test]
+    fn a_failed_write_puts_all_back_and_tells_only_its_error() {
+        let d = Folder::new("restored");
+        assert_eq!(failing_at_b(&d, &|| ()), Err(full()));
+        assert_eq!(read(&d.file("a")).unwrap().unwrap(), "a");
+        assert_eq!(read(&d.file("b")).unwrap().unwrap(), "b");
+        assert_eq!(d.names(), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_conflict_stays_one_when_all_is_put_back() {
+        let d = Folder::new("conflict");
+        let (a, b) = (d.file("a"), d.file("b"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let both = [write(&a, Some("a"), "A"), write(&b, Some("b"), "B")];
+        let theirs = |w: &Write| {
+            replace(w)?;
+            std::fs::write(&b, "theirs").unwrap();
+            Ok(())
+        };
+        let e = put_with(&both, &theirs, &remove);
+        assert_eq!(e, Err(WriteError::Changed(b.clone())));
+        assert_eq!(read(&a).unwrap().unwrap(), "a");
+        assert_eq!(read(&b).unwrap().unwrap(), "theirs");
+    }
+
+    #[test]
+    fn an_old_file_changed_after_its_writing_isnt_put_back() {
+        let d = Folder::new("old-theirs");
+        let a = d.file("a");
+        let e = failing_at_b(&d, &|| std::fs::write(&a, "theirs").unwrap());
+        let changed = WriteError::Changed(a.clone());
+        let told = format!("disk full; not everything could be put back: {changed}");
+        assert_eq!(e, Err(WriteError::Io(told)));
+        assert_eq!(read(&a).unwrap().unwrap(), "theirs");
+        assert_eq!(d.names(), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_new_file_changed_after_its_writing_isnt_removed() {
+        let d = Folder::new("new-theirs");
+        let new = d.file("new");
+        let e = failing_at_b(&d, &|| std::fs::write(&new, "theirs").unwrap());
+        let changed = WriteError::Changed(new.clone());
+        let told = format!("disk full; not everything could be put back: {changed}");
+        assert_eq!(e, Err(WriteError::Io(told)));
+        assert_eq!(read(&new).unwrap().unwrap(), "theirs");
+        assert_eq!(read(&d.file("a")).unwrap().unwrap(), "a");
+    }
+
+    #[test]
+    fn what_cant_be_put_back_is_told_and_the_rest_is_put_back() {
+        let d = Folder::new("stuck");
+        let (a, c, new, b) = (d.file("a"), d.file("c"), d.file("new"), d.file("b"));
+        for (path, text) in [(&a, "a"), (&c, "c"), (&b, "b")] {
+            std::fs::write(path, text).unwrap();
+        }
+        let all = [
+            write(&a, Some("a"), "A"),
+            write(&c, Some("c"), "C"),
+            write(&new, None, "N"),
+            write(&b, Some("b"), "B"),
+        ];
+        let fails = |w: &Write| {
+            if w.path == b {
+                Err(full())
+            } else if w.path == c && w.now == "c" {
+                Err(WriteError::Io("c is stuck".to_owned()))
+            } else {
+                replace(w)
+            }
+        };
+        let stuck = |_: &str| Err(WriteError::Io("new is stuck".to_owned()));
+        let told = "disk full; not everything could be put back: new is stuck; c is stuck";
+        assert_eq!(
+            put_with(&all, &fails, &stuck),
+            Err(WriteError::Io(told.to_owned()))
+        );
+        assert_eq!(read(&a).unwrap().unwrap(), "a");
+        assert_eq!(read(&c).unwrap().unwrap(), "C");
+        assert_eq!(read(&new).unwrap().unwrap(), "N");
+        assert_eq!(read(&b).unwrap().unwrap(), "b");
     }
 
     #[cfg(unix)]

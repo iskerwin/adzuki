@@ -1974,6 +1974,18 @@ impl<'a> Rows<'a> {
                 columns,
             }
         };
+        // A currency can lack a price in just one month. Use the actual monthly sums
+        // so that it gets a chart even when the closing valuation has a price.
+        if let Conversion::Together(_, first) = &asked.conversion {
+            let others: BTreeSet<_> = points
+                .iter()
+                .flat_map(|(_, sums)| &sums[..2])
+                .flat_map(Totals::iter)
+                .map(|(c, _)| c)
+                .filter(|c| *c != first)
+                .collect();
+            return std::iter::once(first).chain(others).map(make).collect();
+        }
         self.main.iter().map(make).collect()
     }
 

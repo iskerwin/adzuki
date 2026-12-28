@@ -206,8 +206,10 @@ def notices(b, subs, large):
                 continue
             t, u = own[-1]
             same = u.currency == s["currency"]
-            n = u.number if same else convert.convert_amount(u, s["currency"], b.prices, t.date).number
-            off = abs(n - s["number"])
+            paid = u if same else convert.convert_amount(u, s["currency"], b.prices, t.date)
+            if paid.currency != s["currency"]:
+                continue
+            off = abs(paid.number - s["number"])
             if s["varies"] or t.date < s["since"] or off <= max(D("0.01"), s["number"] * D("0.01" if same else "0.05")):
                 continue
             kind = "priceChanged"
@@ -251,7 +253,9 @@ def check(b, page, begin, end, to):
     s = stats(page)
     # one amount in the first currency of all there is a price for, those it is made of under it, and each other by itself
     first = next(iter(s["expenses"][0]))
-    used = {c for v in s.values() for x in v for c in x} | set(re.findall(r'data-kind="flow" data-currency="(\w+)"', page))
+    # Derive currencies from the ledger so a missing currency on the page fails the check.
+    used = {first} | {p.units.currency for t in b.txns for p in t.postings}
+    used.update(p.cost.currency for t in b.txns for p in t.postings if p.cost)
     rate = {c: D(1) if c == first else b.rate(c, first, end - DAY) for c in used}
 
     def value(sums, c):
@@ -294,13 +298,24 @@ def check(b, page, begin, end, to):
             x, y = b.worth(end, to), b.worth(begin, to)
             if not figure(s["worth"][1], {c: x.get(c, D(0)) - y.get(c, D(0)) for c in {*x, *y}}):
                 return "change of worth"
-    # the bars
+    # Each bar is valued at that month's own closing prices.
+    def bar(root, m):
+        end = month(m, 1)
+        sums = defaultdict(D)
+        for c, n in b.of(root, m, end, to).items():
+            r = D(1) if c == first else b.rate(c, first, end - DAY)
+            if r is None:
+                sums[c] += n
+            else:
+                sums[first] += n * r
+        return sums
+
     last = month(end - DAY, 0)
     want = [begin.replace(month=k + 1) for k in range(12)] if year else [month(last, k - 11) for k in range(12)]
     for c, table in re.findall(r'data-kind="flow" data-currency="(\w+)".*?<tbody>(.*?)</tbody>', page, re.S):
         got = {m: [D(n) for n in re.findall(r'data-n="([^"]*)"', row)] for m, row in re.findall(r'<tr data-point="([^"]*)">(.*?)</tr>', table, re.S)}
         for m in want:
-            i, e = (b.of(root, m, month(m, 1), to).get(c, D(0)) for root in ("Income", "Expenses"))
+            i, e = (bar(root, m)[c] for root in ("Income", "Expenses"))
             g = got.pop(f"{m:%Y-%m}", [D(0)] * 3)
             if not all(near(x, y) for x, y in zip(map(abs, g), map(abs, (i, e, i + e)))):
                 return f"bars of {m} in {c}: {g} for {i} {e}"
@@ -335,7 +350,7 @@ def check(b, page, begin, end, to):
             return f"payees {mine}"
     if year:
         facts = {html.unescape(k): re.findall(N, v) for k, v in re.findall(r'data-fact="([^"]*)">(.*?)</div>', page, re.S)}
-        months = [(b.of("Expenses", m, month(m, 1), to).get("CNY", D(0)), m) for m in want]
+        months = [(bar("Expenses", m)[first], m) for m in want]
         used = [x for x in months if x[0] > 0]
         for name, f in (("Dearest month", max), ("Cheapest month", min)):
             if used and D(facts[name][0][0]) != f(n for n, _ in used):

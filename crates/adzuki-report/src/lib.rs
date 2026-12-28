@@ -19,6 +19,7 @@ pub mod stats;
 #[cfg(test)]
 mod testing;
 pub mod tree;
+pub mod valuation;
 
 use std::sync::Arc;
 

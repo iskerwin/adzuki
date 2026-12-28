@@ -1601,6 +1601,201 @@ fn the_overview_ranks_currencies_together() {
     assert_eq!(html.matches("class=\"card budgets ranked\"").count(), 2);
 }
 
+/// 50 USD spent on 2020-01-05 in a ledger kept in CNY, with `more` in it.
+fn abroad(name: &str, more: &str) -> Ledger {
+    Ledger::new(
+        name,
+        &format!(
+            "option \"operating_currency\" \"CNY\"\n2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Food\n\
+             2020-01-05 * \"Shop\" \"\"\n  Expenses:Food  50 USD\n  Assets:Bank\n{more}"
+        ),
+    )
+}
+
+const RATE: &str = "2020-01-01 price USD 7 CNY\n";
+
+/// The amounts in a piece of a page, each with its currency.
+fn amounts(html: &str) -> Vec<String> {
+    let all = html.split("class=\"n\" data-n=\"").skip(1);
+    all.map(|a| {
+        let (n, rest) = a.split_once("\" data-currency=\"").unwrap();
+        format!("{n} {}", rest.split('"').next().unwrap())
+    })
+    .collect()
+}
+
+/// A figure of the overview: its amounts, what they are made of, and their change.
+fn figure(html: &str, key: &str) -> [Vec<String>; 3] {
+    let s = html.split(&format!("data-stat=\"{key}\"")).nth(1).unwrap();
+    let s = s.split("</div>").next().unwrap();
+    let (s, change) = s.split_once("<small>").unwrap_or((s, ""));
+    let (now, parts) = s.split_once("<small class=\"parts\">").unwrap_or((s, ""));
+    [now, parts, change].map(amounts)
+}
+
+/// The overview's rankings of a kind: the currency of each, and its amounts.
+fn ranked(html: &str, kind: &str) -> Vec<(String, Vec<String>)> {
+    let mark = format!("data-ranked=\"{kind}\" data-currency=\"");
+    html.split(&mark)
+        .skip(1)
+        .map(|t| {
+            let t = t.split("</table>").next().unwrap();
+            (t.split('"').next().unwrap().to_owned(), amounts(t))
+        })
+        .collect()
+}
+
+/// The currency of each of the overview's charts, and what was spent in a month there.
+fn bars(html: &str, month: &str) -> Vec<(String, String)> {
+    let all = html.split("data-kind=\"flow\" data-currency=\"").skip(1);
+    all.map(|t| {
+        let row = t.split(&format!("data-point=\"{month}\"")).nth(1).unwrap();
+        let spent = row.split("data-n=\"").nth(2).unwrap();
+        let [currency, spent] = [t, spent].map(|x| x.split('"').next().unwrap().to_owned());
+        (currency, spent)
+    })
+    .collect()
+}
+
+fn pair(a: &str, b: &str) -> (String, String) {
+    (a.to_owned(), b.to_owned())
+}
+
+#[test]
+fn a_currency_without_a_price_stays_on_the_overview() {
+    let l = abroad("abroad-unpriced", "");
+    let r = l.rava();
+    let html = get(&r, "/overview/?time=2020-01").1;
+    let [now, parts, change] = figure(&html, "expenses");
+    assert_eq!(now, ["0 CNY", "50 USD"]);
+    assert!(html.contains("Not converted"));
+    assert!(parts.is_empty());
+    assert_eq!(change, ["0 CNY", "50 USD"]);
+    assert_eq!(figure(&html, "worth")[0], ["0 CNY", "-50 USD"]);
+    for kind in ["categories", "payees"] {
+        let want = [("USD".to_owned(), vec!["50 USD".to_owned()])];
+        assert_eq!(ranked(&html, kind), want, "{kind}");
+    }
+    assert_eq!(
+        bars(&html, "2020-01"),
+        [pair("CNY", "0"), pair("USD", "50")]
+    );
+    // spent in the month before alone
+    let html = get(&r, "/overview/?time=2020-02").1;
+    let [now, _, change] = figure(&html, "expenses");
+    assert_eq!(now, ["0 CNY"]);
+    assert_eq!(change, ["0 CNY", "-50 USD"]);
+    // among the year's largest too
+    let html = get(&r, "/overview/?time=2020").1;
+    let large = html.split("data-large=\"2020-01-05\"").nth(1).unwrap();
+    assert_eq!(amounts(large.split("</a>").next().unwrap()), ["50 USD"]);
+}
+
+#[test]
+fn a_currency_with_a_price_is_in_the_overviews_first() {
+    let l = abroad("abroad-priced", RATE);
+    let r = l.rava();
+    let html = get(&r, "/overview/?time=2020-01").1;
+    let [now, parts, change] = figure(&html, "expenses");
+    assert_eq!(
+        (now, parts),
+        (vec!["350 CNY".into()], vec!["50 USD".into()])
+    );
+    assert_eq!(change, ["350 CNY"]);
+    let [now, parts, _] = figure(&html, "worth");
+    assert_eq!(
+        (now, parts),
+        (vec!["-350 CNY".into()], vec!["-50 USD".into()])
+    );
+    for kind in ["categories", "payees"] {
+        let want = ["50 USD", "350 CNY"].map(str::to_owned).to_vec();
+        assert_eq!(ranked(&html, kind), [("CNY".to_owned(), want)], "{kind}");
+    }
+    assert_eq!(bars(&html, "2020-01"), [pair("CNY", "350")]);
+    let html = get(&r, "/overview/?time=2020-02").1;
+    let [now, _, change] = figure(&html, "expenses");
+    assert_eq!(
+        (now, change),
+        (vec!["0 CNY".into()], vec!["-350 CNY".into()])
+    );
+    // a year's facts and largest expenses say the same
+    let html = get(&r, "/overview/?time=2020").1;
+    let of = |mark: &str, end: &str| {
+        let s = html.split(mark).nth(1).unwrap_or_else(|| panic!("{mark}"));
+        amounts(s.split(end).next().unwrap())
+    };
+    assert_eq!(
+        of("data-fact=\"Net worth, start to end\"", "</div>"),
+        ["0 CNY", "-350 CNY"]
+    );
+    assert_eq!(of("data-large=\"2020-01-05\"", "</a>"), ["350 CNY"]);
+}
+
+#[test]
+fn mixed_currencies_are_counted_once_on_the_overview() {
+    let more = "2020-01-06 * \"Shop\" \"\"\n  Expenses:Food  10 CNY\n  Assets:Bank\n";
+    let l = abroad("abroad-mixed", &format!("{RATE}{more}"));
+    let html = get(&l.rava(), "/overview/?time=2020-01").1;
+    let [now, parts, _] = figure(&html, "expenses");
+    assert_eq!(
+        (now, parts),
+        (vec!["360 CNY".into()], vec!["50 USD".into()])
+    );
+    assert_eq!(figure(&html, "worth")[0], ["-360 CNY"]);
+    for kind in ["categories", "payees"] {
+        let want = ["50 USD", "360 CNY"].map(str::to_owned).to_vec();
+        assert_eq!(ranked(&html, kind), [("CNY".to_owned(), want)], "{kind}");
+    }
+    assert_eq!(bars(&html, "2020-01"), [pair("CNY", "360")]);
+    // the price came only later: that month's bar is as its own overview, the year's figure at the year's last price
+    let l = abroad(
+        "abroad-later",
+        &format!("2020-03-01 price USD 7 CNY\n{more}"),
+    );
+    let html = get(&l.rava(), "/overview/?time=2020").1;
+    assert_eq!(figure(&html, "expenses")[0], ["360 CNY"]);
+    assert_eq!(
+        bars(&html, "2020-01"),
+        [pair("CNY", "10"), pair("USD", "50")]
+    );
+}
+
+/// 70 CNY paid for a subscription of 10 USD: only a price by that day tells whether it is another amount.
+#[test]
+fn a_subscription_paid_in_another_currency_is_compared_at_a_price_alone() {
+    let told = |name: &str, more: &str| {
+        let l = Ledger::new(
+            name,
+            &format!(
+                "option \"operating_currency\" \"CNY\"\n2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Fun\n\
+                 2021-01-01 custom \"subscription\" \"Club\" \"monthly\" 10 USD\n  account: \"Expenses:Fun\"\n  \
+                 funding: \"Assets:Bank\"\n  link: \"sub-club\"\n\
+                 2021-06-01 * \"Club\" \"\" ^sub-club\n  Expenses:Fun  70 CNY\n  Assets:Bank\n{more}"
+            ),
+        );
+        let html = get(&l.rava(), "/overview/").1;
+        assert!(html.contains("data-stat=\"expenses\""), "{html}");
+        ["priceChanged", "chargedWhileInactive"]
+            .map(|kind| html.contains(&format!("data-notice=\"sub|Club|{kind}|2021-06-01\"")))
+    };
+    assert_eq!(told("club-none", ""), [false, false]);
+    assert_eq!(
+        told("club-later", "2021-06-02 price USD 5 CNY\n"),
+        [false, false]
+    );
+    assert_eq!(
+        told("club-same", "2021-05-01 price USD 7 CNY\n"),
+        [false, false]
+    );
+    assert_eq!(
+        told("club-more", "2021-05-01 price USD 5 CNY\n"),
+        [true, false]
+    );
+    // a charge after it was stopped needs no price
+    let stopped = "2021-05-20 custom \"subscription\" \"Club\" \"cancelled\"\n";
+    assert_eq!(told("club-stopped", stopped), [false, true]);
+}
+
 /// Undoes with the version a page loaded now has.
 fn undo(r: &Rava) -> u16 {
     let version = get(r, "/version").1;

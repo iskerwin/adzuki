@@ -3111,8 +3111,39 @@ body:has(.changed) .undo {
 .overview .ranked .parts .n { white-space: nowrap; }
 .overview .ranked .tools > :last-child:not(h2) { margin-inline-start: auto; }
 .overview .n { display: inline; }
+.overview .stats b small.unconverted { display: inline; font-weight: 400; }
 .overview > .todo:not(:has(+ .notices)),
 .overview > :not(.todo) + .notices { grid-column: 1 / -1; }
+
+/* here writing an entry is the first thing to do */
+body:has(.overview) header .add { border-color: transparent; background: var(--accent); color: var(--paper); }
+body:has(.overview) header .add:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+body:has(.overview) header .add:focus-visible { outline-offset: 2px; }
+
+/* what was spent leads, where there is room for the four in a row */
+@media screen and (min-width: 74rem) {
+  .overview .stats { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); }
+  .overview [data-stat="expenses"] p { color: var(--text); font-weight: 500; }
+  .overview [data-stat="expenses"] b:first-of-type { font-size: 2rem; line-height: 2.5rem; }
+}
+
+/* the figures, the chart and the first categories on a phone's first screen; the script draws the chart as tall */
+@media screen and (max-width: 44.99rem) {
+  body:has(.overview) .bar h1 { flex-basis: 4.5rem; }
+  .grid.overview { gap: 0.5rem; padding-block-start: 0.5rem; }
+  .overview :is(.stacks, .stack) { gap: 0.5rem; }
+  .overview .card:not(.stats) { padding: 0.625rem 0.75rem; }
+  .overview .stats > div { padding: 0.5rem 0.75rem; }
+  .overview .stats :is(p, small) { font-size: 0.75rem; line-height: 1rem; }
+  .overview .stats small { display: block; }
+  .overview .stats b:first-of-type { font-size: 1.125rem; line-height: 1.5rem; }
+  .overview .tools { margin-bottom: 0.25rem; }
+  .overview .plot { min-height: 9rem; }
+  .overview .figures { margin-top: 0.25rem; }
+  /* the share beside the name says what the bar does */
+  .overview .ranked .meter { display: none; }
+  .overview .ranked th:first-child { width: auto; }
+}
 
 .rose { --c: var(--accent); }
 .fell { --c: var(--muted); }

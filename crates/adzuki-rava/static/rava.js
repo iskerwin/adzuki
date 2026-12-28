@@ -235,8 +235,8 @@ function ticks(lo, hi) {
 // larger text makes the room around it larger too
 const K = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
 const PAD = { l: 52 * K, r: 8, t: 12, b: 26 * K };
-// the axes of a plot, and where its places are
-function frame(w, h, lo, hi, names) {
+// the axes of a plot, and where its places are; `room` is what a name takes
+function frame(w, h, lo, hi, names, room = 68) {
   if (!(hi > lo)) hi = lo + 1;
   const root = svg("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
   const y = (v) => PAD.t + ((hi - v) / (hi - lo)) * (h - PAD.t - PAD.b);
@@ -246,7 +246,7 @@ function frame(w, h, lo, hi, names) {
   }
   const band = (w - PAD.l - PAD.r) / Math.max(1, names.length);
   const x = (i) => PAD.l + band * (i + 0.5);
-  const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / (68 * K)));
+  const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / (room * K)));
   names.forEach((s, i) => {
     if (i % every === 0) root.append(svg("text", { x: x(i), y: h - 6 * K, "text-anchor": "middle" }, s));
   });
@@ -313,11 +313,13 @@ const lineOf = (points, f, at) => points.map((p, i) => `${i ? "L" : "M"}${f.x(i)
 const limit = (f, i, width, v) => svg("path", { d: `M${f.x(i) - width / 2 - 4},${f.y(v)}h${width + 8}`, class: "limit" });
 const budgetLine = (b) => (b ? [["limit", b.name, b.text]] : []);
 
-// income above the line, expenses below it, the net profit across
-function drawFlow(d, w, h, picked, pick) {
+// income above the line, expenses below it, the net profit across; `brief` has short names and leaves the net's line to
+// what is said of each interval
+function drawFlow(d, w, h, picked, pick, brief = false) {
   const [income, expenses, net] = [0, 1, 2].map((k) => (p) => p.cells[k].n * (k === 1 ? 1 : d.up));
-  const all = d.points.flatMap((p) => [income(p), -expenses(p), net(p), -(p.budgets.get("")?.n ?? 0), 0]);
-  const f = frame(w, h, Math.min(...all) * 1.05, Math.max(...all) * 1.05, d.points.map((p) => label(p.name)));
+  const all = d.points.flatMap((p) => [income(p), -expenses(p), ...(brief ? [] : [net(p)]), -(p.budgets.get("")?.n ?? 0), 0]);
+  const names = d.points.map((p) => (brief ? p.name.slice(2, 7) : label(p.name)));
+  const f = frame(w, h, Math.min(...all) * 1.05, Math.max(...all) * 1.05, names, brief ? 40 : undefined);
   const width = Math.min(28, f.band * 0.5);
   d.points.forEach((p, i) => {
     const faint = picked !== null && picked !== i ? " faint" : "";
@@ -327,8 +329,8 @@ function drawFlow(d, w, h, picked, pick) {
     const b = p.budgets.get("");
     if (b?.n) f.root.append(limit(f, i, width, -b.n));
   });
-  f.root.append(svg("path", { d: lineOf(d.points, f, net), class: "line net" }));
-  if (d.points.length <= 40) d.points.forEach((p, i) => f.root.append(svg("circle", { cx: f.x(i), cy: f.y(net(p)), r: 4, class: "dot net" })));
+  if (!brief) f.root.append(svg("path", { d: lineOf(d.points, f, net), class: "line net" }));
+  if (!brief && d.points.length <= 40) d.points.forEach((p, i) => f.root.append(svg("circle", { cx: f.x(i), cy: f.y(net(p)), r: 4, class: "dot net" })));
   targets(f, d.points, (p) => [p.name, [...d.columns.slice(0, 3).map((c, k) => [c.cls, c.name, p.cells[k].text]), ...budgetLine(p.budgets.get(""))]], { pick });
   return f.root;
 }
@@ -497,7 +499,7 @@ function tabs(names, first, go) {
 }
 
 // draws again when its box gets another width
-function plot(draw) {
+function plot(draw, tall = () => 272) {
   const box = html("div", "plot");
   let width = 0;
   const go = (again) => {
@@ -505,7 +507,7 @@ function plot(draw) {
     if (!w || (w === width && !again)) return;
     width = w;
     hideTip();
-    box.replaceChildren(draw(w, 272 * K));
+    box.replaceChildren(draw(w, tall() * K));
   };
   new ResizeObserver(() => go(false)).observe(box);
   return { box, again: () => go(true) };
@@ -905,19 +907,48 @@ if (list) {
   });
 }
 
-// income and expenses by the month; one leads to its own page, the one shown stands out
+// as in rava.css
+const phone = matchMedia("screen and (max-width: 44.99rem)");
+
+// on a phone the figures, the chart and the categories come first, then what there is to do and to look at. They are
+// moved, not only shown elsewhere: the keyboard and a screen reader meet them in the same order
+const categories = document.querySelector('.overview [data-ranked="categories"]')?.closest("section");
+const asides = document.querySelectorAll(".overview > :is(.todo, .notices)");
+if (categories && asides.length) {
+  const home = document.createComment("");
+  asides[0].before(home);
+  const put = () => (phone.matches ? categories : home).after(...asides);
+  phone.addEventListener("change", put);
+  put();
+}
+
+// income and expenses by the month; one leads to its own page, the one shown stands out. On a phone a month's page
+// starts with the last six, and a year's always has them all
 function months(all) {
-  let d = all[0];
-  const tools = html("div", "tools");
-  const legend = html("div", "legend", ...d.columns.map((c) => html("span", "", swatch(c.cls), c.name)));
+  const FEW = 6;
+  // Open on a currency with activity when the main currency would give an empty chart.
+  const initial = Math.max(0, all.findIndex((x) => x.points.some((p) => p.cells[0].n || p.cells[1].n)));
+  let d = all[initial], few = true;
+  const some = () => phone.matches && card.dataset.now !== "" && d.points.length > FEW;
+  const tools = html("div", "tools"), legend = html("div", "legend");
   const chart = plot((w, h) => {
-    const now = d.points.findIndex((p) => p.name === card.dataset.now);
-    return drawFlow(d, w, h, now < 0 ? null : now, (i) => { location.href = d.points[i].href; });
-  });
-  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; chart.again(); }));
-  tools.append(legend);
+    const brief = some() && few, points = brief ? d.points.slice(-FEW) : d.points;
+    const now = points.findIndex((p) => p.name === card.dataset.now);
+    return drawFlow({ ...d, points }, w, h, now < 0 ? null : now, (i) => { location.href = points[i].href; }, brief);
+  }, () => (phone.matches ? 144 : 272));
+  const long = new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "month", unitDisplay: "long" });
+  const spans = tabs([FEW, d.points.length].map((n) => long.format(n)), 0, (i) => { few = i === 0; again(); });
+  function again() {
+    spans.hidden = !some();
+    const columns = some() && few ? d.columns.filter((c) => c.key !== "net") : d.columns;
+    legend.replaceChildren(...columns.map((c) => html("span", "", swatch(c.cls), c.name)));
+    chart.again();
+  }
+  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), initial, (i) => { d = all[i]; again(); }));
+  tools.append(spans, legend);
   card.prepend(tools, chart.box);
-  chart.again();
+  phone.addEventListener("change", again);
+  again();
 }
 
 if (card?.dataset.draw === "months") {
