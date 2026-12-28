@@ -105,7 +105,8 @@ Each has its own Done-when; together they are M5's.
   - *The account*: its balance; what was added and taken off in the period, without what the period opened with (income
     and expenses instead compare their total with the period before); its balance day by day and its change in each
     interval; its subaccounts; then its journal, or its accounts' changes or balances by interval, the last first.
-    An account without its own postings has a page too.
+    An account without its own postings has a page too. The balance beside an entry is in the currencies the entry
+    changes, moves or checks alone (deviation 47).
   - *An entry*: payee, narration, tags and links, each leading to the journal filtered by it (an awkward payee too);
     under it its postings as the ledger has them, with lots, prices, flags and metadata. What kinds of entries are shown,
     and whether with their postings, is remembered in the browser; opened and closed accounts are hidden at first, as in
