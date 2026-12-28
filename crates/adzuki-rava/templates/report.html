@@ -41,7 +41,11 @@
 </table>
 </div>
 {%- endif %}
+{%- if columns.len() > 0 %}
+{% include "columns.html" %}
+{%- endif %}
 <div class="stacks">
+{%- if columns.is_empty() %}
 {%- for leading in [true, false] %}
 {%- if self.stack(leading.clone()).next().is_some() || (!leading && others.is_some() && !self.wide_others()) %}
 <div class="stack">
@@ -56,6 +60,7 @@
 </div>
 {%- endif %}
 {%- endfor %}
+{%- endif %}
 {%- if let Some(o) = others %}{% if self.wide_others() %}
 {% include "others.html" %}
 {%- endif %}{% endif %}

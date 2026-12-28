@@ -145,6 +145,9 @@ class Reading:
         got = convert.convert_amount(a, "CNY", self.prices, day)
         return got.number if got.currency == "CNY" else D(0)
 
+    def rate(self, c, to, day):
+        return prices.get_price(self.prices, (c, to), day)[1]
+
     def spent(self, t):
         mine = [p.units for p in t.postings if under(p.account, "Expenses")]
         return sum((self.cny(u, t.date) for u in mine), D(0)) if mine else None
@@ -220,10 +223,11 @@ def notices(b, subs, large):
 
 def rows(page, kind):
     out = {}
-    for c, body in re.findall(rf'data-ranked="{kind}" data-currency="(\w+)">(.*?)</section>', page, re.S):
+    for c, body in re.findall(rf'data-ranked="{kind}" data-currency="(\w+)"[^>]*>(.*?)</table>', page, re.S):
         for name, row in re.findall(r'<tr data-(?:category|payee)="([^"]*)">(.*?)</tr>', body, re.S):
             link = re.search(r'href="([^"]*)"', row)
-            out[c, html.unescape(name)] = (D(re.search(N, row)[1]), html.unescape(link[1]) if link else None)
+            *parts, (n, _) = re.findall(N, row)  # the amounts in other currencies stand under the name
+            out[c, html.unescape(name)] = (D(n), html.unescape(link[1]) if link else None, {x: D(m) for m, x in parts})
     return out
 
 
@@ -287,10 +291,26 @@ def check(b, page, begin, end, to):
                 return f"bars of {m} in {c}: {g} for {i} {e}"
         if any(any(v) for v in got.values()):
             return f"bars of other months {sorted(got)}"
+    # one ranking in the first currency of all there is a price for, one for each other
     cats, shown = rows(page, "categories"), s["expenses"][0]
-    for c in shown:
+    first = next(iter(shown))
+    rate = {c: D(1) if c == first else b.rate(c, first, end - DAY) for c in shown}
+    ranked = [c for c in shown if c == first or rate[c] is None]
+
+    def value(sums, c):
+        if c != first:
+            return sums.get(c, D(0))
+        return sum((sums.get(x, D(0)) * r for x, r in rate.items() if r is not None), D(0))
+
+    if {c for c, _ in cats} - set(ranked):
+        return f"categories in {sorted({c for c, _ in cats})}, not {ranked}"
+    for c in ranked:
         for a in {":".join(x.split(":")[:2]) for x in SPENT}:
-            n = b.sum((p for t in b.txns if begin <= t.date < end for p in t.postings if under(p.account, a)), end - DAY, to).get(c, D(0))
+            n = b.sum((p for t in b.txns if begin <= t.date < end for p in t.postings if under(p.account, a)), end - DAY, to)
+            parts = {x: m for x, m in n.items() if c == first and x != first and rate.get(x) is not None}
+            if (c, a) in cats and cats[c, a][2] != parts:
+                return f"{a} has {cats[c, a][2]} for {parts}"
+            n = value(n, c)
             if not near(cats.get((c, a), (D(0),))[0], n):
                 return f"{a} {cats.get((c, a))} for {n}"
     who = defaultdict(list)
@@ -298,10 +318,10 @@ def check(b, page, begin, end, to):
         if begin <= t.date < end and t.payee and t.payee.strip():
             who[t.payee.strip()].append(t)
     top = rows(page, "payees")
-    for c in shown:
-        sums = {p: b.sum((x for t in ts for x in t.postings if under(x.account, "Expenses")), end - DAY, to).get(c, D(0)) for p, ts in who.items()}
+    for c in ranked:
+        sums = {p: value(b.sum((x for t in ts for x in t.postings if under(x.account, "Expenses")), end - DAY, to), c) for p, ts in who.items()}
         best = sorted((n for n in sums.values() if n > 0), reverse=True)[:8]
-        mine = {p: n for (x, p), (n, _) in top.items() if x == c}
+        mine = {p: n for (x, p), (n, *_) in top.items() if x == c}
         if sorted(mine.values(), reverse=True) != best and not all(near(x, y) for x, y in zip(sorted(mine.values(), reverse=True), best)) or len(mine) != len(best):
             return f"payees {mine} for {best}"
         if not all(near(n, sums[p]) for p, n in mine.items()):
@@ -325,9 +345,10 @@ def check(b, page, begin, end, to):
                 return f"{name} {facts.get(name)} for {w}"
         if sorted((c, D(n)) for n, c in facts.get("Advanced and paid back", [])) != sorted([*both[0].items(), *((c, -n) for c, n in both[1].items())]):
             return f"claims {facts.get('Advanced and paid back')} for {both}"
-        each = [b.sum((p for p in t.postings if under(p.account, "Expenses")), end - DAY, to).get("CNY", D(0)) for t in b.txns if begin <= t.date < end]
+        each = [value(b.sum((p for p in t.postings if under(p.account, "Expenses")), end - DAY, to), first) for t in b.txns if begin <= t.date < end]
         got = [D(re.search(N, x)[1]) for x in re.findall(r'data-large="[^"]*">(.*?)</a>', page, re.S)]
-        if got != sorted((n for n in each if n > 0), reverse=True)[:5]:
+        want = sorted((n for n in each if n > 0), reverse=True)[:5]
+        if len(got) != len(want) or not all(near(x, y) for x, y in zip(got, want)):
             return f"largest {got}"
     return ""
 
@@ -365,10 +386,11 @@ def case(job):
                     found += 1
                     # each line's own page has the same sum
                     lines = [x for x in rows(page, "categories").items() if x[1][1]]
-                    for (c, name), (n, to_page) in r.sample(lines, min(2, len(lines))):
-                        if (str(n), c) not in re.findall(N, rava.get(to_page)):
+                    for (c, name), (n, to_page, parts) in r.sample(lines, min(2, len(lines))):
+                        said = re.findall(N, rava.get(to_page))  # that page keeps the currencies apart
+                        if any((str(m), x) not in said for x, m in (parts or {c: n}).items()):
                             bad(f"{at}: {name}'s page doesn't say {n} {c}")
-                    for (c, name), (n, to_page) in r.sample(sorted(rows(page, "payees").items()), min(2, len(rows(page, "payees")))):
+                    for (c, name), (n, to_page, parts) in r.sample(sorted(rows(page, "payees").items()), min(2, len(rows(page, "payees")))):
                         if to_page is None:
                             if not ('"' in name and "'" in name):
                                 bad(f"{at}: no page for {name}")

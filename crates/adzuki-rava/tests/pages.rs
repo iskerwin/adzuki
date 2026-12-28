@@ -1519,7 +1519,11 @@ fn many_currencies_leave_room_for_the_names() {
         let html = get(&l.rava(), "/trial-balance/").1;
         // the other currencies have a column for each root there: not in half the width
         assert!(
-            html.contains("</div>\n<div class=\"card others\">"),
+            html.contains(if n < 3 {
+                "</div>\n<div class=\"card others\">"
+            } else {
+                "<div class=\"stacks\">\n<div class=\"card others\">"
+            }),
             "{html}"
         );
         let row = html
@@ -1530,7 +1534,65 @@ fn many_currencies_leave_room_for_the_names() {
         row.matches("<td").count()
     };
     assert_eq!(cells(2), 3, "two side by side");
-    assert_eq!(cells(3), 2, "three one under another");
+    assert_eq!(
+        cells(3),
+        4,
+        "three in a table of their own, over the whole width"
+    );
+}
+
+const TRAVELS: &str = "option \"operating_currency\" \"CNY\"\noption \"operating_currency\" \"HKD\"\n\
+option \"operating_currency\" \"MOP\"\n2020-01-01 open Assets:Bank:One\n2020-01-01 open Assets:Bank:Two\n\
+2020-01-01 open Assets:Cash\n2020-01-01 open Expenses:Food\n2020-01-01 open Expenses:Fee\n2020-01-01 price HKD 0.9 CNY\n\
+2020-01-05 * \"Shop\" \"\"\n  Expenses:Food  10 CNY\n  Assets:Bank:One\n\
+2020-01-06 * \"Shop\" \"\"\n  Expenses:Food  20 HKD\n  Assets:Bank:Two\n\
+2020-01-07 * \"Ferry\" \"\"\n  Expenses:Fee  5 MOP\n  Assets:Cash\n";
+
+#[test]
+fn accounts_are_drawn_as_a_tree() {
+    let l = Ledger::new("lines", TRAVELS);
+    let html = get(&l.rava(), "/balance-sheet/").1;
+    let lines = |account: &str| {
+        let row = html
+            .split("<tr ")
+            .find(|r| r.contains(&format!("data-account=\"{account}\" data-depth")));
+        let row = row.unwrap_or_else(|| panic!("{account} in {html}"));
+        let s = row.split("aria-hidden=\"true\">").nth(1).unwrap();
+        s.split("</span>").next().unwrap().to_owned()
+    };
+    let (on, off) = ("<i class=\"on\"></i>", "<i></i>");
+    assert_eq!(lines("Assets:Bank"), on, "another follows");
+    assert_eq!(lines("Assets:Bank:One"), format!("{on}{on}"));
+    assert_eq!(lines("Assets:Bank:Two"), format!("{on}{off}"));
+    assert_eq!(lines("Assets:Cash"), off, "the last");
+}
+
+#[test]
+fn the_overview_ranks_currencies_together() {
+    let l = Ledger::new("together", TRAVELS);
+    let html = get(&l.rava(), "/overview/?time=2020-01").1;
+    let of = |kind: &str| -> Vec<(String, Vec<String>)> {
+        html.split(&format!("<table data-ranked=\"{kind}\" data-currency=\""))
+            .skip(1)
+            .map(|t| {
+                let t = t.split("</table>").next().unwrap();
+                let all = t.split("data-n=\"").skip(1);
+                (
+                    t[..3].to_owned(),
+                    all.map(|n| n.split('"').next().unwrap().to_owned())
+                        .collect(),
+                )
+            })
+            .collect()
+    };
+    // 10 CNY and 20 HKD at 0.9, with the 20 HKD beside; what has no price is by itself
+    for kind in ["categories", "payees"] {
+        let all = of(kind);
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!((&*all[0].0, all[0].1.join(" ")), ("CNY", "20 28.0".into()));
+        assert_eq!((&*all[1].0, all[1].1.join(" ")), ("MOP", "5".into()));
+    }
+    assert_eq!(html.matches("class=\"card budgets ranked\"").count(), 2);
 }
 
 /// Undoes with the version a page loaded now has.

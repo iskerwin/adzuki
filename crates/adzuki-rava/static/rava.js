@@ -35,6 +35,27 @@ for (const row of document.querySelectorAll("tr[data-parent]")) {
   row.cells[0].prepend(button);
 }
 document.querySelectorAll(".tree tbody, .others tbody, .wide tbody").forEach(show);
+// every account of the wide table at once
+for (const table of document.querySelectorAll(".tree[data-fold]")) {
+  const rows = [...table.querySelectorAll("tr[data-parent]")], button = document.createElement("button");
+  if (!rows.length) continue;
+  const name = () => { button.textContent = rows.some(isOpen) ? table.dataset.fold : table.dataset.unfold; };
+  button.type = "button";
+  button.className = "every-row";
+  button.addEventListener("click", () => {
+    const open = !rows.some(isOpen);
+    for (const row of rows) {
+      chosen.set(keyOf(row), open);
+      row.querySelector("button").setAttribute("aria-expanded", String(open));
+    }
+    localStorage.setItem(KEY, JSON.stringify([...chosen]));
+    for (const body of table.tBodies) show(body);
+    name();
+  });
+  table.addEventListener("click", name);
+  name();
+  table.tHead.rows[0].cells[0].append(button);
+}
 
 const form = document.querySelector(".bar");
 form.querySelector(".apply").classList.add("quiet");
@@ -391,7 +412,7 @@ function lay(items, x, y, w, h) {
 // the accounts of a section that hold something themselves, under the top ones
 function leaves(root, currency) {
   const tops = [];
-  for (const row of document.querySelectorAll(`.tree[data-root="${CSS.escape(root)}"] tbody tr`)) {
+  for (const row of document.querySelectorAll(`[data-root="${CSS.escape(root)}"] tr[data-depth]`)) {
     if (row.dataset.depth === "0") tops.push({ n: 0, items: [] });
     const n = [...row.querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
     if ("parent" in row.dataset || !n || !(Number(n.dataset.n) > 0)) continue;
@@ -404,7 +425,7 @@ function leaves(root, currency) {
 // the same accounts as rings, those at the top innermost, each arc as long as what it holds
 function drawRings(root, currency, w, h) {
   const top = { n: 0, kids: [], account: root }, path = [top];
-  for (const row of document.querySelectorAll(`.tree[data-root="${CSS.escape(root)}"] tbody tr`)) {
+  for (const row of document.querySelectorAll(`[data-root="${CSS.escape(root)}"] tr[data-depth]`)) {
     const depth = Number(row.dataset.depth), n = [...row.querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
     const parent = "parent" in row.dataset;
     const held = !parent && n ? Math.max(0, Number(n.dataset.n)) : 0;
@@ -832,13 +853,13 @@ function start(all) {
   tools.append(legend, ...card.querySelectorAll(".every"));
   if (!flow) {
     side.append(html("div", "tools", html("h2", "", side.dataset.makeup), shapes), makeup.box);
-    side.hidden = !leaves(document.querySelector(".tree")?.dataset.root ?? "", d.currency).some((t) => t.n);
+    side.hidden = !leaves(document.querySelector("[data-root]")?.dataset.root ?? "", d.currency).some((t) => t.n);
   }
   card.prepend(tools, chart.box);
   again();
 }
 function expensesRoot() {
-  return document.querySelector(".tree").dataset.root;
+  return document.querySelector("[data-root]").dataset.root;
 }
 
 // the balance at the end of each month to come: as planned, and with the budgets spent too

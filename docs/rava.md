@@ -97,7 +97,10 @@ Each has its own Done-when; together they are M5's.
   - *Signs*: income, liabilities, equity and the net profit are turned, so a profit is positive (Kerwin, 2026-12-23),
     unless the ledger sets Fava's `invert-income-liabilities-equity` to `false`.
   - *Currencies*: the operating ones have columns and charts; without any, the one most accounts have. The others are
-    in a card of their own, each with its totals and the accounts that have it.
+    in a card of their own, each with its totals and the accounts that have it. From three operating currencies on the
+    sections are one table over the whole width, with a column for each.
+  - *Accounts* are drawn as a tree, as `tree` does in a terminal. In the wide table every account is open at first; a
+    button folds or opens all.
 - **An account's page and the journal** (`/account/NAME/`, `/journal/`), reached from every account name on a page:
   - *The account*: its balance; what was added and taken off in the period, without what the period opened with (income
     and expenses instead compare their total with the period before); its balance day by day and its change in each

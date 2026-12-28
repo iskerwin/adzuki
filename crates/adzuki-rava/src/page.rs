@@ -94,6 +94,8 @@ pub struct Row {
     /// The color of its bar: a category's place from 1, the accent (0) or grey.
     pub color: usize,
     pub dot: Option<Dot>,
+    /// For each level down to its own, whether that account there has another after it: the lines of the tree.
+    pub lines: Vec<bool>,
 }
 
 /// How an account that asks for it stands: a colored dot, and in words.
@@ -136,6 +138,19 @@ pub struct Stat {
     pub amounts: Vec<Amount>,
     /// The change since the period before.
     pub change: Vec<Amount>,
+}
+
+impl Stat {
+    /// Of more currencies than have a place side by side, the first and those there is something in.
+    pub fn short(mut self) -> Self {
+        for all in [&mut self.amounts, &mut self.change] {
+            if all.len() > 2 {
+                let mut first = true;
+                all.retain(|a| std::mem::take(&mut first) || !a.exact.is_zero());
+            }
+        }
+        self
+    }
 }
 
 /// What a chart draws, as a table: the script reads the places from it, and shows its text.
@@ -247,6 +262,9 @@ struct Page<'a> {
     stats: Vec<Stat>,
     points: Vec<Points>,
     sections: Vec<Section>,
+    /// The currencies, where one table over the whole width has a column for each: more than two side by side leave the
+    /// names no room in half of it.
+    columns: Vec<String>,
     others: Option<Others>,
     budgets: Vec<Budgeted>,
 }
@@ -276,7 +294,7 @@ impl Shell<'_> {
 impl Page<'_> {
     /// Whether the other currencies have too many columns for half the width.
     fn wide_others(&self) -> bool {
-        self.others.as_ref().is_some_and(|o| o.columns.len() > 3)
+        !self.columns.is_empty() || self.others.as_ref().is_some_and(|o| o.columns.len() > 3)
     }
 
     /// The sections of one of the two columns.
@@ -285,9 +303,12 @@ impl Page<'_> {
     }
 
     fn sheet(&self) -> Sheet {
-        let currencies: Vec<String> = (self.stats.first())
-            .map(|s| s.amounts.iter().map(|a| a.currency.clone()).collect())
-            .unwrap_or_default();
+        let currencies: Vec<String> = match self.stats.first() {
+            Some(s) if self.columns.is_empty() => {
+                s.amounts.iter().map(|a| a.currency.clone()).collect()
+            }
+            _ => self.columns.clone(),
+        };
         let w = self.w;
         let mut blocks: Vec<Block> = (self.sections.iter())
             .map(|s| sheet::section(s, &currencies, w.gain))
@@ -997,6 +1018,7 @@ pub fn render(
                 stats: Vec::new(),
                 points: Vec::new(),
                 sections: Vec::new(),
+                columns: Vec::new(),
                 others: None,
                 budgets: Vec::new(),
             };
@@ -1304,8 +1326,12 @@ fn fill(
             .map(|s| s.account.clone())
             .collect(),
     };
-    let leading = &page.leading;
-    (page.sections).sort_by_key(|s| !leading.contains(&s.account));
+    if rows.main.len() > 2 {
+        page.columns.clone_from(&rows.main);
+    } else {
+        let leading = &page.leading;
+        (page.sections).sort_by_key(|s| !leading.contains(&s.account));
+    }
     match (report, roots.as_slice(), profit) {
         (Report::IncomeStatement, [income, expenses], Some(net)) => {
             let old = before.map(|(_, f)| income_statement(f, conversion));
@@ -1330,7 +1356,8 @@ fn fill(
                     name: w.net_worth.to_owned(),
                     amounts: rows.whole(&net, false),
                     change: Vec::new(),
-                },
+                }
+                .short(),
                 rows.stat("assets", w.assets, assets, None),
                 rows.stat("liabilities", w.liabilities, liabilities, None),
             ];
@@ -1339,12 +1366,13 @@ fn fill(
                 for (c, n) in cost.iter() {
                     gain.add(c, -*n);
                 }
-                page.stats.push(Stat {
+                let gain = Stat {
                     key: "gain",
                     name: w.gain.to_owned(),
                     amounts: rows.changes(&gain, false),
                     change: Vec::new(),
-                });
+                };
+                page.stats.push(gain.short());
             }
             page.points = rows.worth(f, asked);
         }
@@ -1477,11 +1505,16 @@ impl<'a> Rows<'a> {
             };
             r.depth = r.depth.min(DEEPEST);
         }
+        let mut more: Vec<bool> = Vec::new();
+        for r in rows.iter_mut().rev() {
+            more.resize(r.depth + 1, false);
+            r.lines.clone_from(&more);
+            more[r.depth] = true;
+        }
         Some(Section {
             title: self.root_name(&root.account),
             href: self.href(&root.account),
-            // more than two side by side leave the names no room
-            stacked: self.main.len() > 2,
+            stacked: false,
             gains: rows
                 .iter()
                 .flat_map(|r| &r.cells)
@@ -1621,6 +1654,7 @@ impl<'a> Rows<'a> {
             share: 0.0,
             color: 0,
             dot: self.dot(&n.account).filter(|_| !own),
+            lines: Vec::new(),
             account: n.account.clone(),
         }
     }
@@ -1726,6 +1760,7 @@ impl<'a> Rows<'a> {
             amounts: self.whole(&n.balance_children, credit),
             change: change.unwrap_or_default(),
         }
+        .short()
     }
 
     /// The other currencies: each root's total of one in a column, then the accounts' own balances.
