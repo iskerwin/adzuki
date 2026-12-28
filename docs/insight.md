@@ -11,6 +11,9 @@ other period. Its figures are the income statement's for the same time, filters 
 - **Net worth** is at the period's last day, without the accounts in `ledger-x.json`'s `networth_exclude`.
 - **Bars**: the twelve months to the period's last, or the year's. One leads to its own overview.
 - **By category**: the accounts right under expenses, with their change. Each leads to its account's page for the same time.
+- **Several currencies** are ranked together, by category, by payee and among the largest expenses: at their worth in the first
+  operating currency at the period's last prices, with the amounts in others under the name. One without a price stands
+  after them by itself. The figures at the top stay apart, those with nothing in them left out from three currencies on.
 - **A year** also has what was spent a month (up to this month in the current year), its dearest and cheapest months, net worth
   at both ends, pay, subscriptions, what was advanced and paid back, investment income (accounts named interest, dividends,
   gains or investments), and the five largest expenses.

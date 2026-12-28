@@ -38,11 +38,65 @@ struct Ranked {
     account: String,
     href: Option<String>,
     amount: Amount,
+    /// What of it is in other currencies, as booked.
+    parts: Vec<Amount>,
     /// Of the longest bar, and of the whole.
     width: String,
     share: String,
     /// The change since the period before, or how many entries there are.
     note: String,
+}
+
+/// What a period's currencies are worth in the first of them, at its last day's prices.
+struct Values<'a> {
+    main: &'a [String],
+    /// By the currency's place; none without a price.
+    rates: Vec<Option<Decimal>>,
+}
+
+impl<'a> Values<'a> {
+    fn new(main: &'a [String], f: &Filtered) -> Self {
+        let rate = |c: &String| match &main[0] {
+            first if first == c => Some(Decimal::new(false, 1, 0)),
+            first => f.prices.get(c, first, f.price_date()),
+        };
+        Self {
+            main,
+            rates: main.iter().map(rate).collect(),
+        }
+    }
+
+    /// The currencies that are ranked: the first, for all there is a price for, and each other by itself.
+    fn ranked(&self) -> impl Iterator<Item = &'a String> {
+        let others = self.main.iter().zip(&self.rates).skip(1);
+        (self.main.iter().take(1)).chain(others.filter(|(_, r)| r.is_none()).map(|(c, _)| c))
+    }
+
+    /// How much there is in a currency that is ranked.
+    fn of(&self, t: &Totals, c: &str) -> Decimal {
+        if c != self.main[0] {
+            return find(t, c).unwrap_or(Decimal::ZERO);
+        }
+        (self.main.iter().zip(&self.rates)).fold(Decimal::ZERO, |sum, (c, rate)| {
+            match (find(t, c), rate) {
+                (Some(n), Some(rate)) => sum + n * *rate,
+                _ => sum,
+            }
+        })
+    }
+
+    /// The amounts in it that are in other currencies.
+    fn parts(&self, rows: &Rows, t: &Totals, c: &str) -> Vec<Amount> {
+        if c != self.main[0] {
+            return Vec::new();
+        }
+        let others = self.main.iter().zip(&self.rates).skip(1);
+        others
+            .filter(|(_, rate)| rate.is_some())
+            .filter_map(|(c, _)| Some((c, find(t, c).filter(|n| !n.is_zero())?)))
+            .map(|(c, n)| rows.amount(n, c))
+            .collect()
+    }
 }
 
 /// One currency's ranking: those shown at once, and the others.
@@ -153,11 +207,13 @@ fn divided(n: Decimal, by: u8) -> Decimal {
 }
 
 fn percent(n: Decimal, of: Decimal) -> f64 {
-    if of.is_zero() {
-        0.0
+    // divided as decimals: as floats, the same share of other amounts could round the other way
+    let share = if of.is_zero() {
+        None
     } else {
-        place(n) / place(of) * 100.0
-    }
+        n.checked_div(of).ok()
+    };
+    share.map_or(0.0, |s| place(s) * 100.0)
 }
 
 pub fn render<'a>(
@@ -296,7 +352,7 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     for (c, n) in from.iter() {
         change.add(c, -*n);
     }
-    page.stats.push(Stat {
+    let worth = Stat {
         key: "worth",
         name: w.net_worth.to_owned(),
         amounts: rows.whole(&to, false),
@@ -305,7 +361,8 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         } else {
             Vec::new()
         },
-    });
+    };
+    page.stats.push(worth.short());
 
     if going {
         page.todo = todo(&rows, ask);
@@ -338,13 +395,20 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     if one_month {
         page.now = time_of(range, Interval::Month);
     }
-    page.categories = categories(&rows, expenses, old.as_ref().map(|o| &o[2]), now.as_ref());
+    let values = Values::new(&rows.main, f);
+    page.categories = categories(
+        &rows,
+        &values,
+        expenses,
+        old.as_ref().map(|o| &o[2]),
+        now.as_ref(),
+    );
     let who = by_payee(f, book);
-    page.payees = top_payees(&rows, &who, f, conversion);
+    page.payees = top_payees(&rows, &values, &who, f, conversion);
     page.all_payees = ask.link("/payees/", &[]);
     if year {
         page.facts = facts(&rows, f, conversion, &page.points, [&from, &to]);
-        page.largest = largest(&rows, f, conversion);
+        page.largest = largest(&rows, &values, f, conversion);
     }
 }
 
@@ -668,10 +732,10 @@ fn notices(rows: &Rows) -> Vec<Notice> {
     out.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The largest first, with bars, in each currency that has a column.
-fn ranking(rows: &Rows, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
+/// The largest first, with bars.
+fn ranking(values: &Values, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
     let mut out = Vec::new();
-    for c in &rows.main {
+    for c in values.ranked() {
         let mut top = all(c);
         top.retain(|r| !r.amount.exact.is_zero());
         top.sort_by(|a, b| (b.amount.exact.cmp(&a.amount.exact)).then_with(|| a.name.cmp(&b.name)));
@@ -703,6 +767,7 @@ fn ranking(rows: &Rows, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
 
 fn categories(
     rows: &Rows,
+    values: &Values,
     expenses: &TreeNode,
     old: Option<&TreeNode>,
     now: Option<&[TreeNode; 3]>,
@@ -711,13 +776,12 @@ fn categories(
     let mut names: Vec<&str> = expenses.children.iter().map(|n| &*n.account).collect();
     let gone = old.iter().flat_map(|o| &o.children).map(|n| &*n.account);
     names.extend(gone.filter(|a| node(expenses, a).is_none()));
-    ranking(rows, |c| {
-        let sum = |n: Option<&TreeNode>| {
-            let t = n.and_then(|n| find(&n.balance_children, c));
-            t.unwrap_or(Decimal::ZERO)
-        };
+    ranking(values, |c| {
+        let sum =
+            |n: Option<&TreeNode>| n.map_or(Decimal::ZERO, |n| values.of(&n.balance_children, c));
         let one = |account: &&str| {
-            let n = sum(node(expenses, account));
+            let own = node(expenses, account);
+            let n = sum(own);
             let change = old.map(|old| {
                 let now = now.map_or(n, |now| sum(node(&now[2], account)));
                 now - sum(node(old, account))
@@ -731,6 +795,7 @@ fn categories(
                     .filter(|n| !n.is_zero())
                     .map_or(String::new(), |n| rows.signed(n, c)),
                 amount: rows.amount(n, c),
+                parts: own.map_or(Vec::new(), |n| values.parts(rows, &n.balance_children, c)),
                 width: String::new(),
                 share: String::new(),
             }
@@ -824,6 +889,7 @@ fn of_payee(ask: &Ask, payee: &str, unlike: &HashSet<String>) -> Option<String> 
 
 fn top_payees(
     rows: &Rows,
+    values: &Values,
     all: &BTreeMap<&str, Payee>,
     f: &Filtered,
     conversion: &Conversion,
@@ -833,14 +899,15 @@ fn top_payees(
     let sums: Vec<(&str, usize, Totals)> = (all.iter())
         .map(|(name, p)| (*name, p.count, conversion.apply(&p.spent, &f.prices, day)))
         .collect();
-    let mut out = ranking(rows, |c| {
+    let mut out = ranking(values, |c| {
         (sums.iter())
             .map(|(name, count, t)| Ranked {
                 name: (*name).to_owned(),
                 account: String::new(),
                 href: of_payee(rows.ask, name, &unlike),
                 note: format!("×{count}"),
-                amount: rows.amount(find(t, c).unwrap_or(Decimal::ZERO), c),
+                amount: rows.amount(values.of(t, c), c),
+                parts: values.parts(rows, t, c),
                 width: String::new(),
                 share: String::new(),
             })
@@ -993,7 +1060,7 @@ fn facts(
     out
 }
 
-fn largest(rows: &Rows, f: &Filtered, conversion: &Conversion) -> Vec<Large> {
+fn largest(rows: &Rows, values: &Values, f: &Filtered, conversion: &Conversion) -> Vec<Large> {
     let (book, ask) = (rows.book, rows.ask);
     let [.., expenses] = book.ledger.options.root_names();
     let (Some(range), Some(c)) = (f.range, rows.main.first()) else {
@@ -1018,7 +1085,8 @@ fn largest(rows: &Rows, f: &Filtered, conversion: &Conversion) -> Vec<Large> {
             continue;
         };
         let t = conversion.apply(&b, &f.prices, f.price_date());
-        if let Some(n) = find(&t, c).filter(|n| *n > Decimal::ZERO) {
+        let n = values.of(&t, c);
+        if n > Decimal::ZERO {
             all.push((n, *i));
         }
     }

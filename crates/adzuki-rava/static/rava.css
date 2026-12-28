@@ -419,6 +419,10 @@ button.quiet:not(:focus-visible) {
   overflow-x: auto;
 }
 
+.stacks:has(> .stack:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* a column for each root takes the whole width */
 .stacks > .others {
   grid-column: 1 / -1;
@@ -466,6 +470,19 @@ button.quiet:not(:focus-visible) {
 .stats b + b {
   font-size: 0.9375rem;
   line-height: 1.5rem;
+}
+
+/* the first of many, and the others in lines under it */
+.stats :has(> b:nth-of-type(2)) small {
+  display: block;
+}
+
+.stats :has(> b:nth-of-type(3)) b + b {
+  display: inline-block;
+  margin-inline-end: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
 }
 
 h2 {
@@ -583,6 +600,132 @@ tbody [data-depth] > th,
 
 .own th {
   color: var(--muted);
+}
+
+/* the accounts under a root as a tree is drawn in a terminal: the lines, then the fold button, then the name */
+.tree {
+  --step: 1.25rem;
+  --mid: 1rem;
+}
+
+.tree tbody :is(th, td) {
+  border-top: 0;
+}
+
+.tree [data-depth].d0 > th { --deep: 1; }
+.tree [data-depth].d1 > th { --deep: 2; }
+.tree [data-depth].d2 > th { --deep: 3; }
+.tree [data-depth].d3 > th { --deep: 4; }
+.tree [data-depth].d4 > th { --deep: 5; }
+.tree [data-depth].d5 > th { --deep: 6; }
+.tree [data-depth].d6 > th { --deep: 7; }
+.tree [data-depth].d7 > th { --deep: 8; }
+.tree [data-depth].d8 > th { --deep: 9; }
+
+.tree [data-depth]:nth-child(n) > th {
+  padding-inline-start: calc(var(--deep) * var(--step) + 1.25rem);
+}
+
+.lines {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.lines i {
+  position: relative;
+  width: var(--step);
+}
+
+.lines i.on::before,
+.lines i:last-child::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.375rem;
+  border-inline-start: 1px solid var(--field);
+}
+
+.lines i:last-child:not(.on)::before {
+  inset-block-end: auto;
+  height: var(--mid);
+}
+
+.lines i:last-child::after {
+  content: "";
+  position: absolute;
+  top: var(--mid);
+  inset-inline: 0.375rem -0.125rem;
+  border-top: 1px solid var(--field);
+}
+
+/* one without accounts under it has no button: the line goes on to its name */
+tr:not([data-parent]) > th > .lines i:last-child::after {
+  inset-inline-end: -1rem;
+}
+
+.columns td,
+.columns thead th:not(:first-child) {
+  min-width: 6rem;
+}
+
+.columns .every-row::before {
+  content: none;
+}
+
+.columns .meter {
+  display: none;
+}
+
+.columns thead > tr > :first-child {
+  padding-block: 0;
+  vertical-align: middle;
+}
+
+.columns .root > :nth-child(n) {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--field);
+  font-weight: 600;
+}
+
+.columns tbody + tbody::before {
+  content: "";
+  display: block;
+  height: 0.75rem;
+}
+
+.columns tr > :first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  background: var(--paper);
+}
+
+.columns tbody tr:hover > :first-child {
+  background: var(--hover);
+}
+
+@media screen and (max-width: 51.99rem) {
+  .tree { --step: 0.875rem; }
+  .columns tr > :first-child { min-width: 11rem; }
+  .columns td,
+  .columns thead th:not(:first-child) { min-width: 5rem; }
+}
+
+.tree tbody :is(th, td) {
+  vertical-align: baseline;
+}
+
+.columns .every-row {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--field);
+  font-size: 0.75rem;
 }
 
 th button {
@@ -707,7 +850,12 @@ path.limit {
 .budgets .meter .all { --c: var(--line); }
 .budgets .over .meter rect:last-child { --c: var(--bad); }
 
-/* the figures behind a chart */
+/* the figures behind a chart; the closed ones of several currencies side by side */
+.figures:not([open]):is(:has(~ .figures), .figures ~ *) {
+  display: inline-block;
+  margin-inline-end: 1rem;
+}
+
 .figures {
   margin-top: 0.5rem;
   color: var(--second);
@@ -2915,17 +3063,19 @@ body:has(.changed) .undo {
 .overview summary + .one { border-top: 0; }
 .overview small.bad { color: var(--bad); }
 .overview .num button { margin-inline-start: 0.5rem; }
-.overview .ranked { grid-column: span 6; }
 .overview .ranked small { color: var(--muted); font-weight: 400; }
 .overview .ranked th:first-child { width: 34%; overflow-wrap: anywhere; }
-.overview .ranked .meter { width: 34%; }
+.overview .ranked .meter { width: 28%; }
+.overview .ranked .alone :is(.meter svg, th > small:not(.parts)) { visibility: hidden; }
+.overview .ranked .alone { border-top: 1px solid var(--line); }
+.overview .ranked .alone tr:first-child > * { border-top: 0; }
+.overview .ranked .note { padding-inline-start: 0.75rem; }
+.overview .ranked .parts { display: block; font-size: 0.75rem; }
+.overview .ranked .parts .n { white-space: nowrap; }
 .overview .ranked .tools > :last-child:not(h2) { margin-inline-start: auto; }
 .overview .n { display: inline; }
 .overview > .todo:not(:has(+ .notices)),
 .overview > :not(.todo) + .notices { grid-column: 1 / -1; }
-@media screen and (max-width: 51.99rem) {
-  .overview .ranked { grid-column: 1 / -1; }
-}
 
 .rose { --c: var(--accent); }
 .fell { --c: var(--muted); }

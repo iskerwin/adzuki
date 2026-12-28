@@ -1,0 +1,195 @@
+option "title" "多币种示例"
+option "operating_currency" "CNY"
+option "operating_currency" "HKD"
+option "operating_currency" "USD"
+option "operating_currency" "GBP"
+option "operating_currency" "EUR"
+option "operating_currency" "MOP"
+2025-01-01 open Assets:Receivable:Reimbursement
+2025-01-01 open Assets:Bank:Main:Checking
+2025-01-01 open Assets:Bank:Main:Savings
+2025-01-01 open Assets:Bank:Travel
+2025-01-01 open Assets:Cash
+2025-01-01 open Assets:Government:MedicalInsurance
+2025-01-01 open Assets:EWallet:One
+2025-01-01 open Assets:EWallet:Two
+2025-01-01 open Assets:Brokerage:Example:Cash
+2025-01-01 open Assets:Brokerage:Example:Margin
+2025-01-01 open Liabilities:Loan:Car
+2025-01-01 open Liabilities:Loan:House
+2025-01-01 open Liabilities:CreditCard:Gold
+2025-01-01 open Liabilities:CreditCard:Blue
+2025-01-01 open Equity:Opening-Balances
+2025-01-01 open Income:Salary
+2025-01-01 open Income:Interest
+2025-01-01 open Expenses:Housing:Rent
+2025-01-01 open Expenses:Housing:Water
+2025-01-01 open Expenses:Food:Restaurants
+2025-01-01 open Expenses:Food:Groceries
+2025-01-01 open Expenses:Transit
+2025-01-01 open Expenses:Digital
+2025-01-01 open Expenses:Shopping
+2025-01-01 open Expenses:Fee
+2025-01-01 price HKD 0.92 CNY
+2025-01-01 price USD 7.10 CNY
+2025-01-01 price GBP 9.00 CNY
+2025-01-01 price EUR 7.70 CNY
+2025-01-02 * "" "期初"
+  Assets:Bank:Main:Checking  5902.10 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Bank:Main:Savings  86.40 USD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Bank:Travel  313.20 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Bank:Travel  2410.25 HKD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Bank:Travel  12.50 GBP
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Bank:Travel  8.20 EUR
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Cash  260 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Cash  150 HKD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Cash  40 USD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Cash  50 MOP
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Government:MedicalInsurance  96.40 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:EWallet:One  18.70 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:EWallet:Two  6.60 HKD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Brokerage:Example:Cash  120.75 USD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Brokerage:Example:Margin  30 USD
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Assets:Receivable:Reimbursement  1840 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Liabilities:Loan:Car  -8000 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Liabilities:Loan:House  -13000 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Liabilities:CreditCard:Gold  -2480.60 CNY
+  Equity:Opening-Balances
+2025-01-02 * "" "期初"
+  Liabilities:CreditCard:Blue  -1000 CNY
+  Equity:Opening-Balances
+2026-10-01 * "房东" "房租"
+  Expenses:Housing:Rent  1800 CNY
+  Assets:Bank:Main:Checking
+2026-10-01 * "示例公司" "工资"
+  Assets:Bank:Main:Checking  9000 CNY
+  Income:Salary
+2026-10-03 * "示例超市" "买菜"
+  Expenses:Food:Groceries  512.30 CNY
+  Assets:Bank:Main:Checking
+2026-10-04 * "便利店" "午饭"
+  Expenses:Food:Restaurants  238.60 CNY
+  Assets:Bank:Main:Checking
+2026-10-05 * "便利店" "旅行"
+  Expenses:Food:Restaurants  88 HKD
+  Assets:Bank:Travel
+2026-10-06 * "地铁" ""
+  Expenses:Transit  140.20 CNY
+  Assets:EWallet:One
+2026-10-07 * "示例软件" "订阅"
+  Expenses:Digital  20 USD
+  Assets:Bank:Main:Savings
+2026-10-08 * "示例商店" ""
+  Expenses:Shopping  286.40 CNY
+  Liabilities:CreditCard:Gold
+2026-10-09 * "银行" "手续费"
+  Expenses:Fee  0.40 HKD
+  Assets:Bank:Travel
+2026-10-10 * "澳门小店" ""
+  Expenses:Shopping  5 MOP
+  Assets:Cash
+2026-10-11 * "自来水" ""
+  Expenses:Housing:Water  60 CNY
+  Assets:Bank:Main:Checking
+2026-11-01 * "房东" "房租"
+  Expenses:Housing:Rent  1800 CNY
+  Assets:Bank:Main:Checking
+2026-11-01 * "示例公司" "工资"
+  Assets:Bank:Main:Checking  9000 CNY
+  Income:Salary
+2026-11-03 * "示例超市" "买菜"
+  Expenses:Food:Groceries  492.30 CNY
+  Assets:Bank:Main:Checking
+2026-11-04 * "便利店" "午饭"
+  Expenses:Food:Restaurants  268.60 CNY
+  Assets:Bank:Main:Checking
+2026-11-05 * "便利店" "旅行"
+  Expenses:Food:Restaurants  89 HKD
+  Assets:Bank:Travel
+2026-11-06 * "地铁" ""
+  Expenses:Transit  149.20 CNY
+  Assets:EWallet:One
+2026-11-07 * "示例软件" "订阅"
+  Expenses:Digital  20 USD
+  Assets:Bank:Main:Savings
+2026-11-08 * "示例商店" ""
+  Expenses:Shopping  246.40 CNY
+  Liabilities:CreditCard:Gold
+2026-11-09 * "银行" "手续费"
+  Expenses:Fee  0.40 HKD
+  Assets:Bank:Travel
+2026-11-10 * "澳门小店" ""
+  Expenses:Shopping  5 MOP
+  Assets:Cash
+2026-11-11 * "自来水" ""
+  Expenses:Housing:Water  60 CNY
+  Assets:Bank:Main:Checking
+2026-12-01 * "房东" "房租"
+  Expenses:Housing:Rent  1800 CNY
+  Assets:Bank:Main:Checking
+2026-12-01 * "示例公司" "工资"
+  Assets:Bank:Main:Checking  9000 CNY
+  Income:Salary
+2026-12-03 * "示例超市" "买菜"
+  Expenses:Food:Groceries  472.30 CNY
+  Assets:Bank:Main:Checking
+2026-12-04 * "便利店" "午饭"
+  Expenses:Food:Restaurants  298.60 CNY
+  Assets:Bank:Main:Checking
+2026-12-05 * "便利店" "旅行"
+  Expenses:Food:Restaurants  90 HKD
+  Assets:Bank:Travel
+2026-12-06 * "地铁" ""
+  Expenses:Transit  158.20 CNY
+  Assets:EWallet:One
+2026-12-07 * "示例软件" "订阅"
+  Expenses:Digital  20 USD
+  Assets:Bank:Main:Savings
+2026-12-08 * "示例商店" ""
+  Expenses:Shopping  206.40 CNY
+  Liabilities:CreditCard:Gold
+2026-12-09 * "银行" "手续费"
+  Expenses:Fee  0.40 HKD
+  Assets:Bank:Travel
+2026-12-10 * "澳门小店" ""
+  Expenses:Shopping  5 MOP
+  Assets:Cash
+2026-12-11 * "自来水" ""
+  Expenses:Housing:Water  60 CNY
+  Assets:Bank:Main:Checking

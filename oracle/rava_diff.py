@@ -61,10 +61,10 @@ class Rows(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         self.into = None
+        if "data-root" in a:  # a table, or a part of the one with a column for each currency
+            self.rows = self.trees.setdefault(a["data-root"], [])
         if tag == "table":
             self.other = False
-            if "data-root" in a:
-                self.rows = self.trees.setdefault(a["data-root"], [])
             if "data-kind" in a:
                 self.points.append({**{k[5:]: v for k, v in a.items() if k.startswith("data-")}, "columns": [], "rows": []})
         elif tag == "tr" and "data-account" in a:
@@ -264,6 +264,8 @@ class Fava:
                 stats["gain"] = [[[c, v, self.signed(v, c), None, None] for c, v in gain.items()], []]
         else:
             stats = {"total": self.stat(total.balance_children, "", main)}
+        if len(main) > 2:  # of many currencies the first, and those there is something in
+            stats = {k: [[a for i, a in enumerate(v) if i == 0 or a[1]] for v in both] for k, both in stats.items()}
         empty = not any(len(r) > 1 for r in trees.values()) and not others
         if empty:
             return {"trees": {}, "others": [], "stats": {}, "charts": {}}
