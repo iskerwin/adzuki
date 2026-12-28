@@ -470,6 +470,16 @@ fn fill(page: &mut Holdings, book: &Book, asked: &Asked, t: &Table) {
     };
     let mut g = grid::of(&rows, &table, usize::MAX);
     g.class = "holds";
+    if let Some(units) = t.columns.iter().position(|c| c.0 == "units") {
+        for (line, r) in g.rows.iter_mut().zip(&table.rows) {
+            let much = held(&r[units]);
+            for i in [cost, value] {
+                if less(&held(&r[i]), &much).iter().all(|(_, n)| n.is_zero()) {
+                    line.cells[i].tone = "same";
+                }
+            }
+        }
+    }
     for ((line, name), gain) in g.rows.iter_mut().zip(names).zip(gains) {
         line.name = name;
         line.cells.insert(value + 1, gain);

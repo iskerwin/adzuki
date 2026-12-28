@@ -2,7 +2,7 @@
 <thead><tr>{% for c in g.columns %}<th scope="col"{% if c.number %} class="num"{% endif %} data-key="{{ c.key }}">{{ c.name }}</th>{% endfor %}</tr></thead>
 <tbody>
 {%- for r in g.rows %}
-<tr data-name="{{ r.name }}">{% for c in r.cells %}<td class="{% if g.columns[loop.index0].number %}num {% endif %}{{ c.tone }}">
+<tr data-name="{{ r.name }}">{% for c in r.cells %}<td class="{% if g.columns[loop.index0].number %}num {% endif %}{{ c.tone }}" data-label="{{ g.columns[loop.index0].name }}">
 {%- for a in c.amounts %}{% include "amount.html" %}{% endfor -%}
 {%- if let Some((exact, shown)) = c.number %}<span class="n" data-n="{{ exact }}">{{ shown }}</span>{% endif -%}
 {%- for t in c.text %}{% include "text.html" %}{% endfor -%}
