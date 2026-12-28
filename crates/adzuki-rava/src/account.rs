@@ -3,10 +3,11 @@
 use std::collections::BTreeSet;
 
 use adzuki_core::Decimal;
+use adzuki_core::data::{Directive, Kind};
 use adzuki_report::Filtered;
 use adzuki_report::budgets::Sums;
 use adzuki_report::charts::{balance_points, interval_points, interval_trees};
-use adzuki_report::inventory::{Balance, Totals};
+use adzuki_report::inventory::{Balance, Totals, add_posting};
 use adzuki_report::journal::walk;
 use adzuki_report::period::DateRange;
 use adzuki_report::tree::{TreeNode, is_under};
@@ -342,12 +343,26 @@ fn fill<'b>(
     })
     .collect();
     if ask.view == View::Journal {
+        // the currencies of an entry's postings to the account, each converted on its day
+        let within = |d: &Directive| {
+            let mut names = BTreeSet::new();
+            if let Kind::Transaction { postings, .. } = &d.kind {
+                let own = |a: &str| a == name || children && is_under(a, name);
+                for p in postings.iter().filter(|p| own(&p.account)) {
+                    let mut one = Balance::default();
+                    add_posting(&mut one, p);
+                    let one = conversion.apply(&one, &f.prices, Some(d.date));
+                    names.extend(one.iter().map(|(c, _)| c.clone()));
+                }
+            }
+            names
+        };
         for (index, d, change, balance) in &found {
             let mut e = entry(&rows, *index, d, true);
-            let show = |t: &Totals| -> Vec<Amount> {
-                t.iter().map(|(c, n)| rows.amount(sign(*n), c)).collect()
-            };
-            (e.change, e.balance) = (show(change), show(balance));
+            let show = |c: &str, n: Decimal| rows.amount(sign(n), c);
+            e.change = change.iter().map(|(c, n)| show(c, *n)).collect();
+            let left = touched(d, change, balance, within);
+            e.balance = left.iter().map(|(c, n)| show(c, *n)).collect();
             list.entries.push(e);
         }
         if !ask.oldest {
@@ -358,6 +373,37 @@ fn fill<'b>(
         page.wide = trees.and_then(|t| wide(&rows, f, name, t, asked));
     }
     page.currencies = rows.main;
+}
+
+/// The balance after an entry, in the currencies the entry changes, or moves within the account, or checks: the others
+/// are as the entry before left them. A currency it brings to nothing is zero; the balance of an account with a single
+/// one always shows.
+fn touched(
+    d: &Directive,
+    change: &Totals,
+    balance: &Totals,
+    within: impl Fn(&Directive) -> BTreeSet<String>,
+) -> Vec<(String, Decimal)> {
+    let mut names: BTreeSet<String> = change.iter().map(|(c, _)| c.clone()).collect();
+    if names.is_empty() {
+        names = within(d);
+    }
+    if names.is_empty() {
+        let mut all: Vec<_> = balance.iter().map(|(c, n)| (c.clone(), *n)).collect();
+        if all.len() > 1 {
+            let checked = match &d.kind {
+                Kind::Balance { amount, .. } => amount.currency.as_option(),
+                _ => None,
+            };
+            all.retain(|(c, _)| Some(c) == checked);
+        }
+        return all;
+    }
+    let left = |c: String| {
+        let n = find(balance, &c).unwrap_or(Decimal::ZERO);
+        (c, n)
+    };
+    names.into_iter().map(left).collect()
 }
 
 /// The balances of an account and of those under it: they may add up to nothing.

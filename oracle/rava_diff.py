@@ -428,6 +428,16 @@ class Listed(HTMLParser):
             self.into = None
 
 
+def touched(e, change, balance, within) -> dict:
+    """The balance after an entry as Rava shows it: in what it changes, else moves within, else checks, else the only one."""
+    if names := set(change.keys()) or within(e):
+        return {c: balance.get(c, Decimal(0)) for c in names}
+    if len(balance) == 1:
+        return dict(balance.items())
+    checked = e.amount.currency if type(e).__name__ == "Balance" else None
+    return {c: n for c, n in balance.items() if c == checked}
+
+
 def number(s: str) -> str:
     return s.replace(",", "").replace("\u2212", "-").strip()
 
@@ -516,6 +526,7 @@ class Entries:
         return {"entries": rows, "total": len(entries)}
 
     def account(self, name: str, view: str, page: int, oldest: bool, before) -> dict | None:
+        from fava.core.inventory import CounterInventory
         from fava.util.date import get_interval
 
         fl, c = self.fl, self.fava.c
@@ -598,7 +609,17 @@ class Entries:
             out["wide"] = [[a, own, v] for (a, own), v in cells.items()
                            if not own or any(x.startswith(a + ":") for x in shown)]
         else:
-            out["entries"] = [self.entry(i, e, name) | {"change": self.amounts(ch, name), "balance": self.amounts(b, name)}
+            def within(e) -> set:
+                deep = self.fava.f.account_journal_include_children
+                names = set()
+                for p in getattr(e, "postings", ()):
+                    if p.account == name or deep and p.account.startswith(name + ":"):
+                        one = CounterInventory()
+                        one.add_position(p)
+                        names |= set(c.apply(one, fl.prices, e.date).keys())
+                return names
+
+            out["entries"] = [self.entry(i, e, name) | {"change": self.amounts(ch, name), "balance": self.amounts(touched(e, ch, b, within), name)}
                               for i, e, ch, b in self.slice(lines, page, oldest)]
             out["total"] = len(lines)
         return out

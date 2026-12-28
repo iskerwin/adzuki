@@ -272,6 +272,37 @@ fn an_account_has_its_entries() {
     assert_eq!(get(&r, "/account/Assets%3ABank/?view=balances").0, 200);
 }
 
+/// The other currencies' balances are as the entry before left them.
+#[test]
+fn a_balance_is_in_what_the_entry_touches() {
+    let l = Ledger::new(
+        "touched",
+        "2020-01-01 open Assets:Bank\n2020-01-01 open Equity:Start\n\
+         2020-01-02 * \"a\"\n  Assets:Bank  10 EUR\n  Equity:Start\n\
+         2020-01-03 * \"b\"\n  Assets:Bank  5 USD\n  Equity:Start\n\
+         2020-01-04 * \"c\"\n  Assets:Bank  7 GBP\n  Equity:Start\n\
+         2020-01-05 balance Assets:Bank  5 USD\n\
+         2020-01-06 note Assets:Bank \"n\"\n\
+         2020-01-07 * \"d\"\n  Assets:Bank  -10 EUR\n  Equity:Start\n\
+         2020-01-08 open Assets:Cash\n\
+         2020-01-09 * \"e\"\n  Assets:Bank  -2 USD\n  Assets:Cash  2 USD\n",
+    );
+    let r = l.rava();
+    let cells = |account: &str| -> Vec<Vec<String>> {
+        let (_, html) = get(&r, &format!("/account/{account}/?order=asc"));
+        let cells = html.split("<td class=\"balance\">").skip(1).map(|s| {
+            let cell = s.split("</td>").next().unwrap();
+            let of = |s: &str| s.split('"').next().unwrap().to_owned();
+            cell.split("data-n=\"").skip(1).map(of).collect::<Vec<_>>()
+        });
+        cells.collect()
+    };
+    let want: [&[&str]; 8] = [&[], &["10"], &["5"], &["7"], &["5"], &[], &["0"], &["3"]];
+    assert_eq!(cells("Assets:Bank"), want);
+    // moved between two of its subaccounts: no change, and still what is left of it
+    assert_eq!(cells("Assets").last().unwrap(), &["5"]);
+}
+
 /// Subaccounts that add up to nothing still have their rows.
 #[test]
 fn balances_that_cancel_out_are_shown() {
