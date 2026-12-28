@@ -11,7 +11,7 @@
 <tbody>
 {%- for l in lines %}
 <tr data-name="{{ l.name }}"><th scope="row">{% if let Some(h) = l.href %}<a href="{{ h }}">{{ l.name }}</a>{% else %}{{ l.name }}{% endif %}</th>
-<td class="num">{% for a in l.spent %}{% include "amount.html" %}{% endfor %}</td><td class="num">{% for a in l.received %}{% include "amount.html" %}{% endfor %}</td><td class="num"><span data-n="{{ l.count }}">{{ l.count }}</span></td><td>{{ l.last }}</td></tr>
+<td class="num">{% for a in l.spent %}{% include "amount.html" %}{% endfor %}</td><td class="num received" data-label="{{ w.income }}">{% for a in l.received %}{% include "amount.html" %}{% endfor %}</td><td class="num"><span data-n="{{ l.count }}">{{ l.count }}</span></td><td>{{ l.last }}</td></tr>
 {%- endfor %}
 </tbody>
 </table>

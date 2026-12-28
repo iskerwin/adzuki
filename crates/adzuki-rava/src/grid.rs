@@ -34,7 +34,7 @@ pub struct Cell {
     pub amounts: Vec<Amount>,
     /// A number without a currency, exactly and as shown.
     pub number: Option<(String, String)>,
-    /// `good` or `bad`.
+    /// `good` or `bad`; or `same`, which a narrow window leaves out: it says again how much there is.
     pub tone: &'static str,
 }
 
