@@ -1,6 +1,7 @@
 //! Balances as Fava keeps them (`fava.core.inventory`): numbers summed by currency and cost, without booking, a sum of
 //! zero dropped; and Fava's conversions of them (`fava.core.conversion`).
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -8,6 +9,7 @@ use adzuki_core::data::{Cost, Maybe, Posting, PostingCost};
 use adzuki_core::{Date, Decimal};
 
 use crate::prices::Prices;
+use crate::valuation::worth;
 
 /// Numbers by key, in the order Python's dict keeps them: by when each key was added, a key removed and added again
 /// last. Fava sums and converts in that order, and with Python's 28-digit rounding the order shows in the last digit.
@@ -84,6 +86,15 @@ impl<K: Hash + Eq + Clone> Counter<K> {
         out
     }
 
+    /// The key's number, if there is one.
+    pub fn get<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> Option<Decimal>
+    where
+        K: Borrow<Q>,
+    {
+        let slot = self.slots[*self.index.get(key)?].as_ref();
+        slot.map(|(_, n)| *n)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (&K, &Decimal)> {
         self.slots.iter().flatten().map(|(k, n)| (k, n))
     }
@@ -122,6 +133,8 @@ pub enum Conversion {
     Units,
     /// Each position converted to the first currency, then the result to the next, and so on.
     Currencies(Vec<String>),
+    /// Another conversion's result, then what has a price in the currency valued in it: not one of Fava's.
+    Together(Box<Conversion>, String),
 }
 
 impl Conversion {
@@ -179,6 +192,12 @@ impl Conversion {
                     out = next;
                 }
             }
+            Self::Together(own, target) => {
+                for (currency, n) in own.apply(b, prices, date).iter() {
+                    let (c, x) = convert(currency, None, *n, target, prices, date);
+                    out.add(&c, x);
+                }
+            }
         }
         out
     }
@@ -193,8 +212,8 @@ fn convert(
     prices: &Prices,
     date: Option<Date>,
 ) -> (String, Decimal) {
-    if let Some(p) = prices.get(currency, target, date) {
-        return (target.to_owned(), n * p);
+    if let Some(x) = worth(n, currency, target, prices, date) {
+        return (target.to_owned(), x);
     }
     if let Some(c) = cost
         && c.currency != target

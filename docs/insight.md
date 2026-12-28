@@ -9,10 +9,13 @@ other period. Its figures are the income statement's for the same time, filters 
   today (29 February against the 28th); the page says so. The figure itself is always of the whole period. A past period of
   another length is compared as the arrows step.
 - **Net worth** is at the period's last day, without the accounts in `ledger-x.json`'s `networth_exclude`.
-- **Bars**: the twelve months to the period's last, or the year's. One leads to its own overview.
+- **Bars**: the twelve months to the period's last, or the year's. Each leads to its own overview.
+  Each month uses its own closing prices, so the bars may add up to a different amount than the year at year-end prices.
+  On small screens a month's overview starts with six months of bars. Select twelve for the full chart with the net profit line. The data table always includes all twelve months.
 - **By category**: the accounts right under expenses, with their change. Each leads to its account's page for the same time.
 - **Several currencies** are ranked together, by category, by payee and among the largest expenses: at their worth in the first
-  operating currency at the period's last prices, with the amounts in others under the name. One without a price stands
+  operating currency at the period's last prices, including amounts in currencies outside the operating list.
+  The original amounts appear under the name. One without a price stands
   after them by itself. The figures at the top are one amount too, and so are their changes (both sides at the period's last prices), with
   what they are made of under them.
 - **A year** also has what was spent a month (up to this month in the current year), its dearest and cheapest months, net worth
@@ -32,7 +35,7 @@ enter, and of the last 30 days:
 | Entered twice? | Two transactions alike in everything, without `#transfer` or `#fx` |
 | Large | An expense of `large_expense` or more (2,000 unless set; 0 for none) |
 | More than usual | A category this month over 1.5 times the mean of the six months before, 300 or more above it, with spending in three of them |
-| New price | The last charge of an active subscription is off its price by more than 1%, or 5% when paid in another currency |
+| New price | The last charge of an active subscription is off its price by more than 1%, or 5% when paid in another currency. Without a rate on or before the charge date, the comparison is skipped |
 | Charged after it was stopped | A charge after the day it was paused or cancelled |
 
 Large and more than usual are only for a ledger with a `ledger-x.json`, and are valued in its first operating currency. *Fine*

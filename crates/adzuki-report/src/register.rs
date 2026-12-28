@@ -16,7 +16,7 @@ pub fn query(f: &Filtered, account: Option<&str>, conversion: &Conversion) -> St
         Conversion::Units => q.push_str(" AT units"),
         Conversion::AtCost => q.push_str(" AT cost"),
         Conversion::AtValue => q.push_str(" AT value"),
-        Conversion::Currencies(_) => {}
+        Conversion::Currencies(_) | Conversion::Together(..) => {}
     }
     if let Some(r) = f.range {
         q.push_str(&format!(" FROM OPEN ON {} CLOSE ON {}", r.begin, r.end));
