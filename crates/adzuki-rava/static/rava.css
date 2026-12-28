@@ -454,6 +454,21 @@ button.quiet:not(:focus-visible) {
   display: inline;
 }
 
+/* what the figure above is made of in other currencies */
+.stats small.parts,
+.stats .parts + small {
+  display: block;
+}
+
+.stats small.parts {
+  color: var(--muted);
+}
+
+.stats .parts > span {
+  margin-inline-end: 0.5rem;
+  white-space: nowrap;
+}
+
 /* one figure alone: its currencies side by side */
 .stats > :only-child b {
   display: inline-block;
@@ -878,6 +893,14 @@ summary {
   background: var(--paper);
 }
 
+.points th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  width: 1%;
+  background: var(--paper);
+  white-space: nowrap;
+}
+
 .points a {
   color: var(--text);
   text-decoration: underline;
@@ -1225,7 +1248,11 @@ main a:hover {
   margin-inline-start: auto;
 }
 
-.tools > .legend + .every {
+.tools.keys {
+  margin-top: -0.25rem;
+}
+
+.tools.keys > .legend {
   margin-inline-start: 0;
 }
 
@@ -2950,6 +2977,16 @@ body:has(.changed) .undo {
 .accounts .one[data-closed] { color: var(--muted); }
 .accounts :is(.one, .group)[hidden] { display: none; }
 .accounts .num { text-align: end; font-variant-numeric: tabular-nums; }
+.accounts .num > span { margin-inline-start: 0.5rem; white-space: nowrap; }
+.grid.slim.accounts { max-width: 76rem; }
+.accounts > :not(.all) { width: 100%; max-width: 50rem; }
+.accounts .groups { columns: 21rem; column-gap: 2rem; }
+.accounts .group { padding-bottom: 0.75rem; }
+.accounts .groups h3 { margin-top: 0; break-after: avoid; }
+.accounts .groups .one { flex-wrap: nowrap; padding: 0.3125rem 0; break-inside: avoid; }
+.accounts .groups .one > :first-child { flex: 1 0 5rem; }
+.accounts .group:not(:has(.one:nth-of-type(9))) { break-inside: avoid; }
+.accounts.faced .groups { columns: auto; }
 .accounts .find-account { flex: 1; min-width: 0; }
 .accounts .all > .tools { gap: 0.5rem; }
 .accounts .one small.bad,

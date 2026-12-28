@@ -1287,17 +1287,17 @@ if (opened) {
 
   const find = opened.querySelector(".find-account");
   if (find) {
-    const closed = opened.querySelector("button.closed");
+    const closed = opened.querySelector("button.closed"), empty = opened.querySelector("button.empty");
     const show = () => {
-      const q = find.value.trim().toLowerCase().split(/\s+/), also = closed?.getAttribute("aria-pressed") === "true" || q[0] !== "";
+      const q = find.value.trim().toLowerCase().split(/\s+/), on = (b) => b?.getAttribute("aria-pressed") === "true" || q[0] !== "";
       for (const o of opened.querySelectorAll(".all .one")) {
         const name = o.dataset.name.toLowerCase();
-        o.hidden = !q.every((w) => name.includes(w)) || (o.dataset.closed !== undefined && !also);
+        o.hidden = !q.every((w) => name.includes(w)) || (o.dataset.closed !== undefined && !on(closed)) || (o.dataset.empty !== undefined && !on(empty));
       }
       for (const g of opened.querySelectorAll(".all .group")) g.hidden = !g.querySelector(".one:not([hidden])");
     };
     find.addEventListener("input", show);
-    closed?.addEventListener("click", () => { closed.setAttribute("aria-pressed", String(closed.getAttribute("aria-pressed") !== "true")); show(); });
+    for (const b of [empty, closed]) b?.addEventListener("click", () => { b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); show(); });
     show();
     // how the accounts are drawn is this browser's
     const faces = opened.querySelector("button.faces");

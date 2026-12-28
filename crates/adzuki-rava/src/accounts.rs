@@ -321,6 +321,10 @@ struct One {
     href: String,
     holds: Vec<Amount>,
     closed: bool,
+    /// Open, and nothing in it.
+    empty: bool,
+    /// Its name without its group's.
+    short: String,
 }
 
 struct Group {
@@ -348,6 +352,7 @@ struct Page<'a> {
     /// Used and never opened, with the first day.
     unopened: Vec<(String, String)>,
     closed: usize,
+    empty: usize,
     form: Form,
     symbols: Vec<(&'static str, &'static str)>,
     colors: Vec<&'static str>,
@@ -363,6 +368,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         groups: Vec::new(),
         unopened: Vec::new(),
         closed: 0,
+        empty: 0,
         form: Form::new(book, ask.today),
         symbols: icons::SYMBOLS.to_vec(),
         colors: COLORS.to_vec(),
@@ -426,20 +432,26 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         let title = names.get(a.name).cloned().unwrap_or_default();
         let leaf = a.name.rsplit(':').next().unwrap_or("");
         let said = if title.is_empty() { leaf } else { &title };
+        let holds: Vec<Amount> = (held.get(a.name).into_iter().flatten())
+            .filter(|(_, n)| own && !n.is_zero())
+            .map(|(c, n)| {
+                let turned = rows.turned(rows.credit(a.name));
+                rows.named(if turned { -*n } else { *n }, c)
+            })
+            .collect();
+        let empty = own && !closed && holds.is_empty();
+        page.empty += usize::from(empty);
+        let rest = a.name.strip_prefix(&*id).and_then(|r| r.strip_prefix(':'));
         let one = One {
+            short: rest.unwrap_or(leaf).to_owned(),
             account: a.name.to_owned(),
             pattern: number(a.name) % 4,
             letter: said.chars().next().map_or(String::new(), String::from),
             title,
             href: ask.to_account(a.name),
-            holds: (held.get(a.name).into_iter().flatten())
-                .filter(|(_, n)| own && !n.is_zero())
-                .map(|(c, n)| {
-                    let turned = rows.turned(rows.credit(a.name));
-                    rows.named(if turned { -*n } else { *n }, c)
-                })
-                .collect(),
+            holds,
             closed,
+            empty,
         };
         if let Some(g) = page.groups.iter_mut().find(|g| g.id == id) {
             g.accounts.push(one);

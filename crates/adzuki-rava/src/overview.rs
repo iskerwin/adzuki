@@ -85,6 +85,37 @@ impl<'a> Values<'a> {
         })
     }
 
+    /// A figure as one amount, with what it is made of in other currencies; one without a price stays beside it.
+    fn together(&self, rows: &Rows, mut s: Stat) -> Stat {
+        let first = &self.main[0];
+        let totals = |all: &[Amount]| {
+            let mut t = Totals::default();
+            all.iter().for_each(|a| t.add(&a.currency, a.exact));
+            t
+        };
+        let apart = |t: &Totals| {
+            let mut out = Totals::default();
+            for c in self.ranked().skip(1) {
+                if let Some(n) = find(t, c).filter(|n| !n.is_zero()) {
+                    out.add(c, n);
+                }
+            }
+            out.add(first, self.of(t, first));
+            out
+        };
+        let shown = |all: Vec<Amount>| -> Vec<Amount> {
+            let own = |a: &Amount| a.currency == *first || !a.exact.is_zero();
+            all.into_iter().filter(own).collect()
+        };
+        let (now, change) = (totals(&s.amounts), totals(&s.change));
+        s.parts = self.parts(rows, &now, first);
+        s.amounts = shown(rows.whole(&apart(&now), false));
+        if !s.change.is_empty() {
+            s.change = shown(rows.changes(&apart(&change), false));
+        }
+        s
+    }
+
     /// The amounts in it that are in other currencies.
     fn parts(&self, rows: &Rows, t: &Totals, c: &str) -> Vec<Amount> {
         if c != self.main[0] {
@@ -333,15 +364,12 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         s
     };
     let mut kept = w.left_over.to_owned();
-    if let [c] = rows.main.as_slice()
-        && let (Some(i), Some(n)) = (
-            find(&income.balance_children, c),
-            find(&net.balance_children, c),
-        )
-        && i.is_sign_negative()
-        && !i.is_zero()
-    {
-        kept = format!("{kept} · {:.0}%", percent(n, i));
+    let values = Values::new(&rows.main, f);
+    if values.ranked().count() == 1 {
+        let [i, n] = [income, &net].map(|x| values.of(&x.balance_children, &rows.main[0]));
+        if i.is_sign_negative() && !i.is_zero() {
+            kept = format!("{kept} · {:.0}%", percent(n, i));
+        }
     }
     page.stats = vec![
         stat("expenses", w.expenses, expenses, 2),
@@ -356,13 +384,16 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         key: "worth",
         name: w.net_worth.to_owned(),
         amounts: rows.whole(&to, false),
+        parts: Vec::new(),
         change: if past.is_some() && !year {
             rows.changes(&change, false)
         } else {
             Vec::new()
         },
     };
-    page.stats.push(worth.short());
+    page.stats.push(worth);
+    let stats = std::mem::take(&mut page.stats).into_iter();
+    page.stats = stats.map(|s| values.together(&rows, s)).collect();
 
     if going {
         page.todo = todo(&rows, ask);
@@ -395,7 +426,6 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     if one_month {
         page.now = time_of(range, Interval::Month);
     }
-    let values = Values::new(&rows.main, f);
     page.categories = categories(
         &rows,
         &values,

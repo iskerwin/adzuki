@@ -136,6 +136,8 @@ pub struct Stat {
     pub key: &'static str,
     pub name: String,
     pub amounts: Vec<Amount>,
+    /// Those in other currencies that the first is made of.
+    pub parts: Vec<Amount>,
     /// The change since the period before.
     pub change: Vec<Amount>,
 }
@@ -1025,6 +1027,10 @@ pub fn render(
             if let Some((f, asked)) = seen {
                 let before = before().filter(|_| *report == Report::IncomeStatement);
                 fill(&mut page, book, *report, asked, f, before.as_ref());
+                // the table has each currency's; a figure says how the first changed
+                if !page.columns.is_empty() {
+                    page.stats.iter_mut().for_each(|s| s.change.truncate(1));
+                }
             }
             sheet::give(status, &page, &page.shell, || page.sheet())
         }
@@ -1355,6 +1361,7 @@ fn fill(
                     key: "worth",
                     name: w.net_worth.to_owned(),
                     amounts: rows.whole(&net, false),
+                    parts: Vec::new(),
                     change: Vec::new(),
                 }
                 .short(),
@@ -1370,6 +1377,7 @@ fn fill(
                     key: "gain",
                     name: w.gain.to_owned(),
                     amounts: rows.changes(&gain, false),
+                    parts: Vec::new(),
                     change: Vec::new(),
                 };
                 page.stats.push(gain.short());
@@ -1758,6 +1766,7 @@ impl<'a> Rows<'a> {
             key,
             name: name.to_owned(),
             amounts: self.whole(&n.balance_children, credit),
+            parts: Vec::new(),
             change: change.unwrap_or_default(),
         }
         .short()

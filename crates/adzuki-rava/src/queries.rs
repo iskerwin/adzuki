@@ -441,6 +441,7 @@ fn fill(page: &mut Holdings, book: &Book, asked: &Asked, t: &Table) {
         key,
         name: name.to_owned(),
         amounts,
+        parts: Vec::new(),
         change: Vec::new(),
     };
     page.stats = vec![
