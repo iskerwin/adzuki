@@ -85,7 +85,8 @@ Sources in M6a: the one the real ledger uses first, then the others bean-price s
 
 - Bank-specific PDF profiles need real statements as samples; none are granted. M6b ships the profile format and
   fictional profiles; the real banks' profiles wait for Kerwin.
-- The switch of the real ledger's price workflow to `adzuki price` modifies that repository: Kerwin's step.
+- The real ledger's price workflow runs `adzuki price` since 2026-12-28. Before the switch both ways were run on that
+  ledger and wrote the same bytes.
 
 ## Progress
 
