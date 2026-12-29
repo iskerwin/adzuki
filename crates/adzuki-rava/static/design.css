@@ -205,3 +205,156 @@ select:not([multiple]):not([size]) {
 
 .has-picker input[type=date]::-webkit-calendar-picker-indicator { display: none; }
 .has-picker :is(input[type=date], select:not([multiple]):not([size])) { cursor: pointer; }
+
+/* Page titles and the first action share a baseline across the workspace. */
+.page-mark, .action-summary > svg, .payee-search > svg {
+  width: 1.25rem; height: 1.25rem; flex: none; vertical-align: middle;
+  stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linejoin: round; stroke-linecap: round;
+}
+.page-mark { margin-inline-end: .625rem; vertical-align: -.14em; }
+@media screen {
+  .grid.rows, .grid.slim.accounts, .grid.people, .grid.slim:has(.update) { max-width: 100rem; }
+  .grid.history:not(:has(> .versions)) { grid-template-columns: minmax(0,1fr); }
+  .grid.history:not(:has(> .versions)) > * { grid-column: 1; }
+  main > .statements { margin: 1rem var(--end) 1rem var(--start); }
+  main .empty-state {
+    max-width: none; display: flex; flex-direction: column; align-items: center;
+    gap: .875rem; padding: clamp(2rem,6vw,5rem) 1rem;
+    text-align: center; color: var(--second); border-radius: 1rem; line-height: 1.65;
+  }
+  .empty-state .page-mark {
+    height: 3rem; width: 3rem; padding: .75rem; color: var(--text);
+    background: var(--hover); border-radius: 1rem; margin: 0;
+  }
+  .empty-state pre, .statements pre {
+    padding: 1rem; text-align: start; border-radius: .75rem; background: var(--hover); max-width: 100%;
+  }
+  .empty-state > a, .statements > a { color: var(--accent); font-weight: 550; }
+  .statements .nothing, .grid > .nothing { margin: 0; }
+  .statements .nothing { border-style: dashed; background: var(--hover); }
+  .statements .tools { flex-wrap: wrap; }
+  .statements .tools .button { border-radius: .6rem; }
+  .card .tools:has(> .tabs) { gap: .625rem; flex-wrap: wrap; }
+  .card .tabs:not([role]) { gap: .125rem; }
+  .card .tabs:not([role]) > :is(button,a) { color: var(--second); border-radius: .5rem; }
+  .card .tabs:not([role]) > :is([aria-current=true],[aria-pressed=true]) { color: var(--text); background: var(--pick); font-weight: 570; }
+  main :is(.list,.journal,.unit-table) thead { background: var(--hover); color: var(--second); }
+  main :is(.list,.journal,.unit-table) thead th { font-weight: 490; }
+  main :is(.list,.journal,.unit-table) thead th:first-child { border-radius: .5rem 0 0 .5rem; }
+  main :is(.list,.journal,.unit-table) thead th:last-child { border-radius: 0 .5rem .5rem 0; }
+  main .list tbody tr:hover, main .journal tbody:hover > tr:first-child, .groups a.one:hover { background: var(--hover); }
+  main .list .num, .journal .change { font-weight: 490; }
+  .journal .payee { font-weight: 580; }
+  .journal .new-day:not(:first-of-type) tr:first-child > * { border-top-color: var(--field); }
+  .journal .date, .journal .what .text:not(:first-child) { color: var(--second); }
+  .journal .mark { background: var(--hover); border-radius: .35rem; padding: .125rem .375rem; }
+  .journal .change[data-category]::before { padding: .15rem .375rem; border-radius: .375rem; background: var(--hover); }
+  .find .chips > *, .find a.button { border-radius: 2rem; }
+  .find [type=search], .accounts .find-account, .diagnostics input { background: var(--hover); border-color: transparent; padding-inline: .875rem; }
+  .payee-search {
+    display: flex; align-items: center; gap: .5rem; padding: .125rem .75rem;
+    border: 1px solid var(--line); border-radius: .75rem; margin-bottom: 1rem; color: var(--muted);
+  }
+  .payee-search input { flex: 1; border: none; min-width: 0; color: var(--text); background: transparent; }
+  .payee-search output { font-size: .75rem; white-space: nowrap; }
+  .payee-search:focus-within { border-color: var(--accent); }
+  .payee-search input:focus-visible { outline: none; }
+}
+@media screen and (min-width: 45rem) {
+  main :is(.list,.journal,.unit-table) tr:not(.inside) > :is(th,td) { padding-block: .8rem; }
+  main :is(.list,.journal,.unit-table) tr:not(.inside) > :first-child { padding-inline-start: .6rem; }
+  main :is(.list,.journal,.unit-table) tr:not(.inside) > :last-child { padding-inline-end: .6rem; }
+  .grid > .find form[role=search] { gap: .625rem; }
+  .stats:not(.overview .stats) > div { padding: 1.25rem; }
+  .stats:not(.overview .stats) > div > p { margin-bottom: .625rem; }
+  .stats:not(.overview .stats) > div > b:first-of-type { font-size: clamp(1.35rem,2.1vw,2rem); line-height: 1.3; }
+}
+.currency-tools { display: flex; align-items: baseline; gap: .625rem; flex-wrap: wrap; }
+.currency-tools .by-unit { margin-inline-start: auto; }
+.currency-tools .by-unit[open] { width: 100%; }
+.currency-tools summary { color: var(--second); padding-block: .5rem; }
+.currency-tools .unit-table { margin-top: .375rem; }
+.by-unit .unit-table button[aria-pressed=true] { color: var(--paper); background: var(--text); border-color: transparent; }
+.rank { row-gap: 1rem; }
+.rank > svg {
+  height: .825rem; background: var(--line);
+  mask-image: repeating-linear-gradient(90deg,black 0 3px,transparent 3px 5px);
+}
+.rank > svg rect { fill: var(--c); }
+.rank > :nth-child(3n) { font-weight: 540; overflow-wrap: anywhere; }
+.plot:has(.allocation) { min-height: 0; }
+.allocation { padding-block: 1rem; }
+.plot .tile:not(.ring) { rx: .5rem; stroke: var(--paper); stroke-width: 2; }
+.plot .ring { fill: color-mix(in srgb, var(--c) 77%, var(--paper)); stroke-width: 2; }
+.plot .ring:hover { fill: var(--c); }
+.chart .figures > summary { padding-block: .5rem; color: var(--second); }
+.chart .tools > h2 { margin-inline-end: auto; }
+
+/* Account groups, reconciliation and the expandable forms. */
+.grid.accounts > :is(.checking, .opening, .cards) { max-width: none; width: 100%; justify-self: stretch; }
+.accounts .checking progress { accent-color: var(--good); height: .5rem; }
+.accounts .checking fieldset { padding-block: .75rem; }
+.accounts .checking .verify > summary { font-weight: 530; }
+.accounts .all > .tools { margin-bottom: 1rem; }
+.accounts .groups { column-gap: .875rem; }
+.accounts .groups .group {
+  border: 1px solid var(--line); border-radius: .875rem; margin-bottom: .875rem; padding: 0 .875rem .375rem;
+  overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+.accounts .groups h3 {
+  padding: .625rem .875rem; margin: 0 -.875rem; border-radius: .875rem .875rem 0 0;
+  background: var(--hover); color: var(--text); font-weight: 550;
+}
+.accounts .groups .one { min-height: 2.75rem; gap: .5rem; flex-wrap: wrap; }
+.accounts .groups .one .num { margin-inline-start: auto; max-width: 100%; }
+.accounts .groups .num > span { white-space: normal; }
+main .card .action-summary, main details.card > .action-summary {
+  display: flex; align-items: center; gap: .5rem; list-style: none;
+  color: var(--text); font-weight: 520; font-size: .875rem; min-height: 2.5rem;
+}
+.action-summary::-webkit-details-marker { display: none; }
+.action-summary > svg {
+  width: 1.875rem; height: 1.875rem; padding: .4rem; color: var(--text); background: var(--pick); border-radius: .625rem;
+}
+details[open]:not(.checking details) > .action-summary svg { transform: rotate(45deg); }
+.checking .action-summary > svg { color: var(--good); }
+.subs .adding > summary, .loan-entry > summary { width: 100%; }
+.people .person > summary { align-items: center; min-height: 3rem; }
+.people .person .owes { color: var(--good); }
+.people .person .owed { color: var(--bad); }
+.people .person[open] > summary, .subs details[open] > summary { margin-bottom: .625rem; }
+.people .person > summary:hover { background: var(--hover); }
+.card :is(.entry-form, .entry-fields, .settings, .update) :is(input:not([type=radio],[type=checkbox]),select) {
+  background-color: var(--hover); border-color: var(--line); min-height: 2.5rem;
+}
+.entry-source > .tools:last-child { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .875rem; flex-wrap: wrap; }
+.entry-source .delete { margin-inline-start: auto; }
+.balance-groups section { border-radius: .625rem; }
+.day-order li { padding-block: .375rem; }
+.card.settings fieldset { border-radius: .875rem; }
+.grid:has(.settings) > .card:has(> .diagnostics) { grid-column: 1 / -1; }
+.editor .code { border-radius: .875rem; background: linear-gradient(to right,var(--hover) 3.15rem,var(--paper) 3.15rem); }
+.editor .tools { gap: .5rem; flex-wrap: wrap; }
+.editor .tools select { max-width: 100%; }
+.editor .tools .save { margin-inline-start: auto; }
+.ask textarea { background: var(--hover); border-color: var(--line); border-radius: .875rem; padding: 1rem; min-height: 9rem; }
+.ask button { padding-inline: 1.25rem; }
+@media screen and (min-width: 70rem) {
+  .grid.rows > .subs { grid-column: span 6; }
+  .grid.rows > .subs:only-of-type, .grid.rows > .subs:has(details[open]) { grid-column: 1 / -1; }
+}
+@media screen and (max-width: 44.99rem) {
+  .bar h1 .page-mark { display: none; }
+  .currency-tools .tabs { flex-wrap: wrap; }
+  .accounts .groups { columns: auto; }
+  .accounts .checking .action-summary { flex-wrap: wrap; }
+  .rank { gap: .875rem .5rem; grid-template-columns: minmax(0,1fr) minmax(2rem,.7fr) minmax(0,auto); }
+  .editor .tools { gap: .25rem; }
+  .editor .tools select { flex: 1 1 100%; }
+  .editor .tools :is(button,select) { height: 2.5rem; }
+  .entry-source .tools > :is(button,a), .day-order button { min-height: 2.5rem; display: inline-flex; align-items: center; }
+}
+@media print {
+  .page-mark, .payee-search, .currencies, .by-unit > summary { display: none; }
+  .by-unit::details-content { display: block; content-visibility: visible; }
+}

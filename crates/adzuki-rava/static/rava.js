@@ -240,6 +240,7 @@ const svg = (tag, at = {}, ...kids) => {
 };
 // Routes, not translated labels, identify the pages across ledgers.
 const pageIcons = {
+  open: "M4 5h6l2 3h8v12H4zM4 11h16",
   overview: "M3 10 12 3l9 7v10H3z M8 16h8",
   "income-statement": "M3 20h18 M5 16v-5 M12 16V4 M19 16V8",
   "balance-sheet": "M12 3v17 M8 20h8 M4 6h16 M6 6l-4 8h8z M18 6l-4 8h8z",
@@ -437,6 +438,14 @@ function drawStack(d, income, w, h, picked, pick) {
   return f.root;
 }
 
+let shadeIndex = 0;
+function shaded(root, path) {
+  const id = "balance-dots-" + (++shadeIndex);
+  root.append(svg("defs", {}, svg("pattern", { id, patternUnits: "userSpaceOnUse", width: 6, height: 6 },
+    svg("circle", { cx: 3, cy: 3, r: 1, fill: "currentColor" }))));
+  return svg("path", { d: path, fill: "url(#" + id + ")", opacity: 0.18 });
+}
+
 function drawLine(d, w, h) {
   const v = (p) => p.cells[0].n, vs = d.points.map(v);
   const lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
@@ -446,7 +455,7 @@ function drawLine(d, w, h) {
   const dot = svg("circle", { r: 4, class: "dot worth" });
   const put = (i) => { dot.setAttribute("cx", f.x(i)); dot.setAttribute("cy", f.y(vs[i])); };
   put(last);
-  f.root.append(svg("path", { d: `${path}V${f.y(0)}H${f.x(0)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
+  f.root.append(shaded(f.root, `${path}V${f.y(0)}H${f.x(0)}Z`), svg("path", { d: path, class: "line worth" }), cross, dot);
   targets(f, d.points, (p) => [p.name, [["worth", d.columns[0].name, p.cells[0].text]]], {
     seen: (i) => { put(i); cross.setAttribute("x1", f.x(i)); cross.setAttribute("x2", f.x(i)); cross.setAttribute("visibility", "visible"); },
   });
@@ -652,9 +661,21 @@ function drawList(kind) {
   const first = document.querySelector('[data-stat="value"] .n')?.dataset.currency;
   const currencies = [...counts.keys()].sort((a, b) => (b === first) - (a === first) || counts.get(b) - counts.get(a)).slice(0, 6);
   if (!currencies.length) return;
-  let currency = currencies[0];
+  let currency = currencies[0], tiles = false;
   const items = (at) => rows.map((r) => ({ account: r.dataset.name, cls: "c0", ...amount(r, at, currency) })).filter((i) => i.n);
   const chart = plot((w, h) => {
+    if (kind === "holdings" && !tiles) {
+      const list = items(column).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
+      const largest = Math.abs(list[0]?.n ?? 0);
+      const rank = html("div", "rank allocation");
+      for (const item of list) {
+        const name = html("span", "", item.account);
+        rank.append(name, svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": true },
+          svg("rect", { width: Math.abs(item.n) / largest * 100, height: 8, class: item.n < 0 ? "expenses" : "income" })),
+          html("span", "", item.text));
+      }
+      return rank;
+    }
     if (kind === "steps") return drawSteps(items(column).map((i) => ({ name: i.account, cells: [i] })).sort((a, b) => (a.name < b.name ? -1 : 1)), currency, w, h);
     const all = items(column), turned = all.every((i) => i.n < 0);
     return drawTiles(all.map((i) => ({ ...i, n: turned ? -i.n : i.n })).map((i) => ({ n: i.n, items: [i] })), w, h);
@@ -673,6 +694,12 @@ function drawList(kind) {
   };
   const tools = html("div", "tools");
   if (card.dataset.makeup) tools.append(html("h2", "", card.dataset.makeup));
+  if (kind === "holdings") {
+    tools.append(tabs(document.documentElement.lang.startsWith("zh") ? ["排行", "方块"] : ["Rank", "Tiles"], 0, i => {
+      tiles = i === 1;
+      chart.again();
+    }));
+  }
   if (currencies.length > 1) tools.append(tabs(currencies, 0, (i) => { currency = currencies[i]; again(); }));
   card.hidden = false;
   card.append(...(tools.childNodes.length ? [tools] : []), chart.box);
@@ -848,7 +875,7 @@ function drawSteps(points, name, w, h, near = false) {
     cross.setAttribute("x2", x(t[i]));
   };
   put(last);
-  f.root.append(svg("path", { d: `${path}V${floor}H${x(from)}Z`, class: "under worth" }), svg("path", { d: path, class: "line worth" }), cross, dot);
+  f.root.append(shaded(f.root, `${path}V${floor}H${x(from)}Z`), svg("path", { d: path, class: "line worth" }), cross, dot);
   // one place to point at: the day before the pointer that changed it, or the arrow keys
   const hit = svg("rect", { x: PAD.l, y: 0, width: wide + 8, height: h - PAD.b, class: "hit", tabindex: 0, role: "slider", "aria-label": name, "aria-valuemin": 0, "aria-valuemax": last });
   const say = (i, px, py) => {
@@ -905,7 +932,7 @@ function start(all) {
     return view ? drawStack(d, view === 2, w, h, picked, pick) : drawFlow(d, w, h, picked, pick);
   });
   // the makeup of the first section, as tiles or as rings, whichever was chosen last
-  let rings = localStorage.getItem("rava-makeup") === "rings";
+  let rings = localStorage.getItem("rava-makeup") !== "tiles";
   const shape = (w, h) => (rings ? drawRings(expensesRoot(), d.currency, w, h) : drawTiles(leaves(expensesRoot(), d.currency), w, h));
   const shapes = tabs([text.tiles, text.rings], Number(rings), (i) => {
     rings = i === 1;
@@ -1123,7 +1150,7 @@ for (const stats of document.querySelectorAll("[data-report-currency] > .stats")
       for (const n of c.changes) n.hidden = n.dataset.currency !== unit;
       if (c.changes.length) c.changes[0].parentElement.hidden = c.changes.every((n) => n.hidden);
     }
-    for (const b of table.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.textContent === unit));
+    for (const b of [...table.querySelectorAll("button"), ...switches.children]) b.setAttribute("aria-pressed", String(b.textContent === unit));
   };
   for (const c of columns) c.box.querySelector("p").after(c.empty);
   for (const unit of units) {
@@ -1137,8 +1164,18 @@ for (const stats of document.querySelectorAll("[data-report-currency] > .stats")
       tr.insertCell().append(n ?? "—");
     }
   }
+
+  const switches = html("div", "tabs currencies");
+  for (const unit of units) {
+    const choice = html("button", "unit", unit);
+    choice.type = "button";
+    choice.addEventListener("click", () => select(unit));
+    switches.append(choice);
+  }
+  const compare = html("details", "by-unit", html("summary", "",
+    document.documentElement.lang.startsWith("zh") ? "分币种对比" : "Compare currencies"), table);
+  stats.after(html("div", "whole currency-tools", switches, compare));
   select(units.values().next().value);
-  stats.after(html("div", "card whole by-unit", table));
   document.querySelector(".basis-units")?.setAttribute("hidden", "");
 }
 

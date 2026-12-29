@@ -6,7 +6,7 @@
 importScripts("/open/engine.js", "/open/store.js", "/open/github.js");
 
 const BUILD = "adzuki-dev";
-const KEPT = ["/open/", "/open/open.js", "/open/open.css", "/open/rava.css", "/open/engine.js", "/open/store.js",
+const KEPT = ["/open/", "/open/open.js", "/open/open.css", "/open/rava.css", "/open/inter.woff2", "/open/han.ttf", "/open/engine.js", "/open/store.js",
   "/open/github.js", "/open/adzuki.wasm", "/open/example.beancount", "/open/app.webmanifest", "/open/icon-180.png",
   "/open/icon-512.png"];
 
