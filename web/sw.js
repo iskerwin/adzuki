@@ -14,6 +14,9 @@ addEventListener("install", (e) => {
   const fresh = KEPT.map((u) => new Request(u, { cache: "reload" }));
   e.waitUntil(caches.open(BUILD).then((c) => c.addAll(fresh)).then(() => skipWaiting()));
 });
+addEventListener("message", (e) => {
+  if (e.data === "claim") e.waitUntil(clients.claim());
+});
 addEventListener("activate", (e) => {
   const old = (names) => Promise.all(names.filter((n) => n.startsWith("adzuki-") && n !== BUILD).map((n) => caches.delete(n)));
   e.waitUntil(caches.keys().then(old).then(() => clients.claim()));

@@ -581,6 +581,7 @@ function drawList(kind) {
       name: c.dataset.event,
       items: [...c.querySelectorAll("tbody tr")].map((r) => ({ day: r.dataset.name, text: r.cells[1].textContent })),
     }));
+    if (kinds.length === 1 && kinds[0].items.length === 1) return;
     card.hidden = false;
     const box = html("div", "plot");
     box.style.minHeight = `${kinds.length * 36 * K + PAD.b}px`;
@@ -688,7 +689,32 @@ function candles(button, line, days) {
 // a click on a column's name sorts by it
 for (const table of document.querySelectorAll(".list")) {
   const body = table.tBodies[0];
+  if (table.matches(".payees")) {
+    for (const row of body.rows) {
+      if (!row.cells[1].textContent && !row.cells[2].textContent) row.cells[1].textContent = table.dataset.none;
+    }
+  }
   if (body.rows.length < 2) continue;
+  if (table.dataset.sort) {
+    const sort = html("select"), order = html("button", "", "↓");
+    const heads = [...table.tHead.rows[0].cells];
+    sort.setAttribute("aria-label", table.dataset.sort);
+    sort.add(new Option(table.dataset.sort, ""));
+    heads.forEach((th, i) => sort.add(new Option(th.textContent, String(i))));
+    order.type = "button";
+    order.hidden = true;
+    const run = () => {
+      if (!sort.value) { order.hidden = true; return; }
+      const head = heads[Number(sort.value)];
+      head.querySelector("button").click();
+      order.hidden = false;
+      order.textContent = head.getAttribute("aria-sort") === "ascending" ? "↑" : "↓";
+      order.setAttribute("aria-label", head.textContent + " " + order.textContent);
+    };
+    sort.addEventListener("change", run);
+    order.addEventListener("click", run);
+    table.before(html("div", "sort-list", sort, order));
+  }
   [...table.tHead.rows[0].cells].forEach((th, at) => {
     const button = html("button", "", th.textContent);
     button.type = "button";
@@ -977,3 +1003,13 @@ document.querySelector(".ask .example")?.addEventListener("click", () => {
   if (!q.value.trim()) q.value = q.placeholder;
   q.focus();
 });
+
+for (const box of document.querySelectorAll(".diagnostics")) {
+  const field = box.querySelector("input");
+  field.hidden = false;
+  field.addEventListener("input", () => {
+    const needle = field.value.trim().toLowerCase();
+    for (const row of box.querySelectorAll("tbody tr")) row.hidden = !row.textContent.toLowerCase().includes(needle);
+    box.querySelector("p").hidden = Boolean(box.querySelector("tbody tr:not([hidden])"));
+  });
+}

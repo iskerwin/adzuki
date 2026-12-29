@@ -32,7 +32,7 @@
 {%- endif %}
 {%- for (name, g) in grids %}
 <div class="card{% if name.is_empty() %} whole{% endif %}"{% if g.class == "documents" %} data-preview="{{ w.close }}"{% endif %}>
-{% if g.class == "options" %}<details><summary>{{ name }}</summary>{% else if g.class == "accounts" %}<h2>{{ w.raw_values }}</h2>{% else if !name.is_empty() %}
+{% if g.class == "options" %}<details class="diagnostics"><summary>{{ name }}</summary><input hidden type="search" placeholder="{{ w.filter }}" aria-label="{{ w.filter }} · {{ name }}"><p hidden>{{ w.nothing_found }}</p>{% else if g.class == "accounts" %}<h2>{{ w.raw_values }}</h2>{% else if !name.is_empty() %}
 <div class="tools"><h2>{{ name }}</h2></div>
 {%- endif %}
 {% include "grid.html" %}

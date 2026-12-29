@@ -155,7 +155,7 @@ const day = () => {
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 };
 
-async function download() {
+async function download(refresh = true) {
   await AdzukiStore.alone(async () => {
     const about = await AdzukiStore.about();
     const files = (await AdzukiStore.files()).filter(([p]) => about.changed.includes(p));
@@ -172,7 +172,7 @@ async function download() {
     // whether it was saved no page can know
     if (!about.github) await AdzukiStore.save({ ...about, given: about.version }, [], []);
   });
-  show();
+  if (refresh) show();
 }
 
 // the user has the files: nothing is left of the changes that were in them
@@ -319,6 +319,7 @@ function clash(paths, act, take) {
   let safe = false;
   return [W.clash, make("ul", { className: "changed-files" }, ...paths.map((p) => make("li", {}, p.split("/").slice(2).join("/")))),
     make("span", { className: "do" },
+      button(W.download, () => download(false)),
       button(W.aside, (e) => {
         const [pressed, all] = [e.currentTarget, e.currentTarget.closest("[role=status]")];
         working(main, async () => {
@@ -375,8 +376,7 @@ async function started({ act }) {
 // Only resume read views. An entry number, a query or an add/refund draft
 // from a link may refer to a different ledger.
 function destination() {
-  const routes = /^\/(overview|income-statement|balance-sheet|trial-balance|payees|statistics|journal|accounts|planning|documents|events|holdings|prices|editor|query|options|errors|add|import|claims|people|history|sync)\/$/;
-  if (!routes.test(location.pathname)) return "/";
+  if (document.documentElement.dataset.route !== location.pathname) return "/";
   const url = new URL(location.pathname, location.origin);
   const params = new URLSearchParams(location.search);
   for (const key of ["time", "interval", "conversion", "account", "filter", "by", "search"]) {
@@ -388,10 +388,27 @@ function destination() {
 async function begin() {
   try {
     await navigator.serviceWorker.register("/sw.js");
-    await navigator.serviceWorker.ready;
+    const registration = await navigator.serviceWorker.ready;
+    // A hard refresh bypasses an already active worker. Ask it to take
+    // control again, without waiting forever for another activation.
     if (!navigator.serviceWorker.controller) {
-      await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }));
+      await new Promise((done) => {
+        const finish = () => {
+          clearTimeout(timer);
+          navigator.serviceWorker.removeEventListener("controllerchange", finish);
+          done();
+        };
+        const timer = setTimeout(finish, 3000);
+        navigator.serviceWorker.addEventListener("controllerchange", finish);
+        registration.active?.postMessage("claim");
+      });
+      if (!navigator.serviceWorker.controller) {
+        if (sessionStorage.getItem("rava-retry")) throw new Error("Worker unavailable");
+        sessionStorage.setItem("rava-retry", "1");
+        return location.reload();
+      }
     }
+    sessionStorage.removeItem("rava-retry");
     if (location.pathname !== "/open/" && await AdzukiStore.about()) return location.replace(destination());
     const there = await show();
     // the app on a phone's screen begins here: the newest ledger, or without a network the one that is here

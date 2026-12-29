@@ -3255,7 +3255,18 @@ dialog.put > p { margin: 0 0 0.5rem; }
 .clear-filters { max-width: calc(100% - 2rem); height: auto; white-space: normal; overflow-wrap: anywhere; }
 .jump, .edit-entry { display: inline-block; padding: .375rem; color: var(--accent); }
 .jump { grid-column: 1 / -1; justify-self: start; margin: 0; }
-.batch.whole { z-index: 1; max-height: 45dvh; overflow: auto; }
+main > .batch {
+  z-index: 1;
+  margin: 0 var(--end) 1rem var(--start);
+  max-width: calc(100rem - var(--start) - var(--end));
+  max-height: 45dvh;
+  overflow: auto;
+}
+.grid.rows + .batch { max-width: calc(76rem - var(--start) - var(--end)); }
+@media screen and (max-height: 30rem) {
+  .bar .undo { position: fixed; }
+  main > .batch { max-height: 40dvh; position: sticky; }
+}
 .batch .tools input { max-width: 100%; }
 .editor.wrapped textarea { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: .75rem; }
 .editor.wrapped .wrap { color: var(--accent); background: var(--back); }
@@ -3283,4 +3294,12 @@ dialog.put > p { margin: 0 0 0.5rem; }
   .grid.overview .stats > div { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
   .grid.overview .stats p { width: 100%; }
   .grid.overview .stats b .n, .grid.overview .stats small:not(.parts) > .n { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.sort-list { display: none; }
+.diagnostics input { width: 100%; margin-block: .75rem; }
+@media screen and (max-width: 44.99rem) {
+  .sort-list { display: flex; gap: .5rem; margin-bottom: .5rem; }
+  .sort-list + .payees thead { position: absolute; clip-path: inset(50%); }
+  .sort-list + .payees thead:focus-within { position: static; clip-path: none; }
 }

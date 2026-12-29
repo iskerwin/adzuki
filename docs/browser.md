@@ -42,3 +42,7 @@ Asks for the repository, the branch (or its default one) and an access token: a 
 
 
 `oracle/web_check.mjs` runs the module in Node and compares its pages and headers with `adzuki serve` on the oracle's ledgers, then sends both the same writes and compares the files, ends the module and reads again. In Chromium and WebKit (by hand with Playwright, not in CI): choosing a folder, editing an entry, adding a document, closing the browser, opening it again with the server gone, and downloading.
+
+Static page links such as `/overview/` start the opening page on a fresh browser. The build marks each such page with its own destination. Only report filters follow the user into the ledger they choose. A link containing an entry number falls back to opening a ledger because the number may mean something different there.
+
+With Playwright available, serve the build locally as above, then run `node oracle/browser_check.mjs chromium 5099` and `node oracle/browser_check.mjs webkit 5099`. Set `PLAYWRIGHT_PACKAGE` to the absolute path of an existing Playwright package and `BROWSER_PATH` to a matching executable if they are outside the default locations. The checks use isolated browser contexts and the bundled example. They cover a cold deep link, batch actions while scrolling, entry edits and undo, and offline download contents and failure feedback.

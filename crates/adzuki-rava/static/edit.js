@@ -186,7 +186,7 @@ if (source) {
   });
   // a document named by the entry changes it: not while there is other text to save
   field.addEventListener("input", () => { attach.disabled = source.toggleAttribute("data-dirty", field.value !== was); });
-  field.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
+  source.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
   source.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
   source.querySelector(".delete").addEventListener("click", () => { if (confirm(source.dataset.sure)) remove(false); });
   attach.hidden = !site.folders;
@@ -1070,8 +1070,7 @@ if (dues) {
 const batch = document.querySelector("form.batch");
 if (batch) {
   // The card scrolls horizontally, so a sticky child sticks to the card, not the viewport.
-  batch.closest(".whole").after(batch);
-  batch.classList.add("whole");
+  batch.closest(".grid").after(batch);
   const d = batch.dataset, x = batch.elements, said = batch.querySelector(".said"), count = batch.querySelector("output");
   const bodies = [...document.querySelectorAll(".journal tbody[data-id][data-kind=transaction]")];
   const box = (label) => { const b = html("input", "pick"); b.type = "checkbox"; b.setAttribute("aria-label", label); return b; };
