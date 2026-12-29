@@ -769,9 +769,9 @@ fn ranking(values: &Values, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
         let mut top = all(c);
         top.retain(|r| !r.amount.exact.is_zero());
         top.sort_by(|a, b| (b.amount.exact.cmp(&a.amount.exact)).then_with(|| a.name.cmp(&b.name)));
-        let Some(most) = top.first().map(|r| r.amount.exact) else {
+        if top.is_empty() {
             continue;
-        };
+        }
         let positive = |n: Decimal| {
             if n.is_sign_negative() {
                 Decimal::ZERO
@@ -782,7 +782,7 @@ fn ranking(values: &Values, all: impl Fn(&str) -> Vec<Ranked>) -> Vec<Ranking> {
         let sum = (top.iter()).fold(Decimal::ZERO, |a, r| a + positive(r.amount.exact));
         for r in &mut top {
             let n = positive(r.amount.exact);
-            r.width = format!("{:.1}", percent(n, positive(most)));
+            r.width = format!("{:.1}", percent(n, sum));
             r.share = format!("{:.0}%", percent(n, sum));
         }
         let rest = top.split_off(top.len().min(TOP));

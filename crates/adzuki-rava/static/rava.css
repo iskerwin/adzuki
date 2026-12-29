@@ -149,6 +149,32 @@ nav p {
   font-size: 0.75rem;
 }
 
+.pages .group-toggle {
+  display: flex; align-items: center; gap: .625rem; margin-top: .625rem;
+  padding: 0 .5rem; width: 100%; height: 2rem;
+  color: var(--muted); background: none; border: none; font-size: .75rem;
+}
+.group-toggle::after {
+  content: ""; width: .375rem; height: .375rem; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.group-toggle[aria-expanded=false]::after { transform: rotate(-45deg); }
+.group-toggle[aria-expanded=false] ~ a { display: none; }
+.pages nav a { display: flex; align-items: center; gap: .625rem; font-weight: 500; }
+.pages nav svg {
+  width: 1.0625rem; height: 1.0625rem; flex: none; stroke: var(--second); fill: none;
+  stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+.pages nav a[aria-current] svg { stroke: var(--accent); }
+.pages nav b { margin-inline-start: auto; }
+@media (min-width: 60rem) {
+  header { background: color-mix(in srgb, var(--paper) 48%, var(--back)); }
+  .ledger { font-size: 1rem; }
+  .pages nav a { min-height: 2.25rem; font-size: .875rem; }
+  .pages nav a[aria-current] { background: color-mix(in srgb, var(--text) 7%, transparent); font-weight: 600; }
+  .card { border-radius: .875rem; }
+}
+
 nav a {
   display: block;
   padding: 0.375rem 0.5rem;
@@ -743,7 +769,7 @@ tr:not([data-parent]) > th > .lines i:last-child::after {
   font-size: 0.75rem;
 }
 
-th button {
+th button:where(:not(.unit, .more-units)) {
   position: absolute;
   top: 0.25rem;
   width: 1.5rem;
@@ -754,7 +780,7 @@ th button {
   background: none;
 }
 
-th button::before {
+th button:where(:not(.unit, .more-units))::before {
   content: "";
   display: block;
   width: 0.3125rem;
@@ -1780,7 +1806,7 @@ main a:hover {
   .undo,
   .changed,
   .files,
-  th button,
+  th button:not(.unit),
   .every,
   .figures {
     display: none;
@@ -2185,7 +2211,7 @@ main:has(> .editor) {
     grid-column: 1 / -1;
   }
 
-  .below:has(.context) {
+  .below:has(.context, .balance-groups) {
     grid-column: 1 / -1;
   }
 }
@@ -3303,4 +3329,102 @@ main > .batch {
   .sort-list { display: flex; gap: .5rem; margin-bottom: .5rem; }
   .sort-list + .payees thead { position: absolute; clip-path: inset(50%); }
   .sort-list + .payees thead:focus-within { position: static; clip-path: none; }
+}
+
+/* Keep the two leaderboards on the same baseline, even with foreign amounts. */
+.overview .ranked .tools { min-height: 2.75rem; }
+.overview .ranked table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+.overview .ranked thead th { font-size: .75rem; color: var(--muted); text-align: end; font-weight: 400; }
+.overview .ranked thead th:first-child { text-align: start; }
+.overview .ranked tr > :first-child { width: 31%; }
+.overview .ranked tr > :nth-child(2) { width: 24%; }
+.overview .ranked tr > :nth-child(3) { width: 24%; }
+.overview .ranked tr > :last-child { width: 21%; }
+.overview .ranked td:nth-child(3) > .n i { display: none; }
+.overview .ranked tbody tr > * { height: 2.875rem; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.overview .ranked .rank-name { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.overview .ranked th:has(.more-units) .rank-name { max-width: calc(100% - 2.25rem); }
+.overview .ranked .more-units {
+  display: inline-block; vertical-align: middle; padding: 0; width: 2.25rem; height: 2rem;
+  border: none; background: transparent; color: var(--accent);
+}
+.overview .ranked .meter { display: table-cell; padding: 0; }
+.overview .ranked .meter svg { display: inline-block; width: max(0px, 100% - 3rem); margin-inline-end: .375rem; vertical-align: middle; height: .375rem; border-radius: .25rem; }
+.overview .ranked .meter small { float: right; width: 2.5rem; }
+.overview .ranked .alone .meter small { visibility: hidden; }
+.overview .ranked .note { padding-inline-start: .25rem; }
+.overview .ranked [data-ranked=payees] .meter rect:not(.all) { --c: var(--good); }
+@media (max-width: 32rem) {
+  .overview .ranked tr > :nth-child(2) { width: 13%; }
+  .overview .ranked tr > :nth-child(3) { width: 30%; }
+  .overview .ranked tr > :last-child { width: 26%; }
+  .overview .ranked .meter svg { display: none; }
+  .overview .ranked .meter small { width: auto; }
+}
+
+@media print {
+  .overview .ranked .more-units { display: none; }
+  .overview .ranked .parts[hidden] { display: block !important; }
+  .unit-table th .unit { display: inline; color: inherit; padding: 0; border: 0; }
+}
+
+/* In a report all the headline values now refer to the same unit. */
+[data-report-currency] .stats > div > b:not([hidden]) {
+  display: block; margin: .25rem 0 0; font-size: clamp(1.125rem, 2vw, 1.625rem);
+  font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums;
+}
+[data-report-currency] .stats > div:first-child b .n { color: var(--accent); }
+.unit-table { table-layout: fixed; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.unit-table tr > * { padding: .625rem .25rem; text-align: end; white-space: normal; overflow-wrap: anywhere; font-weight: 400; }
+.unit-table tr > :first-child { width: 18%; text-align: start; padding-inline-start: 0; }
+.unit-table tr > :last-child { padding-inline-end: 0; }
+.unit-table thead th { color: var(--muted); font-size: .75rem; }
+.unit-table tbody tr { border-top: 1px solid var(--line); }
+.by-unit .unit-table tbody tr > :nth-child(2) { font-weight: 600; }
+.unit-table button { background: transparent; border: 1px solid transparent; padding: .25rem .5rem; height: auto; min-height: 2rem; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.unit-table button[aria-pressed=true] { background: var(--back); color: var(--accent); border-color: var(--accent); }
+.balance-groups { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.balance-groups section + section { margin-top: 1rem; }
+.balance-groups h2 { overflow-wrap: anywhere; white-space: normal; }
+.balance-groups dd { margin: 0 0 .625rem; }
+.balance-groups dt, .balance-groups td:first-of-type { color: var(--muted); }
+.balance-groups .unit-table tr > :first-child { width: 15%; }
+.balance-groups .unit-table tr > :last-child { width: 23%; }
+[data-report-currency] .stats b .n { white-space: normal; }
+@media (max-width: 36rem) {
+  .unit-table tr > * { font-size: .8125rem; padding-inline: .125rem; }
+  .unit-table button { padding-inline: .125rem; }
+  [data-report-currency] .stats > div > b:not([hidden]) { font-size: 1rem; }
+  [data-report-currency] .stats > div:first-child > b:not([hidden]) { font-size: 1.375rem; }
+}
+@media (max-width: 24rem) {
+  .unit-table tr > * { font-size: .71875rem; }
+}
+@media (max-width: 44.99rem) {
+  /* The unenhanced table is also readable without scripting. */
+  .below .context[data-unit] :is(thead, tbody, tr, th:first-child) { display: block; }
+  .below .context[data-unit] tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .below .context[data-unit] th:first-child { grid-column: 1 / -1; }
+  .below .context[data-unit] td { white-space: normal; }
+}
+
+.checking summary, .loan-entry > summary { width: 100%; padding-block: .375rem; font-size: .875rem; font-weight: 500; }
+.checking output { color: var(--muted); margin-inline: .5rem; }
+.checking progress { accent-color: var(--accent); width: min(32%, 10rem); vertical-align: middle; }
+.accounts .checking fieldset { min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 36%); gap: .75rem; align-items: baseline; }
+.checking .verify > summary { color: var(--accent); text-align: end; }
+.checking .verify:has(:checked) > summary { color: var(--good); }
+.checking .verify:has(:checked) > summary::after { content: " ✓"; }
+.accounts .checking .answer input[name=bank] { width: 100%; }
+.checking .lead { overflow-wrap: anywhere; }
+.checking .verify[open] > summary { text-align: start; }
+.people .loan-entry[open] form { margin-top: .75rem; }
+.people .loan-entry { order: -1; }
+.people .contacts:has(> details:not(.person)) { order: 1; }
+@media (min-width: 64rem) {
+  .people:has(.wages):has(.contacts > .person) > :is(.wages, .contacts:has(> .person)) { grid-column: span 6; }
+}
+@media (max-width: 40rem) {
+  .accounts .checking fieldset { grid-template-columns: minmax(0, 1fr) auto; }
+  .checking fieldset:has(.verify[open]) > * { grid-column: 1 / -1; }
 }

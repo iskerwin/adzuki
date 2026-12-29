@@ -238,6 +238,43 @@ const svg = (tag, at = {}, ...kids) => {
   e.append(...kids);
   return e;
 };
+// Routes, not translated labels, identify the pages across ledgers.
+const pageIcons = {
+  overview: "M3 10 12 3l9 7v10H3z M8 16h8",
+  "income-statement": "M3 20h18 M5 16v-5 M12 16V4 M19 16V8",
+  "balance-sheet": "M12 3v17 M8 20h8 M4 6h16 M6 6l-4 8h8z M18 6l-4 8h8z",
+  "trial-balance": "M4 4h16v16H4z M4 10h16 M11 10v10",
+  payees: "M4 5h16v14H4z M8 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M7 16q3-4 6 0 M15 10h2",
+  statistics: "M10 3a9 9 0 1 0 11 11H10z M14 3v7h7a8 8 0 0 0-7-7z",
+  journal: "M5 20V4h15v16z M9 4v16 M12 9h5 M12 13h4",
+  accounts: "M3 5h18v14H3z M3 10h18 M6 15h4",
+  planning: "M3 6h18v14H3z M3 10h18 M8 3v5 M16 3v5 M7 15l3 2 5-5",
+  documents: "M3 5h7l2 3h9v12H3z M3 11h18",
+  events: "M3 12h4l3-8 4 16 3-8h4",
+  claims: "M5 3h14v18l-4-2-3 2-3-2-4 2z M9 8h6 M9 12h4",
+  people: "M3 20a7 6 0 0 1 14 0 M6 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M17 5q6 3 0 6 M18 14q4 1 4 6",
+  import: "M12 3v12 M7 10l5 5 5-5 M4 15v5h16v-5",
+  holdings: "M3 19h18 M3 15l7-7 4 4 7-8 M15 4h6v6",
+  prices: "M3 3h9l9 9-9 9-9-9z M8 8h1",
+  editor: "M4 16 16 4l4 4L8 20H4z M13 7l4 4",
+  query: "M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6",
+  history: "M3 4v6h6 M3 10a9 9 0 1 1 2 8 M12 7v5l3 2",
+  sync: "M4 9a9 9 0 0 1 16 0 M20 4v5h-5 M20 15a9 9 0 0 1-16 0 M4 20v-5h5",
+  options: "M3 7h6m4 0h8 M3 17h10m4 0h4 M9 5h4v4H9z M13 15h4v4h-4z",
+  errors: "M12 3 2 20h20z M12 9v4 M12 16v.2",
+};
+for (const nav of document.querySelectorAll(".pages nav")) {
+  const title = nav.querySelector("p");
+  const toggle = html("button", "group-toggle", title.textContent);
+  toggle.type = "button";
+  opens(toggle, true);
+  toggle.addEventListener("click", () => opens(toggle, toggle.getAttribute("aria-expanded") !== "true"));
+  title.replaceWith(toggle);
+  for (const link of nav.querySelectorAll("a")) {
+    const d = pageIcons[link.pathname.split("/").at(-2)];
+    if (d) link.prepend(svg("svg", { viewBox: "0 0 24 24", "aria-hidden": true }, svg("path", { d })));
+  }
+}
 const swatch = (cls) => html("i", `swatch ${cls}`);
 
 const tip = html("div", "tip");
@@ -1012,4 +1049,125 @@ for (const box of document.querySelectorAll(".diagnostics")) {
     for (const row of box.querySelectorAll("tbody tr")) row.hidden = !row.textContent.toLowerCase().includes(needle);
     box.querySelector("p").hidden = Boolean(box.querySelector("tbody tr:not([hidden])"));
   });
+}
+
+// Keep every amount in the server-rendered report. Pick one currency for
+// the headline, and compare like with like in the rows beneath it.
+for (const stats of document.querySelectorAll("[data-report-currency] > .stats")) {
+  const columns = [...stats.children].map((box) => ({
+    name: box.querySelector("p").textContent,
+    values: new Map([...box.querySelectorAll("b > .n")].map((n) => [n.dataset.currency, n])),
+    changes: [...box.querySelectorAll("small > .n")],
+    empty: html("b", "", "—"),
+    box,
+  }));
+  const units = new Set(columns.flatMap((c) => [...c.values.keys(), ...c.changes.map((n) => n.dataset.currency)]));
+  if (units.size < 2) continue;
+  const table = html("table", "unit-table");
+  const heading = table.createTHead().insertRow();
+  for (const label of [stats.parentElement.dataset.reportCurrency, ...columns.map((c) => c.name)]) {
+    heading.append(html("th", "", label));
+  }
+  const body = table.createTBody();
+  const select = (unit) => {
+    for (const c of columns) {
+      for (const [key, n] of c.values) n.parentElement.hidden = key !== unit;
+      c.empty.hidden = c.values.has(unit);
+      for (const n of c.changes) n.hidden = n.dataset.currency !== unit;
+      if (c.changes.length) c.changes[0].parentElement.hidden = c.changes.every((n) => n.hidden);
+    }
+    for (const b of table.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.textContent === unit));
+  };
+  for (const c of columns) c.box.querySelector("p").after(c.empty);
+  for (const unit of units) {
+    const tr = body.insertRow();
+    const button = html("button", "unit", unit);
+    button.addEventListener("click", () => select(unit));
+    tr.append(html("th", "", button));
+    for (const c of columns) {
+      const n = c.values.get(unit)?.cloneNode(true);
+      n?.querySelector("i")?.remove();
+      tr.insertCell().append(n ?? "—");
+    }
+  }
+  select(units.values().next().value);
+  stats.after(html("div", "card whole by-unit", table));
+  document.querySelector(".basis-units")?.setAttribute("hidden", "");
+}
+
+// Extra currencies should not move any of the rows below them.
+for (const parts of document.querySelectorAll(".ranked .parts")) {
+  const name = parts.previousElementSibling.textContent;
+  const units = [...parts.querySelectorAll(".n")];
+  const button = html("button", "more-units", "+" + units.length);
+  button.type = "button";
+  button.setAttribute("aria-label", name + " · " + parts.dataset.unit + " +" + units.length);
+  button.setAttribute("aria-haspopup", "dialog");
+  parts.hidden = true;
+  parts.before(button);
+  button.addEventListener("click", () => {
+    const close = html("button", "", parts.dataset.close);
+    const dialog = html("dialog", "put", html("div", "tools", html("h2", "", name), close),
+      ...units.map((n) => n.cloneNode(true)));
+    dialog.setAttribute("aria-label", name);
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+// A lot may have a cost, date and a quoted label containing commas.
+// Only align plain unit balances. Leave everything else verbatim.
+function plainUnits(text) {
+  const values = new Map();
+  if (text === "0") return values;
+  for (const item of text.split(", ")) {
+    const pair = /^(-?\d+(?:\.\d+)?) (\S+)$/.exec(item);
+    if (!pair || values.has(pair[2])) return null;
+    values.set(pair[2], pair[1]);
+  }
+  return values;
+}
+
+function unitChange(before, after, sum = false) {
+  // Subtract in integer minor units, retaining the ledger's precision.
+  const places = (s) => s.split(".")[1]?.length ?? 0;
+  const scale = Math.max(places(before), places(after));
+  const exact = (s) => BigInt(s.replace(".", "") + "0".repeat(scale - places(s)));
+  const delta = exact(after) + (sum ? exact(before) : -exact(before));
+  const digits = String(delta < 0n ? -delta : delta).padStart(scale + 1, "0");
+  const sign = delta < 0n ? "−" : !sum && delta > 0n ? "+" : "";
+  return sign + (scale ? digits.slice(0, -scale) + "." + digits.slice(-scale) : digits);
+}
+
+for (const table of document.querySelectorAll(".context[data-unit]")) {
+  const groups = html("div", "balance-groups");
+  const [, before, after] = table.tHead.rows[0].cells;
+  for (const row of table.querySelectorAll("[data-context]")) {
+    const [name, left, right] = row.cells;
+    const a = plainUnits(left.textContent), b = plainUnits(right.textContent);
+    const group = html("section", "", html("h2", "", ...name.childNodes));
+    group.dataset.context = row.dataset.context;
+    groups.append(group);
+    if (!a || !b || !(a.size || b.size)) {
+      group.append(html("dl", "", html("dt", "", before.textContent), html("dd", "", left.textContent),
+        html("dt", "", after.textContent), html("dd", "", right.textContent)));
+      continue;
+    }
+    const grid = html("table", "unit-table");
+    const head = grid.createTHead().insertRow();
+    for (const label of [table.dataset.unit, before.textContent, after.textContent, table.dataset.change]) {
+      head.append(html("th", "", label));
+    }
+    const body = grid.createTBody();
+    for (const unit of new Set([...a.keys(), ...b.keys()])) {
+      const tr = body.insertRow(), from = a.get(unit) ?? "0", to = b.get(unit) ?? "0";
+      const change = unitChange(from, to);
+      tr.append(html("th", "", unit), html("td", "", from), html("td", "", to),
+        html("td", change.startsWith("+") ? "good" : change.startsWith("−") ? "bad" : "", change));
+    }
+    group.append(grid);
+  }
+  table.replaceWith(groups);
 }
