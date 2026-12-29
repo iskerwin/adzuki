@@ -212,9 +212,16 @@ impl Response {
             "default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; \
              form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         };
+        // Only the bundled, versioned fonts are reusable across ledger pages.
+        let cache = match self.content_type {
+            "font/woff2" | "font/ttf" if self.disposition.is_none() => {
+                "private, max-age=31536000, immutable"
+            }
+            _ => "no-store",
+        };
         let mut all = vec![
             ("Content-Type", self.content_type),
-            ("Cache-Control", "no-store"),
+            ("Cache-Control", cache),
             ("X-Content-Type-Options", "nosniff"),
             ("Referrer-Policy", "no-referrer"),
             ("Content-Security-Policy", policy),

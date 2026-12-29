@@ -40,7 +40,7 @@
     a.title = a.textContent;
   }
   const add = head.querySelector(".add");
-  if (!document.querySelector(".adding, .entry-source") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
+  if (!document.querySelector(".adding, .entry-source, .review .foot") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
     const copy = key => pages.get(key).cloneNode(true);
     const menu = head.querySelector(".menu");
     const more = word("更多", "More");

@@ -1,13 +1,13 @@
 /* The two variable families are packaged with Rava for offline use. See /static/fonts-LICENSE. */
 @font-face {
   font-family: Inter;
-  src: url(/static/inter.woff2) format("woff2");
+  src: url(/static/inter.woff2?v=8af7bd5b) format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: Han;
-  src: url(/static/han.ttf) format("truetype");
+  src: url(/static/han.ttf?v=4f8563d7) format("truetype");
   font-weight: 100 900;
   font-display: swap;
 }
@@ -32,6 +32,10 @@
   --c1: light-dark(#3866c6, #85afff);
   --c2: var(--orange);
   --c3: light-dark(#208568, #61cba7);
+  --c4: light-dark(#f2a600, #d28e05);
+  --c5: light-dark(#ee7fac, #e24d8b);
+  --c6: light-dark(#008a17, #0aac23);
+  --c7: light-dark(#ec4647, #eb6263);
   --other: light-dark(#93939e, #94949f);
 }
 body {
@@ -191,6 +195,7 @@ select:not([multiple]):not([size]) {
   .bar h1 { flex-basis: 3rem; }
   .head .theme:has(+ .veil) { display: none; }
 }
+@media print { main > .head, .dock { display: none; } }
 @container (min-width: 62rem) {
   .overview:has(.ranked [data-ranked=categories]) > .chart { grid-column: span 6; align-self: stretch; }
   .overview:has(> .chart) .stacks, .overview:has(> .chart) .stack { display: contents; }

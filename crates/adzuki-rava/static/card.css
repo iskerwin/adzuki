@@ -77,32 +77,18 @@
 .sheet pre { margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* how categories look */
-.t-red { color: #d9363e; }
-.t-orange { color: #c9640a; }
-.t-yellow { color: #9a7400; }
-.t-green { color: #2b8a3e; }
-.t-mint { color: #0b8a74; }
-.t-teal { color: #0e8296; }
-.t-cyan { color: #0b7fab; }
-.t-blue { color: #2867d8; }
-.t-indigo { color: #5650d6; }
-.t-purple { color: #9340c4; }
-.t-pink { color: #cc2f74; }
-.t-brown { color: #8a6440; }
-@media (prefers-color-scheme: dark) {
-  .t-red { color: #ff7a7a; }
-  .t-orange { color: #ff9f4a; }
-  .t-yellow { color: #e6c04a; }
-  .t-green { color: #5fce78; }
-  .t-mint { color: #4fd6bd; }
-  .t-teal { color: #56c8d8; }
-  .t-cyan { color: #62c6f0; }
-  .t-blue { color: #7aa8ff; }
-  .t-indigo { color: #a29dff; }
-  .t-purple { color: #cf92f2; }
-  .t-pink { color: #ff86b4; }
-  .t-brown { color: #cda67e; }
-}
+.t-red { color: light-dark(#d9363e, #ff7a7a); }
+.t-orange { color: light-dark(#c9640a, #ff9f4a); }
+.t-yellow { color: light-dark(#9a7400, #e6c04a); }
+.t-green { color: light-dark(#2b8a3e, #5fce78); }
+.t-mint { color: light-dark(#0b8a74, #4fd6bd); }
+.t-teal { color: light-dark(#0e8296, #56c8d8); }
+.t-cyan { color: light-dark(#0b7fab, #62c6f0); }
+.t-blue { color: light-dark(#2867d8, #7aa8ff); }
+.t-indigo { color: light-dark(#5650d6, #a29dff); }
+.t-purple { color: light-dark(#9340c4, #cf92f2); }
+.t-pink { color: light-dark(#cc2f74, #ff86b4); }
+.t-brown { color: light-dark(#8a6440, #cda67e); }
 .lead { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .lead h2 { margin: 0; font-size: 1rem; }
 .lead .close { height: 2.25rem; }

@@ -2062,6 +2062,7 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
     assert!(page.headers().iter().any(|(key, value)| {
         *key == "Content-Security-Policy" && value.contains("font-src 'self';")
     }));
+    assert!(page.headers().contains(&("Cache-Control", "no-store")));
     let html = String::from_utf8(page.body).unwrap();
     assert!(html.contains(r#"data-today="2021-06-15""#));
     let css = get(&r, "/static/design.css").1;
@@ -2081,6 +2082,15 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
         let response = r.respond(&path, "");
         assert_eq!(response.status, 200);
         assert!(response.content_type.starts_with(kind));
+        if kind.starts_with("font/") {
+            assert!(css.contains(&format!("{path}?v=")));
+            assert!(
+                response
+                    .headers()
+                    .iter()
+                    .any(|(key, value)| { *key == "Cache-Control" && value.contains("immutable") })
+            );
+        }
         assert!(!response.body.is_empty());
     }
 }
