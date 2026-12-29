@@ -83,7 +83,7 @@
     const emblem = icon(mark);
     emblem.classList.add("page-mark");
     form.querySelector("h1").prepend(emblem);
-    for (const state of document.querySelectorAll("main > .nothing, main > .statements, .history > .whole:only-child, .sync .main:only-child p.card, .grid > .nothing, .statements > .nothing")) {
+    for (const state of document.querySelectorAll("main > .nothing, main > .statements, [data-history-problem], .sync .main:only-child p.card, .grid > .nothing, .statements > .nothing")) {
       state.classList.add("empty-state");
       state.prepend(emblem.cloneNode(true));
     }
