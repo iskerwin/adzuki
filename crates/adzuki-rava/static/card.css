@@ -228,6 +228,5 @@
 @media (max-width: 44.99rem) {
   main .adding.long { position: static; height: auto; min-height: 100dvh; overflow: visible; }
   .long .middle { overflow: visible; }
-  .long.simple:not(.writing) .desk { position: sticky; bottom: 0; background: var(--paper); }
   .adding:not(.simple) .acts { position: sticky; bottom: 0; background: var(--paper); }
 }

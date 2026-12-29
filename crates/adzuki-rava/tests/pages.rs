@@ -1654,6 +1654,7 @@ fn the_overview_ranks_currencies_together() {
         assert_eq!((&*all[1].0, all[1].1.join(" ")), ("MOP", "5".into()));
     }
     assert_eq!(html.matches("class=\"card budgets ranked\"").count(), 2);
+    assert!(html.contains(r#"class="parts" data-unit="Currency""#));
 }
 
 /// Undoes with the version a page loaded now has.

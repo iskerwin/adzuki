@@ -1095,12 +1095,25 @@ for (const stats of document.querySelectorAll("[data-report-currency] > .stats")
   document.querySelector(".basis-units")?.setAttribute("hidden", "");
 }
 
-for (const button of document.querySelectorAll(".more-units")) {
-  const parts = button.nextElementSibling;
+// Extra currencies should not move any of the rows below them.
+for (const parts of document.querySelectorAll(".ranked .parts")) {
+  const name = parts.previousElementSibling.textContent;
+  const units = [...parts.querySelectorAll(".n")];
+  const button = html("button", "more-units", "+" + units.length);
+  button.type = "button";
+  button.setAttribute("aria-label", name + " · " + parts.dataset.unit + " +" + units.length);
+  button.setAttribute("aria-haspopup", "dialog");
   parts.hidden = true;
+  parts.before(button);
   button.addEventListener("click", () => {
-    parts.hidden = !parts.hidden;
-    button.setAttribute("aria-expanded", String(!parts.hidden));
+    const close = html("button", "", parts.dataset.close);
+    const dialog = html("dialog", "put", html("div", "tools", html("h2", "", name), close),
+      ...units.map((n) => n.cloneNode(true)));
+    dialog.setAttribute("aria-label", name);
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
   });
 }
 
