@@ -1003,19 +1003,66 @@ if (list) {
   });
 }
 
-// income and expenses by the month; one leads to its own page, the one shown stands out
-function months(all) {
-  let d = all[0];
-  const tools = html("div", "tools");
-  const legend = html("div", "legend", ...d.columns.map((c) => html("span", "", swatch(c.cls), c.name)));
-  const chart = plot((w, h) => {
-    const now = d.points.findIndex((p) => p.name === card.dataset.now);
-    return drawFlow(d, w, h, now < 0 ? null : now, (i) => { location.href = d.points[i].href; });
+// Keep the table's signs and precision in the tooltip. Plot spending and income on the same axis.
+function trend(d, w, h, pick) {
+  const values = [(p) => p.cells[0].n * d.up, (p) => p.cells[1].n];
+  const numbers = [0, ...d.points.flatMap(p => values.map(at => at(p)))];
+  const f = frame(w, h, Math.min(...numbers) * 1.08, Math.max(...numbers) * 1.08, d.points.map(p => label(p.name)));
+  const dots = svg("pattern", { id: "trend-dots", patternUnits: "userSpaceOnUse", width: 6, height: 6 },
+    svg("circle", { cx: 3, cy: 3, r: 1, fill: "currentColor" }));
+  f.root.append(svg("defs", {}, dots));
+  values.forEach((at, k) => {
+    const line = lineOf(d.points, f, at);
+    const cls = d.columns[k].cls;
+    if (!k && line) f.root.append(svg("path", {
+      d: line + "V" + f.y(0) + "H" + f.x(0) + "Z", fill: "url(#trend-dots)", opacity: 0.15,
+    }));
+    f.root.append(svg("path", { d: line, class: "line " + cls }));
+    d.points.forEach((p, i) => f.root.append(svg("circle", {
+      cx: f.x(i), cy: f.y(at(p)), r: p.name === card.dataset.now ? 5 : 3, class: "dot " + cls,
+    })));
   });
-  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; chart.again(); }));
+  targets(f, d.points, p => [p.name, d.columns.map((c, k) => [k < 2 ? c.cls : "", c.name, p.cells[k].text])], { pick });
+  return f.root;
+}
+
+function months(all) {
+  let d = all[0], span = 12;
+  const zh = document.documentElement.lang.startsWith("zh");
+  const tools = html("div", "tools", html("h2", "", zh ? "收支趋势" : "Income and expenses"));
+  const legend = html("div", "legend", ...d.columns.slice(0, 2).map(c => html("span", "", swatch(c.cls), c.name)));
+  const chart = plot((w, h) => {
+    const points = d.points.slice(-span);
+    return trend({ ...d, points }, w, h, i => { location.href = points[i].href; });
+  });
+  if (all.length > 1) tools.append(tabs(all.map(x => x.currency), 0, i => { d = all[i]; chart.again(); }));
+  if (all.some(x => x.points.length > 6)) tools.append(tabs(zh ? ["半年", "一年"] : ["6M", "1Y"], 1, i => {
+    span = i ? 12 : 6;
+    chart.again();
+  }));
   tools.append(legend);
   card.prepend(tools, chart.box);
   chart.again();
+
+  // A column of dots per month, only for a matching series and currency.
+  for (const stat of document.querySelectorAll(".overview [data-stat]")) {
+    const series = all.find(x => x.currency === stat.querySelector("b .n")?.dataset.currency);
+    const k = series?.columns.findIndex(c => c.key === stat.dataset.stat);
+    if (!series || k < 0) continue;
+    const ns = series.points.map(p => p.cells[k].n * (k === 1 ? 1 : series.up));
+    const scale = Math.max(...ns.map(Math.abs));
+    if (!scale) continue;
+    const strip = svg("svg", { class: "spark", viewBox: "0 0 216 48", "aria-hidden": true });
+    const signed = ns.some(n => n < 0);
+    ns.forEach((n, i) => {
+      const rows = Math.round(Math.abs(n) / scale * (signed ? 4 : 8));
+      for (let j = 0; j < rows; j++) {
+        const y = signed ? 24 - Math.sign(n) * (3 + 6 * j) : 45 - 6 * j;
+        for (const dx of [3, 9, 15]) strip.append(svg("circle", { cx: i * 18 + dx, cy: y, r: 1.6 }));
+      }
+    });
+    stat.append(strip);
+  }
 }
 
 if (card?.dataset.draw === "months") {

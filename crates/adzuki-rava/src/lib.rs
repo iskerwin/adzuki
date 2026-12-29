@@ -209,7 +209,7 @@ impl Response {
             "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
              base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
         } else {
-            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; \
+            "default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; \
              form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         };
         let mut all = vec![
@@ -399,6 +399,41 @@ impl Rava {
         let wish = wish.into();
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         match path {
+            "/static/inter.woff2" => {
+                return Response::new(
+                    200,
+                    "font/woff2",
+                    include_bytes!("../static/inter.woff2").as_slice(),
+                );
+            }
+            "/static/han.ttf" => {
+                return Response::new(
+                    200,
+                    "font/ttf",
+                    include_bytes!("../static/han.ttf").as_slice(),
+                );
+            }
+            "/static/fonts-LICENSE" => {
+                return Response::new(
+                    200,
+                    "text/plain; charset=utf-8",
+                    include_str!("../static/fonts-LICENSE"),
+                );
+            }
+            "/static/design.css" => {
+                return Response::new(
+                    200,
+                    "text/css; charset=utf-8",
+                    include_str!("../static/design.css"),
+                );
+            }
+            "/static/controls.js" => {
+                return Response::new(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    include_str!("../static/controls.js"),
+                );
+            }
             "/static/rava.css" => {
                 return Response::new(
                     200,
