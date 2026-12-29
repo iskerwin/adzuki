@@ -952,6 +952,16 @@ fn closed(book: &Book, account: &str) -> bool {
     !open(book, account)
 }
 
+// A lone catch-all subaccount should not give every category an ellipsis.
+fn group_picture(group: &str, account: &str, fallback: &'static str) -> &'static str {
+    let icon = picture(account, fallback);
+    if icon == "ellipsis" {
+        picture(group, icon)
+    } else {
+        icon
+    }
+}
+
 /// The accounts under a root by their first part below it, the ones used most first; in each, too.
 fn groups(
     book: &Book,
@@ -1010,8 +1020,9 @@ fn groups(
         let own = if list.len() == 1 { list[0] } else { &id };
         let (usual, given) = (names.group(own, name), set.style_of("titles", &id));
         let symbol = set.style_of("icons", &id);
+        let plain = group_picture(&id, own, icon);
         json!({"id": id, "name": given.unwrap_or(&usual), "usual": usual, "title": given,
-            "icon": symbol.and_then(of_symbol).unwrap_or(picture(own, icon)), "plain": picture(own, icon), "symbol": symbol,
+            "icon": symbol.and_then(of_symbol).unwrap_or(plain), "plain": plain, "symbol": symbol,
             "color": color(set, &id), "hidden": hidden.contains(&id.as_str()), "accounts": list, "last": last})
     };
     all.into_iter().map(row).collect()
@@ -1295,6 +1306,17 @@ pub fn last(book: &Book, kind: &str, payee: &str, narration: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catch_all_subaccounts_keep_the_group_picture() {
+        let group = "Expenses:Transport";
+        assert_eq!(group_picture(group, "Expenses:Transport:Other", "x"), "bus");
+        assert_eq!(group_picture(group, "Expenses:Transport:Fuel", "x"), "fuel");
+        assert_eq!(
+            group_picture("Expenses:Other", "Expenses:Other", "x"),
+            "ellipsis"
+        );
+    }
 
     #[test]
     fn a_sum_is_worked_out_exactly() {

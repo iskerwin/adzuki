@@ -88,6 +88,8 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("tobacco", "cigarette", "烟"),
     ("work", "briefcase", "工作"),
     ("office", "briefcase", "办公"),
+    ("government", "landmark", "政府规费"),
+    ("lifestyle", "heart", "生活"),
     ("tax", "landmark", "税"),
     ("taxes", "landmark", "税"),
     ("fee", "receipt", "手续费"),

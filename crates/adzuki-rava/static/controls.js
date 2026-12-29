@@ -40,7 +40,7 @@
     a.title = a.textContent;
   }
   const add = head.querySelector(".add");
-  if (!document.querySelector(".adding, .entry-source, .review .foot") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
+  if (!document.querySelector("form.adding, .entry-source, .review .foot") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
     const copy = key => pages.get(key).cloneNode(true);
     const menu = head.querySelector(".menu");
     const more = word("更多", "More");
@@ -75,6 +75,57 @@
   }
   wide.addEventListener("change", arrange);
   arrange();
+
+  // Reuse the current route's icon even on a detail page without a selected nav item.
+  const route = form.action.split("/").filter(Boolean).at(-1);
+  const mark = pageIcons[route] || pageIcons[document.querySelector(".pages [aria-current]")?.dataset.page];
+  if (mark) {
+    const emblem = icon(mark);
+    emblem.classList.add("page-mark");
+    form.querySelector("h1").prepend(emblem);
+    for (const state of document.querySelectorAll("main > .nothing, main > .statements, [data-history-problem], .sync .main:only-child p.card, .grid > .nothing, .statements > .nothing")) {
+      state.classList.add("empty-state");
+      state.prepend(emblem.cloneNode(true));
+    }
+  }
+
+  // Search the complete set of counterparties without changing the report filters or its sort order.
+  const payees = document.querySelector("table.payees");
+  if (payees) {
+    const search = html("input");
+    search.type = "search";
+    search.placeholder = word("搜索收付款方", "Find a payee");
+    search.setAttribute("aria-label", search.placeholder);
+    const count = html("output");
+    const rows = [...payees.tBodies[0].rows];
+    const update = () => {
+      const match = search.value.trim().toLocaleLowerCase();
+      for (const row of rows) row.hidden = !row.dataset.name.toLocaleLowerCase().includes(match);
+      const shown = rows.filter(row => !row.hidden).length;
+      count.textContent = shown ? shown + " / " + rows.length : word("没有匹配项", "No matches");
+    };
+    payees.closest(".scroll").before(html("div", "payee-search", icon(pageIcons.query), search, count));
+    search.addEventListener("input", update);
+    update();
+  }
+
+  for (const table of document.querySelectorAll(".journal")) {
+    let date;
+    for (const row of table.tBodies) {
+      const day = row.querySelector(".date")?.textContent;
+      if (day && day !== date) row.classList.add("new-day");
+      date = day;
+    }
+  }
+
+  // Reuse each form's native disclosure so the button also works without scripting.
+  for (const item of document.querySelectorAll(".subs > .adding, .opening, .loan-entry, .checking > details")) {
+    const summary = item.querySelector(":scope > summary");
+    if (!summary) continue;
+    summary.classList.add("action-summary");
+    if (summary.firstChild?.nodeType === Node.TEXT_NODE) summary.firstChild.textContent = summary.firstChild.textContent.replace(/^＋\s*/, "");
+    summary.prepend(icon(item.closest(".checking") ? "M4 12l5 5L20 6" : "M5 12h14M12 5v14"));
+  }
 
   if (!window.HTMLDialogElement?.prototype.showModal) return;
   root.classList.add("has-picker");
@@ -171,7 +222,7 @@
         if (month || test.validity.valid) footer.append(button(name, () => pick(value), name));
       }
       if (!field.required) shortcut(word("清除", "Clear"), "");
-      if (field.closest(".adding")) {
+      if (field.closest("form.adding")) {
         const yesterday = new Date(today + "T00:00:00Z");
         yesterday.setUTCDate(yesterday.getUTCDate() - 1);
         shortcut(word("昨天", "Yesterday"), yesterday.toISOString().slice(0, 10));

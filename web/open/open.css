@@ -1,5 +1,4 @@
-body { display: block; }
-main { max-width: 34rem; margin: 0 auto; padding: 12vh 1.25rem 3rem; }
+main { margin: 0 auto; }
 main h1 { margin: 0 0 .5rem; }
 main section { margin-top: 2.25rem; }
 main p { margin: .5rem 0; line-height: 1.6; }
@@ -19,3 +18,38 @@ main summary { cursor: pointer; }
 .do > :disabled { opacity: .5; cursor: default; }
 [role=status]:empty { display: none; }
 main p a { text-decoration: underline; }
+
+/* The initial visit has no ledger or service worker yet. */
+@font-face { font-family: Inter; src: url(/open/inter.woff2); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Han; src: url(/open/han.ttf); font-weight: 100 900; font-display: swap; }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+:root {
+  --back: light-dark(#f7f7f9,#141518); --paper: light-dark(white,#1c1d20);
+  --text: light-dark(#19191b,#f4f4f5); --line: light-dark(#e5e5ea,#39393e);
+  --second: light-dark(#606069,#bcbcc5); --accent: light-dark(#ac3e14,#ff966d);
+}
+body { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; padding: 12vh var(--end) 3rem var(--start); font: 430 .9rem/1.6 Inter, Han, sans-serif; }
+main {
+  width: 100%; max-width: 36rem; overflow-wrap: anywhere; padding: clamp(1.25rem,5vw,2.5rem);
+  border-radius: 1.5rem; border: 1px solid var(--line); background: var(--paper);
+  box-shadow: 0 10px 40px #15151a08;
+}
+main::before {
+  content: "Rava"; display: block; font: 620 1.375rem/2rem Inter, sans-serif; letter-spacing: -.055em;
+  padding-inline-start: 2.5rem; margin-bottom: 2rem;
+  background: repeating-conic-gradient(currentColor 0 10deg,transparent 10deg 22.5deg) left center / 1.875rem 1.875rem no-repeat;
+  clip-path: polygon(0 25%,6px 4%,21px 0,30px 25%,31px 0,100% 0,100% 100%,31px 100%,30px 75%,23px 99%,7px 98%,0 75%);
+}
+main h1 { font-size: 1.5rem; font-weight: 590; letter-spacing: -.03em; }
+main p { color: var(--second); }
+main details { border-top: 1px solid var(--line); padding-top: 1.25rem; }
+main summary { font-weight: 540; }
+main .do > * { flex: 1 1 auto; min-height: 2.875rem; height: auto; border-radius: .75rem; justify-content: center; }
+main .do > :not(.main):hover { background: var(--back); }
+main .do > .main:hover { opacity: .85; }
+main form input { border-radius: .625rem; }
+@media (max-width: 30rem) {
+  body { padding-top: max(2rem,env(safe-area-inset-top)); }
+  .do > * { width: 100%; }
+}

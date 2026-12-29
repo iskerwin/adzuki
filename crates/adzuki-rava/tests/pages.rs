@@ -1340,7 +1340,9 @@ fn the_history_is_shown_and_a_backup_kept() {
     let r = l.rava();
     let (status, html) = get(&r, "/history/");
     assert!(
-        status == 200 && html.contains("in a git repository"),
+        status == 200
+            && html.contains("in a git repository")
+            && html.contains("data-history-problem"),
         "{html}"
     );
     git(&l, &["init", "-q"]);
@@ -1391,6 +1393,7 @@ fn the_history_is_shown_and_a_backup_kept() {
         .map(|x| x.split('"').next().unwrap())
         .collect();
     assert_eq!(steps, ["changed", "added"]);
+    assert!(!html.contains("data-history-problem"));
 
     let zip = r.respond("/backup.zip", "");
     assert_eq!((zip.status, zip.content_type), (200, "application/zip"));

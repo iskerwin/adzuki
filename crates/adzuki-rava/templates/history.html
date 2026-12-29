@@ -10,7 +10,7 @@
 {% block content %}
 <div class="grid history">
 {%- if let Some(p) = problem %}
-<div class="card whole">{% if shell.local %}<p>{{ w.browser_git }} <a href="/open/">{{ w.kept_here }}</a></p>{% else %}<p role="alert">{{ p }}</p>{% endif %}{% call kept() %}{% endcall %}</div>
+<div class="card whole" data-history-problem>{% if shell.local %}<p>{{ w.browser_git }} <a href="/open/">{{ w.kept_here }}</a></p>{% else %}<p role="alert">{{ p }}</p>{% endif %}{% call kept() %}{% endcall %}</div>
 {%- else if let Some(steps) = steps %}
 <section class="card whole">
 <div class="tools"><h2>{{ heading }}</h2></div>

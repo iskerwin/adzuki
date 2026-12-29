@@ -51,6 +51,8 @@ const MOST = 200 << 20;
 
 const main = document.querySelector("main");
 document.documentElement.lang = zh ? "zh-CN" : "en";
+document.documentElement.dataset.theme = localStorage.getItem("rava-theme") || "";
+main.querySelector(".loading").textContent = zh ? "正在准备账本…" : "Preparing ledger…";
 document.title = `${W.title} · Rava`;
 
 function make(tag, props, ...kids) {

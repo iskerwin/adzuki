@@ -11,7 +11,7 @@
 
 .top { display: flex; align-items: center; gap: 0.5rem; }
 .top > button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; background: none; }
-.top .tabs { display: flex; margin-inline: auto; padding: 2px; border-radius: 9px; background: var(--back); }
+.top .tabs { display: flex; margin-inline: auto; padding: 3px; border-radius: .75rem; background: var(--hover); }
 .top .tabs label { min-width: 4rem; text-align: center; }
 .top .tabs label:has(:checked) { background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
 .top .tabs label:nth-child(n + 4):not(:has(:checked)) { display: none; }
@@ -19,7 +19,7 @@
 .cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem 0.25rem; }
 .cell { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; height: auto; min-height: 0; padding: 0.25rem 0; border: 0; background: none; }
 .cell > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.round { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--back); color: var(--second); }
+.round { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .95rem; background: var(--hover); color: var(--second); }
 .cell[aria-pressed="true"] .round { background: var(--kind); color: var(--paper); }
 .cell[aria-pressed="true"] { font-weight: 500; }
 .several .round::after { content: "…"; position: absolute; inset-inline-end: -0.125rem; bottom: -0.125rem; width: 1rem; height: 1rem; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--second); font-size: 0.75rem; line-height: 0.5rem; text-align: center; }
@@ -47,7 +47,7 @@
 .choices .icon { width: 1rem; height: 1rem; }
 
 .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.375rem; }
-.keys button { display: grid; grid-auto-flow: column; place-content: center; align-items: center; gap: 0.25rem; height: var(--key); padding: 0; border: 0; border-radius: 8px; background: var(--back); font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+.keys button { display: grid; grid-auto-flow: column; place-content: center; align-items: center; gap: 0.25rem; height: var(--key); padding: 0; border: 0; border-radius: 8px; background: var(--hover); font-size: 1.375rem; font-variant-numeric: tabular-nums; }
 .keys button:active { background: var(--pick); }
 .keys small { color: var(--muted); font-size: 0.8125rem; }
 .acts { display: flex; gap: 0.5rem; }
@@ -126,7 +126,9 @@
   .adding:not([data-now="transfer"]) .sum { order: 2; }
   .lines { order: 3; }
   .middle > .cells { order: 4; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.375rem; }
-  .middle .cell { gap: .25rem; padding: .5rem .125rem; border: 1px solid var(--line); border-radius: .5rem; }
+  .middle .cell { gap: .375rem; padding: .625rem .125rem; border: 1px solid transparent; border-radius: .75rem; background: var(--hover); }
+  .middle .cell:hover { border-color: var(--field); }
+  .middle .cell[aria-pressed=true] { background: color-mix(in srgb,var(--kind) 7%,var(--paper)); }
   .middle .cell .round { width: 1.25rem; height: 1.25rem; background: none; }
   .middle .cell .icon { width: 1rem; height: 1rem; }
   .middle .cell .round::after { display: none; }
@@ -182,7 +184,7 @@
   .within button { height: 2.25rem; }
   .desk { display: flex; flex: none; flex-direction: column; gap: 0.5rem; padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .money > .said { max-height: 9.5rem; overflow: auto; }
-  .summary { width: 100%; height: 2.5rem; overflow: hidden; border: 0; background: var(--back); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+  .summary { width: 100%; height: 2.5rem; overflow: hidden; border: 0; background: var(--hover); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
   .summary.empty { color: var(--muted); }
   .text { display: none; }
   .writing .text, .adding:not(.simple) .text:not([hidden]) { display: grid; gap: 0.5rem; }
