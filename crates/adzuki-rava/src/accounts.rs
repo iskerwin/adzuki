@@ -320,6 +320,7 @@ struct One {
     title: String,
     href: String,
     holds: Vec<Amount>,
+    debt: bool,
     closed: bool,
     /// Open, and nothing in it.
     empty: bool,
@@ -450,6 +451,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             title,
             href: ask.to_account(a.name),
             holds,
+            debt: under(a.name, liabilities) && rows.turned(rows.credit(a.name)),
             closed,
             empty,
         };

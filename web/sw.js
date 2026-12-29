@@ -14,6 +14,9 @@ addEventListener("install", (e) => {
   const fresh = KEPT.map((u) => new Request(u, { cache: "reload" }));
   e.waitUntil(caches.open(BUILD).then((c) => c.addAll(fresh)).then(() => skipWaiting()));
 });
+addEventListener("message", (e) => {
+  if (e.data === "claim") e.waitUntil(clients.claim());
+});
 addEventListener("activate", (e) => {
   const old = (names) => Promise.all(names.filter((n) => n.startsWith("adzuki-") && n !== BUILD).map((n) => caches.delete(n)));
   e.waitUntil(caches.keys().then(old).then(() => clients.claim()));
@@ -96,7 +99,7 @@ async function answer(request, url) {
 async function once(request, url, body, lost) {
   try {
     const r = await current(lost);
-    if (!r) return request.mode === "navigate" ? Response.redirect("/open/", 302) : plain(404, "No ledger is open");
+    if (!r) return request.mode === "navigate" ? own("/open/") : plain(404, "No ledger is open");
     const target = url.pathname + url.search;
     const { language: chosen, veil } = await AdzukiStore.choices();
     const said = r.files.wanted.size ? undefined : r.engine.ask({
@@ -112,7 +115,9 @@ async function once(request, url, body, lost) {
     if (r.files.written.size || r.files.removed.size) await keep(r, said.version);
     // what was read without a file isn't read the same with it
     if (lost.size) running = undefined;
-    return new Response(said.body, { status: said.status, headers: said.headers });
+    const response = new Response(said.body, { status: said.status, headers: said.headers });
+    if (body) response.headers.set("X-Rava-Pending", String(count(r.about)));
+    return response;
   } catch (e) {
     // what is in memory may be half done: the next request begins from the store
     running = undefined;

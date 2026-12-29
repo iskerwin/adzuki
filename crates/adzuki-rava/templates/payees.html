@@ -6,7 +6,7 @@
 <div class="grid rows">
 <div class="card whole">
 <div class="scroll">
-<table class="list payees">
+<table class="list payees" data-sort="{{ w.sort_by }}" data-none="{{ w.no_flow }}">
 <thead><tr><th scope="col">{{ w.payees }}</th><th scope="col" class="num">{{ w.spent_there }}</th><th scope="col" class="num">{{ w.received }}</th><th scope="col" class="num">{{ w.count }}</th><th scope="col">{{ w.last_day }}</th></tr></thead>
 <tbody>
 {%- for l in lines %}

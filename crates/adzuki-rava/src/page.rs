@@ -205,6 +205,10 @@ pub struct Choice {
 pub struct Shell<'a> {
     /// Whether the ledger is kept in a browser, where there is no git.
     pub local: bool,
+    pub github: bool,
+    pub pending: usize,
+    pub errors: usize,
+    pub currencies: String,
     /// Whether amounts are hidden.
     pub veiled: bool,
     /// Where the page is put if it is wanted without its HTML.
@@ -807,12 +811,6 @@ pub fn render(
         };
         all.iter().map(link).collect()
     };
-    let imports: &[Tool] = if book.fava.import_dirs.is_empty() && book.fava.import_config.is_none()
-    {
-        &[]
-    } else {
-        &[Tool::Import]
-    };
     let dues: Vec<Tool> = crate::dues::kept(book);
     let writes = matches!(
         tool,
@@ -851,6 +849,10 @@ pub fn render(
     }
     let mut shell = Shell {
         local: site.kept.is_some(),
+        github: site.github,
+        pending: site.kept.unwrap_or_default(),
+        errors: book.ledger.errors.len(),
+        currencies: book.operating_currencies.join(", "),
         veiled: site.veiled,
         tray: site.tray,
         title: &book.title,
@@ -892,7 +894,7 @@ pub fn render(
                         Tool::Events,
                     ]))
                     .chain(tools(&dues))
-                    .chain(tools(imports))
+                    .chain(tools(&[Tool::Import]))
                     .collect(),
             },
             Group {
@@ -1384,7 +1386,7 @@ fn fill(
             }
             page.points = rows.worth(f, asked);
         }
-        (_, _, Some(total)) => page.stats = vec![rows.stat("total", w.total, &total, None)],
+        (_, _, Some(total)) => page.stats = vec![rows.stat("total", w.balance_diff, &total, None)],
         _ => {}
     }
 }

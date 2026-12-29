@@ -11,6 +11,6 @@
 {%- endfor %}
 </div>
 {%- else %}
-<p class="nothing">{{ w.nothing }}</p>
+{% if shell.time.is_empty() && !shell.narrowed() %}<div class="card whole statements"><p>{{ w.empty_events }}</p><pre>2026-01-01 event "location" "Taipei"</pre><a href="{{ shell.base }}/editor/">{{ w.editor }}</a></div>{% else %}<p class="nothing">{{ w.nothing }}</p>{% endif %}
 {%- endif %}
 {% endblock %}

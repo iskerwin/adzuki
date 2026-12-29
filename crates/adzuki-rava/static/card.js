@@ -96,9 +96,11 @@ if (adding) {
     a.setAttribute("aria-label", box.dataset.account);
     a.placeholder = box.dataset.account;
     n.setAttribute("aria-label", box.dataset.amount);
-    n.placeholder = `100.00 ${box.dataset.currency}`;
+    const hint = () => { n.placeholder = a.value.trim() ? box.dataset.auto : ""; };
+    a.addEventListener("input", hint);
     a.spellcheck = n.spellcheck = false;
     a.value = account;
+    hint();
     n.value = amount;
     x.type = "button";
     x.setAttribute("aria-label", box.dataset.remove);
@@ -648,7 +650,7 @@ if (adding) {
     (simple() ? f.sum : kind() === "transaction" ? f.payee : f.account).focus();
   });
   // the way back is beside what was said, not over the card
-  const within = () => { const u = document.querySelector("body > .undo"); if (u) said.append(u); };
+  const within = () => { const u = document.querySelector(".bar > .undo"); if (u) said.append(u); };
   const equals = async () => {
     const r = await load(`/sum?of=${encodeURIComponent(val("sum").replace(/[-+×÷−.]+$/, ""))}&in=${encodeURIComponent(f.currency.value)}`);
     if (r?.is) f.sum.value = r.is.replace(/\.00$/, "");

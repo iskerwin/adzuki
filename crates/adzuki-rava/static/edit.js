@@ -21,6 +21,11 @@ async function send(path, body, raw) {
     const r = await fetch(`${base}${path}`, {
       method: "POST", headers: { "X-Rava-Token": site.token }, body: raw ? body : JSON.stringify(body),
     });
+    const pending = document.querySelector(".pending"), count = r.headers.get("X-Rava-Pending");
+    if (pending && count !== null) {
+      pending.hidden = count === "0";
+      pending.querySelector("b").textContent = count;
+    }
     const text = await r.text();
     let v;
     try { v = JSON.parse(text); } catch { v = { error: text }; }
@@ -49,7 +54,7 @@ function offer(now, text) {
   const b = html("button", "undo", text ?? W_UNDO);
   b.type = "button";
   if (text) { b.disabled = true; setTimeout(() => b.remove(), 4000); } else b.addEventListener("click", undo);
-  document.body.append(b);
+  document.querySelector(".bar").append(b);
 }
 const undo = once(async () => {
   const r = await send("/edit/undo", { version });
@@ -89,9 +94,81 @@ addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
 
 // ── one entry ──
 
+// Bind only a plain pair with one inferred leg. Edit the captured tokens in
+// place so spacing, flags, tags and the untouched source survive a round trip.
+function simpleEntry(form, field) {
+  const switcher = form.querySelector(".switch-entry"), panel = form.querySelector(".entry-fields");
+  const header = /^(\d{4}-\d\d-\d\d)([ \t]+[*!][ \t]+)(?:"([^"\\\n]*)"([ \t]+))?"([^"\\\n]*)"((?:[ \t]+[#^][^ \t\n]+)*[ \t]*)$/;
+  const leg = /^([ \t]+)([\p{L}\p{N}-]+(?::[\p{L}\p{N}-]+)+)([ \t]+)([-+]?[0-9][0-9,]*(?:\.\d+)?)([ \t]+)([A-Z][A-Z0-9._-]*)([ \t]*)$/u;
+  const inferred = /^([ \t]+)([\p{L}\p{N}-]+(?::[\p{L}\p{N}-]+)+)([ \t]*)$/u;
+  function parse() {
+    const [first, second, third, ...rest] = field.value.split("\n");
+    const h = header.exec(first), a = leg.exec(second), b = inferred.exec(third);
+    return h && a && b && !rest.some(Boolean) ? { h, a, b, rest } : null;
+  }
+  function show() {
+    const parsed = parse();
+    if (!parsed) return false;
+    const { h, a, b, rest } = parsed;
+    const input = (label, value, type = "text") => {
+      const x = html("input");
+      x.type = type;
+      x.value = value;
+      panel.append(html("label", "", label, x));
+      return x;
+    };
+    panel.replaceChildren();
+    const date = input(W_DATE, h[1], "date"), payee = input(panel.dataset.payee, h[3] ?? "");
+    const note = input(panel.dataset.note, h[5]), account = input(W_ACCOUNT, a[2]);
+    const amount = input(panel.dataset.amount + " · " + a[6], a[4]);
+    const other = input(W_ACCOUNT + " · " + panel.dataset.auto, b[2]);
+    for (const x of [account, other]) {
+      x.setAttribute("list", "accounts");
+      x.pattern = "[\\p{L}\\p{N}\\-]+(:[\\p{L}\\p{N}\\-]+)+";
+    }
+    date.required = account.required = other.required = amount.required = true;
+    amount.pattern = "[+\\-]?[0-9][0-9,]*(?:\\.[0-9]+)?";
+    const quote = (v) => '"' + v.replace(/["\\]/g, (c) => "\\" + c) + '"';
+    panel.oninput = () => {
+      const who = payee.value || h[3] !== undefined ? quote(payee.value) + (h[4] ?? " ") : "";
+      field.value = [
+        date.value + h[2] + who + quote(note.value) + h[6],
+        a[1] + account.value + a[3] + amount.value + a[5] + a[6] + a[7],
+        b[1] + other.value + b[3], ...rest,
+      ].join("\n");
+      field.dispatchEvent(new Event("input"));
+    };
+    panel.hidden = false;
+    field.hidden = true;
+    field.readOnly = true;
+    switcher.hidden = false;
+    switcher.textContent = field.getAttribute("aria-label");
+    return true;
+  }
+  show();
+  switcher.addEventListener("click", () => {
+    if (panel.hidden) { show(); return; }
+    if (!form.reportValidity()) return;
+    panel.replaceChildren();
+    panel.hidden = true;
+    field.hidden = false;
+    field.readOnly = false;
+    switcher.textContent = panel.dataset.title;
+    switcher.hidden = !parse();
+    field.focus();
+  });
+  field.addEventListener("input", () => {
+    if (!field.readOnly) {
+      switcher.textContent = panel.dataset.title;
+      switcher.hidden = !parse();
+    }
+  });
+}
+
 const source = document.querySelector(".entry-source");
 if (source) {
   const attach = source.querySelector(".attach"), field = source.elements.text, said = source.querySelector(".said"), was = field.value;
+  simpleEntry(source, field);
   const me = () => ({ id: source.dataset.id, was: source.dataset.was });
   const save = once(async (force) => {
     const r = await send("/edit/entry", { ...me(), text: field.value, force });
@@ -109,7 +186,7 @@ if (source) {
   });
   // a document named by the entry changes it: not while there is other text to save
   field.addEventListener("input", () => { attach.disabled = source.toggleAttribute("data-dirty", field.value !== was); });
-  field.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
+  source.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
   source.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
   source.querySelector(".delete").addEventListener("click", () => { if (confirm(source.dataset.sure)) remove(false); });
   attach.hidden = !site.folders;
@@ -164,6 +241,14 @@ function document_dialog({ file, from, entry, account, date, dated, then }) {
   // a statement moved to the documents is dated by its name, or here
   const undated = dated && !/^\d{4}-\d\d-\d\d/.test(name.value);
   if (!from || undated) field(W_DATE, day);
+  if (pick) {
+    const datedName = () => {
+      const match = /^(\d{4}-\d\d-\d\d)/.exec(name.value);
+      if (match) day.value = match[1];
+    };
+    pick.addEventListener("change", datedName);
+    name.addEventListener("change", datedName);
+  }
   const of = field(W_ACCOUNT, input("text", account));
   of.setAttribute("list", "accounts");
   const folders = site.folders.split("\n"), folder = html("select", "", ...folders.map((x) => html("option", "", x)));
@@ -346,6 +431,8 @@ if (editor) {
     put(head, old.length - tail, now.slice(head, now.length - tail));
   };
   function go(line, character = 0) {
+    // Jump positions are logical lines, not wrapped display rows.
+    if (under.hidden) wrap.click();
     area.focus();
     const o = offset({ line, character });
     area.setSelectionRange(o, o);
@@ -442,6 +529,7 @@ if (editor) {
     hide();
   }
   async function offer() {
+    if (under.hidden) return;
     const mine = (wanted += 1), text = area.value, caret = area.selectionStart;
     const r = await ask("complete", at(caret));
     if (mine !== wanted || text !== area.value || caret !== area.selectionStart) return;
@@ -491,8 +579,19 @@ if (editor) {
     }
   });
   save.addEventListener("click", keep);
+  const wrap = editor.querySelector(".wrap");
+  wrap.addEventListener("click", () => {
+    hide();
+    const on = editor.classList.toggle("wrapped");
+    wrap.setAttribute("aria-pressed", String(on));
+    area.wrap = on ? "soft" : "off";
+    under.hidden = on;
+    area.focus();
+    draw();
+  });
   editor.querySelector(".format").addEventListener("click", async () => {
-    const caret = at(area.selectionStart), r = await ask("format");
+    const original = area.value, caret = at(area.selectionStart), r = await ask("format");
+    if (area.value !== original) return;
     if (!r.value?.length) return;
     apply(r.value);
     go(caret.line, caret.character);
@@ -974,6 +1073,8 @@ if (dues) {
 
 const batch = document.querySelector("form.batch");
 if (batch) {
+  // The card scrolls horizontally, so a sticky child sticks to the card, not the viewport.
+  batch.closest(".grid").after(batch);
   const d = batch.dataset, x = batch.elements, said = batch.querySelector(".said"), count = batch.querySelector("output");
   const bodies = [...document.querySelectorAll(".journal tbody[data-id][data-kind=transaction]")];
   const box = (label) => { const b = html("input", "pick"); b.type = "checkbox"; b.setAttribute("aria-label", label); return b; };
@@ -1008,6 +1109,12 @@ if (batch) {
     }
     document.querySelector(".journal").classList.toggle("picking", on);
     show();
+  });
+  batch.querySelector(".cancel").addEventListener("click", () => {
+    for (const pick of picks.values()) pick.checked = false;
+    batch.reset();
+    choose.click();
+    choose.focus();
   });
   if (bodies.length) document.querySelector(".show").append(html("div", "tabs", choose));
   let last = null;

@@ -1,0 +1,110 @@
+// Browser-only regressions for a locally served build/web. See docs/browser.md.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const playwright = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE || "playwright");
+const [engine = "chromium", port = "5099"] = process.argv.slice(2);
+const root = new URL("http://127.0.0.1:" + Number(port));
+const browser = await playwright[engine].launch({ executablePath: process.env.BROWSER_PATH });
+try {
+  const page = await browser.newPage({ baseURL: root.href, locale: "en-US" });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(10000);
+  const at = (s) => page.locator(s);
+  const go = async (path) => {
+    const response = await page.goto(path);
+    assert.equal(response.status(), 200, path);
+  };
+  await go("/journal/?time=2026&refund=1");
+  const example = page.getByText("Try an example", { exact: true });
+  await example.waitFor();
+  await page.reload();
+  await example.click();
+  await at(".journal").waitFor();
+  assert.equal(new URL(page.url()).search, "?time=2026");
+  if (engine === "chromium") {
+    const client = await page.context().newCDPSession(page);
+    await client.send("Page.enable");
+    await Promise.all([
+      page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
+      client.send("Page.reload", { ignoreCache: true }),
+    ]);
+    await at(".journal").waitFor();
+    assert.equal(new URL(page.url()).search, "?time=2026");
+    await client.detach();
+  }
+  await page.reload();
+  await at(".journal").waitFor();
+  assert(await at(".journal tbody").count() > 100);
+
+  await at(".show button[aria-pressed]").last().click();
+  await at(".journal input.pick").first().check();
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const y of [0, 2500, 0]) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      const r = await at(".batch").boundingBox();
+      assert(r && r.y >= 0 && r.y + r.height <= 844 && r.x + r.width <= width + 1, JSON.stringify(r));
+    }
+  }
+  await page.setViewportSize({ width: 844, height: 390 });
+  await at(".batch input[name=mark]").fill("#checked");
+  await Promise.all([page.waitForEvent("load"), at(".batch button.main").click()]);
+  await at(".undo").waitFor();
+  const undo = await at(".undo").boundingBox(), save = await at(".batch button.main").boundingBox();
+  assert(undo && save && undo.y >= 0 && undo.y + undo.height <= save.y && save.y + save.height <= 390);
+  await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
+  await at(".journal").waitFor();
+  assert(!await at(".journal").getByText("#checked").count());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const entry = await at(".journal .date a").first().getAttribute("href");
+  await go(entry);
+  const fields = at(".entry-fields input"), raw = at(".entry-source textarea");
+  await fields.first().waitFor();
+  const original = await raw.inputValue();
+  assert.match(original, /Lunch/);
+  await fields.nth(2).fill("Audit");
+  assert.equal(await raw.inputValue(), original.replace("午饭 Lunch", "Audit"));
+  await fields.nth(2).press("Control+s");
+  await at(".journal").waitFor();
+  assert.match(await at(".journal").innerText(), /Audit/);
+  await at(".pending").waitFor();
+  await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
+  await at(".journal").getByText("午饭 Lunch", { exact: true }).first().waitFor();
+  await go(entry);
+  await at(".switch-entry").click();
+  for (const who of ["", '"" ', '"Cafe" ']) {
+    const text = '2026-01-01 ! ' + who + '"Tea" #tag ^link  \n  Expenses:Food  5 CNY\n  Assets:Cash\n';
+    await raw.fill(text);
+    await at(".switch-entry").click();
+    await fields.nth(2).fill('Tea "hot" \\');
+    assert.equal(await raw.inputValue(), text.replace("Tea", 'Tea \\"hot\\" \\\\'));
+    await at(".switch-entry").click();
+    await raw.fill(text + '  memo: "keep"\n');
+    assert(await at(".switch-entry").isHidden());
+  }
+  await raw.fill(original);
+  await page.context().setOffline(true);
+  for (const path of ["/holdings/", "/journal/", "/query/?query_string=SELECT+account%2C+sum(position)+GROUP+BY+account"]) {
+    await go(path);
+    const links = await at("a[download]").all();
+    assert.equal(links.length, path === "/journal/" ? 1 : 2);
+    for (const link of links) {
+      const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+      const bytes = readFileSync(await download.path());
+      assert(bytes.length > 0);
+      assert.match(download.suggestedFilename(), /\.(xlsx|csv|beancount)$/);
+      if (download.suggestedFilename().endsWith(".xlsx")) assert.equal(bytes.subarray(0, 2).toString(), "PK");
+      else assert.match(bytes.toString(), /Assets:/);
+    }
+  }
+  await at("a[download]").first().evaluate((link) => { link.href = "/overview/"; });
+  await at("a[download]").first().click();
+  await at(".export-error").waitFor();
+  assert.deepEqual(errors, []);
+  console.log(engine + " browser checks passed");
+} finally {
+  await browser.close();
+}

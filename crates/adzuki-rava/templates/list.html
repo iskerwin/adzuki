@@ -10,7 +10,7 @@
 {%- if let Some(a) = e.checked %}<span class="checked">{% include "amount.html" %}</span>{% endif -%}
 {%- if let Some(a) = e.off %} <span class="off">{{ w.off_by }} {% include "amount.html" %}</span>{% endif -%}
 {%- for t in e.marks %}<span class="mark">{% include "text.html" %}</span> {% endfor -%}
-</div></th><td class="change">{% for a in e.change %}{% include "amount.html" %}{% endfor %}</td>{% if l.account %}<td class="balance">{% for a in e.balance %}{% include "amount.html" %}{% endfor %}</td>{% endif %}</tr>
+</div></th><td class="change"{% if !l.account && !e.category.is_empty() %} data-category="{{ e.category }}"{% endif %}>{% for a in e.change %}{% include "amount.html" %}{% endfor %}</td>{% if l.account %}<td class="balance">{% for a in e.balance %}{% include "amount.html" %}{% endfor %}</td>{% endif %}</tr>
 {%- if e.postings.len() > 0 || e.meta.len() > 0 %}
 <tr class="inside"><td></td><td></td><td colspan="{% if l.account %}3{% else %}2{% endif %}">
 {%- let meta = &e.meta %}{% include "meta.html" %}
@@ -18,13 +18,13 @@
 {%- for p in e.postings %}
 <li><i>{{ p.flag }}</i><span class="posting">{% let t = &p.account %}{% include "text.html" %}</span><span class="units">{% if let Some((n, c)) = p.units %}{{ n }} {{ c }}{% endif %}</span><span class="cost">{{ p.cost }}</span><span class="price">{{ p.price }}</span>{% let meta = &p.meta %}{% include "meta.html" %}</li>
 {%- endfor %}
-</ul>{% endif %}</td></tr>
+</ul>{% endif %}{% if let Some((_, h)) = e.id %}<a class="edit-entry" href="{{ h }}">{{ w.edit_entry }}</a>{% endif %}</td></tr>
 {%- endif %}
 </tbody>
 {%- endfor %}
 </table>
 <form class="card batch" hidden autocomplete="off" data-choose="{{ w.choose }}" data-chosen="{{ w.chosen }}" data-changed="{{ w.changed_count }}" data-anyway="{{ w.save_anyway }}" data-all="{{ w.choose_all }}">
-<div class="tools"><output></output><select name="do" aria-label="{{ w.choose }}"><option value="add">{{ w.add_mark }}</option><option value="remove">{{ w.remove_mark }}</option><option value="account">{{ w.move_account }}</option></select><input name="mark" placeholder="#tag ^link" aria-label="{{ w.marks }}" spellcheck="false"><input name="from" list="accounts" placeholder="{{ w.from_account }}" aria-label="{{ w.from_account }}" spellcheck="false" hidden><input name="to" list="accounts" placeholder="{{ w.to_account }}" aria-label="{{ w.to_account }}" spellcheck="false" hidden><button class="main">{{ w.save }}</button></div>
+<div class="tools"><button type="button" class="cancel">{{ w.close }}</button><output></output><select name="do" aria-label="{{ w.choose }}"><option value="add">{{ w.add_mark }}</option><option value="remove">{{ w.remove_mark }}</option><option value="account">{{ w.move_account }}</option></select><input name="mark" placeholder="#tag ^link" aria-label="{{ w.marks }}" spellcheck="false"><input name="from" list="accounts" placeholder="{{ w.from_account }}" aria-label="{{ w.from_account }}" spellcheck="false" hidden><input name="to" list="accounts" placeholder="{{ w.to_account }}" aria-label="{{ w.to_account }}" spellcheck="false" hidden><button class="main">{{ w.save }}</button></div>
 <div class="said" role="status"></div>
 </form>
 <p class="pager">{% if let Some(h) = l.newer %}<a href="{{ h }}">‹ {{ w.newer }}</a>{% endif %}<span>{{ l.first }}–{{ l.last }} / {{ l.total }}</span>{% if let Some(h) = l.older %}<a href="{{ h }}">{{ w.older }} ›</a>{% endif %}</p>

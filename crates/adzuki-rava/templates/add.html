@@ -12,7 +12,7 @@
 <label><input type="radio" name="kind" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ name }}</label>
 {%- endfor %}
 </div>
-<button type="button" class="dots" data-open="ways" aria-label="{{ w.other_ways }}">{% call icon("ellipsis") %}{% endcall %}</button>
+<button type="button" class="dots" data-open="ways" aria-label="{{ w.other_ways }}">{{ w.ways }}</button>
 </div>
 <div class="middle">
 <div class="chips often" data-for="expense income transfer"></div>
@@ -51,7 +51,7 @@
 <label data-for="balance">{{ w.amount }}<input name="amount" placeholder="100.00 {{ currency }}" spellcheck="false"></label>
 <label class="wide" data-for="note">{{ w.narration }}<input name="comment"></label>
 </div>
-<div class="postings" data-for="transaction" data-account="{{ w.account }}" data-amount="{{ w.amount }}" data-currency="{{ currency }}" data-remove="{{ w.remove }}"></div>
+<div class="postings" data-for="transaction" data-account="{{ w.account }}" data-amount="{{ w.amount }}" data-auto="{{ w.auto_balance }}" data-currency="{{ currency }}" data-remove="{{ w.remove }}"></div>
 <pre class="look" hidden></pre>
 <div class="keys" data-for="expense income transfer">
 <button type="button" data-key="1">1</button>

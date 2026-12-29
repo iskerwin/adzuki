@@ -3,12 +3,12 @@
 {%- if let Some(g) = grid %}
 <div class="grid">
 {% include "stats.html" %}
+<div class="card whole"><div class="tools"><div class="tabs">{% for v in views %}<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}</div><div class="files"><a href="{{ query }}">{{ w.query }}</a>{% include "downloads.html" %}</div></div></div>
 {%- if drawn %}
 <div class="card chart" id="chart" data-draw="holdings" data-makeup="{{ w.makeup }}" hidden></div>
 <div class="card" id="side" data-gain="{{ w.gain }}" hidden></div>
 {%- endif %}
 <div class="card whole">
-<div class="tools"><div class="tabs">{% for v in views %}<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}</div><div class="files"><a href="{{ query }}">{{ w.query }}</a>{% include "downloads.html" %}</div></div>
 {% include "grid.html" %}
 </div>
 </div>

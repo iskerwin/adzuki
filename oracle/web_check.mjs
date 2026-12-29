@@ -37,6 +37,9 @@ async function engine(main, version, token) {
 
 const PAGES = ["overview/", "payees/", "income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
   "documents/", "options/", "errors/", "planning/", "claims/", "people/", "accounts/", "editor/", "add/", "query/"];
+for (const path of [...PAGES, "import/", "history/", "sync/"]) {
+  assert(readFileSync(join(web, path, "index.html"), "utf8").match(/data-pages="([^"]+)"/)[1].split(" ").includes(path.slice(0, -1)), path);
+}
 const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week", "?search=food%7C%E6%9C%AC%E6%9C%88%20%3E2&month=latest"];
 const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",
   "SELECT account, sum(number) WHERE year = 2025 GROUP BY 1 ORDER BY 2 DESC"];
@@ -45,6 +48,8 @@ const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", 
 // is no git, nor buttons to ask for prices; and texts of documents aren't read in a browser, nor
 // are documents taken away kept there
 const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/ data-bin>/, ">").replace(/data-version="[^"]*"/, "")
+  .replace(/ data-export-error="[^"]*"/, "")
+  .replace(/<a class="pending" href="\/open\/"[^>]*>[^<]*<b>\d+<\/b><\/a>/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
   .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
   .replace(/\n<a href="\/sync\/[^"]*"[^>]*>Sync<\/a>/, "")

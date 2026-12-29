@@ -107,6 +107,7 @@ struct Page<'a> {
     month: String,
     files: Vec<(&'a str, String)>,
     plain: bool,
+    example_currency: &'a str,
     today: Date,
     next_year: Date,
 }
@@ -265,6 +266,10 @@ pub fn render<'a>(
             .map(|f| (&*f.path, short(book, &f.path)))
             .collect(),
         plain: false,
+        example_currency: book
+            .operating_currencies
+            .first()
+            .map_or("USD", String::as_str),
         today,
         next_year: until,
     };

@@ -1,5 +1,6 @@
 {% extends "shell.html" %}
 {% block content %}
+{% if shell.local %}<p class="nothing">{{ w.browser_git }} <a href="/open/">{{ w.kept_here }}</a></p>{% else %}
 <form class="grid history sync" data-behind="{{ behind }}" data-ahead="{{ ahead }}" data-remote="{{ to.is_some() }}" data-sent="{{ w.sync_sent }}" data-committed="{{ w.sync_committed }}" data-pulled="{{ w.sync_pulled }}" data-same="{{ w.sync_nothing_new }}" data-send="{{ w.sync_send }}" data-push="{{ w.sync_push }}" data-asking="{{ w.sync_asking }}">
 {%- if !branch.is_empty() %}
 <section class="card versions">
@@ -49,4 +50,5 @@
 <p class="card">{{ w.no_change }}</p>
 {%- endif %}
 </div></form>
+{% endif %}
 {% endblock %}

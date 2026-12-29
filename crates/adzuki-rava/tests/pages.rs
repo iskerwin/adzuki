@@ -2005,3 +2005,30 @@ fn a_document_taken_away_comes_back_as_it_was() {
         404
     );
 }
+
+#[test]
+fn reports_show_the_basis_and_warn_about_ledger_errors() {
+    let good = Ledger::new("basis", TEXT);
+    let r = good.rava();
+    let report = get(&r, "/income-statement/?time=2021-02").1;
+    assert!(report.contains("2021-02-01 – 2021-02-28") && report.contains(" · EUR"));
+    assert!(!report.contains("Ledger errors may affect totals"));
+    let journal = get(&r, "/journal/").1;
+    for label in ["Income", "Expense"] {
+        assert!(journal.contains(&format!("data-category=\"{label}\"")));
+    }
+    assert!(journal.contains("class=\"edit-entry\""));
+    let broken = Ledger::new(
+        "broken-overview",
+        &format!("{TEXT}2021-03-02 * \"bad\"\n  Assets:Bank  5 EUR\n  Expenses:Food  5 EUR\n"),
+    );
+    let r = broken.rava();
+    for path in ["/overview/", "/balance-sheet/", "/trial-balance/"] {
+        assert!(get(&r, path).1.contains("Ledger errors may affect totals"));
+    }
+    assert!(
+        !get(&r, "/errors/")
+            .1
+            .contains("Ledger errors may affect totals")
+    );
+}
