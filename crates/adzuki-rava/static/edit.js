@@ -431,6 +431,8 @@ if (editor) {
     put(head, old.length - tail, now.slice(head, now.length - tail));
   };
   function go(line, character = 0) {
+    // Jump positions are logical lines, not wrapped display rows.
+    if (under.hidden) wrap.click();
     area.focus();
     const o = offset({ line, character });
     area.setSelectionRange(o, o);
@@ -527,6 +529,7 @@ if (editor) {
     hide();
   }
   async function offer() {
+    if (under.hidden) return;
     const mine = (wanted += 1), text = area.value, caret = area.selectionStart;
     const r = await ask("complete", at(caret));
     if (mine !== wanted || text !== area.value || caret !== area.selectionStart) return;
@@ -578,6 +581,7 @@ if (editor) {
   save.addEventListener("click", keep);
   const wrap = editor.querySelector(".wrap");
   wrap.addEventListener("click", () => {
+    hide();
     const on = editor.classList.toggle("wrapped");
     wrap.setAttribute("aria-pressed", String(on));
     area.wrap = on ? "soft" : "off";

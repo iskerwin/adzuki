@@ -38,7 +38,7 @@ async function engine(main, version, token) {
 const PAGES = ["overview/", "payees/", "income-statement/", "balance-sheet/", "trial-balance/", "journal/", "holdings/", "prices/", "events/", "statistics/",
   "documents/", "options/", "errors/", "planning/", "claims/", "people/", "accounts/", "editor/", "add/", "query/"];
 for (const path of [...PAGES, "import/", "history/", "sync/"]) {
-  assert(readFileSync(join(web, path, "index.html"), "utf8").includes('data-route="/' + path + '"'), path);
+  assert(readFileSync(join(web, path, "index.html"), "utf8").match(/data-pages="([^"]+)"/)[1].split(" ").includes(path.slice(0, -1)), path);
 }
 const QUERIES = ["", "?time=2025", "?conversion=at_value&time=2024-2026", "?filter=%23trip", "?account=Expenses&interval=week", "?search=food%7C%E6%9C%AC%E6%9C%88%20%3E2&month=latest"];
 const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", "SELECT date, payee, position, balance", "print", "nonsense",

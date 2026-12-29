@@ -99,7 +99,7 @@ async function answer(request, url) {
 async function once(request, url, body, lost) {
   try {
     const r = await current(lost);
-    if (!r) return request.mode === "navigate" ? Response.redirect("/open/", 302) : plain(404, "No ledger is open");
+    if (!r) return request.mode === "navigate" ? own("/open/") : plain(404, "No ledger is open");
     const target = url.pathname + url.search;
     const { language: chosen, veil } = await AdzukiStore.choices();
     const said = r.files.wanted.size ? undefined : r.engine.ask({

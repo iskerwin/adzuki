@@ -18,7 +18,10 @@ try {
     assert.equal(response.status(), 200, path);
   };
   await go("/journal/?time=2026&refund=1");
-  await page.getByText("Try an example", { exact: true }).click();
+  const example = page.getByText("Try an example", { exact: true });
+  await example.waitFor();
+  await page.reload();
+  await example.click();
   await at(".journal").waitFor();
   assert.equal(new URL(page.url()).search, "?time=2026");
   if (engine === "chromium") {
@@ -46,7 +49,16 @@ try {
       assert(r && r.y >= 0 && r.y + r.height <= 844 && r.x + r.width <= width + 1, JSON.stringify(r));
     }
   }
-  await at(".batch .cancel").click();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await at(".batch input[name=mark]").fill("#checked");
+  await Promise.all([page.waitForEvent("load"), at(".batch button.main").click()]);
+  await at(".undo").waitFor();
+  const undo = await at(".undo").boundingBox(), save = await at(".batch button.main").boundingBox();
+  assert(undo && save && undo.y >= 0 && undo.y + undo.height <= save.y && save.y + save.height <= 390);
+  await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
+  await at(".journal").waitFor();
+  assert(!await at(".journal").getByText("#checked").count());
+  await page.setViewportSize({ width: 390, height: 844 });
   const entry = await at(".journal .date a").first().getAttribute("href");
   await go(entry);
   const fields = at(".entry-fields input"), raw = at(".entry-source textarea");

@@ -3265,6 +3265,7 @@ main > .batch {
 .grid.rows + .batch { max-width: calc(76rem - var(--start) - var(--end)); }
 @media screen and (max-height: 30rem) {
   .bar .undo { position: fixed; }
+  body:has(main > .batch:not([hidden])) .bar .undo { bottom: calc(40dvh + 1rem + env(safe-area-inset-bottom)); }
   main > .batch { max-height: 40dvh; position: sticky; }
 }
 .batch .tools input { max-width: 100%; }

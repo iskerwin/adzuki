@@ -376,7 +376,8 @@ async function started({ act }) {
 // Only resume read views. An entry number, a query or an add/refund draft
 // from a link may refer to a different ledger.
 function destination() {
-  if (document.documentElement.dataset.route !== location.pathname) return "/";
+  const pages = document.documentElement.dataset.pages?.split(" ") ?? [];
+  if (!pages.some((name) => location.pathname === "/" + name + "/")) return "/";
   const url = new URL(location.pathname, location.origin);
   const params = new URLSearchParams(location.search);
   for (const key of ["time", "interval", "conversion", "account", "filter", "by", "search"]) {
