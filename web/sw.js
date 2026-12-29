@@ -112,7 +112,9 @@ async function once(request, url, body, lost) {
     if (r.files.written.size || r.files.removed.size) await keep(r, said.version);
     // what was read without a file isn't read the same with it
     if (lost.size) running = undefined;
-    return new Response(said.body, { status: said.status, headers: said.headers });
+    const response = new Response(said.body, { status: said.status, headers: said.headers });
+    if (body) response.headers.set("X-Rava-Pending", String(count(r.about)));
+    return response;
   } catch (e) {
     // what is in memory may be half done: the next request begins from the store
     running = undefined;

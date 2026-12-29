@@ -42,6 +42,7 @@ pub struct Entry {
     /// What the buttons over the list show and hide it by.
     pub group: &'static str,
     pub kind: String,
+    pub category: &'static str,
     pub flag: String,
     pub payee: Option<Text>,
     pub text: String,
@@ -299,6 +300,7 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
         date: d.date.to_string(),
         group: "other",
         kind: d.type_name().to_lowercase(),
+        category: "",
         flag: String::new(),
         payee: None,
         text: String::new(),
@@ -328,6 +330,23 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
             postings,
         } => {
             marks(tags, links);
+            let [assets, liabilities, _, income, expenses] = rows.book.ledger.options.root_names();
+            let has = |root| of.iter().any(|a| a.split(':').next() == Some(root));
+            e.category = match (has(income), has(expenses)) {
+                (true, false) => w.earned,
+                (false, true) => w.spent,
+                (false, false)
+                    if of.len() == 2
+                        && of.iter().all(|a| {
+                            a.split(':')
+                                .next()
+                                .is_some_and(|root| root == assets || root == liabilities)
+                        }) =>
+                {
+                    w.moved
+                }
+                _ => "",
+            };
             e.flag = flag.to_string();
             e.group = match flag {
                 '*' => "transactions",

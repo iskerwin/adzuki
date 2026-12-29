@@ -9,7 +9,7 @@ const W = zh ? {
   folder: "选文件夹", files: "选文件", example: "试用示例账本", main: "哪个是主文件？", none: "没有找到 .beancount 或 .bean 文件。",
   large: "这个文件夹超过 200 MB，浏览器放不下。选小一点的文件夹，或只选账本文件。",
   go: "看账", kept: "在这个浏览器里", changed: (n) => `${n} 个文件改过，还没下载。浏览器清理数据时会丢掉它们，Safari 一周没打开也可能清理。`,
-  same: "没有还没下载的改动。", gone: "已删除", download: "下载改过的文件", again: "再下载一次", saved: "已经存好了", ask: "文件存好后点“已经存好了”，这里才不再提醒。", close: "从浏览器移除", another: "换一个账本",
+  same: "没有待下载的改动。", gone: "已删除", download: "下载改过的文件", again: "再下载一次", saved: "已经存好了", ask: "文件存好后点“已经存好了”，这里才不再提醒。", close: "从浏览器移除", another: "换一个账本",
   sure: "还有没下载的改动，移除后找不回来。确定吗？", opening: "正在打开…", failed: "没有打开：",
   github: "连接 GitHub 仓库", repo: "仓库（用户名/仓库名）", branch: "分支（留空用默认分支）", key: "访问令牌",
   keyHow: "在 GitHub 新建细粒度令牌：只选这一个仓库，Contents 设为 Read and write。它只存在这个浏览器里。",
@@ -136,7 +136,7 @@ async function open(path, files, github, remote) {
   forget();
   await AdzukiStore.alone(() => AdzukiStore.replace(about, files, remote));
   navigator.storage?.persist?.();
-  location.assign("/");
+  location.replace(destination());
 }
 
 // whether what is here may go
@@ -372,6 +372,19 @@ async function started({ act }) {
   });
 }
 
+// Only resume read views. An entry number, a query or an add/refund draft
+// from a link may refer to a different ledger.
+function destination() {
+  const routes = /^\/(overview|income-statement|balance-sheet|trial-balance|payees|statistics|journal|accounts|planning|documents|events|holdings|prices|editor|query|options|errors|add|import|claims|people|history|sync)\/$/;
+  if (!routes.test(location.pathname)) return "/";
+  const url = new URL(location.pathname, location.origin);
+  const params = new URLSearchParams(location.search);
+  for (const key of ["time", "interval", "conversion", "account", "filter", "by", "search"]) {
+    if (params.has(key)) url.searchParams.set(key, params.get(key));
+  }
+  return url.pathname + url.search;
+}
+
 async function begin() {
   try {
     await navigator.serviceWorker.register("/sw.js");
@@ -379,6 +392,7 @@ async function begin() {
     if (!navigator.serviceWorker.controller) {
       await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }));
     }
+    if (location.pathname !== "/open/" && await AdzukiStore.about()) return location.replace(destination());
     const there = await show();
     // the app on a phone's screen begins here: the newest ledger, or without a network the one that is here
     if (there && new URLSearchParams(location.search).has("app")) await started(there);

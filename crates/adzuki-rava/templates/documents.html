@@ -1,7 +1,7 @@
 {% extends "shell.html" %}
 {% block content %}
 {%- if papers.is_empty() && asked.is_empty() && gone.is_empty() %}
-<p class="nothing">{{ w.nothing }}</p>
+{% if shell.folders.is_empty() %}<div class="card whole statements"><p>{{ w.no_papers }}</p><pre>option "documents" "papers"</pre><a href="{{ shell.base }}/editor/">{{ w.editor }}</a></div>{% else %}<p class="nothing">{{ w.nothing }}</p>{% endif %}
 {%- else %}
 <div class="grid">
 <div class="card whole" data-preview="{{ w.close }}" data-remove="{{ w.delete }}|{{ w.unlink }}|{{ w.delete_file }}|{{ w.kept_30 }}"{% if kept_a_while.clone() %} data-bin{% endif %}>{% if searched %}

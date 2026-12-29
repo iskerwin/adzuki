@@ -45,6 +45,8 @@ const BQL = ["SELECT account, sum(position) GROUP BY account ORDER BY account", 
 // is no git, nor buttons to ask for prices; and texts of documents aren't read in a browser, nor
 // are documents taken away kept there
 const plain = (html) => html.replace(/data-token="[^"]*"/, "").replace(/ data-bin>/, ">").replace(/data-version="[^"]*"/, "")
+  .replace(/ data-export-error="[^"]*"/, "")
+  .replace(/<a class="pending" href="\/open\/"[^>]*>[^<]*<b>\d+<\/b><\/a>/, "")
   .replace(/\n<form class="tools find"[^]*?<\/form>/, "")
   .replace(/\n<a href="(\/history\/|\/open\/)[^"]*"[^>]*>(History|Kept in this browser)<\/a>/, "")
   .replace(/\n<a href="\/sync\/[^"]*"[^>]*>Sync<\/a>/, "")

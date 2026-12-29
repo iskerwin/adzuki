@@ -3,6 +3,7 @@
 {%- if sections.is_empty() && others.is_none() %}
 <p class="nothing">{{ w.nothing }}</p>
 {%- else %}
+<p class="basis">{% if let Some(r) = shell.range %}{{ r }}{% else %}{{ w.all_dates }}{% endif %}{% for c in shell.conversions %}{% if c.selected %} · {{ c.name }}{% endif %}{% endfor %}{% if !shell.currencies.is_empty() %} · {{ shell.currencies }}{% endif %}</p>
 <div class="grid">
 {% include "stats.html" %}
 {%- if points.len() > 0 %}

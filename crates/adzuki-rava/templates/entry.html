@@ -2,7 +2,8 @@
 {% block content %}
 <div class="grid">
 <form class="card beside entry-source" data-id="{{ id }}" data-was="{{ was }}" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}" data-sure="{{ w.sure_delete }}" data-back="{{ journal }}">
-<div class="tools"><h2><a href="{{ editor }}">{{ place }}</a></h2></div>
+<div class="tools"><h2><a href="{{ editor }}">{{ place }}</a></h2><button type="button" class="switch-entry" hidden>{{ w.source }}</button></div>
+<div class="entry-fields" hidden data-title="{{ w.plain_fields }}" data-note="{{ w.narration }}" data-payee="{{ w.payee }}" data-amount="{{ w.amount }}" data-auto="{{ w.auto_balance }}"></div>
 <textarea name="text" rows="{{ rows }}" spellcheck="false" aria-label="{{ w.source }}">
 {{ text }}</textarea>
 <div class="said" role="status"></div>

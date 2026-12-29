@@ -325,7 +325,7 @@ const checks = {
       let r;
       heard.fetch({ request: new Request(`http://x${path}`, init), respondWith: (p) => { r = p; } });
       const a = await r;
-      return { status: a.status, text: await a.text() };
+      return { status: a.status, pending: a.headers.get("X-Rava-Pending"), text: await a.text() };
     };
     const blobs = () => hub.asked.filter((a) => a.startsWith("GET /git/blobs/")).length;
     const n = blobs();
@@ -369,6 +369,8 @@ const checks = {
     const text = `${MAIN}; from the phone\n`;
     const saved = await ask("/edit/source", { method: "POST", headers: { "X-Rava-Token": token }, body: JSON.stringify({ file: MAIN_AT, was, text }) });
     assert.equal(saved.status, 200, saved.text);
+    assert.equal(saved.pending, "1");
+    assert.match((await ask("/overview/")).text, /Awaiting commit <b>1<\/b>/);
     assert.deepEqual((await store.about()).changed, [MAIN_AT]);
     assert.deepEqual(await send(store, "m", get), { sent: 1 });
     assert.equal(hub.read("main.beancount"), text);

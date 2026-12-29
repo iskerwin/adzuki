@@ -3,6 +3,7 @@
 <div class="editor" data-line="{{ line }}" data-saved="{{ w.saved }}" data-unsaved="{{ w.unsaved }}" data-elsewhere="{{ w.elsewhere }}">
 <div class="tools">
 <select class="file" aria-label="{{ w.file }}">{% for (path, name) in files %}<option value="{{ path }}"{% if *path == file.as_str() %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+<button type="button" class="wrap" aria-pressed="false">{{ w.soft_wrap }}</button>
 <button type="button" class="format">{{ w.format }}</button>
 <button type="button" class="save main" disabled>{{ w.save }}</button>
 <span class="said" role="status"></span>

@@ -4,13 +4,6 @@
 {%- for (place, href, text) in problems %}
 <p class="card whole bad" role="alert"><a href="{{ href }}">{{ place }}</a> {{ text }}</p>
 {%- endfor %}
-{%- if plain && problems.is_empty() %}
-<div class="card whole statements" data-written="{{ w.written }}">
-<p>{{ w.no_plans }}</p>
-<pre>{{ today }} custom "recurring" "{{ w.eg_rent }}" "monthly" Assets:Checking -1200.00 USD Expenses:Rent
-{{ today }} custom "goal" "{{ w.eg_holiday }}" Assets:Savings 5000.00 USD {{ next_year }}</pre>
-</div>
-{%- endif %}
 {%- if due_first %}
 {% include "offers.html" %}
 {%- endif %}
@@ -51,6 +44,13 @@
 {%- if complete %}
 {% include "subs.html" %}
 {%- endif %}
+{% if plain && problems.is_empty() %}
+<details class="card whole statements" data-written="{{ w.written }}"><summary>{{ w.source_example }}</summary>
+<pre>{{ today }} custom "recurring" "{{ w.eg_rent }}" "monthly" Assets:Checking -1200.00 {{ example_currency }} Expenses:Rent
+{{ today }} custom "goal" "{{ w.eg_holiday }}" Assets:Savings 5000.00 {{ example_currency }} {{ next_year }}</pre>
+<a href="{{ shell.base }}/editor/">{{ w.editor }}</a>
+</details>
+{% endif %}
 {%- if rules.len() > 0 %}
 <section class="card whole">
 <div class="scroll">

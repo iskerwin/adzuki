@@ -146,6 +146,41 @@ const html = (tag, cls = "", ...kids) => {
   return e;
 };
 
+// Browser downloads may bypass the worker and go to the static host.
+// Read the worker's attachment here and hand the browser a local URL.
+if (document.body.dataset.exportError) {
+  for (const link of document.querySelectorAll("a[download]")) {
+    link.addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (link.hasAttribute("aria-busy")) return;
+      link.setAttribute("aria-busy", "true");
+      if (link.nextElementSibling?.matches(".export-error")) link.nextElementSibling.remove();
+      try {
+        const r = await fetch(link.href, { redirect: "error" });
+        const filename = /^attachment; filename\*=UTF-8''(.+)$/i.exec(r.headers.get("Content-Disposition") ?? "");
+        if (!r.ok || !filename || /text\/html/i.test(r.headers.get("Content-Type"))) throw new Error();
+        const a = html("a");
+        a.download = decodeURIComponent(filename[1]);
+        a.href = URL.createObjectURL(await r.blob());
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } catch {
+        const alert = html("span", "bad export-error", document.body.dataset.exportError);
+        alert.setAttribute("role", "alert");
+        link.after(alert);
+      } finally {
+        link.removeAttribute("aria-busy");
+      }
+    });
+  }
+}
+document.querySelector(".clear-filters")?.addEventListener("click", () => {
+  form.elements.account.value = form.elements.filter.value = "";
+  form.requestSubmit();
+});
+
 const journal = document.querySelector(".journal");
 if (journal) {
   const bar = document.querySelector(".show"), words = bar.dataset;
@@ -160,7 +195,7 @@ if (journal) {
     button.setAttribute("aria-label", words.details);
     body.rows[0].querySelector("th").prepend(button);
     body.rows[0].addEventListener("click", (e) => {
-      if (!e.target.closest("a") && !String(getSelection())) open(body, body.rows[1].hidden);
+      if (!e.target.closest("a,input") && !String(getSelection())) open(body, body.rows[1].hidden);
     });
   }
   // what is chosen here stays chosen: the kinds of entries hidden, and whether each shows its postings
@@ -930,3 +965,15 @@ if (card?.dataset.draw === "months") {
   else if (all[0]?.kind === "balance") track(all);
   else if (all.length) start(all);
 }
+
+document.querySelector(".new-account")?.addEventListener("click", () => {
+  const details = document.querySelector(".accounts .opening");
+  details.open = true;
+  details.scrollIntoView({ block: "center" });
+  details.querySelector("input:not([type=hidden])")?.focus();
+});
+document.querySelector(".ask .example")?.addEventListener("click", () => {
+  const q = document.querySelector(".ask textarea");
+  if (!q.value.trim()) q.value = q.placeholder;
+  q.focus();
+});

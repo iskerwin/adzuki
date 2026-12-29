@@ -6,11 +6,12 @@
 <p>{{ w.claims_unset }}</p>
 <pre>{{ today }} custom "adzuki-report" "claims" Assets:Receivable:Reimbursement
 {{ today }} custom "adzuki-report" "claims-difference" Income:ReimbExcess</pre>
+<a href="{{ shell.base }}/editor/">{{ w.editor }}</a>
 </div>
 {%- endif %}
 {%- if let Some(s) = sheet %}
 <section class="card whole sheet" data-link="{{ s.link }}">
-<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><a class="csv" href="{{ s.csv }}">CSV</a><a href="{{ s.xlsx }}">Excel</a>{% if !s.documents.is_empty() %}<button type="button" data-with="{{ w.not_printed }}">{{ w.print_all }}</button>{% endif %}<button type="button" data-print>{{ w.print }}</button></div>
+<div class="tools"><a href="{{ s.all }}">‹ {{ w.claims }}</a><a class="csv" href="{{ s.csv }}" download>CSV</a><a href="{{ s.xlsx }}" download>Excel</a>{% if !s.documents.is_empty() %}<button type="button" data-with="{{ w.not_printed }}">{{ w.print_all }}</button>{% endif %}<button type="button" data-print>{{ w.print }}</button></div>
 <h2>{{ s.link }}</h2>
 {%- if !s.payer.is_empty() %}<p>{{ w.payer }} {{ s.payer }}</p>{% endif %}
 <div class="scroll">

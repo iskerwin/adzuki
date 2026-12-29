@@ -10,6 +10,12 @@ mkdir -p build
 cp -R web build/web
 cp target/web/wasm32-wasip1/web/adzuki_web.wasm build/web/open/adzuki.wasm
 cp crates/adzuki-rava/static/rava.css build/web/open/rava.css
+# A fresh browser hasn't installed the worker that normally serves these pages.
+for page in overview income-statement balance-sheet trial-balance payees statistics journal accounts planning documents events holdings prices editor query options errors add import claims people history sync; do
+    mkdir -p "build/web/$page"
+    cp web/open/index.html "build/web/$page/index.html"
+done
+cp web/open/index.html build/web/404.html
 # a new build is a new cache: the service worker loads all of it again
 SUM=$(find build/web -type f | sort | xargs cat | shasum -a 256 | cut -c1-12)
 sed -i.bak "s/adzuki-dev/adzuki-$SUM/" build/web/sw.js
