@@ -1580,6 +1580,26 @@ option \"operating_currency\" \"MOP\"\n2020-01-01 open Assets:Bank:One\n2020-01-
 2020-01-07 * \"Ferry\" \"\"\n  Expenses:Fee  5 MOP\n  Assets:Cash\n";
 
 #[test]
+fn multi_currency_views_keep_the_unit_with_each_balance() {
+    let l = Ledger::new("unit-rows", TRAVELS);
+    let r = l.rava();
+    let (id, _) = entry_of(&r, "20 HKD");
+    let entry = get(&r, &format!("/entry/{id}/")).1;
+    assert!(entry.contains(r#"data-unit="Currency" data-change="Change""#));
+    assert!(entry.contains(r#"data-context="Expenses:Food""#));
+    assert!(entry.contains("10 CNY, 20 HKD"));
+    for page in ["/income-statement/", "/balance-sheet/"] {
+        let report = get(&r, page).1;
+        assert!(report.contains(r#"data-report-currency="Currency""#));
+        let stats = report.split_once(r#"class="card stats""#).unwrap().1;
+        let net = stats.split_once("</div>").unwrap().0;
+        for unit in ["CNY", "HKD", "MOP"] {
+            assert!(net.contains(&format!(r#"data-currency="{unit}""#)));
+        }
+    }
+}
+
+#[test]
 fn accounts_are_drawn_as_a_tree() {
     let l = Ledger::new("lines", TRAVELS);
     let html = get(&l.rava(), "/balance-sheet/").1;

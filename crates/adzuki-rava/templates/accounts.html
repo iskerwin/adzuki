@@ -6,16 +6,20 @@
 <div class="grid slim accounts" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
 {%- if !waits.is_empty() %}
 <form class="card whole checking" autocomplete="off">
-<div class="tools"><h2>{{ w.to_reconcile }}</h2></div>
+<details>
+<summary>{{ w.to_reconcile }} <output>0 / {{ waits.len() }}</output> <progress value="0" max="{{ waits.len() }}"></progress></summary>
 {%- for x in waits %}
 <fieldset data-account="{{ x.check.account }}" data-currency="{{ x.check.currency }}" data-now="{{ x.exact }}">
 <div class="lead"><a href="{{ x.href }}">{{ x.title }}</a><span>{% let a = &x.now %}{% include "amount.html" %}</span></div>
+<details class="verify"><summary>{{ w.checks }}</summary>
 <div class="answer"><label class="check"><input type="checkbox" name="same">{{ w.same_as_bank }}</label><input name="bank" aria-label="{{ w.bank_has }}" placeholder="{{ w.bank_has }}{% if x.debt %} · {{ w.owe_minus }}{% endif %}" inputmode="text" spellcheck="false"></div>
 <small>{{ x.check.date() }} balance {% let a = &x.then %}{% include "amount.html" %}</small>
+</details>
 </fieldset>
 {%- endfor %}
 <div class="said" role="status"></div>
 <div class="tools"><button class="main" disabled>{{ w.write_checks }}</button></div>
+</details>
 </form>
 {%- endif %}
 {%- if !cards.is_empty() %}

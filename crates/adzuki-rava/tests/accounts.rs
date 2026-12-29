@@ -178,6 +178,22 @@ fn the_group_has_its_picture_and_the_account_its_name() {
 }
 
 #[test]
+fn reconciliation_starts_closed_with_no_answers() {
+    let (_d, r) = site(
+        "waiting",
+        "2020-01-01 open Assets:Checking CNY\n  statement_day: 5\n",
+        true,
+    );
+    let page = String::from_utf8(r.respond("/accounts/", "").body).unwrap();
+    let form = page.split_once("whole checking").unwrap().1;
+    let form = form.split_once("</form>").unwrap().0;
+    assert!(form.contains("<details>") && !form.contains("<details open"));
+    assert!(form.contains(r#"<progress value="0" max="1">"#));
+    assert!(form.contains(r#"data-account="Assets:Checking""#));
+    assert!(form.contains(r#"<button class="main" disabled>"#));
+}
+
+#[test]
 fn a_bill_goes_where_bills_do_then_where_balances_do() {
     let card = "2020-01-01 open Liabilities:Visa CNY\n  statement_day: 5\n";
     let bill = |n: &str| json!({"do": "bill", "account": "Liabilities:Visa", "closed": "2026-05-05", "amount": n});

@@ -17,7 +17,7 @@
 {%- endif %}
 {%- if context.len() > 0 %}
 <div class="card below">
-<table class="context">
+<table class="context" data-unit="{{ w.currency }}" data-change="{{ w.difference }}">
 <thead><tr><th scope="col">{{ w.account }}</th><th scope="col">{{ w.before }}</th><th scope="col">{{ w.after }}</th></tr></thead>
 {%- for (t, before, after) in context %}
 <tr data-context="{{ t.text }}"><th scope="row">{% include "text.html" %}</th><td>{{ before }}</td><td>{{ after }}</td></tr>

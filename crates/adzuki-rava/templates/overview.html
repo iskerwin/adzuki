@@ -1,10 +1,11 @@
 {% extends "shell.html" %}
 {% macro ranked(kind, currency, all, alone) %}
 <table data-ranked="{{ kind }}" data-currency="{{ currency }}"{% if alone %} class="alone"{% endif %}>
+<thead><tr><th scope="col">{% if kind == "categories" %}{{ w.category }}{% else %}{{ w.payee }}{% endif %}</th><th scope="col">%</th><th scope="col">{{ currency }}</th><th scope="col">{% if kind == "categories" %}{{ w.difference }}{% else %}{{ w.count }}{% endif %}</th></tr></thead>
 <tbody>
 {%- for r in all.iter() %}
-<tr{% if !r.account.is_empty() %} data-category="{{ r.account }}"{% else %} data-payee="{{ r.name }}"{% endif %}><th scope="row"{% if !r.account.is_empty() %} title="{{ r.account }}"{% endif %}>{% if let Some(h) = r.href %}<a href="{{ h }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %} <small>{{ r.share }}</small>{% if r.parts.len() > 0 %}<small class="parts">{% for a in r.parts %}{% if !loop.first %} · {% endif %}{% include "amount.html" %}{% endfor %}</small>{% endif %}</th>
-<td class="meter"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="8"/><rect width="{{ r.width }}" height="8"/></svg></td>
+<tr{% if !r.account.is_empty() %} data-category="{{ r.account }}"{% else %} data-payee="{{ r.name }}"{% endif %}><th scope="row"{% if !r.account.is_empty() %} title="{{ r.account }}"{% endif %}><span class="rank-name">{% if let Some(h) = r.href %}<a href="{{ h }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</span>{% if r.parts.len() > 0 %}<button type="button" class="more-units" aria-label="{{ w.currency }} +{{ r.parts.len() }}" aria-expanded="false">+{{ r.parts.len() }}</button><small class="parts">{% for a in r.parts %}{% if !loop.first %} · {% endif %}{% include "amount.html" %}{% endfor %}</small>{% endif %}</th>
+<td class="meter"><small>{{ r.share }}</small><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="8"/><rect width="{{ r.width }}" height="8"/></svg></td>
 <td>{% let a = &r.amount %}{% include "amount.html" %}</td><td class="note"><small>{{ r.note }}</small></td></tr>
 {%- endfor %}
 </tbody>

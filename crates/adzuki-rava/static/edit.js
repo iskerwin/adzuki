@@ -106,6 +106,34 @@ function simpleEntry(form, field) {
     const h = header.exec(first), a = leg.exec(second), b = inferred.exec(third);
     return h && a && b && !rest.some(Boolean) ? { h, a, b, rest } : null;
   }
+  // Only project amount edits on the original pair. A new date, account,
+  // commodity or cost basis needs the ledger engine to recalculate balances.
+  const original = parse(), balances = form.parentElement.querySelector(".balance-groups");
+  if (original && balances) {
+    const { h, a, b } = original;
+    const legs = [a, b].map((leg) => {
+      const account = [...balances.children].find((g) => g.dataset.context === leg[2]);
+      return [...account?.querySelectorAll("tbody tr") ?? []].find((r) => r.cells[0].textContent === a[6]);
+    });
+    const initial = field.value;
+    field.addEventListener("input", () => {
+      const next = parse();
+      const valid = next && next.h[1] === h[1] && next.a[2] === a[2] && next.b[2] === b[2]
+        && next.a[6] === a[6] && legs.every(Boolean) && legs[0] !== legs[1];
+      balances.parentElement.hidden = !valid && field.value !== initial;
+      if (!valid) return;
+      const value = next.a[4].replaceAll(",", "").replace(/^\+/, "");
+      const opposite = value.startsWith("-") ? value.slice(1) : "-" + value;
+      legs.forEach(({ cells }, i) => {
+        const from = cells[1].textContent;
+        const to = unitChange(from, i ? opposite : value, true);
+        const delta = unitChange(from, to.replace("−", "-"));
+        cells[2].textContent = to;
+        cells[3].textContent = delta;
+        cells[3].className = delta.startsWith("+") ? "good" : delta.startsWith("−") ? "bad" : "";
+      });
+    });
+  }
   function show() {
     const parsed = parse();
     if (!parsed) return false;
@@ -1052,6 +1080,19 @@ if (dues) {
   const loan = dues.querySelector("form.loan");
   if (loan) {
     const x = loan.elements, plain = x.amount.placeholder;
+    for (const button of dues.querySelectorAll("[data-deal]")) {
+      button.addEventListener("click", () => {
+        loan.closest("details").open = true;
+        // Never move a partially filled repayment to another person.
+        if (!loan.hasAttribute("data-dirty")) {
+          x.deal.value = button.dataset.deal;
+          x.name.value = button.closest(".person").dataset.person;
+          kinds();
+          x.amount.focus();
+        }
+        loan.scrollIntoView({ block: "center" });
+      });
+    }
     const kinds = () => {
       const deal = x.deal.value;
       for (const e of loan.querySelectorAll("[data-for]")) e.hidden = e.dataset.for !== deal;
@@ -1382,8 +1423,11 @@ if (opened) {
       // one or the other says it
       if (e.target.name === "bank" && e.target.value.trim()) box(x, "same").checked = false;
       if (e.target.name === "same" && e.target.checked) box(x, "bank").value = "";
-      checking.querySelector("button.main").disabled = !agreed().length;
-      checking.toggleAttribute("data-dirty", agreed().length > 0);
+      const count = agreed().length;
+      checking.querySelector("progress").value = count;
+      checking.querySelector("output").value = count + " / " + all.length;
+      checking.querySelector("button.main").disabled = !count;
+      checking.toggleAttribute("data-dirty", count > 0);
     });
     checking.addEventListener("submit", (e) => {
       e.preventDefault();

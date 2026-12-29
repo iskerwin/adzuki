@@ -1,6 +1,6 @@
 {% extends "shell.html" %}
 {% block content %}
-<div class="grid slim people" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
+<div class="grid people" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
 {%- if unset %}
 <div class="card whole statements">
 <p>{{ w.people_unset }}</p>
@@ -10,7 +10,7 @@
 <a href="{{ shell.base }}/editor/">{{ w.editor }}</a>
 </div>
 {%- else %}
-{%- include "wages.html" %}
+
 {%- if !employer.is_empty() %}
 <section class="card whole">
 <h2>{{ w.employer }}</h2>
@@ -31,7 +31,8 @@
 {%- endif %}
 {%- for (name, list) in people %}
 {%- if !list.is_empty() %}
-<section class="card whole">
+<section class="card whole contacts">
+{%- if name.is_empty() %}<h2>{{ w.people }}</h2>{% endif %}
 {%- if !name.is_empty() %}<details><summary>{{ name }} {{ list.len() }}</summary>{% endif %}
 {%- for p in list %}
 <details class="person" data-person="{{ p.name }}">
@@ -44,14 +45,20 @@
 </tbody>
 </table>
 {%- if p.more > 0 %}<p><small>+{{ p.more }}</small></p>{% endif %}
+{% if lending && !p.name.is_empty() %}<div class="tools">
+{% if !p.owed.is_empty() %}<button type="button" data-deal="repay">{{ w.repay }}</button>{% endif %}
+{% if !p.owes.is_empty() %}<button type="button" data-deal="collect">{{ w.collect }}</button>{% endif %}
+</div>{% endif %}
 </details>
 {%- endfor %}
 {%- if !name.is_empty() %}</details>{% endif %}
 </section>
 {%- endif %}
 {%- endfor %}
+{%- include "wages.html" %}
 {%- if lending %}
-<form class="card whole entry-form loan" autocomplete="off">
+<details class="card whole loan-entry"><summary>＋ {{ w.lend }} / {{ w.collect }} / {{ w.borrow }} / {{ w.repay }}</summary>
+<form class="entry-form loan" autocomplete="off">
 <div class="tabs" role="radiogroup">
 {%- for (value, name) in deals %}
 <label><input type="radio" name="deal" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ name }}</label>
@@ -70,6 +77,7 @@
 <div class="tools"><button class="main">{{ w.save }}</button></div>
 <datalist id="people">{% for (_, list) in people %}{% for p in list %}{% if !p.name.is_empty() %}<option value="{{ p.name }}"></option>{% endif %}{% endfor %}{% endfor %}</datalist>
 </form>
+</details>
 {%- else if employer.is_empty() && pay.slips.is_empty() && pay.years.is_empty() %}
 <div class="card whole"><p>{{ w.nothing_here }}</p><div class="said" role="status"></div></div>
 {%- endif %}

@@ -3,8 +3,8 @@
 {%- if sections.is_empty() && others.is_none() %}
 <p class="nothing">{{ w.nothing }}</p>
 {%- else %}
-<p class="basis">{% if let Some(r) = shell.range %}{{ r }}{% else %}{{ w.all_dates }}{% endif %}{% for c in shell.conversions %}{% if c.selected %} · {{ c.name }}{% endif %}{% endfor %}{% if !shell.currencies.is_empty() %} · {{ shell.currencies }}{% endif %}</p>
-<div class="grid">
+<p class="basis">{% if let Some(r) = shell.range %}{{ r }}{% else %}{{ w.all_dates }}{% endif %}{% for c in shell.conversions %}{% if c.selected %} · {{ c.name }}{% endif %}{% endfor %}{% if !shell.currencies.is_empty() %}<span class="basis-units"> · {{ shell.currencies }}</span>{% endif %}</p>
+<div class="grid" data-report-currency="{{ w.currency }}">
 {% include "stats.html" %}
 {%- if points.len() > 0 %}
 <div class="card chart" id="chart" data-tiles="{{ w.tiles }}" data-rings="{{ w.rings }}" data-flow="{{ w.flow }}" data-category="{{ w.by_category }}" data-source="{{ w.by_source }}" data-makeup="{{ w.expenses_makeup }}" data-worth="{{ w.net_worth }}">
