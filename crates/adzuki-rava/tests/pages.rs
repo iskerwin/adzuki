@@ -2053,3 +2053,44 @@ fn reports_show_the_basis_and_warn_about_ledger_errors() {
             .contains("Ledger errors may affect totals")
     );
 }
+
+#[test]
+fn the_shell_loads_its_controls_and_fonts_locally() {
+    let ledger = Ledger::new("assets", TEXT);
+    let r = ledger.rava();
+    let page = r.respond("/overview/", "");
+    assert!(page.headers().iter().any(|(key, value)| {
+        *key == "Content-Security-Policy" && value.contains("font-src 'self';")
+    }));
+    assert!(page.headers().contains(&("Cache-Control", "no-store")));
+    let html = String::from_utf8(page.body).unwrap();
+    assert!(html.contains(r#"data-today="2021-06-15""#));
+    let css = get(&r, "/static/design.css").1;
+    for (file, kind) in [
+        ("controls.js", "text/javascript"),
+        ("design.css", "text/css"),
+        ("inter.woff2", "font/woff2"),
+        ("han.ttf", "font/ttf"),
+    ] {
+        let path = format!("/static/{file}");
+        let source = if kind.starts_with("font/") {
+            &css
+        } else {
+            &html
+        };
+        assert!(source.contains(&path));
+        let response = r.respond(&path, "");
+        assert_eq!(response.status, 200);
+        assert!(response.content_type.starts_with(kind));
+        if kind.starts_with("font/") {
+            assert!(css.contains(&format!("{path}?v=")));
+            assert!(
+                response
+                    .headers()
+                    .iter()
+                    .any(|(key, value)| { *key == "Cache-Control" && value.contains("immutable") })
+            );
+        }
+        assert!(!response.body.is_empty());
+    }
+}

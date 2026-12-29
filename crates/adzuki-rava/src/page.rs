@@ -203,6 +203,7 @@ pub struct Choice {
 
 /// What is around every page: the navigation and the filters.
 pub struct Shell<'a> {
+    pub today: Date,
     /// Whether the ledger is kept in a browser, where there is no git.
     pub local: bool,
     pub github: bool,
@@ -848,6 +849,7 @@ pub fn render(
         hidden.extend(kept.map(|(k, v)| (k, v.to_owned())));
     }
     let mut shell = Shell {
+        today,
         local: site.kept.is_some(),
         github: site.github,
         pending: site.kept.unwrap_or_default(),
