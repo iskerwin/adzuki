@@ -334,6 +334,18 @@ fn it_is_written_and_known_the_next_time() {
     let last = read("/last?kind=income&payee=Noodles");
     assert_eq!(last, json!({"said": ["beef"]}));
     assert_eq!(read("/sum?of=10%2F3&in=CNY"), json!({"is": "3.33"}));
+    for (path, ancestor) in [
+        ("/add/", "'none'"),
+        ("/add/?panel=1", "'self'"),
+        ("/accounts/?panel=1", "'none'"),
+    ] {
+        let response = r.respond(path, "");
+        assert!(response.headers().iter().any(|(name, policy)| {
+            *name == "Content-Security-Policy"
+                && policy.contains(&format!("frame-ancestors {ancestor}"))
+                && policy.contains("script-src 'self'")
+        }));
+    }
     let page = get("/add/");
     for x in [
         "&#34;label&#34;:&#34;Noodles&#34;",

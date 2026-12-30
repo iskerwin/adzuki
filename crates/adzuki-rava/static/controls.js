@@ -22,6 +22,203 @@
 })();
 
 // Form fields remain the source of truth, including on dynamically added rows.
+// A separate same-origin form keeps its own dialogs, keyboard handling and draft.
+function floatingEntry(add, word, button, icon) {
+  const key = "rava-entry-position";
+  const root = document.documentElement;
+  const phone = matchMedia("(max-width: 44.99rem)");
+  let position, drag, opener, frame;
+  try { position = JSON.parse(localStorage.getItem(key)); } catch { /* use the default corner */ }
+  const title = add.textContent.trim();
+  const grip = html("div", "entry-grip", icon("M8 5h.1M15 5h.1M8 12h.1M15 12h.1M8 19h.1M15 19h.1"), title);
+  const minimize = button(word("收起", "Minimize"), () => fold(true), icon("M5 16h14"));
+  const restore = button(word("继续记账", "Resume"), () => fold(false), icon("M5 5h14v14H5Z"));
+  const close = button(word("关闭", "Close"), dismiss, icon("M6 6l12 12M6 18 18 6"));
+  const bar = html("div", "entry-handle", grip, minimize, restore, close);
+  const win = html("section", "entry-window-box", bar);
+  win.setAttribute("aria-label", title);
+  grip.tabIndex = 0;
+  grip.title = word("拖动或用方向键移动，双击复位", "Drag or use arrow keys to move. Double-click to reset.");
+  function place() {
+    if (!win.isConnected) return;
+    const w = document.documentElement.clientWidth, h = innerHeight;
+    const left = position?.x ?? (document.querySelector(".account-peek") ? 16 : w - win.offsetWidth - 16);
+    const top = position?.y ?? (h - win.offsetHeight) / 2;
+    win.style.left = phone.matches ? "" : Math.max(0, Math.min(left, w - win.offsetWidth)) + "px";
+    win.style.top = phone.matches ? "" : Math.max(0, Math.min(top, h - win.offsetHeight)) + "px";
+  }
+  function remember() {
+    try { localStorage.setItem(key, JSON.stringify(position)); } catch { /* session only */ }
+  }
+  function fold(on) {
+    win.classList.toggle("rolled", on);
+    minimize.hidden = on;
+    restore.hidden = !on;
+    place();
+    (on ? restore : minimize).focus({ preventScroll: true });
+  }
+  function dismiss() {
+    win.remove();
+    frame?.remove();
+    frame = null;
+    opener?.focus({ preventScroll: true });
+  }
+  grip.addEventListener("pointerdown", e => {
+    if (e.button || !e.isPrimary) return;
+    grip.setPointerCapture(e.pointerId);
+    drag = [e.clientX, e.clientY, win.offsetLeft, win.offsetTop];
+  });
+  grip.addEventListener("pointermove", e => {
+    if (!drag || !e.isPrimary || phone.matches) return;
+    position = { x: drag[2] + e.clientX - drag[0], y: drag[3] + e.clientY - drag[1] };
+    place();
+  });
+  grip.addEventListener("pointerup", e => {
+    if (drag && phone.matches && Math.abs(e.clientY - drag[1]) > 36) fold(e.clientY > drag[1]);
+  });
+  grip.addEventListener("lostpointercapture", () => { drag = null; remember(); });
+  grip.addEventListener("dblclick", () => { position = null; place(); remember(); });
+  grip.addEventListener("keydown", e => {
+    const delta = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
+    if (!delta || phone.matches) return;
+    e.preventDefault();
+    position = { x: win.offsetLeft + delta[0], y: win.offsetTop + delta[1] };
+    place();
+    remember();
+  });
+  new MutationObserver(() => {
+    const themed = frame?.contentDocument?.documentElement;
+    if (themed) themed.dataset.theme = root.dataset.theme;
+  }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("resize", place);
+  document.addEventListener("peek-change", place);
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a.add");
+    if (!a || a.href !== add.href || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+    e.preventDefault();
+    opener = a;
+    if (!frame) {
+      frame = html("iframe", "entry-window");
+      frame.title = title;
+      const url = new URL(add.href);
+      url.searchParams.set("panel", "1");
+      frame.src = url.href;
+      frame.addEventListener("entry-close", dismiss);
+      frame.addEventListener("entry-saved", ({ detail }) => {
+        version = detail.version;
+        offer(version);
+        const pending = document.querySelector(".pending");
+        if (pending && detail.pending != null) {
+          pending.hidden = detail.pending === "0";
+          pending.querySelector("b").textContent = detail.pending;
+        }
+        document.dispatchEvent(new Event("ledger-saved"));
+        if (!document.querySelector(".entry-refresh")) {
+          const reload = button(word("刷新数据", "Refresh data"), () => location.reload(), word("已保存 · 刷新数据", "Saved · Refresh"));
+          reload.className = "entry-refresh";
+          document.querySelector(".bar").after(reload);
+        }
+      });
+      frame.addEventListener("load", () => {
+        if (!frame) return;
+        if (!frame.contentDocument?.querySelector(".entry-form.adding")) {
+          dismiss();
+          location.assign(add.href);
+        } else frame.contentDocument.documentElement.dataset.theme = document.documentElement.dataset.theme;
+      });
+      win.append(frame);
+      document.body.append(win);
+    }
+    fold(false);
+  });
+}
+
+function accountPeek(grid, word, button, icon) {
+  const panel = html("aside", "account-peek");
+  const body = html("div", "peek-content");
+  const full = html("a", "", word("完整账户 ↗", "Full account ↗"));
+  let active, request;
+  const close = button(word("关闭", "Close"), () => {
+    request?.abort();
+    panel.remove();
+    active?.removeAttribute("aria-expanded");
+    active?.focus({ preventScroll: true });
+    active = null;
+    document.dispatchEvent(new Event("peek-change"));
+  }, icon("M6 6l12 12M6 18 18 6"));
+  panel.setAttribute("aria-label", word("账户详情", "Account details"));
+  panel.append(html("div", "peek-bar", full, close), body);
+  function amounts(item) {
+    const values = [...item.querySelectorAll(".n")];
+    if (!values.length) return item.textContent.trim();
+    return values.map(a => a.textContent.trim() + (a.querySelector("i") || !a.dataset.currency ? "" : " " + a.dataset.currency)).join(" · ");
+  }
+  async function show(link) {
+    request?.abort();
+    const current = new AbortController();
+    request = current;
+    active?.removeAttribute("aria-expanded");
+    active = link;
+    link.setAttribute("aria-expanded", "true");
+    full.href = link.href;
+    const name = link.dataset.card || link.title;
+    const label = link.firstElementChild.cloneNode(true);
+    label.querySelector("small")?.remove();
+    const title = html("h2", "", label.textContent.trim());
+    const status = html("p", "", word("读取中…", "Loading…"));
+    status.setAttribute("role", "status");
+    body.replaceChildren(title, html("small", "", name), status);
+    if (!panel.isConnected) {
+      const y = link.getBoundingClientRect().top;
+      document.body.append(panel);
+      window.scrollBy(0, link.getBoundingClientRect().top - y);
+      document.dispatchEvent(new Event("peek-change"));
+    }
+    panel.scrollTop = 0;
+    try {
+      const response = await fetch(link.href, { signal: current.signal });
+      if (!response.ok) throw Error();
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (current.signal.aborted) return;
+      if (!doc.querySelector("#entries") || doc.body.hasAttribute("data-veiled") !== document.body.hasAttribute("data-veiled")) throw Error();
+      status.remove();
+      const metrics = html("div", "peek-metrics");
+      for (const item of doc.querySelectorAll(".stats [data-stat], .bill dl > div")) {
+        const value = [...item.querySelectorAll(":scope > b, :scope > dd")].map(amounts).join(" · ");
+        if (value) metrics.append(html("div", "", html("small", "", item.firstElementChild.textContent), html("b", "", value)));
+      }
+      body.append(metrics, html("h3", "", word("最近交易", "Recent transactions")));
+      const rows = [...doc.querySelectorAll(".journal tbody[data-kind=transaction][data-id]")].slice(0, 10);
+      if (!rows.length) body.append(html("p", "", word("暂无交易", "No transactions")));
+      for (const row of rows) {
+        const heading = [...row.querySelectorAll(".what .payee, .what .text")].map(a => a.textContent.trim()).join(" · ");
+        const amount = amounts(row.querySelector(".change"));
+        const summary = html("summary", "", html("span", "", heading || "—", html("small", "", row.querySelector(".date").textContent)), html("b", "", amount));
+        const detail = html("details", "", summary);
+        for (const posting of row.querySelectorAll(".inside li:has(> .posting)")) {
+          detail.append(html("div", "", html("span", "", posting.querySelector(".posting").textContent), html("b", "", posting.querySelector(".units").textContent)));
+        }
+        const tags = [...row.querySelectorAll(".what .mark")].map(a => a.textContent).join(" ");
+        if (tags) detail.append(html("small", "", tags));
+        body.append(detail);
+      }
+    } catch {
+      if (!current.signal.aborted) status.textContent = word("暂时无法预览，请打开完整账户", "Preview unavailable. Open the full account.");
+    }
+  }
+  grid.addEventListener("click", e => {
+    const link = e.target.closest("a.one[href]");
+    if (!link || link.origin !== location.origin || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+    e.preventDefault();
+    if (active === link) close.click();
+    else show(link);
+  });
+  document.addEventListener("ledger-saved", () => { if (active) show(active); });
+  document.addEventListener("keydown", e => {
+    if (active && e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]") && !(CSS.supports("selector(:popover-open)") && document.querySelector(":popover-open"))) close.click();
+  });
+}
+
 function enhance(root) {
   const zh = root.lang.startsWith("zh");
   const word = (cn, en) => zh ? cn : en;
@@ -132,6 +329,10 @@ function enhance(root) {
   }
   wide.addEventListener("change", arrange);
   arrange();
+
+  if (add && !document.querySelector(".entry-form.adding")) floatingEntry(add, word, button, icon);
+  const directory = document.querySelector(".grid.accounts");
+  if (directory) accountPeek(directory, word, button, icon);
 
   // Reuse the current route's icon even on a detail page without a selected nav item.
   const route = form.action.split("/").filter(Boolean).at(-1);
