@@ -339,6 +339,29 @@ fn the_journal_is_paged_and_ordered() {
     );
 }
 
+#[test]
+fn payee_history_respects_range_and_refunds() {
+    let extra = r#"2021-03-01 * "Cafe" "first"
+  Expenses:Food  8 EUR
+  Assets:Bank
+2021-03-02 * "Cafe" "refund"
+  Expenses:Food  -2 EUR
+  Assets:Bank
+2021-04-01 * "Cafe" "later"
+  Expenses:Food  3 EUR
+  Assets:Bank
+"#;
+    let l = Ledger::new("payee-history", &format!("{TEXT}{extra}"));
+    let r = l.rava();
+    let (status, html) = get(&r, "/payees/?time=2021-03");
+    assert_eq!(status, 200);
+    let history = html.split_once("id=\"payee-history\"").unwrap().1;
+    assert!(history.contains("data-date=\"2021-03\" data-count=\"2\""));
+    assert!(history.contains("data-n=\"6\" data-currency=\"EUR\""));
+    assert!(history.find("refund").unwrap() < history.find("first").unwrap());
+    assert!(!history.contains("2021-04-01"));
+}
+
 /// A payee leads to its entries, whatever is in its name.
 #[test]
 fn a_payee_filters_itself() {

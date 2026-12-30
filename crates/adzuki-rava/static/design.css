@@ -523,3 +523,74 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   .activity .accounts tbody td:nth-child(3):not(:last-child) { grid-area: 2 / 2; text-align: end; }
   .activity .accounts tbody td:first-child { overflow-wrap: anywhere; }
 }
+
+/* Payee ranking and drill-down. Keep the underlying sortable table for print and no JS. */
+@media screen {
+  .card:has(.payee-board) { padding: 0; background: none; border: none; box-shadow: none; overflow: visible; }
+  .payee-tools, .profile-head, .profile-total, .trend-controls {
+    display: flex; align-items: center; justify-content: space-between; gap: .625rem; flex-wrap: wrap;
+  }
+  .payee-tools .payee-search { flex: 1; margin: 0; min-width: 13rem; background: var(--paper); }
+  .payee-modes { display: flex; padding: .1875rem; background: var(--hover); border-radius: .75rem; }
+  .payee-modes button { flex: 1; white-space: nowrap; border: none; background: transparent; color: var(--second); }
+  .payee-modes button[aria-pressed=true] { background: var(--paper); color: var(--text); box-shadow: 0 1px 4px #0002; }
+  .payee-tools + .frequent { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .payee-tools + .frequent button { display: flex; align-items: baseline; gap: .5rem; padding: .375rem .75rem; border-radius: 2rem; max-width: 100%; }
+  .frequent span { flex: none; }
+  .payee-board {
+    display: grid; grid-template-columns: minmax(20rem, 2fr) minmax(0, 3fr);
+    gap: 1rem; align-items: start; font-variant-numeric: tabular-nums;
+  }
+  .payee-panel, .payee-ranks, .payee-sheet {
+    padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem;
+    background: var(--paper); color: var(--text); min-width: 0;
+  }
+  .payee-panel { position: sticky; top: 5rem; max-height: calc(100dvh - 6rem); overflow: auto; }
+  .payee-ring { width: min(14rem, 90%); margin: 1.5rem auto; position: relative; display: grid; place-items: center; aspect-ratio: 1; }
+  .payee-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .payee-ring div { max-width: 70%; overflow-wrap: anywhere; text-align: center; }
+  .payee-ring strong { display: block; font-size: 1.25rem; font-weight: 600; }
+  .payee-board :is(.composition,.payee-ranks) > button {
+    display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto;
+    width: 100%; gap: .75rem; background: none; border: 0; padding: .5rem; text-align: start; min-height: 2.75rem;
+  }
+  .payee-board :is(.composition,.payee-ranks) > button:is(:hover,[aria-pressed=true]) { background: var(--hover); }
+  .payee-board button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .composition button svg { width: .625rem; height: .625rem; }
+  .payee-ranks button svg, .profile-month svg { display: block; width: 100%; height: 6px; border-radius: 5px; margin-top: .4rem; }
+  .payee-ranks button strong { text-align: end; font-variant-numeric: tabular-nums; font-weight: 550; }
+  .payee-ranks button small { display: block; font-weight: 400; }
+  .rank-id { color: var(--muted); font-size: .8125rem; min-width: 2em; }
+  .profile-body { display: grid; gap: .75rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .profile-body > * { min-width: 0; }
+  .profile-head h2 { flex: 1; }
+  .profile-head button { font-size: 1.25rem; min-width: 2.75rem; min-height: 2.75rem; }
+  .profile-total strong, .profile-entry > span:last-child { text-align: end; }
+  .profile-total .n, .profile-entry small, .profile-entry > span > span { display: block; }
+  .profile-entry { border-top: 1px solid var(--line); padding-top: .625rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem; }
+  .profile-entry > span:first-child { flex: 1; min-width: 7rem; }
+  .profile-month { display: grid; grid-template-columns: auto 1fr auto; gap: .625rem; margin-block: .625rem; align-items: center; }
+  .profile-month svg { margin: 0; min-width: 0; }
+  .payee-sheet { margin: auto auto 0; width: 100%; max-width: none; max-height: 88dvh; border-radius: 1.25rem 1.25rem 0 0; overscroll-behavior: contain; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  .payee-sheet::backdrop { background: #10121a66; }
+  .payee-sheet .profile-head:first-child:has(h2) { position: sticky; top: -1.25rem; background: var(--paper); padding: .5rem 0; z-index: 1; }
+}
+@media screen and (max-width: 59.99rem) {
+  .payee-board { grid-template-columns: minmax(0,1fr); }
+  .payee-panel { position: static; max-height: none; }
+  .payee-ranks, .payee-panel { padding: .875rem; }
+  .payee-tools .payee-search { flex-basis: 100%; }
+  .payee-modes { flex: 1; }
+  .payee-modes button { min-height: 2.75rem; padding-inline: .375rem; }
+  .payee-tools + .frequent { flex-wrap: nowrap; overflow: auto; }
+  .payee-tools + .frequent button { flex: none; min-height: 2.75rem; }
+  .payee-ring { width: 10rem; margin: .75rem auto; }
+  .payee-ring strong { font-size: 1rem; }
+  .composition { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .composition > :not(button) { grid-column: 1/-1; }
+  .payee-board .composition > button { gap: .375rem; padding: .25rem; font-size: .8125rem; }
+}
+@media print {
+  .payee-tools, .payee-board, .frequent { display: none; }
+  .payee-board + .scroll[hidden] { display: block !important; }
+}

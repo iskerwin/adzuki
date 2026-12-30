@@ -158,6 +158,26 @@ try {
   assert.equal(await at(".payee-search input").inputValue(), await frequent.getAttribute("title"));
   await frequent.click();
   assert.equal(await at(".payee-search input").inputValue(), "");
+  const units = at(".payee-tools select");
+  // The example can have a single currency. A unit with no postings must clear
+  // the previous distribution immediately, even without a search or a tab click.
+  const originalCurrency = await units.inputValue();
+  await units.evaluate(select => {
+    select.add(new Option("TEST", "TEST"));
+  });
+  await units.selectOption("TEST", { force: true });
+  assert((await at(".payee-ranks h2").textContent()).endsWith("TEST"));
+  assert(await at(".payee-ring").isHidden());
+  await units.selectOption(originalCurrency, { force: true });
+  assert(await at(".payee-ring").isVisible());
+  await at(".payee-ranks button").first().click();
+  const profile = at(".profile-body:visible");
+  await profile.waitFor();
+  await profile.locator(".payee-modes button").last().click();
+  assert(await profile.locator(".profile-month").count() > 0);
+  await profile.locator(".profile-head button").first().click();
+  await at(".payee-tools .payee-modes button").last().click();
+  assert(await at("table.payees").isVisible());
   await go("/statistics/");
   assert(await at(".distribution progress").count() > 0);
   await at(".activity .scope-tabs button").last().click();

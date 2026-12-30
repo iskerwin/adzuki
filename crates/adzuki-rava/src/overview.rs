@@ -844,6 +844,14 @@ struct Payee {
 }
 
 fn by_payee<'f>(f: &'f Filtered, book: &Book) -> BTreeMap<&'f str, Payee> {
+    group_payees(f, book, |_, _| {})
+}
+
+fn group_payees<'f>(
+    f: &'f Filtered,
+    book: &Book,
+    mut record: impl FnMut(&'f str, &'f Directive),
+) -> BTreeMap<&'f str, Payee> {
     let [.., income, expenses] = book.ledger.options.root_names();
     let mut all: BTreeMap<&str, Payee> = BTreeMap::new();
     for d in f
@@ -864,6 +872,7 @@ fn by_payee<'f>(f: &'f Filtered, book: &Book) -> BTreeMap<&'f str, Payee> {
         if payee.trim().is_empty() || *flag == 'S' {
             continue;
         }
+        record(payee.trim(), d);
         let p = all.entry(payee.trim()).or_default();
         p.count += 1;
         p.padded |= payee.trim() != payee;
@@ -1135,7 +1144,17 @@ fn largest(rows: &Rows, values: &Values, f: &Filtered, conversion: &Conversion) 
         .collect()
 }
 
+struct Flow {
+    date: String,
+    note: String,
+    spent: Vec<Amount>,
+    received: Vec<Amount>,
+    count: usize,
+}
+
 struct Line {
+    months: Vec<Flow>,
+    recent: Vec<Flow>,
     name: String,
     href: Option<String>,
     spent: Vec<Amount>,
@@ -1171,16 +1190,69 @@ pub fn payees(
             all.sort_by_key(|a| (Some(&a.currency) != main, a.currency.clone()));
             all
         };
-        let all = by_payee(f, book);
+        let [.., income, expenses] = book.ledger.options.root_names();
+        let mut history: BTreeMap<&str, Vec<&Directive>> = BTreeMap::new();
+        let all = group_payees(f, book, |name, d| {
+            if !shell.veiled {
+                history.entry(name).or_default().push(d);
+            }
+        });
+        // Convert after grouping, at the report's valuation date just like the totals.
+        let flow = |date: String, note: String, entries: &[&Directive]| {
+            let mut spent = Balance::default();
+            let mut received = Balance::default();
+            for d in entries {
+                if let Kind::Transaction { postings, .. } = &d.kind {
+                    sum(
+                        postings.iter().filter(|p| under(&p.account, expenses)),
+                        &mut spent,
+                    );
+                    sum(
+                        postings.iter().filter(|p| under(&p.account, income)),
+                        &mut received,
+                    );
+                }
+            }
+            Flow {
+                date,
+                note,
+                spent: shown(&spent, false),
+                received: shown(&received, rows.turned(true)),
+                count: entries.len(),
+            }
+        };
         let unlike = unlike(&all);
         lines = (all.iter())
-            .map(|(name, p)| Line {
-                name: (*name).to_owned(),
-                href: of_payee(asked.ask, name, &unlike),
-                spent: shown(&p.spent, false),
-                received: shown(&p.received, rows.turned(true)),
-                count: p.count,
-                last: p.last.map_or(String::new(), |d| d.to_string()),
+            .map(|(name, p)| {
+                let entries = history.remove(name).unwrap_or_default();
+                let months = entries
+                    .chunk_by(|a, b| (a.date.year, a.date.month) == (b.date.year, b.date.month))
+                    .map(|ds| {
+                        let d = ds[0].date;
+                        flow(format!("{:04}-{:02}", d.year, d.month), String::new(), ds)
+                    })
+                    .collect();
+                let recent = entries
+                    .iter()
+                    .rev()
+                    .take(6)
+                    .map(|d| {
+                        let Kind::Transaction { narration, .. } = &d.kind else {
+                            unreachable!()
+                        };
+                        flow(d.date.to_string(), narration.to_string(), &[*d])
+                    })
+                    .collect();
+                Line {
+                    months,
+                    recent,
+                    name: (*name).to_owned(),
+                    href: of_payee(asked.ask, name, &unlike),
+                    spent: shown(&p.spent, false),
+                    received: shown(&p.received, rows.turned(true)),
+                    count: p.count,
+                    last: p.last.map_or(String::new(), |d| d.to_string()),
+                }
             })
             .collect();
         let size = |l: &Line| {

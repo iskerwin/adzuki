@@ -220,24 +220,190 @@ function enhance(root) {
     for (const row of top) {
       const name = row.dataset.name;
       const count = frequency(row);
-      const meter = html("progress");
-      meter.max = Math.max(1, frequency(top[0]));
-      meter.value = count;
       const item = button(name, () => {
         search.value = search.value === name ? "" : name;
         update();
-      }, html("strong", "", name), html("span", "", count + word(" 笔", " entries")), meter);
+      }, html("strong", "", name), html("span", "", count + word(" 笔", " entries")));
       favorites.append(item);
     }
-    const update = () => {
+    const scroll = payees.closest(".scroll");
+    const field = html("div", "payee-search", icon(pageIcons.query), search, count);
+    const toolbar = html("div", "payee-tools", field);
+    scroll.before(toolbar, favorites);
+    const history = document.querySelector("#payee-history").content.children;
+    const records = rows.map((row, i) => ({
+      row, name: row.dataset.name, events: [...history[i].children], link: row.querySelector("a"),
+    }));
+    const units = html("select");
+    units.setAttribute("aria-label", word("排行币种", "Ranking currency"));
+    const codes = new Set([...payees.querySelectorAll(".n")].map(a => a.dataset.currency));
+    for (const c of codes) units.add(new Option(c, c));
+    const labels = [word("支出", "Expenses"), word("收入", "Income"), word("笔数", "Count")];
+    const toggles = html("div", "payee-modes");
+    const list = html("div", "payee-ranks");
+    const summary = html("div", "payee-panel");
+    const board = html("div", "payee-board", summary, list);
+    const sheet = html("dialog", "payee-sheet");
+    const mobile = matchMedia("(max-width: 59.99rem)");
+    const amount = (cell, code) => [...cell.querySelectorAll(".n")].find(a => a.dataset.currency === code);
+    const value = (cells, n, code) => Number(amount(cells[n + 1], code)?.dataset.n || 0);
+    const pct = n => (100 * n).toFixed(1) + "%";
+    const color = i => i < 5 ? "var(--c" + (i + 1) + ")" : "var(--other)";
+    const chart = (w, h, ...kids) => svg("svg", { viewBox: "0 0 " + w + " " + h, "aria-hidden": true }, ...kids);
+    let mode = codes.size ? 0 : 2;
+    let selected;
+    const closeProfile = () => {
+      if (sheet.open) sheet.close();
+      else {
+        selected?.setAttribute("aria-pressed", "false");
+        selected = null;
+        summary.replaceChildren(composition);
+      }
+    };
+    sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
+    const composition = html("div", "composition");
+    const journal = word("查看日记账", "Open journal");
+    function profile(r, trigger) {
+      const close = word("关闭", "Close");
+      const title = html("div", "profile-head", html("h2", "", r.name), button(close, closeProfile, "×"));
+      const content = html("div", "profile-body", title);
+      for (const n of [0, 1]) {
+        const totals = r.row.cells[n + 1].querySelectorAll(".n");
+        if (totals.length) content.append(html("div", "profile-total", labels[n],
+          html("strong", "", ...[...totals].map(a => a.cloneNode(true)))));
+      }
+      content.append(html("small", "", frequency(r.row) + word(" 笔", " entries") + " · " + r.row.cells[4].textContent));
+      const months = r.events.filter(e => e.dataset.date.length === 7);
+      const monthly = html("div", "profile-months");
+      const trend = html("div", "payee-modes");
+      const currency = html("select");
+      currency.setAttribute("aria-label", word("趋势币种", "Trend currency"));
+      const available = new Set([...r.row.querySelectorAll(".n")].map(a => a.dataset.currency));
+      for (const e of months) for (const a of e.querySelectorAll(".n")) available.add(a.dataset.currency);
+      for (const c of available) currency.add(new Option(c, c));
+      if (available.has(units.value)) currency.value = units.value;
+      let metric = mode;
+      let end = months.length;
+      function draw() {
+        const part = months.slice(Math.max(0, end - 6), end);
+        const numbers = part.map(e => metric === 2 ? Number(e.dataset.count) : value(e.children, metric, currency.value));
+        const max = Math.max(...numbers.map(Math.abs)) || 1;
+        currency.hidden = metric === 2 || !available.size;
+        for (const [i, tab] of [...trend.children].entries()) tab.setAttribute("aria-pressed", String(i === metric));
+        const back = button(word("更早", "Earlier"), () => { end -= 6; draw(); }, "‹");
+        const next = button(word("更新", "Later"), () => { end += 6; draw(); }, "›");
+        back.disabled = end <= 6;
+        next.disabled = end >= months.length;
+        monthly.replaceChildren(html("div", "profile-head", back, word("有往来的月份", "Active months"), next));
+        part.forEach((e, i) => {
+          const n = numbers[i];
+          const a = metric === 2 ? String(n) : amount(e.children[metric + 1], currency.value)?.firstChild.textContent || "0";
+          monthly.append(html("div", "profile-month", e.dataset.date, meter(Math.abs(n) / max, n < 0 ? "var(--bad)" : "var(--c1)"), a));
+        });
+      }
+      labels.forEach((label, n) => trend.append(button(label, () => { metric = n; draw(); }, label)));
+      currency.onchange = draw;
+      draw();
+      content.append(html("div", "trend-controls", trend, currency), monthly, html("h3", "", word("最近交易", "Recent transactions")));
+      for (const e of r.events.filter(e => e.dataset.date.length > 7)) {
+        const amounts = html("span");
+        for (const n of [0, 1]) {
+          for (const a of e.children[n + 1].querySelectorAll(".n")) amounts.append(html("span", "", labels[n] + " ", a.cloneNode(true)));
+        }
+        content.append(html("div", "profile-entry", html("span", "", html("small", "", e.dataset.date), e.children[0].textContent), amounts));
+      }
+      if (r.link) {
+        const link = r.link.cloneNode(false);
+        link.textContent = journal + " →";
+        content.append(link);
+      }
+      if (mobile.matches) {
+        sheet.replaceChildren(content);
+        sheet.setAttribute("aria-label", r.name);
+        sheet.showModal();
+        sheet.scrollTop = 0;
+      } else {
+        selected?.setAttribute("aria-pressed", "false");
+        selected = trigger;
+        trigger.setAttribute("aria-pressed", "true");
+        summary.replaceChildren(content);
+        summary.scrollTop = 0;
+      }
+    }
+    function meter(fraction, fill) {
+      const line = chart(100, 6, svg("path", { d: "M0 0H100V6H0Z", fill: "var(--pick)" }),
+        svg("path", { d: "M0 0H" + fraction * 100 + "V6H0Z", fill }));
+      line.setAttribute("preserveAspectRatio", "none");
+      return line;
+    }
+    function rank() {
+      const code = units.value;
+      const results = records.filter(r => !r.row.hidden).map(r => ({
+        ...r, n: mode === 2 ? frequency(r.row) : value(r.row.cells, mode, code),
+      })).sort((a, b) => b.n - a.n);
+      // Refunds can leave a negative net amount. Keep those rows but never draw a negative slice.
+      const positive = results.filter(r => r.n > 0);
+      const total = positive.reduce((s, r) => s + r.n, 0);
+      const max = positive[0]?.n || 1;
+      const heading = labels[mode] + (mode === 2 ? "" : " · " + code);
+      const donut = chart(120, 120);
+      const center = html("div", "", html("small", "", heading), html("strong", "", total.toLocaleString(root.lang, {maximumFractionDigits: 8})));
+      const ring = html("div", "payee-ring", donut, center);
+      ring.hidden = !total;
+      composition.replaceChildren(html("h2", "", word("构成", "Distribution")), ring);
+      if (results.some(r => r.n < 0)) composition.append(html("small", "", word("占比只计正数", "Shares exclude negative values")));
+      if (!total) composition.append(html("small", "", word("暂无正数记录", "No positive values")));
+      let offset = 0;
+      positive.slice(0, 6).forEach((r, i) => {
+        const rest = i === 5 && positive.length > 6;
+        const size = rest ? 100 - offset : 100 * r.n / total;
+        donut.append(svg("circle", { cx: 60, cy: 60, r: 52, pathLength: 100, fill: "none", stroke: color(i),
+          "stroke-width": 12, "stroke-dasharray": Math.max(0, size - Math.min(size / 4, .6)) + " 100", "stroke-dashoffset": -offset }));
+        offset += size;
+        const title = rest ? word("其他", "Others") : r.name;
+        const key = button(title, () => {
+          const target = list.querySelectorAll("button")[i];
+          if (rest) target.focus();
+          else profile(r, target);
+        }, chart(10, 10, svg("circle", {cx: 5, cy: 5, r: 5, fill: color(i)})), html("span", "", title), pct(size / 100));
+        composition.append(key);
+      });
+      list.replaceChildren(html("h2", "", word("排行", "Ranking") + " · " + heading));
+      results.forEach((r, i) => {
+        const text = mode === 2 ? String(r.n) : amount(r.row.cells[mode + 1], code)?.firstChild.textContent || "—";
+        const item = button(r.name + " " + text, () => profile(r, item),
+          html("span", "rank-id", String(i + 1).padStart(2, "0")),
+          html("span", "", r.name, meter(Math.max(0, r.n) / max, color(i))),
+          html("strong", "", text, html("small", "", r.n > 0 ? pct(r.n / total) : r.row.cells[4].textContent)));
+        list.append(item);
+      });
+      closeProfile();
+    }
+    function update() {
       for (const item of favorites.children) item.setAttribute("aria-pressed", String(item.title === search.value));
       const match = search.value.trim().toLocaleLowerCase();
       for (const row of rows) row.hidden = !row.dataset.name.toLocaleLowerCase().includes(match);
       const shown = rows.filter(row => !row.hidden).length;
       count.textContent = shown ? shown + " / " + rows.length : word("没有匹配项", "No matches");
-    };
-    if (top.length) payees.closest(".scroll").before(html("h2", "", word("常往来", "Most frequent")), favorites);
-    payees.closest(".scroll").before(html("div", "payee-search", icon(pageIcons.query), search, count));
+      if (!toggles.childElementCount) return;
+      [...toggles.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === mode)));
+      board.hidden = !shown || mode === 3;
+      scroll.hidden = mode !== 3;
+      units.hidden = mode > 1 || codes.size < 2;
+      if (!board.hidden) rank();
+    }
+    if (!("veiled" in document.body.dataset) && sheet.showModal) {
+      [...labels, word("明细", "Table")].forEach((label, i) => {
+        const b = button(label, () => { mode = i; update(); }, label);
+        b.disabled = i < 2 && !codes.size;
+        toggles.append(b);
+      });
+      units.addEventListener("change", update);
+      toolbar.append(toggles, units);
+      scroll.before(board);
+      document.body.append(sheet);
+      mobile.addEventListener("change", closeProfile);
+    }
     search.addEventListener("input", update);
     update();
   }
