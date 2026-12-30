@@ -60,9 +60,10 @@ function enhance(root) {
     a.title = a.textContent;
   }
   const add = head.querySelector(".add");
-  if (!document.querySelector("form.adding, .entry-source, .review .foot") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
+  const wide = matchMedia("(min-width: 60rem)");
+  if (window.HTMLDialogElement && !document.querySelector("form.adding, .entry-source, .review .foot") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
     const copy = key => pages.get(key).cloneNode(true);
-    const menu = head.querySelector(".menu");
+    const routes = document.getElementById("pages");
     const more = word("更多", "More");
     const dock = html("nav", "dock", copy("overview"), copy("journal"));
     if (add) {
@@ -71,16 +72,33 @@ function enhance(root) {
       plus.append(icon("M4 12h16M12 4v16"));
       dock.append(plus);
     }
-    dock.append(copy("accounts"), button(more, () => {
-      menu.click();
-      menu.focus();
-      window.scrollTo(0, 0);
-    }, icon("M5 12h1m5 0h1m5 0h1"), more));
-    document.body.append(dock);
+    // Share the navigation, including counts and collapsed groups, with the sidebar.
+    const home = document.createComment("pages");
+    routes.before(home);
+    const close = button(word("关闭", "Close"), () => panel.close(), icon("M6 6l12 12M6 18L18 6"));
+    const panel = html("dialog", "page-menu", html("div", "menu-title", more, close));
+    panel.setAttribute("aria-label", more);
+    const trigger = button(more, () => {
+      panel.append(routes);
+      panel.showModal();
+      panel.scrollTop = 0;
+    }, icon("M5 12h1m5 0h1m5 0h1"), more);
+    trigger.setAttribute("aria-haspopup", "dialog");
+    panel.addEventListener("close", () => {
+      home.after(routes);
+      if (!wide.matches) trigger.focus({ preventScroll: true });
+    });
+    panel.addEventListener("click", e => {
+      if (e.target === panel && e.clientY < panel.getBoundingClientRect().top) panel.close();
+    });
+    wide.addEventListener("change", () => {
+      if (wide.matches && panel.open) panel.close();
+    });
+    dock.append(copy("accounts"), trigger);
+    document.body.append(dock, panel);
   }
 
   // Move the same controls at the breakpoint so form state and event listeners survive.
-  const wide = matchMedia("(min-width: 60rem)");
   const brand = document.querySelector(".brand");
   const crumb = html("span", "crumb", document.querySelector(".bar h1").textContent);
   const search = button(word("查找账户", "Find account"), () => {

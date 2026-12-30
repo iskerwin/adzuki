@@ -120,7 +120,29 @@ header .head .add:hover, button.main:hover { opacity: .83; }
   }
   .dock a[aria-current] { color: var(--accent); font-weight: 600; }
   .dock .add svg { width: 2.65rem; height: 2.65rem; background: var(--text); color: var(--paper); padding: .625rem; border-radius: 50%; }
-  .dock b, body:has(main > .batch:not([hidden]),input:focus,textarea:focus) .dock { display: none; }
+  .dock b, body:has(.dock) header .head .menu { display: none; }
+  body:has(.dock) main > .batch { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  .dock button { position: relative; }
+  body:has(.pages nav a:not([href*="/events/"]) b) .dock button::after {
+    content: ""; position: absolute; top: .25rem; inset-inline-start: calc(50% + .65rem);
+    width: .375rem; height: .375rem; border-radius: 50%; background: var(--bad);
+  }
+  html:has(.page-menu[open]) { overflow: hidden; }
+  .page-menu {
+    position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none;
+    max-height: 80dvh; overflow-y: auto; overscroll-behavior: none;
+    padding: 0 max(1rem, env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    background: var(--paper); color: var(--text); border: 0; border-radius: 1.25rem 1.25rem 0 0;
+  }
+  .page-menu::backdrop { background: rgb(0 0 0 / 35%); }
+  .menu-title {
+    position: sticky; top: 0; z-index: 1; background: var(--paper); font-weight: 600;
+    display: flex; justify-content: space-between; align-items: center; padding-block: .375rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .menu-title button { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border: none; background: none; }
+  .menu-title svg { width: 1.25rem; height: 1.25rem; stroke: currentColor; stroke-width: 2; }
+  .page-menu .pages nav a { min-height: 2.75rem; }
   body:has(.dock) :is(.changed, .undo) { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
   html:has(.dock) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
 }
