@@ -146,6 +146,54 @@ function enhance(root) {
     }
   }
 
+  // Open or page the calendar without losing the search field, selection or scroll position.
+  const finder = document.querySelector(".find:has(.button[href])");
+  if (finder) {
+    let pending;
+    finder.addEventListener("click", async e => {
+      const link = e.target.closest("form[role=search] a.button, .month .turn a");
+      if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+      const url = new URL(link.href);
+      // Leaving a selected day changes the actual results and needs a new journal.
+      if (url.searchParams.get("time") !== new URL(location.href).searchParams.get("time")) return;
+      e.preventDefault();
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      finder.setAttribute("aria-busy", "true");
+      try {
+        const response = await fetch(url, { signal: request.signal, cache: "no-store" });
+        const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+        const fresh = doc.querySelector(".find");
+        if (!response.ok || !fresh?.querySelector("form a.button")) throw Error();
+        if (request.signal.aborted) return;
+        const toggle = finder.querySelector("form a.button");
+        toggle.replaceWith(fresh.querySelector("form a.button"));
+        finder.querySelector(".month")?.remove();
+        const month = fresh.querySelector(".month");
+        if (month) finder.append(month);
+        for (const el of finder.querySelectorAll(".chips a:not(.own)")) el.remove();
+        const own = [...finder.querySelectorAll(".chips a.own")].at(-1);
+        const chips = [...fresh.querySelectorAll(".chips a:not(.own)")];
+        if (own) own.after(...chips);
+        else finder.querySelector(".chips").prepend(...chips);
+        for (const parent of [form, finder.querySelector("form")]) {
+          parent.querySelector("input[name=month]")?.remove();
+          const next = doc.querySelector(parent === form ? ".bar input[name=month]" : ".find form input[name=month]");
+          if (next) parent.append(next);
+        }
+        history.replaceState(history.state, "", url);
+        const label = link.getAttribute("aria-label");
+        const same = [...finder.querySelectorAll(".turn a")].find(a => a.getAttribute("aria-label") === label);
+        (same || finder.querySelector("form a.button")).focus({ preventScroll: true });
+      } catch {
+        if (!request.signal.aborted) location.assign(url);
+      } finally {
+        if (request === pending) finder.removeAttribute("aria-busy");
+      }
+    });
+  }
+
   // Search the complete set of counterparties without changing the report filters or its sort order.
   const payees = document.querySelector("table.payees");
   if (payees) {
@@ -155,15 +203,154 @@ function enhance(root) {
     search.setAttribute("aria-label", search.placeholder);
     const count = html("output");
     const rows = [...payees.tBodies[0].rows];
+    const frequency = row => Number(row.cells[3].querySelector("[data-n]")?.dataset.n || 0);
+    const top = [...rows].sort((a, b) => frequency(b) - frequency(a)).slice(0, 4);
+    const favorites = html("div", "frequent");
+    for (const row of top) {
+      const name = row.dataset.name;
+      const count = frequency(row);
+      const meter = html("progress");
+      meter.max = Math.max(1, frequency(top[0]));
+      meter.value = count;
+      const item = button(name, () => {
+        search.value = search.value === name ? "" : name;
+        update();
+      }, html("strong", "", name), html("span", "", count + word(" 笔", " entries")), meter);
+      favorites.append(item);
+    }
     const update = () => {
+      for (const item of favorites.children) item.setAttribute("aria-pressed", String(item.title === search.value));
       const match = search.value.trim().toLocaleLowerCase();
       for (const row of rows) row.hidden = !row.dataset.name.toLocaleLowerCase().includes(match);
       const shown = rows.filter(row => !row.hidden).length;
       count.textContent = shown ? shown + " / " + rows.length : word("没有匹配项", "No matches");
     };
-    payees.closest(".scroll").before(html("div", "payee-search", icon(pageIcons.query), search, count));
+    payees.closest(".scroll").before(html("h2", "", word("常往来", "Most frequent")), favorites, html("div", "payee-search", icon(pageIcons.query), search, count));
     search.addEventListener("input", update);
     update();
+  }
+
+  // Each filter works on existing rows so sort, links and hidden amounts stay intact.
+  function filters(rows, choices) {
+    const tabs = html("div", "scope-tabs");
+    for (const [label, match] of choices) {
+      const count = rows.filter(match).length;
+      const item = button(label, () => {
+        for (const row of rows) row.hidden = !match(row);
+        for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab === item));
+      }, label, html("small", "", String(count)));
+      item.setAttribute("aria-pressed", String(!tabs.children.length));
+      tabs.append(item);
+    }
+    return tabs;
+  }
+  const all = [word("全部", "All"), () => true];
+  const balances = document.querySelector("table.list.accounts");
+  const types = document.querySelector("table.list.types");
+  if (types) {
+    const card = types.closest(".card");
+    card.classList.add("distribution");
+    card.closest(".grid").prepend(card);
+    const rows = [...types.tBodies[0].rows];
+    const n = row => Number(row.querySelector("[data-n]")?.dataset.n);
+    const total = rows.find(r => r.dataset.name === "total");
+    if (total && n(total) > 0) {
+      card.querySelector("h2")?.append(html("small", "", " · " + total.cells[0].textContent.trim() + " " + total.cells[1].textContent.trim()));
+      total.hidden = true;
+      for (const row of rows) {
+        if (row === total) continue;
+        const bar = html("progress");
+        bar.max = n(total);
+        bar.value = n(row);
+        bar.setAttribute("aria-label", row.cells[0].textContent);
+        row.cells[0].append(bar);
+      }
+    }
+  }
+  if (balances) {
+    const rows = [...balances.tBodies[0].rows];
+    const roots = [...new Set(rows.map(r => r.dataset.name.split(":")[0]))];
+    const recent = Date.parse(root.dataset.today) - 29 * 86400000;
+    balances.closest(".card").classList.add("activity");
+    balances.closest(".scroll").before(filters(rows, [all,
+      [word("近 30 天有交易", "Active in 30 days"), r => {
+        const day = Date.parse(r.cells[1].textContent);
+        return day >= recent && day <= Date.parse(root.dataset.today);
+      }],
+      ...roots.map(name => [name, r => r.dataset.name.split(":")[0] === name])]));
+  }
+
+  const plan = document.querySelector(".grid:has(> .subs)");
+  if (plan) {
+    plan.classList.add("planning");
+    const schedule = [];
+    for (const sub of plan.querySelectorAll(".sub[data-next]")) {
+      if (!sub.querySelector(".who small")) schedule.push([sub.dataset.next, sub.dataset.name, sub]);
+    }
+    for (const row of plan.querySelectorAll("[data-rule]")) {
+      schedule.push([row.cells[1].textContent.trim(), row.dataset.rule, row]);
+    }
+    const next = schedule.filter(([date]) => /^\d{4}-\d\d-\d\d$/.test(date))
+      .sort(([a], [b]) => a.localeCompare(b)).slice(0, 4);
+    if (next.length) {
+      const timeline = html("div", "agenda");
+      for (const [date, name, entry] of next) {
+        const item = button(name, () => {
+          if (entry.matches("details")) entry.open = true;
+          entry.scrollIntoView({ block: "center" });
+          entry.querySelector("summary, a")?.focus({ preventScroll: true });
+        }, html("time", "", date), html("strong", "", name));
+        if (date < root.dataset.today) item.classList.add("late");
+        timeline.append(item);
+      }
+      const heading = word("近期安排", "Upcoming");
+      plan.prepend(html("section", "card whole upcoming", html("h2", "", heading), timeline));
+    }
+  }
+  const claims = document.querySelector(".claims:has(> .waiting)");
+  if (claims) {
+    const stages = html("div", "whole stages");
+    for (const section of claims.querySelectorAll(":scope > .waiting, :scope > section")) {
+      const title = section.querySelector("h2, summary");
+      const rows = section.querySelectorAll("input[name=advance], tbody[data-batch]");
+      if (!title || !rows.length) continue;
+      const label = title.textContent.trim().replace(/\s+\d+$/, "");
+      const jump = button(label, () => {
+        const details = section.querySelector(":scope > details");
+        if (details) details.open = true;
+        section.scrollIntoView({ block: "start" });
+        section.querySelector("input:enabled, a, summary")?.focus({ preventScroll: true });
+      }, label, html("strong", "", String(rows.length)));
+      stages.append(jump);
+    }
+    if (stages.children.length) claims.prepend(stages);
+    for (const body of claims.querySelectorAll("[data-batch]")) {
+      const cells = body.rows[0].cells;
+      const paid = cells[4].querySelector("[data-n]");
+      const advanced = cells[3].querySelector("[data-n]");
+      if (!paid || !advanced || paid.dataset.currency !== advanced.dataset.currency ||
+          !(Number(advanced.dataset.n) > 0) || !(Number(paid.dataset.n) >= 0)) continue;
+      const meter = html("progress");
+      meter.max = Number(advanced.dataset.n);
+      meter.value = Number(paid.dataset.n);
+      meter.setAttribute("aria-label", cells[4].dataset.label);
+      cells[4].append(meter);
+    }
+  }
+
+  const contacts = document.querySelector(".contacts:has(> .person)");
+  if (contacts) {
+    const people = [...contacts.querySelectorAll(":scope > .person")];
+    const bar = filters(people, [all,
+      [word("待收", "Receivable"), p => !!p.querySelector(".owes")],
+      [word("待还", "Payable"), p => !!p.querySelector(".owed")]]);
+    contacts.querySelector("h2").after(bar);
+    for (const person of people) {
+      const name = person.querySelector("summary b");
+      const initials = html("span", "initial", [...name.textContent][0]);
+      initials.setAttribute("aria-hidden", "true");
+      name.before(initials);
+    }
   }
 
   for (const table of document.querySelectorAll(".journal")) {

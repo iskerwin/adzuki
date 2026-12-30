@@ -1417,6 +1417,44 @@ if (opened) {
   const checking = opened.querySelector("form.checking");
   if (checking) {
     const all = [...checking.querySelectorAll("fieldset")], box = (x, n) => x.querySelector(`[name=${n}]`);
+    // Move the original controls with their batch form so every currency remains editable.
+    const groups = opened.querySelector(".all .groups");
+    const rows = new Map([...opened.querySelectorAll(".all .groups a.one[title]")].map(a => [a.title, a]));
+    const summary = checking.querySelector("summary");
+    const reminder = summary.firstChild.textContent.trim();
+    if (groups && all.every(x => rows.has(x.dataset.account))) {
+      groups.before(checking);
+      checking.classList.remove("card", "whole");
+      checking.classList.add("inline-checks");
+      checking.prepend(groups);
+      const actions = checking.querySelector(":scope > details");
+      const status = html("div", "check-count", summary.querySelector("output"), summary.querySelector("progress"));
+      actions.querySelector(".tools").prepend(status);
+      actions.open = true;
+      actions.hidden = true;
+      for (const x of all) {
+        const row = rows.get(x.dataset.account);
+        row.dataset.due = "";
+        let item = row.closest(".due-row");
+        if (!item) {
+          item = html("div", "due-row");
+          row.before(item);
+          const toggle = html("button", "reminder", reminder);
+          toggle.type = "button";
+          toggle.setAttribute("aria-label", reminder + " " + row.title);
+          toggle.setAttribute("aria-expanded", "false");
+          const fields = html("div", "balances");
+          fields.hidden = true;
+          toggle.addEventListener("click", () => {
+            fields.hidden = !fields.hidden;
+            toggle.setAttribute("aria-expanded", String(!fields.hidden));
+          });
+          item.append(row, toggle, fields);
+        }
+        item.querySelector(".balances").append(x);
+        x.querySelector(".verify").open = true;
+      }
+    }
     const agreed = () => all.filter((x) => box(x, "same").checked || box(x, "bank").value.trim());
     checking.addEventListener("input", (e) => {
       const x = e.target.closest("fieldset");
@@ -1428,6 +1466,13 @@ if (opened) {
       checking.querySelector("output").value = count + " / " + all.length;
       checking.querySelector("button.main").disabled = !count;
       checking.toggleAttribute("data-dirty", count > 0);
+      if (checking.classList.contains("inline-checks")) {
+        checking.querySelector(":scope > details").hidden = !count;
+        const item = x.closest(".due-row");
+        const complete = [...item.querySelectorAll("fieldset")].every(f => agreed().includes(f));
+        item.classList.toggle("confirmed", complete);
+        item.querySelector(".reminder").textContent = complete ? x.querySelector(".verify summary").textContent : reminder;
+      }
     });
     checking.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1443,7 +1488,7 @@ if (opened) {
       const q = find.value.trim().toLowerCase().split(/\s+/), on = (b) => b?.getAttribute("aria-pressed") === "true" || q[0] !== "";
       for (const o of opened.querySelectorAll(".all .one")) {
         const name = o.dataset.name.toLowerCase();
-        o.hidden = !q.every((w) => name.includes(w)) || (o.dataset.closed !== undefined && !on(closed)) || (o.dataset.empty !== undefined && !on(empty));
+        o.hidden = !q.every((w) => name.includes(w)) || (o.dataset.closed !== undefined && !on(closed)) || (o.dataset.empty !== undefined && o.dataset.due === undefined && !on(empty));
       }
       for (const g of opened.querySelectorAll(".all .group")) g.hidden = !g.querySelector(".one:not([hidden])");
     };

@@ -1013,7 +1013,7 @@ function ahead(all) {
 
 // Use the same inline formats as Response::document. Other files remain downloads.
 document.addEventListener("click", e => {
-  const link = e.target.closest('a[href*="/document/"]:not([download],[target="_blank"])');
+  const link = e.target.closest('a[href*="/document/"]:not([download],.preview a)');
   if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
       link.origin !== location.origin || link.pathname !== base + "/document/" || !window.HTMLDialogElement?.prototype.showModal) return;
   const name = new URL(link.href).searchParams.get("name")?.split("/").pop();
