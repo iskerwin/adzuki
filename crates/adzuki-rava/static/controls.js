@@ -154,8 +154,9 @@ function enhance(root) {
       const link = e.target.closest("form[role=search] a.button, .month .turn a");
       if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
       const url = new URL(link.href);
-      // Leaving a selected day changes the actual results and needs a new journal.
-      if (url.searchParams.get("time") !== new URL(location.href).searchParams.get("time")) return;
+      // A day or another page changes the results, including the batch action bindings.
+      const current = new URL(location.href);
+      if (["time", "page"].some(key => (url.searchParams.get(key) || "") !== (current.searchParams.get(key) || ""))) return;
       e.preventDefault();
       pending?.abort();
       const request = new AbortController();
@@ -167,6 +168,16 @@ function enhance(root) {
         const fresh = doc.querySelector(".find");
         if (!response.ok || !fresh?.querySelector("form a.button")) throw Error();
         if (request.signal.aborted) return;
+        // The calendar excludes opening balances. Keep the live list only when it still matches.
+        const journal = document.querySelector("table.journal");
+        const nextJournal = doc.querySelector("table.journal");
+        if (doc.body.dataset.version !== document.body.dataset.version ||
+            journal?.dataset.total !== nextJournal?.dataset.total ||
+            (journal && (journal.tBodies.length !== nextJournal.tBodies.length ||
+              [...journal.tBodies].some((row, i) => {
+                const next = nextJournal.tBodies[i];
+                return ["entry", "kind", "id", "was"].some(key => row.dataset[key] !== next.dataset[key]);
+              })))) return location.assign(url);
         const toggle = finder.querySelector("form a.button");
         toggle.replaceWith(fresh.querySelector("form a.button"));
         finder.querySelector(".month")?.remove();
@@ -177,11 +188,12 @@ function enhance(root) {
         const chips = [...fresh.querySelectorAll(".chips a:not(.own)")];
         if (own) own.after(...chips);
         else finder.querySelector(".chips").prepend(...chips);
-        for (const parent of [form, finder.querySelector("form")]) {
-          parent.querySelector("input[name=month]")?.remove();
-          const next = doc.querySelector(parent === form ? ".bar input[name=month]" : ".find form input[name=month]");
-          if (next) parent.append(next);
-        }
+        const search = finder.querySelector("form");
+        search.querySelectorAll("input[type=hidden]").forEach(el => el.remove());
+        search.prepend(...fresh.querySelectorAll("form input[type=hidden]"));
+        form.querySelector("input[name=month]")?.remove();
+        const next = doc.querySelector(".bar input[name=month]");
+        if (next) form.append(next);
         history.replaceState(history.state, "", url);
         const label = link.getAttribute("aria-label");
         const same = [...finder.querySelectorAll(".turn a")].find(a => a.getAttribute("aria-label") === label);
@@ -203,8 +215,8 @@ function enhance(root) {
     search.setAttribute("aria-label", search.placeholder);
     const count = html("output");
     const rows = [...payees.tBodies[0].rows];
-    const frequency = row => Number(row.cells[3].querySelector("[data-n]")?.dataset.n || 0);
-    const top = [...rows].sort((a, b) => frequency(b) - frequency(a)).slice(0, 4);
+    const frequency = row => Number(row.cells[3].textContent.trim());
+    const top = rows.filter(row => frequency(row) > 0).sort((a, b) => frequency(b) - frequency(a)).slice(0, 4);
     const favorites = html("div", "frequent");
     for (const row of top) {
       const name = row.dataset.name;
@@ -225,7 +237,8 @@ function enhance(root) {
       const shown = rows.filter(row => !row.hidden).length;
       count.textContent = shown ? shown + " / " + rows.length : word("没有匹配项", "No matches");
     };
-    payees.closest(".scroll").before(html("h2", "", word("常往来", "Most frequent")), favorites, html("div", "payee-search", icon(pageIcons.query), search, count));
+    if (top.length) payees.closest(".scroll").before(html("h2", "", word("常往来", "Most frequent")), favorites);
+    payees.closest(".scroll").before(html("div", "payee-search", icon(pageIcons.query), search, count));
     search.addEventListener("input", update);
     update();
   }

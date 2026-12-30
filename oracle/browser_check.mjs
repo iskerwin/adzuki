@@ -136,6 +136,22 @@ try {
   await at(".find form a.button").click();
   await month.waitFor({ state: "detached" });
   assert.equal(await search.inputValue(), "unsubmitted");
+  // A date range can include opening balances and a later page resets on opening the calendar.
+  for (const query of ["time=2026-02", "page=2", "time=2026-01-01"]) {
+    await go("/journal/?" + query);
+    await at(".find form a.button").click();
+    await month.waitFor();
+    const snapshot = () => page.evaluate(() => [
+      location.search,
+      document.querySelector(".journal")?.dataset.total,
+      [...document.querySelectorAll(".journal tbody")].map(t => t.dataset.id || t.dataset.entry),
+      new FormData(document.querySelector(".find form")).get("time"),
+    ]);
+    const opened = await snapshot();
+    await page.reload();
+    await month.waitFor();
+    assert.deepEqual(await snapshot(), opened);
+  }
   await go("/payees/");
   const frequent = at(".frequent button").first();
   await frequent.click();
