@@ -103,13 +103,15 @@ try {
     assert(await at(".switch-entry").isHidden());
   }
   await raw.fill(original);
-  await go("/account/Assets:Cash/?time=2026");
+  await go("/account/Assets:Cash/?account=Expenses:Food:Groceries");
   await page.setViewportSize({ width: 1440, height: 844 });
   const choices = at(".suggestions:popover-open [role=option]");
   const time = at(".when input");
   await time.click();
   assert.equal(await choices.first().innerText(), "2026");
-  await time.press("Escape");
+  await Promise.all([page.waitForEvent("load"), choices.first().click()]);
+  assert.equal(await at(".bar h1").textContent(), "Assets:Cash");
+  assert.equal(await at(".bar input[name=account]").inputValue(), "Expenses:Food:Groceries");
   assert.equal(await at("input[list]").count(), 0);
   const account = at(".bar input[name=account]");
   await account.fill("Checking");

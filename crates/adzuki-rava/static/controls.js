@@ -106,8 +106,11 @@ function enhance(root) {
     const label = word("切换账户", "Switch account");
     account.placeholder = label;
     account.setAttribute("aria-label", label);
-    // A complete account identifies a new report. Partial matches remain filters.
+    // A carried filter must survive changes to the date or conversion.
+    let chosen = false;
+    account.addEventListener("input", () => { chosen = true; });
     form.addEventListener("submit", () => {
+      if (!chosen && account.value === account.defaultValue) return;
       const name = account.value.trim();
       if (!name || ![...document.querySelectorAll("#accounts option")].some(o => o.value === name)) return;
       const url = new URL(form.action);
@@ -399,10 +402,7 @@ function suggestions() {
     const input = field;
     hide();
     if (!input) return;
-    if (input.value === row.textContent) {
-      if (input.form === form) form.requestSubmit();
-      return;
-    }
+    if (input.value === row.textContent && input.form !== form) return;
     input.value = row.textContent;
     for (const type of ["input", "change"]) input.dispatchEvent(new Event(type, { bubbles: true }));
     hide();

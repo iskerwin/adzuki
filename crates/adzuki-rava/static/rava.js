@@ -1030,7 +1030,6 @@ document.addEventListener("click", e => {
   const content = html(image ? "img" : "iframe");
   if (image) content.alt = name;
   content.title = name;
-  content.src = link.href;
   const pane = html("dialog", "preview", html("div", "tools", html("strong", "", name), full, close), content);
   pane.setAttribute("aria-label", name);
   close.autofocus = true;
@@ -1041,6 +1040,33 @@ document.addEventListener("click", e => {
   });
   document.body.append(pane);
   pane.showModal();
+  const failed = () => html("p", "unavailable", zh ? "无法预览，请打开原件。" : "Preview unavailable. Open the original file.");
+  content.addEventListener("error", () => content.replaceWith(failed()));
+  const inline = () => {
+    if (!pane.open) return;
+    if (/\.pdf$/i.test(name) && navigator.pdfViewerEnabled === false) content.replaceWith(failed());
+    else content.src = link.href;
+  };
+  // The native server can render PDF pages even when the embedded viewer cannot.
+  if (!/\.pdf$/i.test(name) || document.body.dataset.exportError) return inline();
+  const url = new URL(link.href);
+  url.searchParams.set("page", "0");
+  fetch(url).then(async response => {
+    const count = response.ok && Number(await response.text());
+    if (!Number.isSafeInteger(count) || count < 1) return inline();
+    if (!pane.open) return;
+    const pages = html("div", "preview-pages");
+    for (let i = 1; i <= count; i++) {
+      const img = html("img");
+      img.loading = "lazy";
+      img.alt = name + " (" + i + "/" + count + ")";
+      img.addEventListener("error", () => img.replaceWith(failed()));
+      url.searchParams.set("page", i);
+      img.src = url.href;
+      pages.append(img);
+    }
+    content.replaceWith(pages);
+  }).catch(inline);
 });
 
 // Keep the table's signs and precision in the tooltip. Plot spending and income on the same axis.

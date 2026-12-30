@@ -1411,6 +1411,9 @@ dialog.preview {
 .preview .tools { display: flex; align-items: center; padding: .75rem; gap: .75rem; margin: 0; }
 .preview .tools strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .preview :is(iframe,img) { flex: 1; min-height: 0; width: 100%; border: 0; object-fit: contain; background: var(--hover); }
+.preview .preview-pages { overflow: auto; overscroll-behavior: contain; background: var(--hover); }
+.preview-pages img { display: block; margin-bottom: .5rem; }
+.preview .unavailable { margin: auto; padding: 1rem; color: var(--second); }
 html:has(.preview[open]) { overflow: hidden; }
 
 .plot text.on-tile {
