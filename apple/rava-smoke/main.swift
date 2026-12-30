@@ -215,23 +215,22 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     await p.js("[...document.querySelectorAll('.bar button')].at(-1).click()")
     await p.js("document.querySelector('dialog input[type=file]').click()")
     await until("name taken from the file") { await p.js("return document.querySelector('dialog input[type=text]').value") as? String == "chosen.csv" }
-    await p.js("document.querySelector('dialog input[list]').value = 'Assets:Cash'; document.querySelector('dialog form').requestSubmit()")
+    await p.js("document.querySelector('dialog input[data-suggestions], dialog input[list]').value = 'Assets:Cash'; document.querySelector('dialog form').requestSubmit()")
     await until("document") {
         let there = (try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("papers/Assets/Cash").path)) ?? []
         return there.contains { $0.hasSuffix("chosen.csv") }
     }
     try? await Task.sleep(for: .milliseconds(500))
 
-    // a document: in its frame, and in a window of its own
+    // The preview stays over the list. Its original opens in a separate window.
     await p.go("/documents/")
-    let paper = await p.js("const a = document.querySelector('a[href$=\".pdf\"]'); a.click(); return a.getAttribute('href')") as! String
-    try? await Task.sleep(for: .milliseconds(1000))
+    await p.js("document.querySelector('a[href$=\".pdf\"]').click()")
+    await until("document preview") {
+        await p.js("return !!document.querySelector('dialog.preview[open] iframe[src], dialog.preview[open] .preview-pages img')") as? Bool == true
+    }
+    check(p.web.url?.path() == "/documents/", "the list stays open: \(p.web.url!)")
     await p.picture("documents.png")
-    // where the window is narrow, as on a small screen, it takes the page's place
-    let beside = await p.js("return document.querySelector('.preview iframe') !== null") as? Bool == true
-    check(beside || p.web.url?.path() == "/document/", "the document is open: \(p.web.url!)")
-    if !beside { await p.go("/documents/") }
-    await p.js("const a = document.createElement('a'); a.href = '\(paper)'; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click()")
+    await p.js("document.querySelector('dialog.preview a[target=_blank]').click()")
     await until("window for the document") { p.opened.count == 1 && p.opened[0].web.url != nil && !p.opened[0].web.isLoading }
     try? await Task.sleep(for: .milliseconds(700))
     await p.opened[0].picture("document.png")
