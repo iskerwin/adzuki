@@ -15,6 +15,14 @@
 {%- endfor %}
 </tbody>
 </table>
+<template id="payee-history">
+{% for l in lines %}<div>
+{% for f in l.months.iter().chain(l.recent.iter()) %}
+<div data-date="{{ f.date }}" data-count="{{ f.count }}"><span>{{ f.note }}</span>
+<span>{% for a in f.spent %}{% include "amount.html" %}{% endfor %}</span>
+<span>{% for a in f.received %}{% include "amount.html" %}{% endfor %}</span></div>
+{% endfor %}</div>{% endfor %}
+</template>
 </div>
 </div>
 </div>

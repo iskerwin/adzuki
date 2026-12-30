@@ -158,6 +158,20 @@ try {
   assert.equal(await at(".payee-search input").inputValue(), await frequent.getAttribute("title"));
   await frequent.click();
   assert.equal(await at(".payee-search input").inputValue(), "");
+  const units = at(".payee-tools select");
+  if (await units.locator("option").count() > 1) {
+    const [currency] = await units.selectOption({ index: 1 });
+    assert((await at(".payee-ranks h2").textContent()).endsWith(currency));
+    await units.selectOption({ index: 0 });
+  }
+  await at(".payee-ranks button").first().click();
+  const profile = at(".profile-body:visible");
+  await profile.waitFor();
+  await profile.locator(".payee-modes button").last().click();
+  assert(await profile.locator(".profile-month").count() > 0);
+  await profile.locator(".profile-head button").first().click();
+  await at(".payee-tools .payee-modes button").last().click();
+  assert(await at("table.payees").isVisible());
   await go("/statistics/");
   assert(await at(".distribution progress").count() > 0);
   await at(".activity .scope-tabs button").last().click();
