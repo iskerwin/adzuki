@@ -195,7 +195,9 @@ if (adding) {
     const parts = mine?.accounts.length > 1 ? inner(mine) : [];
     fit($(".within"), ...parts);
     $(".within").hidden = !parts.length;
-    if (mine && mine !== was) $(".within").scrollIntoView({ block: "nearest" });
+    if (parts.length && mine !== was) {
+      $(".within").scrollIntoView({ block: "nearest", container: "nearest" });
+    }
     was = mine;
   };
   const everything = $("#all"), search = everything.querySelector(".find");
@@ -469,9 +471,10 @@ if (adding) {
   const summed = () => /\d\s*[-+*/×÷−xX(]/.test(f.sum.value);
   // too little room for the keys to stay below: all of it is pushed along together
   const room = () => {
-    adding.classList.remove("long");
-    const m = $(".middle");
-    adding.classList.toggle("long", small.matches && simple() && !adding.classList.contains("writing") && m.clientHeight < 150);
+    // Measuring without switching scroll containers preserves the position on resize.
+    const space = adding.clientHeight - $(".top").offsetHeight - $(".desk").offsetHeight
+      - parseFloat(getComputedStyle(adding).paddingTop);
+    adding.classList.toggle("long", small.matches && simple() && !adding.classList.contains("writing") && space < 150);
   };
   addEventListener("resize", room);
   const show = () => {
@@ -750,9 +753,15 @@ if (adding) {
   // what the keyboard leaves of the screen
   const seen = () => {
     const v = window.visualViewport, s = document.documentElement.style;
-    s.setProperty("--seen", `${v.height}px`);
-    s.setProperty("--off", `${v.offsetTop}px`);
-    s.setProperty("--keyboard", `${Math.max(0, innerHeight - v.height - v.offsetTop)}px`);
+    // Safari also reports offsets during rubber-banding. Only follow the visible viewport.
+    const gap = Math.max(0, innerHeight - v.height);
+    const top = Math.max(0, Math.min(gap, v.offsetTop));
+    s.setProperty("--off", `${top}px`);
+    s.setProperty("--keyboard", `${gap - top}px`);
+    if (s.getPropertyValue("--seen") !== `${v.height}px`) {
+      s.setProperty("--seen", `${v.height}px`);
+      room();
+    }
   };
   for (const n of ["resize", "scroll"]) window.visualViewport?.addEventListener(n, seen);
   if (window.visualViewport) seen();

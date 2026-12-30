@@ -39,6 +39,18 @@ try {
   await at(".journal").waitFor();
   assert(await at(".journal tbody").count() > 100);
 
+  await page.setViewportSize({ width: 390, height: 690 });
+  const more = at(".dock button");
+  await more.waitFor();
+  assert(await at(".head .menu").isHidden());
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await more.click();
+  await at(".page-menu .pages").waitFor();
+  await at(".menu-title button").click();
+  await at("header .pages").waitFor({ state: "attached" });
+  assert.equal(await page.evaluate(() => window.scrollY), 500);
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await at(".show button[aria-pressed]").last().click();
   await at(".journal input.pick").first().check();
   for (const width of [1440, 390, 320]) {
@@ -86,6 +98,23 @@ try {
     assert(await at(".switch-entry").isHidden());
   }
   await raw.fill(original);
+  await go("/add/");
+  await at("form.adding.simple").waitFor();
+  await page.setViewportSize({ width: 390, height: 690 });
+  for (const offset of [44, -44]) {
+    await page.evaluate(value => {
+      Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value });
+      visualViewport.dispatchEvent(new Event("scroll"));
+    }, offset);
+    assert.equal((await at("form.adding").boundingBox()).y, 0);
+  }
+  await page.setViewportSize({ width: 667, height: 375 });
+  await at("form.adding.long").waitFor();
+  assert.equal(await at("form.adding").evaluate(form => {
+    form.scrollTop = 100;
+    window.dispatchEvent(new Event("resize"));
+    return form.scrollTop;
+  }), 100);
   await page.context().setOffline(true);
   for (const path of ["/holdings/", "/journal/", "/query/?query_string=SELECT+account%2C+sum(position)+GROUP+BY+account"]) {
     await go(path);
