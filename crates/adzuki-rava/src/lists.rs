@@ -171,6 +171,73 @@ struct Tables<'a> {
     nothing: &'a str,
     /// `balance` directives to copy.
     to_check: String,
+    activity: Activity,
+}
+
+#[derive(Default)]
+struct Activity {
+    days: BTreeMap<String, (usize, String)>,
+    accounts: BTreeMap<String, Usage>,
+    payees: usize,
+}
+
+#[derive(Default)]
+struct Usage {
+    title: String,
+    months: BTreeMap<String, usize>,
+    last: String,
+    count: usize,
+}
+
+fn activity(book: &Book, f: &Filtered, ask: &Ask) -> Activity {
+    let [assets, liabilities, ..] = book.ledger.options.root_names();
+    let mut activity = Activity::default();
+    let mut names = BTreeSet::new();
+    for d in &f.entries {
+        let Kind::Transaction {
+            payee, postings, ..
+        } = &d.kind
+        else {
+            continue;
+        };
+        if crate::journal::SUMS.contains(&&*d.meta.file)
+            || f.range.is_some_and(|r| d.date < r.begin || d.date >= r.end)
+        {
+            continue;
+        }
+        let day = d.date.to_string();
+        activity
+            .days
+            .entry(day.clone())
+            .or_insert_with(|| (0, ask.link_at(crate::page::JOURNAL, &day, &ask.filter, &[])))
+            .0 += 1;
+        if let Some(p) = payee.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            names.insert(p);
+        }
+        // Count a split transaction once per distinct account.
+        let mut seen = BTreeSet::new();
+        for p in postings {
+            let root = p.account.split(':').next().unwrap_or_default();
+            if (root != assets && root != liabilities) || !seen.insert(&p.account) {
+                continue;
+            }
+            let usage = activity
+                .accounts
+                .entry(p.account.to_string())
+                .or_insert_with(|| Usage {
+                    title: crate::accounts::title(book, &p.account),
+                    ..Usage::default()
+                });
+            usage.count += 1;
+            usage.last.clone_from(&day);
+            *usage
+                .months
+                .entry(format!("{:04}-{:02}", d.date.year, d.date.month))
+                .or_default() += 1;
+        }
+    }
+    activity.payees = names.len();
+    activity
 }
 
 pub fn document_href(base: &str, filename: &str) -> String {
@@ -193,11 +260,13 @@ pub fn statistics(
         settings: None,
         nothing: w.nothing,
         to_check: String::new(),
+        activity: Activity::default(),
     };
     if let Some((f, asked)) = seen {
         let rows = Rows::plain(book, w, asked.ask);
         let [assets, liabilities, ..] = book.ledger.options.root_names();
         let tree = f.tree();
+        page.activity = activity(book, f, asked.ask);
         let states = account_states(&book.ledger, today);
         page.to_check = states
             .iter()
@@ -353,6 +422,7 @@ pub fn options(
         settings: Some(Shown::read(book, w, today)),
         nothing: "",
         to_check: String::new(),
+        activity: Activity::default(),
     };
     html(200, &page)
 }
@@ -417,6 +487,7 @@ pub fn errors(book: &Book, w: &Words, shell: Shell, ask: &Ask, lang: Lang) -> Re
         settings: None,
         nothing: w.no_errors,
         to_check: String::new(),
+        activity: Activity::default(),
     };
     sheet::give(200, &page, &page.shell, || {
         let mut blocks: Vec<Block> = (page.grids.iter())

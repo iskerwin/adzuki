@@ -1,6 +1,13 @@
 {% extends "shell.html" %}
 {% block content %}
 {%- if grids.len() > 0 %}
+{% if !activity.days.is_empty() %}
+<template id="activity-data" data-payees="{{ activity.payees }}">
+{% for (date, (count, href)) in activity.days %}<a href="{{ href }}" data-date="{{ date }}" data-count="{{ count }}"></a>{% endfor %}
+{% for (account, u) in activity.accounts %}<div data-account="{{ account }}" data-title="{{ u.title }}" data-count="{{ u.count }}" data-last="{{ u.last }}">
+{% for (month, count) in u.months %}<i data-month="{{ month }}" data-count="{{ count }}"></i>{% endfor %}</div>{% endfor %}
+</template>
+{% endif %}
 <div class="grid">
 {%- if languages.len() > 0 %}
 <div class="card whole"><div class="tools language"><h2>{{ w.language }}</h2><div class="tabs">{% for (key, name, is) in languages %}<button type="button" data-language="{{ key }}"{% if *key != "auto" %} lang="{{ key }}"{% endif %} aria-pressed="{{ is }}">{{ name }}</button>{% endfor %}</div></div></div>
