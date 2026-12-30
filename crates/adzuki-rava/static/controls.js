@@ -103,6 +103,8 @@ function floatingEntry(add, word, button, icon) {
       const url = new URL(add.href);
       url.searchParams.set("panel", "1");
       frame.src = url.href;
+      frame.addEventListener("entry-writing", () => { close.disabled = true; });
+      frame.addEventListener("entry-written", () => { close.disabled = false; });
       frame.addEventListener("entry-close", dismiss);
       frame.addEventListener("entry-saved", ({ detail }) => {
         version = detail.version;

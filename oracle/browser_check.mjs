@@ -230,10 +230,15 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await at(".entry-handle button").nth(1).click();
   assert.equal(await floating.locator("input[name=sum]").inputValue(), "12.34");
-  await floating.locator("input[name=sum]").fill("");
-  await at(".entry-handle button").last().click();
+  assert.equal(await floating.locator('form.adding a[href$="/import/"]').getAttribute("target"), "_top");
+  await floating.locator(".middle > .cells .cell").first().click();
+  await floating.locator(".acts .main").click();
+  await at(".entry-refresh").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/accounts/");
+  await at(".account-peek h3").waitFor();
   await at(".peek-bar button").click();
   assert.equal(await at(".account-peek, .entry-window").count(), 0);
+  await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
   await go("/add/");
   await at("form.adding.simple").waitFor();
   await page.setViewportSize({ width: 390, height: 690 });

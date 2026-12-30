@@ -628,6 +628,14 @@ if (adding) {
     update();
   };
   const leave = () => host ? host.dispatchEvent(new Event("entry-close")) : (history.length > 1 ? history.back() : location.assign(d.main));
+  const notifyHost = () => host?.dispatchEvent(new CustomEvent("entry-saved", {
+    detail: { version, pending: document.querySelector(".pending b")?.textContent },
+  }));
+  const writeEntry = async data => {
+    if (host) host.dispatchEvent(new Event("entry-writing"));
+    try { return await send("/edit/add", data); }
+    finally { if (host) host.dispatchEvent(new Event("entry-written")); }
+  };
   const save = once(async (force, stay) => {
     // the first thing that is missing is asked for
     if (simple()) {
@@ -640,7 +648,7 @@ if (adding) {
         if (kind() === "transfer" || !(f.currency.value in held)) { open("ways-to-pay"); return f.received.focus(); }
       }
     }
-    const r = await send("/edit/add", { ...entry(), force });
+    const r = await writeEntry({ ...entry(), force });
     say(said, r, d, () => save(true, stay));
     if (r.status !== 200) return;
     clearTimeout(timer);
@@ -648,7 +656,7 @@ if (adding) {
     writing(false);
     const other = copied;
     empty();
-    if (host) host.dispatchEvent(new CustomEvent("entry-saved", { detail: { version, stay, pending: document.querySelector(".pending b")?.textContent } }));
+    notifyHost();
     // a refund changes the entry it came from: its page may be gone
     if (!stay) return other ? location.assign(d.main) : leave();
     if (!host) within();
@@ -828,9 +836,10 @@ if (adding) {
     const at = (n) => float.querySelector(`[data-float=${n}]`), told = float.querySelector(".said");
     const put = once(async (force) => {
       for (const n of ["payee", "sum"]) if (!at(n).value.trim()) return at(n).focus();
-      const r = await send("/edit/add", { kind: "float", flag: "*", force, ...Object.fromEntries(["payee", "sum", "date", "from", "narration"].map((n) => [n, at(n).value.trim()])) });
+      const r = await writeEntry({ kind: "float", flag: "*", force, ...Object.fromEntries(["payee", "sum", "date", "from", "narration"].map((n) => [n, at(n).value.trim()])) });
       say(told, r, d, () => put(true));
       if (r.status !== 200) return;
+      notifyHost();
       // it can be claimed against now
       keep();
       location.reload();
