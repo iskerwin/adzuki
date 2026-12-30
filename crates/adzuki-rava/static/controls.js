@@ -1,6 +1,28 @@
-// Progressive enhancements. Form fields remain the source of truth, including on dynamically added rows.
+// This script runs in the head. Keep the no-script layout usable if this file
+// fails to load, and release it even if a deferred script stalls or throws.
 (() => {
   const root = document.documentElement;
+  const reveal = () => root.removeAttribute("data-starting");
+  const fallback = setTimeout(reveal, 5000);
+  document.addEventListener("DOMContentLoaded", () => {
+    clearTimeout(fallback);
+    try {
+      if (typeof html === "function" && typeof svg === "function") enhance(root);
+    } finally {
+      reveal();
+    }
+  }, { once: true });
+  root.setAttribute("data-starting", "");
+  try {
+    root.dataset.theme = localStorage.getItem("rava-theme") || "";
+    root.classList.toggle("compact", localStorage.getItem("rava-compact") === "true");
+  } catch {
+    // Storage can be unavailable in a restricted browser.
+  }
+})();
+
+// Form fields remain the source of truth, including on dynamically added rows.
+function enhance(root) {
   const zh = root.lang.startsWith("zh");
   const word = (cn, en) => zh ? cn : en;
   const icon = (d) => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": true }, svg("path", { d }));
@@ -21,7 +43,6 @@
     localStorage.setItem("rava-compact", String(compact));
     fold.setAttribute("aria-expanded", String(!compact));
   }, icon("M12 6l-6 6 6 6m6-12-6 6 6 6"));
-  root.classList.toggle("compact", localStorage.getItem("rava-compact") === "true");
   fold.setAttribute("aria-expanded", String(!root.classList.contains("compact")));
   head.before(html("div", "brand", logo, html("strong", "", "Rava"), fold));
   const theme = button(word("切换深浅色", "Toggle theme"), () => {
@@ -29,7 +50,6 @@
     localStorage.setItem("rava-theme", root.dataset.theme);
   }, icon("M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9Z"));
   theme.className = "theme";
-  root.dataset.theme = localStorage.getItem("rava-theme") || "";
   head.querySelector(".veil").after(theme);
 
   const pages = new Map();
@@ -262,4 +282,4 @@
     e.stopPropagation();
     open(e.target, e.target);
   }, true);
-})();
+}
