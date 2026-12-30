@@ -38,6 +38,18 @@
   --c7: light-dark(#ec4647, #eb6263);
   --other: light-dark(#93939e, #94949f);
 }
+/* Keep measurements and autofocus working while the deferred scripts build
+   the navigation, collapse journal postings and restore saved filters. */
+@media screen {
+  :root[data-starting] { background: var(--back); }
+  :root[data-starting] body { opacity: 0; pointer-events: none; }
+  :root[data-starting]::before {
+    content: "Rava"; position: fixed; inset: 0; display: grid; place-items: center;
+    color: var(--muted); font: 580 1.125rem Inter, sans-serif; letter-spacing: -.04em;
+    animation: loading-label .15s .25s backwards;
+  }
+  @keyframes loading-label { from { opacity: 0; } to { opacity: 1; } }
+}
 body {
   font-family: Inter, Han, "PingFang SC", "Microsoft YaHei", sans-serif;
   font-weight: 420;

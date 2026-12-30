@@ -2068,6 +2068,12 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
     assert!(page.headers().contains(&("Cache-Control", "no-store")));
     let html = String::from_utf8(page.body).unwrap();
     assert!(html.contains(r#"data-today="2021-06-15""#));
+    // The startup hook must run before the parser can paint the unenhanced body.
+    let head = html.split_once("</head>").unwrap().0;
+    assert!(head.contains(r#"<script src="/static/controls.js"></script>"#));
+    for file in ["rava.js", "edit.js"] {
+        assert!(head.contains(&format!(r#"<script src="/static/{file}" defer></script>"#)));
+    }
     let css = get(&r, "/static/design.css").1;
     for (file, kind) in [
         ("controls.js", "text/javascript"),
