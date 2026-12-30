@@ -1011,24 +1011,37 @@ function ahead(all) {
   again();
 }
 
-// a document opens beside the list
-const list = document.querySelector("[data-preview]");
-if (list) {
-  const pane = html("div", "card preview"), title = html("h2"), frame = html("iframe"), close = html("button", "", list.dataset.preview);
+// Use the same inline formats as Response::document. Other files remain downloads.
+document.addEventListener("click", e => {
+  const link = e.target.closest('a[href*="/document/"]:not([download])');
+  if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+      link.origin !== location.origin || link.pathname !== base + "/document/" || !window.HTMLDialogElement?.prototype.showModal) return;
+  const name = new URL(link.href).searchParams.get("name")?.split("/").pop();
+  if (!name || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(name)) return;
+  e.preventDefault();
+  const zh = document.documentElement.lang.startsWith("zh");
+  const full = html("a", "", zh ? "打开原件" : "Open original");
+  full.href = link.href;
+  full.target = "_blank";
+  full.rel = "noopener";
+  const close = html("button", "", zh ? "关闭" : "Close");
   close.type = "button";
-  close.addEventListener("click", () => { pane.remove(); list.classList.add("whole"); });
-  pane.append(html("div", "tools", title, close), frame);
-  list.addEventListener("click", (e) => {
-    const a = e.target.closest('a[href*="/document/"]');
-    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(a.textContent) || !matchMedia("(min-width: 74rem)").matches) return;
-    e.preventDefault();
-    title.textContent = a.textContent;
-    frame.title = a.textContent;
-    frame.src = a.href;
-    list.classList.remove("whole");
-    list.after(pane);
+  const image = /\.(png|jpe?g|gif|webp)$/i.test(name);
+  const content = html(image ? "img" : "iframe");
+  if (image) content.alt = name;
+  content.title = name;
+  content.src = link.href;
+  const pane = html("dialog", "preview", html("div", "tools", html("strong", "", name), full, close), content);
+  pane.setAttribute("aria-label", name);
+  close.autofocus = true;
+  close.addEventListener("click", () => pane.close());
+  pane.addEventListener("close", () => pane.remove());
+  pane.addEventListener("click", event => {
+    if (event.target === pane) pane.close();
   });
-}
+  document.body.append(pane);
+  pane.showModal();
+});
 
 // Keep the table's signs and precision in the tooltip. Plot spending and income on the same axis.
 function trend(d, w, h, pick) {

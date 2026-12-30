@@ -55,7 +55,7 @@ function enhance(root) {
   const pages = new Map();
   for (const a of document.querySelectorAll(".pages nav a")) {
     const key = a.pathname.split("/").at(-2);
-    pages.set(key, a);
+    if (!pages.has(key) && a.origin === location.origin) pages.set(key, a);
     a.dataset.page = key;
     a.title = a.textContent;
   }
@@ -101,8 +101,24 @@ function enhance(root) {
   // Move the same controls at the breakpoint so form state and event listeners survive.
   const brand = document.querySelector(".brand");
   const crumb = html("span", "crumb", document.querySelector(".bar h1").textContent);
+  const account = form.querySelector("input[name=account]");
+  if (account && /\/account\/[^/]+\/$/.test(new URL(form.action).pathname)) {
+    const label = word("切换账户", "Switch account");
+    account.placeholder = label;
+    account.setAttribute("aria-label", label);
+    // A complete account identifies a new report. Partial matches remain filters.
+    form.addEventListener("submit", () => {
+      const name = account.value.trim();
+      if (!name || ![...document.querySelectorAll("#accounts option")].some(o => o.value === name)) return;
+      const url = new URL(form.action);
+      url.pathname = url.pathname.replace(/[^/]+\/$/, () => encodeURIComponent(name).replaceAll("%3A", ":") + "/");
+      form.action = url.href;
+      account.value = "";
+    });
+  }
   const search = button(word("查找账户", "Find account"), () => {
-    form.querySelector("input[name=account]")?.focus();
+    if (!account.getClientRects().length) form.querySelector(".filters")?.click();
+    account.focus();
   }, icon(pageIcons.query));
   search.className = "theme";
   if (form.querySelector("input[name=account]:not([type=hidden])")) head.querySelector(".veil").before(search);
@@ -165,6 +181,7 @@ function enhance(root) {
     summary.prepend(icon(item.closest(".checking") ? "M4 12l5 5L20 6" : "M5 12h14M12 5v14"));
   }
 
+  if (HTMLElement.prototype.showPopover) suggestions();
   if (!window.HTMLDialogElement?.prototype.showModal) return;
   root.classList.add("has-picker");
   const cal = word("选择日期", "Choose date");
@@ -214,7 +231,7 @@ function enhance(root) {
       }
       pop.append(optionsGrid);
     } else {
-      const month = field === time;
+      const month = field === time || field.getAttribute("type") === "month";
       pop.dataset.cols = month ? "3" : "7";
       const two = n => String(n).padStart(2, "0");
       const today = root.dataset.today;
@@ -247,7 +264,7 @@ function enhance(root) {
         for (let i = 1; i <= days; i++) {
           const value = (month ? prefix.slice(0, 4) : prefix) + "-" + two(i);
           check.value = value;
-          const b = choice(i + (month && zh ? "月" : ""), value, !month && !check.validity.valid, value);
+          const b = choice(i + (month && zh ? "月" : ""), value, !check.validity.valid, value);
           if (i === 1) b.style.gridColumnStart = offset + 1;
           if (today.startsWith(value)) b.setAttribute("aria-current", "date");
         }
@@ -257,7 +274,7 @@ function enhance(root) {
       function shortcut(name, value) {
         const test = field.cloneNode(false);
         test.value = value;
-        if (month || test.validity.valid) footer.append(button(name, () => pick(value), name));
+        if (test.validity.valid) footer.append(button(name, () => pick(value), name));
       }
       if (!field.required) shortcut(word("清除", "Clear"), "");
       if (field.closest("form.adding")) {
@@ -282,7 +299,7 @@ function enhance(root) {
     (optionsGrid.querySelector('[aria-pressed=true]:enabled') || optionsGrid.querySelector(":enabled"))?.focus();
   }
 
-  const selector = 'select:not([multiple]):not([size]), input[type=date]:not([readonly])';
+  const selector = 'select:not([multiple]):not([size]), input:is([type=date],[type=month]):not([readonly])';
   document.addEventListener("mousedown", e => {
     if (e.button === 0 && e.target.matches(selector)) e.preventDefault();
   }, true);
@@ -300,4 +317,123 @@ function enhance(root) {
     e.stopPropagation();
     open(e.target, e.target);
   }, true);
+}
+
+// Keep the datalists as live data sources, including those updated after choosing a payee.
+function suggestions() {
+  const box = html("div", "suggestions");
+  box.id = "field-suggestions";
+  box.setAttribute("role", "listbox");
+  box.setAttribute("popover", "manual");
+  let field, index;
+  function enhance(input) {
+    if (!input.matches("input[list]")) return;
+    input.dataset.suggestions = input.getAttribute("list");
+    input.removeAttribute("list");
+    input.autocomplete = "off";
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-controls", box.id);
+  }
+  document.body.append(box);
+  document.querySelectorAll("input[list]").forEach(enhance);
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.target === box) continue;
+      if (record.type === "attributes") enhance(record.target);
+      if (field && record.target.id === field.dataset.suggestions) show(field);
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || node === box) continue;
+        enhance(node);
+        node.querySelectorAll("input[list]").forEach(enhance);
+      }
+    }
+    if (field && (!field.isConnected || !field.dataset.suggestions)) hide();
+  }).observe(document.body, { subtree: true, childList: true, attributeFilter: ["list"] });
+
+  function hide() {
+    if (!field) return;
+    field.setAttribute("aria-expanded", "false");
+    field.removeAttribute("aria-activedescendant");
+    field = null;
+    box.hidePopover();
+  }
+  function place() {
+    if (!field) return;
+    const r = field.getBoundingClientRect(), v = window.visualViewport;
+    const top = v?.offsetTop || 0, bottom = top + (v?.height || innerHeight);
+    if (r.bottom <= top || r.top >= bottom) return hide();
+    const above = bottom - r.bottom < 170 && r.top - top > bottom - r.bottom;
+    const width = Math.min(innerWidth - 16, Math.max(r.width, 200));
+    box.style.width = width + "px";
+    box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.left)) + "px";
+    box.style.maxHeight = Math.min(300, Math.max(0, (above ? r.top - top : bottom - r.bottom) - 14)) + "px";
+    box.style.top = (above ? r.top - box.offsetHeight - 6 : r.bottom + 6) + "px";
+  }
+  function show(input) {
+    const source = document.getElementById(input.dataset.suggestions);
+    if (!source?.options || input.readOnly || input.disabled || document.activeElement !== input) return hide();
+    const q = input.value.trim().toLowerCase();
+    const options = [];
+    for (const o of source.options) {
+      if (!o.value || o.disabled || !o.value.toLowerCase().includes(q)) continue;
+      const row = html("div", "", o.value);
+      row.id = box.id + "-" + options.length;
+      row.setAttribute("role", "option");
+      options.push(row);
+    }
+    if (!options.length || (options.length === 1 && options[0].textContent === input.value && input.form !== form)) return hide();
+    field = input;
+    index = -1;
+    field.removeAttribute("aria-activedescendant");
+    field.setAttribute("aria-expanded", "true");
+    box.replaceChildren(...options);
+    const parent = field.closest("dialog[open]") || document.body;
+    if (box.parentNode !== parent) parent.append(box);
+    if (!box.matches(":popover-open")) box.showPopover();
+    box.scrollTop = 0;
+    place();
+  }
+  function choose(row) {
+    const input = field;
+    hide();
+    if (!input) return;
+    if (input.value === row.textContent) {
+      if (input.form === form) form.requestSubmit();
+      return;
+    }
+    input.value = row.textContent;
+    for (const type of ["input", "change"]) input.dispatchEvent(new Event(type, { bubbles: true }));
+    hide();
+  }
+  box.addEventListener("mousedown", e => e.preventDefault());
+  box.addEventListener("click", e => {
+    if (e.target.matches("[role=option]")) choose(e.target);
+  });
+  for (const type of ["focusin", "input", "click"]) document.addEventListener(type, e => {
+    if (e.target.matches("input[data-suggestions]") && (type !== "click" || field !== e.target)) show(e.target);
+  });
+  document.addEventListener("focusout", e => { if (e.target === field) hide(); });
+  document.addEventListener("keydown", e => {
+    if (composing(e) || e.metaKey || e.ctrlKey || !e.target.matches("input[data-suggestions]")) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!field) show(e.target);
+      if (!field) return;
+      box.children[index]?.removeAttribute("aria-selected");
+      const n = box.children.length;
+      index = e.key === "ArrowDown" ? (index + 1) % n : (index <= 0 ? n : index) - 1;
+      const row = box.children[index];
+      row.setAttribute("aria-selected", "true");
+      field.setAttribute("aria-activedescendant", row.id);
+      row.scrollIntoView({ block: "nearest" });
+    } else if (field && e.key === "Enter" && index >= 0) choose(box.children[index]);
+    else if (field && e.key === "Escape") hide();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  document.addEventListener("scroll", e => { if (e.target !== box) place(); }, true);
+  window.visualViewport?.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("scroll", place);
 }

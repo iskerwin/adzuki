@@ -1394,26 +1394,24 @@ main a:hover {
   cursor: pointer;
 }
 
-[data-preview]:not(.whole),
-.preview {
-  grid-column: span 6;
+dialog.preview {
+  margin: auto;
+  width: min(68rem, 96vw);
+  height: 90dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--text);
 }
-
-.preview {
-  position: sticky;
-  top: calc(var(--bar) + 0.75rem);
-  height: calc(100dvh - var(--bar) - 1.5rem);
-  min-height: 16rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.preview iframe {
-  flex: 1;
-  width: 100%;
-  border: 0;
-  background: #fff;
-}
+.preview[open] { display: flex; flex-direction: column; }
+.preview::backdrop { background: rgb(0 0 0 / 45%); }
+.preview .tools { display: flex; align-items: center; padding: .75rem; gap: .75rem; margin: 0; }
+.preview .tools strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.preview :is(iframe,img) { flex: 1; min-height: 0; width: 100%; border: 0; object-fit: contain; background: var(--hover); }
+html:has(.preview[open]) { overflow: hidden; }
 
 .plot text.on-tile {
   fill: var(--text);

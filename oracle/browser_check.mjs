@@ -39,6 +39,8 @@ try {
   await at(".journal").waitFor();
   assert(await at(".journal tbody").count() > 100);
 
+  const navLinks = () => at(".pages nav a").evaluateAll(links => links.map(a => a.href));
+  const desktopLinks = await navLinks();
   await page.setViewportSize({ width: 390, height: 690 });
   const more = at(".dock button");
   await more.waitFor();
@@ -46,6 +48,9 @@ try {
   await page.evaluate(() => window.scrollTo(0, 500));
   await more.click();
   await at(".page-menu .pages").waitFor();
+  assert.deepEqual(await navLinks(), desktopLinks);
+  assert.equal(await at(".dock [data-page=accounts]").getAttribute("href"),
+    await at(".page-menu [data-page=accounts]").getAttribute("href"));
   await at(".menu-title button").click();
   await at("header .pages").waitFor({ state: "attached" });
   assert.equal(await page.evaluate(() => window.scrollY), 500);
@@ -98,6 +103,26 @@ try {
     assert(await at(".switch-entry").isHidden());
   }
   await raw.fill(original);
+  await go("/account/Assets:Cash/?time=2026");
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const choices = at(".suggestions:popover-open [role=option]");
+  const time = at(".when input");
+  await time.click();
+  assert.equal(await choices.first().innerText(), "2026");
+  await time.press("Escape");
+  assert.equal(await at("input[list]").count(), 0);
+  const account = at(".bar input[name=account]");
+  await account.fill("Checking");
+  await account.press("ArrowDown");
+  await Promise.all([page.waitForEvent("load"), account.press("Enter")]);
+  assert.equal(await at(".bar h1").textContent(), "Assets:Bank:Checking");
+  assert.equal(await account.inputValue(), "");
+  assert.equal(await time.inputValue(), "2026");
+  await page.setViewportSize({ width: 390, height: 690 });
+  await at(".filters").click();
+  await account.fill("Savings");
+  await Promise.all([page.waitForEvent("load"), choices.first().click()]);
+  assert.equal(await at(".bar h1").textContent(), "Assets:Bank:Savings");
   await go("/add/");
   await at("form.adding.simple").waitFor();
   await page.setViewportSize({ width: 390, height: 690 });
