@@ -39,6 +39,8 @@ try {
   await at(".journal").waitFor();
   assert(await at(".journal tbody").count() > 100);
 
+  const navLinks = () => at(".pages nav a").evaluateAll(links => links.map(a => a.href));
+  const desktopLinks = await navLinks();
   await page.setViewportSize({ width: 390, height: 690 });
   const more = at(".dock button");
   await more.waitFor();
@@ -46,6 +48,9 @@ try {
   await page.evaluate(() => window.scrollTo(0, 500));
   await more.click();
   await at(".page-menu .pages").waitFor();
+  assert.deepEqual(await navLinks(), desktopLinks);
+  assert.equal(await at(".dock [data-page=accounts]").getAttribute("href"),
+    await at(".page-menu [data-page=accounts]").getAttribute("href"));
   await at(".menu-title button").click();
   await at("header .pages").waitFor({ state: "attached" });
   assert.equal(await page.evaluate(() => window.scrollY), 500);
@@ -98,6 +103,65 @@ try {
     assert(await at(".switch-entry").isHidden());
   }
   await raw.fill(original);
+  await go("/account/Assets:Cash/?account=Expenses:Food:Groceries");
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const choices = at(".suggestions:popover-open [role=option]");
+  const time = at(".when input");
+  await time.click();
+  assert.equal(await choices.first().innerText(), "2026");
+  await Promise.all([page.waitForEvent("load"), choices.first().click()]);
+  assert.equal(await at(".bar h1").textContent(), "Assets:Cash");
+  assert.equal(await at(".bar input[name=account]").inputValue(), "Expenses:Food:Groceries");
+  assert.equal(await at("input[list]").count(), 0);
+  const account = at(".bar input[name=account]");
+  await account.fill("Checking");
+  await account.press("ArrowDown");
+  await Promise.all([page.waitForEvent("load"), account.press("Enter")]);
+  assert.equal(await at(".bar h1").textContent(), "Assets:Bank:Checking");
+  assert.equal(await account.inputValue(), "");
+  assert.equal(await time.inputValue(), "2026");
+  await page.setViewportSize({ width: 390, height: 690 });
+  await at(".filters").click();
+  await account.fill("Savings");
+  await Promise.all([page.waitForEvent("load"), choices.first().click()]);
+  assert.equal(await at(".bar h1").textContent(), "Assets:Bank:Savings");
+  await go("/journal/");
+  const search = at(".find input[type=search]");
+  await search.fill("unsubmitted");
+  await at(".find form a.button").click();
+  const month = at(".month h2");
+  const first = await month.textContent();
+  await at(".month .turn a").last().click();
+  await page.waitForFunction(title => document.querySelector(".month h2")?.textContent !== title, first);
+  await at(".find form a.button").click();
+  await month.waitFor({ state: "detached" });
+  assert.equal(await search.inputValue(), "unsubmitted");
+  // A date range can include opening balances and a later page resets on opening the calendar.
+  for (const query of ["time=2026-02", "page=2", "time=2026-01-01"]) {
+    await go("/journal/?" + query);
+    await at(".find form a.button").click();
+    await month.waitFor();
+    const snapshot = () => page.evaluate(() => [
+      location.search,
+      document.querySelector(".journal")?.dataset.total,
+      [...document.querySelectorAll(".journal tbody")].map(t => t.dataset.id || t.dataset.entry),
+      new FormData(document.querySelector(".find form")).get("time"),
+    ]);
+    const opened = await snapshot();
+    await page.reload();
+    await month.waitFor();
+    assert.deepEqual(await snapshot(), opened);
+  }
+  await go("/payees/");
+  const frequent = at(".frequent button").first();
+  await frequent.click();
+  assert.equal(await at(".payee-search input").inputValue(), await frequent.getAttribute("title"));
+  await frequent.click();
+  assert.equal(await at(".payee-search input").inputValue(), "");
+  await go("/statistics/");
+  assert(await at(".distribution progress").count() > 0);
+  await at(".activity .scope-tabs button").last().click();
+  assert.equal(await at(".activity .scope-tabs [aria-pressed=true]").count(), 1);
   await go("/add/");
   await at("form.adding.simple").waitFor();
   await page.setViewportSize({ width: 390, height: 690 });

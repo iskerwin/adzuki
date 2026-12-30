@@ -747,7 +747,15 @@ if (adding) {
   $(".summary").addEventListener("click", () => writing(true));
   $(".ready").addEventListener("click", () => writing(false));
   for (const n of ["payee", "narration"]) f[n].addEventListener("focus", suggest);
-  const lists = () => { for (const [n, id] of [["payee", "payees"], ["narration", "said"]]) small.matches ? f[n].removeAttribute("list") : f[n].setAttribute("list", id); };
+  const lists = () => {
+    for (const [n, id] of [["payee", "payees"], ["narration", "said"]]) {
+      if (small.matches) {
+        f[n].removeAttribute("list");
+        delete f[n].dataset.suggestions;
+        for (const attr of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) f[n].removeAttribute(attr);
+      } else f[n].setAttribute("list", id);
+    }
+  };
   small.addEventListener("change", () => { lists(); writing(false); show(); });
   lists();
   // what the keyboard leaves of the screen
