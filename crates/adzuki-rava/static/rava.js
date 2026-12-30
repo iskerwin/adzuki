@@ -130,7 +130,7 @@ const look = setInterval(async () => {
   if (now === version || busy) return;
   clearInterval(look);
   // what is typed and not saved isn't lost to it
-  if ("reload" in document.body.dataset && !unsaved()) return location.reload();
+  if ("reload" in document.body.dataset && !unsaved() && !document.querySelector("iframe.entry-window") && !window.frameElement) return location.reload();
   const button = html("button", "changed", changed);
   button.type = "button";
   button.addEventListener("click", () => location.reload());

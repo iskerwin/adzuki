@@ -204,7 +204,11 @@ impl Response {
 
     /// What every answer says to the browser, besides its length.
     pub fn headers(&self) -> Vec<(&'static str, &str)> {
-        let policy = if self.framed {
+        let policy = if self.framed && self.content_type == "text/html; charset=utf-8" {
+            // Only the floating entry form can be embedded by another ledger page.
+            "default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; \
+             form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
+        } else if self.framed {
             // a document, which a page of ours shows beside its list
             "default-src 'none'; img-src 'self'; object-src 'self'; style-src 'unsafe-inline'; \
              base-uri 'none'; form-action 'none'; frame-ancestors 'self'"

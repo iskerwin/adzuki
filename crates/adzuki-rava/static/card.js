@@ -4,6 +4,8 @@
 
 const adding = document.querySelector(".entry-form.adding");
 if (adding) {
+  const host = window.frameElement?.matches("iframe.entry-window") ? window.frameElement : null;
+  if (host) document.documentElement.classList.add("embedded-entry");
   const $ = (s) => adding.querySelector(s), $$ = (s) => [...adding.querySelectorAll(s)];
   const box = $(".postings"), look = $(".look"), said = $(".money .said"), f = adding.elements, d = adding.dataset, offers = JSON.parse(d.offers);
   const small = matchMedia("(max-width: 44.99rem)"), DRAFT = `rava-draft${base}:${offers.ledger}`;
@@ -614,7 +616,7 @@ if (adding) {
     refund = events = null;
     copied = false;
     for (const n of ["category", "to", "sum"]) picked.delete(n);
-    history.replaceState(null, "", location.pathname);
+    if (!host) history.replaceState(null, "", location.pathname);
     box.replaceChildren();
     look.hidden = true;
     $("#source pre").replaceChildren();
@@ -625,7 +627,15 @@ if (adding) {
     drafted = false;
     update();
   };
-  const leave = () => (history.length > 1 ? history.back() : location.assign(d.main));
+  const leave = () => host ? host.dispatchEvent(new Event("entry-close")) : (history.length > 1 ? history.back() : location.assign(d.main));
+  const notifyHost = () => host?.dispatchEvent(new CustomEvent("entry-saved", {
+    detail: { version, pending: document.querySelector(".pending b")?.textContent },
+  }));
+  const writeEntry = async data => {
+    if (host) host.dispatchEvent(new Event("entry-writing"));
+    try { return await send("/edit/add", data); }
+    finally { if (host) host.dispatchEvent(new Event("entry-written")); }
+  };
   const save = once(async (force, stay) => {
     // the first thing that is missing is asked for
     if (simple()) {
@@ -638,7 +648,7 @@ if (adding) {
         if (kind() === "transfer" || !(f.currency.value in held)) { open("ways-to-pay"); return f.received.focus(); }
       }
     }
-    const r = await send("/edit/add", { ...entry(), force });
+    const r = await writeEntry({ ...entry(), force });
     say(said, r, d, () => save(true, stay));
     if (r.status !== 200) return;
     clearTimeout(timer);
@@ -646,9 +656,10 @@ if (adding) {
     writing(false);
     const other = copied;
     empty();
+    notifyHost();
     // a refund changes the entry it came from: its page may be gone
     if (!stay) return other ? location.assign(d.main) : leave();
-    within();
+    if (!host) within();
     // the next one is of the same day, from the same account
     (simple() ? f.sum : kind() === "transaction" ? f.payee : f.account).focus();
   });
@@ -825,9 +836,10 @@ if (adding) {
     const at = (n) => float.querySelector(`[data-float=${n}]`), told = float.querySelector(".said");
     const put = once(async (force) => {
       for (const n of ["payee", "sum"]) if (!at(n).value.trim()) return at(n).focus();
-      const r = await send("/edit/add", { kind: "float", flag: "*", force, ...Object.fromEntries(["payee", "sum", "date", "from", "narration"].map((n) => [n, at(n).value.trim()])) });
+      const r = await writeEntry({ kind: "float", flag: "*", force, ...Object.fromEntries(["payee", "sum", "date", "from", "narration"].map((n) => [n, at(n).value.trim()])) });
       say(told, r, d, () => put(true));
       if (r.status !== 200) return;
+      notifyHost();
       // it can be claimed against now
       keep();
       location.reload();

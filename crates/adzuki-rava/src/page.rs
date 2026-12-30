@@ -1059,7 +1059,11 @@ pub fn render(
             Tool::Query => queries::query(book, w, shell, status, seen, &ask),
             Tool::Options => lists::options(book, w, shell, site.chosen, ask.today),
             Tool::Errors => lists::errors(book, w, shell, &ask, lang),
-            Tool::Add => forms::add(book, w, shell, today),
+            Tool::Add => {
+                let mut response = forms::add(book, w, shell, today);
+                response.framed = url::get(query, "panel") == "1";
+                response
+            }
             Tool::Editor => forms::editor(book, w, shell, query),
             Tool::Import => crate::import::render(book, w, shell, &ask, query),
             Tool::Plan => plan::render(book, w, shell, &ask, lang),
