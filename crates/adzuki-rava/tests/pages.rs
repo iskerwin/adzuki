@@ -357,6 +357,29 @@ fn a_payee_filters_itself() {
     );
 }
 
+#[test]
+fn activity_counts_a_split_once_per_account() {
+    let extra = r#"2021-03-01 * "Shop" "split"
+  Expenses:Food  5 EUR
+  Assets:Bank  -2 EUR
+  Assets:Bank  -3 EUR
+"#;
+    let l = Ledger::new("activity", &format!("{TEXT}{extra}"));
+    let r = l.rava();
+    let (_, html) = get(&r, "/statistics/?time=2021-03");
+    let data = html
+        .split_once("id=\"activity-data\"")
+        .unwrap()
+        .1
+        .split_once("</template>")
+        .unwrap()
+        .0;
+    assert!(data.contains("data-payees=\"1\""));
+    assert!(data.contains("data-date=\"2021-03-01\" data-count=\"1\""));
+    assert!(data.contains("data-month=\"2021-03\" data-count=\"1\""));
+    assert!(!data.contains("2021-02"));
+}
+
 const LISTS: &str = "option \"operating_currency\" \"EUR\"\n\
     2020-01-01 open Assets:Broker\n2020-01-01 open Assets:Bank\n2020-01-01 open Income:Pay\n\
     2020-01-02 * \"buy\"\n  Assets:Broker  2 HOOL {10 EUR}\n  Income:Pay\n\

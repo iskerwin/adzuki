@@ -160,6 +160,10 @@ try {
   assert.equal(await at(".payee-search input").inputValue(), "");
   await go("/statistics/");
   assert(await at(".distribution progress").count() > 0);
+  await at(".activity-heat button").first().click();
+  const date = await at(".activity-heat [aria-pressed=true]").getAttribute("title");
+  assert((await at(".heat-day a").getAttribute("href")).includes(date.slice(0, 10)));
+  await at(".activity-accounts a").first().waitFor();
   await at(".activity .scope-tabs button").last().click();
   assert.equal(await at(".activity .scope-tabs [aria-pressed=true]").count(), 1);
   await go("/add/");

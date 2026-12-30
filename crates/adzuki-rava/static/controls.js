@@ -279,17 +279,154 @@ function enhance(root) {
       }
     }
   }
+  const activity = document.getElementById("activity-data");
+  if (activity && types) {
+    const grid = types.closest(".grid");
+    const days = new Map([...activity.content.querySelectorAll("a")].map(a => [a.dataset.date, a]));
+    const dates = [...days.keys()];
+    const day = 86400000;
+    const iso = t => new Date(t).toISOString().slice(0, 10);
+    const first = Date.parse(dates[0]), last = Date.parse(dates.at(-1));
+    const metric = (label, value) => html("div", "", html("small", "", label), html("strong", "", String(value)));
+    const facts = html("div", "activity-counts",
+      metric(word("交易", "Transactions"), [...days.values()].reduce((n,a) => n + Number(a.dataset.count), 0)),
+      metric(word("交易日", "Active days"), days.size),
+      metric(word("收付款方", "Payees"), activity.dataset.payees));
+    const heat = html("div", "activity-heat");
+    const period = html("span");
+    const step = (label, glyph, sign) => button(label, () => {
+      end += sign * weeks * 7 * day;
+      draw();
+    }, glyph);
+    const prev = step(word("向前", "Earlier"), "‹", -1);
+    const next = step(word("向后", "Later"), "›", 1);
+    const controls = html("div", "heat-controls", prev, period, next);
+    const selected = html("div", "heat-day");
+    const key = html("div", "heat-key", "0");
+    for (let i = 0; i < 6; i++) {
+      const swatch = html("i");
+      swatch.dataset.level = i;
+      key.append(swatch);
+    }
+    key.append("5+");
+    const card = html("section", "card whole footprints", html("div", "heat-head",
+      html("h2", "", word("交易足迹", "Transaction activity")), controls), facts, heat, html("div", "heat-head", selected, key));
+    grid.prepend(card);
+    let end = last, weeks;
+    const span = () => card.clientWidth < 640 ? 13 : card.clientWidth < 960 ? 26 : 52;
+    function draw() {
+      weeks = span();
+      const sunday = end + (7 - new Date(end).getUTCDay()) % 7 * day;
+      const start = sunday - (weeks * 7 - 1) * day;
+      prev.disabled = start <= first;
+      next.disabled = end >= last;
+      period.textContent = iso(start) + " – " + iso(sunday);
+      heat.style.setProperty("--weeks", weeks);
+      heat.replaceChildren();
+      const week = word(["一","二","三","四","五","六","日"], ["M","T","W","T","F","S","S"]);
+      let active;
+      function choose(cell, label, link) {
+        active?.setAttribute("aria-pressed", "false");
+        active = cell;
+        cell.setAttribute("aria-pressed", "true");
+        const open = link.cloneNode(false);
+        open.textContent = word("查看流水", "View journal") + " →";
+        selected.replaceChildren(label, open);
+      }
+      let initial;
+      for (let row = 0; row < 7; row++) {
+        heat.append(html("small", "", week[row]));
+        for (let w = 0; w < weeks; w++) {
+          const date = iso(start + (7 * w + row) * day);
+          const link = days.get(date);
+          const label = date + " · " + (link?.dataset.count || 0) + word(" 笔", " transactions");
+          const cell = link ? button(label, () => choose(cell, label, link)) : html("i");
+          cell.title = label;
+          cell.dataset.level = Math.min(5, Number(link?.dataset.count || 0));
+          if (link && (!initial || date > initial.date)) initial = { date, cell };
+          heat.append(cell);
+        }
+      }
+      selected.textContent = word("这段时间没有交易", "No transactions in this period");
+      initial?.cell.click();
+    }
+    draw();
+    new ResizeObserver(() => {
+      if (weeks !== span()) {
+        end = last;
+        draw();
+      }
+    }).observe(card);
+    grid.append(types.closest(".card"));
+  }
+
   if (balances) {
     const rows = [...balances.tBodies[0].rows];
     const roots = [...new Set(rows.map(r => r.dataset.name.split(":")[0]))];
     const recent = Date.parse(root.dataset.today) - 29 * 86400000;
-    balances.closest(".card").classList.add("activity");
-    balances.closest(".scroll").before(filters(rows, [all,
-      [word("近 30 天有交易", "Active in 30 days"), r => {
-        const day = Date.parse(r.cells[1].textContent);
-        return day >= recent && day <= Date.parse(root.dataset.today);
-      }],
-      ...roots.map(name => [name, r => r.dataset.name.split(":")[0] === name])]));
+    const panel = balances.closest(".card");
+    panel.classList.add("activity");
+    const usage = new Map([...(activity?.content.querySelectorAll("[data-account]") || [])].map(e => [e.dataset.account, e]));
+    const active = r => {
+      const day = Date.parse(activity ? usage.get(r.dataset.name)?.dataset.last : r.cells[1].textContent);
+      return day >= recent && day <= Date.parse(root.dataset.today);
+    };
+    const tabs = filters(rows, [all, [word("近 30 天", "Last 30 days"), active],
+      ...roots.map(name => [name === "Assets" ? word("资产", name) : name === "Liabilities" ? word("负债", name) : name, r => r.dataset.name.split(":")[0] === name])]);
+    const scroll = balances.closest(".scroll");
+    scroll.before(tabs);
+    if (activity) {
+      const cards = html("div", "activity-accounts");
+      const last = [...usage.values()].map(e => e.dataset.last).sort().at(-1);
+      const final = new Date(last || root.dataset.today);
+      const months = Array.from({length: 10}, (_, i) => {
+        const d = new Date(final);
+        d.setUTCMonth(d.getUTCMonth() - 9 + i, 1);
+        return d.toISOString().slice(0, 7);
+      });
+      const entries = new Map();
+      for (const r of rows) {
+        const data = usage.get(r.dataset.name);
+        const bars = new Map([...(data?.children || [])].map(e => [e.dataset.month, Number(e.dataset.count)]));
+        const high = Math.max(1, ...months.map(m => bars.get(m) || 0));
+        const link = r.querySelector("a").cloneNode(false);
+        const title = data?.dataset.title || r.dataset.name;
+        link.title = r.dataset.name;
+        const count = Number(data?.dataset.count || 0);
+        const chart = html("div", "usage-bars");
+        for (const month of months) {
+          const bar = html("i");
+          const value = bars.get(month) || 0;
+          bar.title = month + " · " + value;
+          bar.style.height = (value / high * 100) + "%";
+          chart.append(bar);
+        }
+        link.append(html("div", "usage-head", html("strong", "", title),
+          html("b", "", count + word(" 笔", " entries"))),
+          html("small", "", data ? word("最近交易 ", "Last transaction ") + data.dataset.last : word("期间无交易", "No transactions in period")),
+          chart, html("small", "usage-head", months[0], html("span", "", months.at(-1))));
+        const balance = html("div", "usage-head", word("原币余额", "Units"), html("span", "", ...[...r.cells[r.cells.length-1].childNodes].map(e => e.cloneNode(true))));
+        link.append(balance);
+        if (r.cells.length > 3 && r.cells[2].textContent) link.append(html("span", r.cells[2].className, r.cells[2].textContent));
+        entries.set(r, link);
+      }
+      const sorted = rows.slice().sort((a,b) => Number(usage.get(b.dataset.name)?.dataset.count || 0) - Number(usage.get(a.dataset.name)?.dataset.count || 0));
+      cards.append(...sorted.map(r => entries.get(r)));
+      tabs.addEventListener("click", () => {
+        for (const [row, link] of entries) link.hidden = row.hidden;
+      });
+      const heading = panel.querySelector("h2");
+      const tableLabel = word("余额表", "Balances");
+      const toggle = button(tableLabel, () => {
+        scroll.hidden = !scroll.hidden;
+        cards.hidden = !scroll.hidden;
+        toggle.textContent = scroll.hidden ? tableLabel : word("返回卡片", "Cards");
+      }, tableLabel);
+      heading.textContent = word("账户活跃度", "Account activity");
+      heading.after(toggle);
+      scroll.hidden = true;
+      tabs.after(cards);
+    }
   }
 
   const plan = document.querySelector(".grid:has(> .subs)");

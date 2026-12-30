@@ -23,7 +23,7 @@ use crate::words::Words;
 /// How many entries a page has.
 pub const PAGE: usize = 500;
 /// Where the entries that sum up the time before and after a period say they are from.
-const SUMS: [&str; 3] = ["<summarize>", "<transfer_balances>", "<conversions>"];
+pub(crate) const SUMS: [&str; 3] = ["<summarize>", "<transfer_balances>", "<conversions>"];
 pub const EXPORT: &str = "/journal/journal.beancount";
 
 /// Text that may lead somewhere.
