@@ -313,14 +313,15 @@ function enhance(root) {
       html("h2", "", word("交易足迹", "Transaction activity")), controls), facts, heat, html("div", "heat-head", selected, key));
     grid.prepend(card);
     let end = last, weeks;
-    const span = () => card.clientWidth < 640 ? 13 : card.clientWidth < 960 ? 26 : 52;
+    const span = () => Math.min(Math.ceil(((last - first) / day + 7) / 7),
+      card.clientWidth < 640 ? 13 : card.clientWidth < 960 ? 26 : 52);
     function draw() {
       weeks = span();
       const sunday = end + (7 - new Date(end).getUTCDay()) % 7 * day;
       const start = sunday - (weeks * 7 - 1) * day;
       prev.disabled = start <= first;
       next.disabled = end >= last;
-      period.textContent = iso(start) + " – " + iso(sunday);
+      period.textContent = iso(Math.max(start, first)) + " – " + iso(Math.min(sunday, last));
       heat.style.setProperty("--weeks", weeks);
       heat.replaceChildren();
       const week = word(["一","二","三","四","五","六","日"], ["M","T","W","T","F","S","S"]);
@@ -337,7 +338,12 @@ function enhance(root) {
       for (let row = 0; row < 7; row++) {
         heat.append(html("small", "", week[row]));
         for (let w = 0; w < weeks; w++) {
-          const date = iso(start + (7 * w + row) * day);
+          const stamp = start + (7 * w + row) * day;
+          if (stamp < first || stamp > last) {
+            heat.append(html("span"));
+            continue;
+          }
+          const date = iso(stamp);
           const link = days.get(date);
           const label = date + " · " + (link?.dataset.count || 0) + word(" 笔", " transactions");
           const cell = link ? button(label, () => choose(cell, label, link)) : html("i");
@@ -357,7 +363,9 @@ function enhance(root) {
         draw();
       }
     }).observe(card);
-    grid.append(types.closest(".card"));
+    const distribution = types.closest(".card");
+    grid.append(distribution);
+    distribution.querySelector("h2")?.append(html("small", "", word("（含系统汇总）", " (including generated entries)")));
   }
 
   if (balances) {
@@ -368,7 +376,7 @@ function enhance(root) {
     panel.classList.add("activity");
     const usage = new Map([...(activity?.content.querySelectorAll("[data-account]") || [])].map(e => [e.dataset.account, e]));
     const active = r => {
-      const day = Date.parse(activity ? usage.get(r.dataset.name)?.dataset.last : r.cells[1].textContent);
+      const day = Date.parse(r.cells[1].textContent);
       return day >= recent && day <= Date.parse(root.dataset.today);
     };
     const tabs = filters(rows, [all, [word("近 30 天", "Last 30 days"), active],
@@ -377,34 +385,37 @@ function enhance(root) {
     scroll.before(tabs);
     if (activity) {
       const cards = html("div", "activity-accounts");
-      const last = [...usage.values()].map(e => e.dataset.last).sort().at(-1);
-      const final = new Date(last || root.dataset.today);
-      const months = Array.from({length: 10}, (_, i) => {
-        const d = new Date(final);
-        d.setUTCMonth(d.getUTCMonth() - 9 + i, 1);
-        return d.toISOString().slice(0, 7);
-      });
+      const days = activity.content.querySelectorAll("a");
+      const index = s => Number(s.slice(0, 4)) * 12 + Number(s.slice(5, 7)) - 1;
+      const first = index(days[0].dataset.date), last = index(days[days.length - 1].dataset.date);
+      const label = i => Math.floor(i / 12) + "-" + String(i % 12 + 1).padStart(2, "0");
+      const stride = Math.ceil((last - first + 1) / 12);
+      const size = Math.ceil((last - first + 1) / stride);
       const entries = new Map();
       for (const r of rows) {
         const data = usage.get(r.dataset.name);
-        const bars = new Map([...(data?.children || [])].map(e => [e.dataset.month, Number(e.dataset.count)]));
-        const high = Math.max(1, ...months.map(m => bars.get(m) || 0));
+        const bars = Array(size).fill(0);
+        for (const e of data?.children || []) {
+          bars[Math.floor((index(e.dataset.month) - first) / stride)] += Number(e.dataset.count);
+        }
+        const high = Math.max(1, ...bars);
         const link = r.querySelector("a").cloneNode(false);
         const title = data?.dataset.title || r.dataset.name;
         link.title = r.dataset.name;
         const count = Number(data?.dataset.count || 0);
         const chart = html("div", "usage-bars");
-        for (const month of months) {
+        for (const [i, value] of bars.entries()) {
           const bar = html("i");
-          const value = bars.get(month) || 0;
-          bar.title = month + " · " + value;
+          const begin = first + i * stride;
+          const end = Math.min(last, begin + stride - 1);
+          bar.title = label(begin) + (begin === end ? "" : " – " + label(end)) + " · " + value;
           bar.style.height = (value / high * 100) + "%";
           chart.append(bar);
         }
         link.append(html("div", "usage-head", html("strong", "", title),
           html("b", "", count + word(" 笔", " entries"))),
           html("small", "", data ? word("最近交易 ", "Last transaction ") + data.dataset.last : word("期间无交易", "No transactions in period")),
-          chart, html("small", "usage-head", months[0], html("span", "", months.at(-1))));
+          chart, html("small", "usage-head", label(first), html("span", "", first === last ? "" : label(last))));
         const balance = html("div", "usage-head", word("原币余额", "Units"), html("span", "", ...[...r.cells[r.cells.length-1].childNodes].map(e => e.cloneNode(true))));
         link.append(balance);
         if (r.cells.length > 3 && r.cells[2].textContent) link.append(html("span", r.cells[2].className, r.cells[2].textContent));
@@ -421,6 +432,8 @@ function enhance(root) {
         scroll.hidden = !scroll.hidden;
         cards.hidden = !scroll.hidden;
         toggle.textContent = scroll.hidden ? tableLabel : word("返回卡片", "Cards");
+        toggle.title = toggle.textContent;
+        toggle.setAttribute("aria-label", toggle.textContent);
       }, tableLabel);
       heading.textContent = word("账户活跃度", "Account activity");
       heading.after(toggle);

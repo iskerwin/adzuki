@@ -166,6 +166,13 @@ try {
   await at(".activity-accounts a").first().waitFor();
   await at(".activity .scope-tabs button").last().click();
   assert.equal(await at(".activity .scope-tabs [aria-pressed=true]").count(), 1);
+  const monthKey = date.slice(0, 7);
+  await go("/statistics/?time=" + monthKey);
+  await at(".activity-heat button").first().waitFor();
+  for (const selector of [".activity-heat [title]", ".usage-bars i"]) {
+    const titles = await at(selector).evaluateAll(nodes => nodes.map(node => node.title));
+    assert(titles.length && titles.every(title => title.startsWith(monthKey)));
+  }
   await go("/add/");
   await at("form.adding.simple").waitFor();
   await page.setViewportSize({ width: 390, height: 690 });
