@@ -417,6 +417,45 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   .suggestions [role=option] { min-height: 2.75rem; display: flex; align-items: center; }
 }
 
+.ledger-list:has(.batch:not([hidden])) { max-width: 100rem; }
+.ledger-list .picking tbody:not(:has(.pick)), .ledger-list:has(.picking) .show .tabs:first-child button:not([data-eligible]) { display: none; }
+.ledger-list .picking .pick { accent-color: var(--accent); width: 1rem; height: 1rem; }
+.ledger-list .picking tbody:has(.pick:checked) > tr:first-child { background: color-mix(in srgb,var(--accent) 9%,var(--paper)); }
+.ledger-list .picking .date { white-space: nowrap; }
+.ledger-list .pick-panel .said:empty { display: none; }
+@media (max-height: 30rem) {
+  body:has(.ledger-list .batch:not([hidden])) .bar .undo { bottom: calc(12rem + env(safe-area-inset-bottom)); }
+}
+.ledger-list .batch { grid-column: 1 / -1; margin: 0; z-index: 2; }
+.pick-head, .pick-head label, .pick-lines details > div {
+  display: flex; align-items: center; justify-content: space-between; gap: .4rem;
+}
+.pick-head .pick { margin: 0; }
+.pick-head output { color: var(--accent); font-weight: 600; }
+.pick-panel { display: grid; gap: .75rem; margin-top: .75rem; overflow-wrap: anywhere; }
+.pick-panel > *, .pick-panel .tools > * { min-width: 0; }
+.pick-panel .tools { display: grid; grid-template-columns: minmax(0,1fr); }
+.batch .pick-panel .tools :is(input,select,button) { width: 100%; }
+.pick-net { display: grid; gap: .25rem; padding: .875rem; border-radius: .75rem; background: var(--hover); }
+.pick-net span, .pick-lines details > div { font-size: .8rem; color: var(--second); }
+.pick-net strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.pick-lines details { padding-block: .75rem; border-top: 1px solid var(--line); }
+.pick-lines details > div { margin-top: .5rem; }
+.pick-lines b { color: var(--text); text-align: right; }
+.pick-sheet { width: min(100%,32rem); margin: auto auto 0; max-height: 85dvh; overflow: auto;
+  background: var(--paper); color: var(--text); padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  border: 1px solid var(--line); border-radius: 1rem 1rem 0 0; }
+.pick-sheet::backdrop { background: rgb(0 0 0 / 35%); }
+@media (max-width: 72rem), (max-height: 30rem) {
+  .ledger-list .batch { padding: .5rem; bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  .ledger-list .pick-head button { padding-inline: .4rem; }
+  .ledger-list .pick-head { flex-wrap: wrap; }
+}
+@media (width > 72rem) and (height > 30rem) {
+  .ledger-list:has(.batch:not([hidden])) > .card:has(.journal) { grid-column: span 8; }
+  .ledger-list .batch { grid-column: span 4; top: 5rem; bottom: auto; max-height: calc(100dvh - 6rem); overflow: auto; }
+}
+
 /* Reconcile balances in context. Only show the batch action once a value is entered. */
 .due-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 0 .5rem; border-top: 1px solid var(--line); }
 .due-row:has(> [hidden].one) { display: none; }

@@ -58,6 +58,18 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0));
   await at(".show button[aria-pressed]").last().click();
   await at(".journal input.pick").first().check();
+  assert.deepEqual(await page.evaluate(() => {
+    const entry = document.createElement("div");
+    for (const [expense, currency] of [["9007199254740993.01", "USD"], ["-0.02", "USD"], ["-0.003", "HKD"]]) {
+      const line = document.createElement("span");
+      Object.assign(line.dataset, { expense, currency });
+      entry.append(line);
+    }
+    return window.netExpenses([entry]);
+  }), ["9,007,199,254,740,992.99 USD", "−0.003 HKD"]);
+  assert.equal(await at(".pick-lines details").count(), 1);
+  await at(".pick-lines summary").click();
+  assert(await at(".pick-lines details b").first().isVisible());
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     for (const y of [0, 2500, 0]) {
@@ -67,10 +79,12 @@ try {
     }
   }
   await page.setViewportSize({ width: 844, height: 390 });
+  await at(".pick-head button").first().click();
+  await at(".pick-sheet[open]").waitFor();
   await at(".batch input[name=mark]").fill("#checked");
   await Promise.all([page.waitForEvent("load"), at(".batch button.main").click()]);
   await at(".undo").waitFor();
-  const undo = await at(".undo").boundingBox(), save = await at(".batch button.main").boundingBox();
+  const undo = await at(".undo").boundingBox(), save = await at(".pick-head").boundingBox();
   assert(undo && save && undo.y >= 0 && undo.y + undo.height <= save.y && save.y + save.height <= 390);
   await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
   await at(".journal").waitFor();

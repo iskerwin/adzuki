@@ -62,6 +62,7 @@ pub struct Entry {
 }
 
 pub struct Line {
+    pub expense: Option<String>,
     pub flag: String,
     pub account: Text,
     pub units: Option<(String, String)>,
@@ -485,7 +486,11 @@ fn line(rows: &Rows, p: &Posting, account: Text, file: &str) -> Line {
         }
         _ => String::new(),
     };
+    let [.., expenses] = rows.book.ledger.options.root_names();
     Line {
+        expense: p.units.as_ref().and_then(parts).and_then(|(n, _)| {
+            (!veiled() && p.account.split(':').next() == Some(expenses)).then(|| n.to_fixed())
+        }),
         flag: p.flag.map_or(String::new(), String::from),
         account,
         units: p
