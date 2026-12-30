@@ -171,7 +171,8 @@ function enhance(root) {
         // The calendar excludes opening balances. Keep the live list only when it still matches.
         const journal = document.querySelector("table.journal");
         const nextJournal = doc.querySelector("table.journal");
-        if (doc.body.dataset.version !== document.body.dataset.version ||
+        if (doc.body.dataset.veiled !== document.body.dataset.veiled ||
+            doc.body.dataset.version !== document.body.dataset.version ||
             journal?.dataset.total !== nextJournal?.dataset.total ||
             (journal && (journal.tBodies.length !== nextJournal.tBodies.length ||
               [...journal.tBodies].some((row, i) => {
@@ -183,11 +184,9 @@ function enhance(root) {
         finder.querySelector(".month")?.remove();
         const month = fresh.querySelector(".month");
         if (month) finder.append(month);
-        for (const el of finder.querySelectorAll(".chips a:not(.own)")) el.remove();
-        const own = [...finder.querySelectorAll(".chips a.own")].at(-1);
-        const chips = [...fresh.querySelectorAll(".chips a:not(.own)")];
-        if (own) own.after(...chips);
-        else finder.querySelector(".chips").prepend(...chips);
+        // Saved searches also carry the current month. Keep the live editing buttons.
+        for (const el of finder.querySelectorAll(".chips a")) el.remove();
+        finder.querySelector(".chips").prepend(...fresh.querySelectorAll(".chips a"));
         const search = finder.querySelector("form");
         search.querySelectorAll("input[type=hidden]").forEach(el => el.remove());
         search.prepend(...fresh.querySelectorAll("form input[type=hidden]"));
