@@ -159,11 +159,17 @@ try {
   await frequent.click();
   assert.equal(await at(".payee-search input").inputValue(), "");
   const units = at(".payee-tools select");
-  if (await units.locator("option").count() > 1) {
-    const [currency] = await units.selectOption({ index: 1 });
-    assert((await at(".payee-ranks h2").textContent()).endsWith(currency));
-    await units.selectOption({ index: 0 });
-  }
+  // The example can have a single currency. A unit with no postings must clear
+  // the previous distribution immediately, even without a search or a tab click.
+  const originalCurrency = await units.inputValue();
+  await units.evaluate(select => {
+    select.add(new Option("TEST", "TEST"));
+  });
+  await units.selectOption("TEST", { force: true });
+  assert((await at(".payee-ranks h2").textContent()).endsWith("TEST"));
+  assert(await at(".payee-ring").isHidden());
+  await units.selectOption(originalCurrency, { force: true });
+  assert(await at(".payee-ring").isVisible());
   await at(".payee-ranks button").first().click();
   const profile = at(".profile-body:visible");
   await profile.waitFor();

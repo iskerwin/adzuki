@@ -339,7 +339,6 @@ fn the_journal_is_paged_and_ordered() {
     );
 }
 
-/// A payee leads to its entries, whatever is in its name.
 #[test]
 fn payee_history_respects_range_and_refunds() {
     let extra = r#"2021-03-01 * "Cafe" "first"
@@ -363,6 +362,7 @@ fn payee_history_respects_range_and_refunds() {
     assert!(!history.contains("2021-04-01"));
 }
 
+/// A payee leads to its entries, whatever is in its name.
 #[test]
 fn a_payee_filters_itself() {
     let extra =
