@@ -223,6 +223,9 @@ if (journal) {
       filter();
     })));
   }
+  for (const [i, button] of [...box.children].entries()) {
+    if (entries.some(b => b.dataset.group === groups[i] && b.dataset.id && b.dataset.kind === "transaction")) button.dataset.eligible = "";
+  }
   const all = (on) => { kept.details = on; inside.forEach((b) => open(b, on)); };
   if (inside.length) bar.prepend(html("div", "tabs", toggle(words.details, kept.details, all)));
   bar.prepend(box);

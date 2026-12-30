@@ -16,7 +16,7 @@
 {%- let meta = &e.meta %}{% include "meta.html" %}
 {%- if e.postings.len() > 0 %}<ul>
 {%- for p in e.postings %}
-<li><i>{{ p.flag }}</i><span class="posting">{% let t = &p.account %}{% include "text.html" %}</span><span class="units">{% if let Some((n, c)) = p.units %}{{ n }} {{ c }}{% endif %}</span><span class="cost">{{ p.cost }}</span><span class="price">{{ p.price }}</span>{% let meta = &p.meta %}{% include "meta.html" %}</li>
+<li{% if !l.account %}{% if let Some(n) = p.expense %} data-expense="{{ n }}"{% if let Some((_, c)) = p.units %} data-currency="{{ c }}"{% endif %}{% endif %}{% endif %}><i>{{ p.flag }}</i><span class="posting">{% let t = &p.account %}{% include "text.html" %}</span><span class="units">{% if let Some((n, c)) = p.units %}{{ n }} {{ c }}{% endif %}</span><span class="cost">{{ p.cost }}</span><span class="price">{{ p.price }}</span>{% let meta = &p.meta %}{% include "meta.html" %}</li>
 {%- endfor %}
 </ul>{% endif %}{% if let Some((_, h)) = e.id %}<a class="edit-entry" href="{{ h }}">{{ w.edit_entry }}</a>{% endif %}</td></tr>
 {%- endif %}

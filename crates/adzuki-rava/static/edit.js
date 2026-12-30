@@ -1112,10 +1112,68 @@ if (dues) {
 
 // ── many entries at once ──
 
+// Keep posting precision even when a currency has mixed scales.
+function netExpenses(entries) {
+  const totals = new Map();
+  for (const entry of entries) for (const line of entry.querySelectorAll("[data-expense]")) {
+    const currency = line.dataset.currency;
+    const [whole, fraction = ""] = line.dataset.expense.split(".");
+    const [sum, places] = totals.get(currency) ?? [0n, 2];
+    const scale = Math.max(places, fraction.length);
+    const next = sum * 10n ** BigInt(scale - places) + BigInt(whole + fraction.padEnd(scale, "0"));
+    totals.set(currency, [next, scale]);
+  }
+  return [...totals].map(([currency, [sum, scale]]) => {
+    const digits = (sum < 0n ? -sum : sum).toString().padStart(scale + 1, "0");
+    const whole = BigInt(digits.slice(0, -scale)).toLocaleString("en-US");
+    return (sum < 0n ? "−" : "") + whole + "." + digits.slice(-scale) + " " + currency;
+  });
+}
+
+function selectionPanel(form, count, all) {
+  const zh = document.documentElement.lang.startsWith("zh");
+  const button = (label) => { const b = html("button", "", label); b.type = "button"; return b; };
+  const view = button(zh ? "查看合计" : "Review"), back = button(zh ? "返回" : "Back");
+  const tools = form.querySelector(".tools"), close = tools.querySelector(".cancel");
+  const header = html("div", "pick-head", html("label", "", all, form.dataset.all), count, view, close);
+  const totals = html("div", "pick-net"), preview = html("div", "pick-lines");
+  const panel = html("div", "pick-panel", totals, tools, preview);
+  const sheet = html("dialog", "pick-sheet", back);
+  sheet.setAttribute("aria-label", view.textContent);
+  form.prepend(header, panel, sheet);
+  const narrow = matchMedia("(max-width: 72rem), (max-height: 30rem)");
+  const place = () => {
+    sheet.close();
+    view.hidden = !narrow.matches;
+    if (narrow.matches) sheet.append(panel);
+    else header.after(panel);
+  };
+  narrow.addEventListener("change", place);
+  place();
+  view.addEventListener("click", () => sheet.showModal());
+  back.addEventListener("click", () => sheet.close());
+  panel.insertBefore(form.querySelector(".said"), preview);
+  return (entries) => {
+    const amounts = netExpenses(entries);
+    totals.replaceChildren(html("span", "", zh ? "净支出" : "Net expenses"),
+      ...amounts.map(value => html("strong", "", value)));
+    if (!amounts.length) totals.append(document.body.hasAttribute("data-veiled") ? "•••" : "—");
+    preview.replaceChildren(...entries.map(entry => {
+      const title = entry.querySelector(".what").textContent.trim();
+      const lines = [...entry.querySelectorAll(".inside li:has(> .posting)")].map(line =>
+        html("div", "", html("span", "", line.querySelector(".posting").textContent),
+          html("b", "", line.querySelector(".units").textContent)));
+      return html("details", "", html("summary", "", title || entry.querySelector(".date").textContent), ...lines);
+    }));
+  };
+}
+
 const batch = document.querySelector("form.batch");
 if (batch) {
   // The card scrolls horizontally, so a sticky child sticks to the card, not the viewport.
-  batch.closest(".grid").after(batch);
+  const ledger = batch.closest(".ledger-list");
+  if (ledger) ledger.append(batch);
+  else batch.closest(".grid").after(batch);
   const d = batch.dataset, x = batch.elements, said = batch.querySelector(".said"), count = batch.querySelector("output");
   const bodies = [...document.querySelectorAll(".journal tbody[data-id][data-kind=transaction]")];
   const box = (label) => { const b = html("input", "pick"); b.type = "checkbox"; b.setAttribute("aria-label", label); return b; };
@@ -1123,8 +1181,10 @@ if (batch) {
   // only what is on the page to see is changed
   const seen = () => bodies.filter((b) => !b.hidden);
   const chosen = () => seen().filter((b) => picks.get(b)?.checked);
+  const review = ledger && selectionPanel(batch, count, all);
   const show = () => {
-    const n = chosen().length;
+    const entries = chosen(), n = entries.length;
+    review?.(entries);
     count.textContent = `${n} ${d.chosen}`;
     all.checked = n > 0 && n === seen().length;
     all.indeterminate = n > 0 && !all.checked;
@@ -1133,7 +1193,7 @@ if (batch) {
     x.mark.hidden = account;
     x.from.hidden = x.to.hidden = !account;
   };
-  const choose = html("button", "", d.choose);
+  const choose = html("button", "", ledger && document.documentElement.lang.startsWith("zh") ? "批量" : d.choose);
   choose.type = "button";
   choose.setAttribute("aria-pressed", "false");
   choose.addEventListener("click", () => {
@@ -1141,7 +1201,7 @@ if (batch) {
     batch.hidden = !on;
     choose.setAttribute("aria-pressed", String(on));
     if (on && !picks.size) {
-      count.before(all);
+      if (!ledger) count.before(all);
       for (const b of bodies) {
         const c = box(b.querySelector(".what").textContent.trim());
         picks.set(b, c);
@@ -1160,6 +1220,14 @@ if (batch) {
   if (bodies.length) document.querySelector(".show").append(html("div", "tabs", choose));
   let last = null;
   document.querySelector(".journal").addEventListener("click", (e) => {
+    if (ledger && !batch.hidden && !e.target.closest("a,button,input,.inside")) {
+      const pick = picks.get(e.target.closest("tbody"));
+      if (pick) {
+        e.stopPropagation();
+        pick.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: e.shiftKey }));
+        return;
+      }
+    }
     if (!e.target.classList.contains("pick")) return;
     e.stopPropagation();
     // with shift, the ones between too
@@ -1181,7 +1249,11 @@ if (batch) {
   batch.addEventListener("submit", (e) => { e.preventDefault(); if (chosen().length) go(false); });
   const before = sessionStorage.getItem("batch");
   sessionStorage.removeItem("batch");
-  if (before) { choose.click(); said.replaceChildren(before); }
+  if (before) {
+    choose.click();
+    if (ledger) batch.append(html("div", "done", before));
+    else said.replaceChildren(before);
+  }
 }
 
 // the language of the pages: kept by the server's cookie, for the page that opens ledgers in a browser too, and the
