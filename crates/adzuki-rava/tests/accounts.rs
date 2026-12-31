@@ -133,6 +133,10 @@ fn prices_asked_for_are_given_and_not_written() {
     let give = |n: &str| json!({"date": "2026-06-01", "prices": [{"base": "USD", "quote": "CNY", "price": n}]});
     assert_eq!(post(&r, "/edit/prices", &give("7.1234")).0, 200);
     assert_eq!(post(&r, "/edit/prices", &give("7.2")).0, 200);
+    // nothing at or below zero is a price
+    for n in ["0", "-7.2", "−7.2"] {
+        assert_eq!(post(&r, "/edit/prices", &give(n)).0, 400, "{n}");
+    }
     assert_eq!(d.text().matches(" price USD").count(), 1, "{}", d.text());
     assert!(d.text().contains("7.2 CNY"));
     // one that was asked for is of its own day

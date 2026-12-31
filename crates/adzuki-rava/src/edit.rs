@@ -731,7 +731,7 @@ impl Desk<'_> {
     pub fn upload(&self, query: &str, body: &[u8]) -> Done {
         let get = |k| url::get(query, k);
         let book = self.book();
-        let date = Some(get("date")).filter(|d| parse_date(d).is_some());
+        let date = Some(get("date")).filter(|d| crate::import::iso_date(d));
         let date = date.unwrap_or_else(|| self.today.to_string());
         let to = self.document_path(&book, &get("folder"), &get("account"), &get("name"), &date)?;
         let entry = json!({"id": get("id"), "was": get("was")});
@@ -827,7 +827,7 @@ impl Desk<'_> {
             return Err(No::Wrong(format!("{} {place}", self.w().named_by)));
         }
         let old = from.rsplit('/').next().unwrap_or("");
-        let asked = Some(text(v, "date")).filter(|d| parse_date(d).is_some());
+        let asked = Some(text(v, "date")).filter(|d| crate::import::iso_date(d));
         let today = self.today.to_string();
         let date = crate::import::dated(old).or(asked).unwrap_or(&today);
         let to = self.document_path(
@@ -887,15 +887,20 @@ impl Desk<'_> {
         }
         let name = self.file_name(name)?;
         // Beancount finds a document by the date its name starts with
-        let dated = name.get(..10).is_some_and(|d| parse_date(d).is_some()) && name.len() > 11;
+        let dated = crate::import::dated(&name).is_some() && name.len() > 11;
         let name = if dated {
             name
         } else {
             format!("{date} {name}")
         };
-        let top = path::join(path::dirname(&self.root()), folder);
+        let top = path::normalize(&path::join(path::dirname(&self.root()), folder));
         let below = account.replace(':', "/");
-        Ok(path::normalize(&format!("{top}/{below}/{name}")))
+        let to = path::normalize(&format!("{top}/{below}/{name}"));
+        // nothing in the date, the account or the name may lead out of the folder
+        if !to.starts_with(&format!("{}/", top.trim_end_matches('/'))) {
+            return Err(No::Wrong(w.no_name.to_owned()));
+        }
+        Ok(to)
     }
 }
 
