@@ -18,6 +18,7 @@
 {%- endif %}
 {%- if ahead.len() > 0 %}
 <div class="card chart statements" id="chart" data-written="{{ w.written }}" data-title="{{ w.forecast }}">
+<p class="basis">{{ w.forecast_basis }}{% if no_income %} {{ w.forecast_no_income }}{% endif %}</p>
 {%- for a in ahead %}
 <details class="figures"><summary>{{ w.figures }}{% if ahead.len() > 1 %} {{ a.currency }}{% endif %}</summary>
 <table class="points" data-kind="forecast" data-currency="{{ a.currency }}">

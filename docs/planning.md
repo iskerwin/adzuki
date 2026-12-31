@@ -102,8 +102,8 @@ Budgets stay Fava's `custom "budget"` (docs/reports.md).
 - INTERVAL may also be `biweekly`, `half-yearly` or `N days|weeks|months|years`. Later lines change the plan, pause or
   cancel it, or skip a day; other metadata: `payee`, `next`, `trial_end`, `renew: "manual"`, `variable: TRUE`.
 - Its charges are the transactions with its link, or with `subscription: NAME`. The days are counted on from the last
-  one, so at most one is due. One not marked is taken for it when it is from 5 days early to the next day, on the same
-  account, within a fifth of the amount.
+  one, and each of them up to today with no charge is due, the twelve latest at most. One not marked is taken for a
+  day when it is from 5 days early to the next day, on the same account, within a fifth of the amount.
 - What `due --write` writes carries the link, which is how the phone knows it.
 
 Rava's Planning page writes these lines and the budgets, by the phone's rules. Check: `oracle/subs_diff.py`.
