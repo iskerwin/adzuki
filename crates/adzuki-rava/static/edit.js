@@ -918,26 +918,34 @@ if (dues) {
   const waiting = dues.querySelector("form.waiting");
   const boxes = [...(waiting?.querySelectorAll("[name=advance]:not(:disabled)") ?? [])];
   if (boxes.length) {
+    const warning = waiting.querySelector(".claim-warning");
+    const batches = [...dues.querySelectorAll("[data-batch] form[data-link][data-currency]")].map(f => f.dataset);
     const all = waiting.querySelector("[data-all]"), go = waiting.querySelector("button.main"), sum = waiting.querySelector("output");
     const show = () => {
       const chosen = boxes.filter((b) => b.checked), by = new Map();
       for (const b of chosen) by.set(b.dataset.currency, (by.get(b.dataset.currency) ?? 0) + Number(b.dataset.n));
       all.checked = chosen.length === boxes.length;
       all.indeterminate = chosen.length > 0 && !all.checked;
-      go.disabled = !chosen.length;
+      const link = waiting.elements.link.value.trim();
+      const mixed = by.size > 1 || (by.size && batches.some(b => b.link === link && !by.has(b.currency)));
+      warning.hidden = !mixed;
+      go.disabled = !chosen.length || mixed;
+      if (document.body.hasAttribute("data-veiled")) { sum.textContent = chosen.length ? "•••" : ""; return; }
       const said = (n, c) => `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${c}`;
-      sum.textContent = [...by].map(([c, n]) => said(n, c)).join("  ");
+      sum.textContent = [...by].map(([c, n]) => said(n, c)).join("\n");
       // what petty cash has left once these are on it
-      const link = waiting.elements.link.value.trim(), cash = [...waiting.querySelectorAll("data")].find((x) => x.dataset.of === link);
-      if (cash && by.has(cash.dataset.currency)) sum.textContent += `  ${cash.textContent} ${said(-Number(cash.value) - by.get(cash.dataset.currency), cash.dataset.currency)}`;
+      const cash = [...waiting.querySelectorAll("data")].find((x) => x.dataset.of === link);
+      if (cash && by.has(cash.dataset.currency)) sum.textContent += `\n${cash.textContent} ${said(-Number(cash.value) - by.get(cash.dataset.currency), cash.dataset.currency)}`;
     };
     waiting.addEventListener("change", (e) => {
       if (e.target === all) boxes.forEach((b) => { b.checked = all.checked; });
       show();
     });
-    waiting.addEventListener("input", show);
+    // A checkbox emits input before change. Do not reset Select all between them.
+    waiting.elements.link.addEventListener("input", show);
     waiting.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (go.disabled) return;
       const entries = boxes.filter((b) => b.checked).map((b) => ({ id: b.dataset.id, was: b.dataset.was }));
       if (entries.length) ask("/edit/claim", { do: "claim", link: waiting.elements.link.value.trim(), entries }, waiting.querySelector(".said"));
     });

@@ -143,6 +143,7 @@ struct ClaimsPage<'a> {
     unset: bool,
     today: Date,
     waiting: Vec<Waiting>,
+    pending_totals: Vec<Amount>,
     older: Vec<Amount>,
     /// The links advances can be put on.
     links: Vec<String>,
@@ -421,6 +422,7 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
         unset: accounts.is_empty(),
         today: ask.today,
         waiting: Vec::new(),
+        pending_totals: Vec::new(),
         older: Vec::new(),
         links: Vec::new(),
         next: String::new(),
@@ -455,7 +457,12 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
         return html(200, &page);
     }
     let all = Claims::read(entries, &accounts, ask.today);
+    let mut totals = Sums::new();
     for a in all.waiting {
+        match totals.iter_mut().find(|(c, _)| *c == a.currency) {
+            Some((_, n)) => *n = *n + a.number,
+            None => totals.push((a.currency.clone(), a.number)),
+        }
         page.waiting.push(Waiting {
             row: row(book, ask, a.entry),
             category: a.category.unwrap_or_default(),
@@ -463,6 +470,7 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             a: rows.named(a.number, &a.currency),
         });
     }
+    page.pending_totals = amounts(&rows, &totals);
     page.older = amounts(&rows, &all.older);
     page.next = next_link(entries, ask.today);
     (page.payer, page.into) = last_payment(entries, &accounts, book.ledger.options.root_names()[0]);
