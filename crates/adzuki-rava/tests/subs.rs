@@ -60,6 +60,38 @@ fn seen(r: &Rava, name: &str) -> String {
 }
 
 #[test]
+fn renewals_use_active_rules_and_their_actual_intervals() {
+    let (_d, r) = site("renewals");
+    let calendar = || {
+        let page = String::from_utf8(r.respond("/planning/", "").body).unwrap();
+        page.split("<template id=\"renewals\">")
+            .nth(1)
+            .unwrap()
+            .split("</template>")
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let first = calendar();
+    // 10 every five weeks and 30 every month.
+    assert!(first.contains(">464.00 "), "{first}");
+    assert!(first.contains("2026-06-10 2026-07-10"), "{first}");
+    let skip =
+        json!({"do": "skip", "next": "2026-06-10", "name": "Tunes", "seen": seen(&r, "Tunes")});
+    assert_eq!(post(&r, "/edit/subscription", &skip).0, 200);
+    let after = calendar();
+    assert!(!after.contains("2026-06-10") && after.contains("2026-07-10"));
+    let pause =
+        json!({"do": "pause", "name": "Tunes", "date": "2026-06-01", "seen": seen(&r, "Tunes")});
+    assert_eq!(post(&r, "/edit/subscription", &pause).0, 200);
+    let paused = calendar();
+    assert!(
+        !paused.contains("Tunes") && paused.contains(">104.00 "),
+        "{paused}"
+    );
+}
+
+#[test]
 fn an_expense_gets_the_link_of_the_one_it_can_be() {
     let (d, r) = site("link");
     let spent = |sum: &str, payee: &str| {

@@ -4,8 +4,17 @@
 {%- for (place, href, text) in problems %}
 <p class="card whole bad" role="alert"><a href="{{ href }}">{{ place }}</a> {{ text }}</p>
 {%- endfor %}
-{%- if due_first %}
+{%- if !offers.is_empty() %}
 {% include "offers.html" %}
+{%- endif %}
+{%- if complete %}
+<template id="renewals">
+{%- for a in annual %}{% include "amount.html" %}{% endfor %}
+{%- for ((sub, name, amount), dates) in schedule %}
+<i data-sub="{{ sub }}" data-rule-name="{{ name }}" data-price="{{ amount }}">{% for date in dates %}{{ date }} {% endfor %}</i>
+{%- endfor %}
+</template>
+{% include "subs.html" %}
 {%- endif %}
 {%- if ahead.len() > 0 %}
 <div class="card chart statements" id="chart" data-written="{{ w.written }}" data-title="{{ w.forecast }}">
@@ -37,12 +46,6 @@
 </tbody>
 </table>
 </div>
-{%- endif %}
-{%- if offers.len() > 0 && !due_first %}
-{% include "offers.html" %}
-{%- endif %}
-{%- if complete %}
-{% include "subs.html" %}
 {%- endif %}
 {% if plain && problems.is_empty() %}
 <details class="card whole statements" data-written="{{ w.written }}"><summary>{{ w.source_example }}</summary>
