@@ -202,5 +202,13 @@ fn every_missed_day_of_a_subscription_is_due() {
         .filter(|o| o.state == adzuki_plan::State::Due)
         .map(|o| o.date)
         .collect();
-    assert_eq!(due, [on(2026, 2, 10), on(2026, 3, 10), on(2026, 4, 10), on(2026, 5, 10)]);
+    assert_eq!(
+        due,
+        [
+            on(2026, 2, 10),
+            on(2026, 3, 10),
+            on(2026, 4, 10),
+            on(2026, 5, 10)
+        ]
+    );
 }
