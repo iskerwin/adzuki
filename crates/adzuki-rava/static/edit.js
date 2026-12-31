@@ -15,6 +15,21 @@ function once(work) {
   };
 }
 
+// One request at a time from a part of the page, whichever form asks, with its buttons off until the answer.
+function turns(scope) {
+  let under = false;
+  return (work) => async (...args) => {
+    if (under) return;
+    under = true;
+    const off = [...scope.querySelectorAll("button:not([disabled])")];
+    off.forEach((b) => { b.disabled = true; });
+    try { await work(...args); } finally {
+      under = false;
+      off.forEach((b) => { b.disabled = false; });
+    }
+  };
+}
+
 async function send(path, body, raw) {
   busy += 1;
   try {
@@ -903,8 +918,9 @@ if (dues) {
     for (const f of dues.querySelectorAll("[data-dirty]")) f.removeAttribute("data-dirty");
     location.reload();
   };
+  const one = turns(dues);
   const ask = (path, body, box) => {
-    const go = once(async (force, twice) => {
+    const go = one(async (force, twice) => {
       const r = await send(path, { ...body, force, twice });
       if (r.status === 200) return saved(r);
       say(box, r, words, () => (r.twice ? go(force, true) : go(true, twice)));
@@ -1022,9 +1038,27 @@ if (dues) {
     }));
     // on paper a field is text, which wraps
     sheet.addEventListener("input", (e) => { if (e.target.parentElement.dataset.text !== undefined) e.target.parentElement.dataset.text = e.target.value; });
+    // fields changed one after another go together, so a reload after the first doesn't lose the next
+    const changed = new Map();
+    let soon;
+    const flush = async () => {
+      const rows = [...changed.values()];
+      changed.clear();
+      const last = rows.pop();
+      for (const row of rows) {
+        const r = await send("/edit/claim", row);
+        if (r.status !== 200) return say(said, r, words);
+      }
+      if (last) ask("/edit/claim", last, said);
+    };
     sheet.addEventListener("change", (e) => {
       const { id, was } = e.target.closest("tr").dataset;
-      ask("/edit/claim", { do: "fields", [e.target.name]: e.target.value.trim(), entries: [{ id, was }] }, said);
+      const row = changed.get(id) ?? { do: "fields", entries: [{ id, was }] };
+      row[e.target.name] = e.target.value.trim();
+      changed.set(id, row);
+      sheet.toggleAttribute("data-dirty", true);
+      clearTimeout(soon);
+      soon = setTimeout(flush, 600);
     });
     for (const b of sheet.querySelectorAll("[data-off]")) {
       b.addEventListener("click", () => {
@@ -1351,8 +1385,9 @@ if (finder) {
 
 for (const card of document.querySelectorAll(".subs, form.join")) {
   const words = card.dataset, W = card.matches(".limits") ? "/edit/budget" : "/edit/subscription";
+  const one = turns(card);
   const ask = (body, box) => {
-    const go = once(async (force) => {
+    const go = one(async (force) => {
       const r = await send(W, { ...body, force });
       if (r.status !== 200) return say(box, r, words, () => go(true));
       sessionStorage.setItem("opened", r.file ? `${words.saved} ${r.file}` : words.saved);
@@ -1435,8 +1470,9 @@ if (opened) {
     for (const f of document.querySelectorAll("[data-dirty]")) f.removeAttribute("data-dirty");
     location.reload();
   };
+  const one = turns(opened);
   const ask = (path, body, box) => {
-    const go = once(async (force) => {
+    const go = one(async (force) => {
       const r = await send(path, { ...body, force });
       if (r.status === 200) return saved(r);
       say(box, r, words, () => go(true));
