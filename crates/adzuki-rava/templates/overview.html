@@ -71,7 +71,7 @@
 </div>
 {%- endif %}
 <div class="stacks">
-{%- if categories.len() > 0 || facts.len() > 0 %}
+{%- if categories.len() > 0 || payees.len() > 0 %}
 <div class="stack">
 {%- if categories.len() > 0 %}
 <section class="card budgets ranked">
@@ -86,23 +86,23 @@
 {%- endfor %}
 </section>
 {%- endif %}
-{%- if facts.len() > 0 %}
-<section class="card facts">
-<h2>{{ w.facts }}</h2>
-{%- for x in facts %}
-<div class="one" data-fact="{{ x.name }}"><span>{% if let Some(h) = x.href %}<a href="{{ h }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}{% if !x.note.is_empty() %} <small>{{ x.note }}</small>{% endif %}</span><span class="num">{% for a in x.amounts %}{% if !loop.first %} / {% endif %}{% include "amount.html" %}{% endfor %}</span></div>
-{%- endfor %}
-</section>
-{%- endif %}
-</div>
-{%- endif %}
-{%- if payees.len() > 0 || largest.len() > 0 %}
-<div class="stack">
 {%- if payees.len() > 0 %}
 <section class="card budgets ranked">
 <div class="tools"><h2>{{ w.payees }}</h2><a href="{{ all_payees }}">{{ w.all_of }}</a></div>
 {%- for r in payees %}
 {% call ranked("payees", r.currency, r.top, loop.index0 > 0) %}{% endcall %}
+{%- endfor %}
+</section>
+{%- endif %}
+</div>
+{%- endif %}
+{%- if facts.len() > 0 || largest.len() > 0 %}
+<div class="stack">
+{%- if facts.len() > 0 %}
+<section class="card facts">
+<h2>{{ w.facts }}</h2>
+{%- for x in facts %}
+<div class="one" data-fact="{{ x.name }}"><span>{% if let Some(h) = x.href %}<a href="{{ h }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}{% if !x.note.is_empty() %} <small>{{ x.note }}</small>{% endif %}</span><span class="num">{% for a in x.amounts %}{% if !loop.first %} / {% endif %}{% include "amount.html" %}{% endfor %}</span></div>
 {%- endfor %}
 </section>
 {%- endif %}

@@ -618,6 +618,15 @@ function planning(plan, word, button) {
     toggle.setAttribute("aria-expanded", "false");
     cell.replaceChildren(toggle);
   }
+  // A budget's form opens where it was asked for, ready to be typed in.
+  for (const item of plan.querySelectorAll(".limits > details")) {
+    item.addEventListener("toggle", () => {
+      const fields = item.querySelector("form");
+      if (!item.open || fields.contains(document.activeElement)) return;
+      fields.scrollIntoView({ block: "nearest" });
+      fields.querySelector("input").focus({ preventScroll: true });
+    });
+  }
   const subs = plan.querySelector(".subs:not(.limits)");
   const records = [...subs.querySelectorAll(".sub")];
   const inactive = records.filter(r => r.querySelector(".who small"));
@@ -901,6 +910,27 @@ function enhance(root) {
   wide.addEventListener("change", arrange);
   arrange();
 
+  const pending = document.querySelector(".pending");
+  if (pending) pending.title = pending.firstChild.textContent.trim();
+  // Every page is loaded anew: the sidebar stays where it was scrolled to.
+  if (!window.frameElement) {
+    const rail = document.querySelector("header");
+    try { rail.scrollTop = Number(sessionStorage.getItem("rava-rail")); } catch { /* starts at the top */ }
+    window.addEventListener("pagehide", () => {
+      if (!wide.matches) return;
+      try { sessionStorage.setItem("rava-rail", String(rail.scrollTop)); } catch { /* starts at the top */ }
+    });
+  }
+
+  // The rest of a ranking unfolds below the card's edge: bring it into sight there.
+  for (const rest of document.querySelectorAll(".overview .ranked > details")) {
+    rest.addEventListener("toggle", () => {
+      const card = rest.parentElement;
+      if (!rest.open || getComputedStyle(card).overflowY !== "auto") return;
+      card.scrollTop += rest.getBoundingClientRect().top - card.getBoundingClientRect().top - card.clientHeight / 3;
+    });
+  }
+
   if (add && !document.querySelector(".entry-form.adding")) floatingEntry(add, word, button, icon);
   const directory = document.querySelector(".grid.accounts");
   overviewReminders(word, button, icon);
@@ -988,21 +1018,10 @@ function enhance(root) {
     const count = html("output");
     const rows = [...payees.tBodies[0].rows];
     const frequency = row => Number(row.cells[3].textContent.trim());
-    const top = rows.filter(row => frequency(row) > 0).sort((a, b) => frequency(b) - frequency(a)).slice(0, 4);
-    const favorites = html("div", "frequent");
-    for (const row of top) {
-      const name = row.dataset.name;
-      const count = frequency(row);
-      const item = button(name, () => {
-        search.value = search.value === name ? "" : name;
-        update();
-      }, html("strong", "", name), html("span", "", count + word(" 笔", " entries")));
-      favorites.append(item);
-    }
     const scroll = payees.closest(".scroll");
     const field = html("div", "payee-search", icon(pageIcons.query), search, count);
     const toolbar = html("div", "payee-tools", field);
-    scroll.before(toolbar, favorites);
+    scroll.before(toolbar);
     const history = document.querySelector("#payee-history").content.children;
     const records = rows.map((row, i) => ({
       row, name: row.dataset.name, events: [...history[i].children], link: row.querySelector("a"),
@@ -1150,10 +1169,10 @@ function enhance(root) {
           html("strong", "", text, html("small", "", r.n > 0 ? pct(r.n / total) : r.row.cells[4].textContent)));
         list.append(item);
       });
+      list.scrollTop = summary.scrollTop = 0;
       closeProfile();
     }
     function update() {
-      for (const item of favorites.children) item.setAttribute("aria-pressed", String(item.title === search.value));
       const match = search.value.trim().toLocaleLowerCase();
       for (const row of rows) row.hidden = !row.dataset.name.toLocaleLowerCase().includes(match);
       const shown = rows.filter(row => !row.hidden).length;

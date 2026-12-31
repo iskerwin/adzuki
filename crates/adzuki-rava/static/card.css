@@ -121,7 +121,6 @@
   .shut, .summary, .ready, .suggested, .keys { display: none; }
   .top { order: 0; }
   .top .tabs { margin-inline-start: 0; }
-  .often { order: 1; }
   .adding .sum { order: 2; border-bottom: 1px solid var(--line); }
   .adding:not([data-now="transfer"]) .sum { order: 2; }
   .lines { order: 3; }
@@ -155,18 +154,17 @@
   main:has(.adding) { container-type: inline-size; }
   @container (min-width: 54rem) {
     main .adding.simple { max-width: 74rem; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); column-gap: 1.5rem; }
-    .adding.simple :is(.top, .often, .look, .money > .said, .acts) { grid-column: 1 / -1; }
+    .adding.simple :is(.top, .look, .money > .said, .acts) { grid-column: 1 / -1; }
     .adding.simple .top { grid-row: 1; }
-    .adding.simple .often { grid-row: 2; }
-    .adding.simple .look { grid-row: 7; }
-    .adding.simple .money > .said { grid-row: 8; }
-    .adding.simple .acts { grid-row: 9; }
-    .adding.simple .sum { grid-column: 1; grid-row: 3; }
-    .adding.simple .lines { grid-column: 1; grid-row: 4; }
-    .adding.simple :is(.cells, .sides) { grid-column: 1; grid-row: 5; }
-    .adding.simple .within { grid-column: 1; grid-row: 6; }
-    .adding.simple .choices { grid-column: 2; grid-row: 3; align-self: center; }
-    .adding.simple .text { grid-column: 2; grid-row: 4 / 7; grid-template-columns: 1fr; align-content: start; }
+    .adding.simple .look { grid-row: 6; }
+    .adding.simple .money > .said { grid-row: 7; }
+    .adding.simple .acts { grid-row: 8; }
+    .adding.simple .sum { grid-column: 1; grid-row: 2; }
+    .adding.simple .lines { grid-column: 1; grid-row: 3; }
+    .adding.simple :is(.cells, .sides) { grid-column: 1; grid-row: 4; }
+    .adding.simple .within { grid-column: 1; grid-row: 5; }
+    .adding.simple .choices { grid-column: 2; grid-row: 2; align-self: center; }
+    .adding.simple .text { grid-column: 2; grid-row: 3 / 6; grid-template-columns: 1fr; align-content: start; }
   }
 }
 
@@ -181,8 +179,6 @@
   .middle { flex: 1; display: flex; flex-direction: column; gap: 0.875rem; min-height: 0; padding: 0.5rem 1rem 1rem; overflow: auto; }
   .adding, .middle, .desk { overscroll-behavior-y: none; }
   .middle > * { flex: none; }
-  .often { margin-inline: -1rem !important; padding-inline: 1rem; }
-  .often button { height: 2.25rem; border-radius: 1.125rem; }
   .within button { height: 2.25rem; }
   .desk { display: flex; flex: none; flex-direction: column; gap: 0.5rem; padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .money > .said { max-height: 9.5rem; overflow: auto; }
