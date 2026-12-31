@@ -832,7 +832,8 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 
 .accounts a.one { border-radius: .625rem; }
 .accounts .groups a.one { align-items: center; padding-inline: .375rem; }
-.accounts.faced [class*="f-"] .due-row { grid-template-columns: minmax(0,1fr); border: 0; position: relative; }
+.accounts.faced .group[class*="f-"] { align-items: start; }
+.accounts.faced [class*="f-"] .due-row { grid-template-columns: minmax(0,1fr); align-items: stretch; border: 0; position: relative; }
 .accounts.faced [class*="f-"] .reminder {
   position: absolute; top: .5rem; right: .5rem; z-index: 1; border-radius: 2rem;
   background: var(--paper); min-height: 2.5rem;
