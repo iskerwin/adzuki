@@ -531,6 +531,13 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
     .footprints .month-grid { grid-area: 1 / 2 / 4 / 3; width: 100%; margin-block: 0; }
     .footprints:has(.month-grid) .activity-counts { margin: 0; }
   }
+  @media (max-width: 49.99rem) {
+    .footprints:has(.month-grid) { display: flex; flex-direction: column; }
+    .footprints:has(.month-grid) .heat-head:first-child { display: contents; }
+    .footprints:has(.month-grid) :is(h2, .activity-counts) { order: -1; }
+    .footprints:has(.month-grid) .heat-controls { justify-content: center; gap: 1rem; margin-bottom: .375rem; border-top: 1px solid var(--line); }
+    .footprints .month-grid { width: 100%; }
+  }
   .heat-controls[hidden], .heat-controls button[hidden] { display: none; }
   .heat-controls button { border: none; background: transparent; }
   .activity-heat.month-grid {
@@ -612,7 +619,10 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .planning .other button::after { content: " ⌄"; }
 .planning .other button[aria-expanded=true]::after { content: " ⌃"; }
 .planning .review .foot {
-  position: static; padding-block: .75rem; background: var(--paper); border-radius: 0 0 1rem 1rem;
+  z-index: 2; padding-block: .75rem; background: var(--paper); border-radius: 0 0 1rem 1rem;
+}
+@media (max-width: 59.99rem) {
+  body:has(.dock) .planning .review .foot { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
 }
 .planning .review .foot .tools { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .625rem; }
 .planning .review .foot .tools label {
