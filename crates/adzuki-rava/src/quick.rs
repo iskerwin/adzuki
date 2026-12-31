@@ -52,6 +52,31 @@ fn pad(n: Decimal, places: i32) -> Decimal {
     n.quantize(Decimal::new(false, 1, -places)).unwrap_or(n)
 }
 
+/// `s` without the commas or spaces that group thousands, as in `1,234,567`; `None` when a comma
+/// sits anywhere else, as in `1,2`, which would otherwise be taken for twelve.
+pub fn ungrouped(s: &str) -> Option<String> {
+    let all: Vec<char> = s.chars().collect();
+    let digit = |i: Option<usize>| {
+        i.and_then(|i| all.get(i))
+            .is_some_and(|c| c.is_ascii_digit() || ('０'..='９').contains(c))
+    };
+    let mut out = String::new();
+    for (i, &c) in all.iter().enumerate() {
+        let comma = matches!(c, ',' | '，');
+        if !comma && !c.is_whitespace() {
+            out.push(c);
+            continue;
+        }
+        let between = digit(i.checked_sub(1)) && digit(Some(i + 1));
+        // a group is three digits and no more
+        let group = (1..=3).all(|k| digit(Some(i + k))) && !digit(Some(i + 4));
+        if between && !group || comma && !between {
+            return None;
+        }
+    }
+    Some(out)
+}
+
 /// A sum as typed: `12.5`, `1,234+8×3`, `(30-5)÷4`. Whether it was one number comes with it.
 struct Sum<'a> {
     left: std::iter::Peekable<std::str::Chars<'a>>,
@@ -60,9 +85,8 @@ struct Sum<'a> {
 
 impl Sum<'_> {
     fn read(s: &str) -> Option<(Decimal, bool)> {
-        let plain: String = s
+        let plain: String = ungrouped(s)?
             .chars()
-            .filter(|c| !c.is_whitespace() && !matches!(c, ',' | '，'))
             .map(|c| match c {
                 '０'..='９' | '．' | '＋' | '－' | '＊' | '／' | '（' | '）' => {
                     char::from_u32(c as u32 - 0xfee0).unwrap_or(c)
@@ -141,7 +165,7 @@ impl Sum<'_> {
 /// What a sum comes to, in a currency's digits.
 pub fn sum(book: &Book, typed: &str, currency: &str) -> Option<String> {
     let (n, _) = Sum::read(typed)?;
-    Some(round(n, book.precisions.places(currency).min(2)).to_fixed())
+    Some(round(n, book.precisions.places(currency)).to_fixed())
 }
 
 // ── the ledger ──
@@ -268,8 +292,9 @@ impl<'a> Form<'a> {
         Err(e.to_owned())
     }
 
+    /// As many as the ledger writes for the currency: three for a dinar, none for a yen.
     fn places(&self, currency: &str) -> i32 {
-        self.book.precisions.places(currency).min(2)
+        self.book.precisions.places(currency)
     }
 
     /// An account the ledger has.
@@ -1333,11 +1358,15 @@ mod tests {
             (".5", "0.50"),
             ("5.", "5.00"),
             ("-3+5", "2.00"),
+            ("1,234,567.5", "1234567.50"),
+            ("1 234", "1234.00"),
         ] {
             assert_eq!(read(s).as_deref(), Some(n), "{s}");
         }
         for s in [
             "", "+", "1+", "1//2", "1/0", "abc", "1.2.3", "(1", "1)", "2 USD",
+            // a comma or a space that doesn't group thousands isn't dropped
+            "1,2", "12,3456", ",5", "1 2",
         ] {
             assert_eq!(read(s), None, "{s}");
         }

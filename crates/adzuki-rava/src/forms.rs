@@ -43,7 +43,8 @@ struct Add<'a> {
     kinds: [(&'static str, &'static str); 6],
     /// What the script offers to choose from.
     offers: String,
-    currencies: Vec<String>,
+    /// Each with the places the ledger writes it to.
+    currencies: Vec<(String, i32)>,
     floats: Option<Vec<(String, String)>>,
     people: bool,
     fees: bool,
@@ -86,6 +87,10 @@ pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
             currencies: list(&offers["currencies"])
                 .iter()
                 .filter_map(name)
+                .map(|c| {
+                    let places = book.precisions.places(&c);
+                    (c, places)
+                })
                 .collect(),
             floats: offers["floats"].as_array().map(|all| {
                 let pair = |f: &Value| Some((name(&f[0])?, name(&f[1])?));
