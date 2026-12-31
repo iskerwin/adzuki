@@ -79,6 +79,8 @@ class Rows(HTMLParser):
         elif tag == "div" and "data-stat" in a:
             self.stat = self.stats.setdefault(a["data-stat"], [[], []])
             self.cells, self.change = self.stat[0], False
+        elif tag == "small" and a.get("class") == "besides":
+            self.cells = []  # the other currencies' line is Rava's own; Fava's figure has no such part
         elif tag == "small":
             self.cells = self.stat[1]
         elif tag == "th" and "data-key" in a:
