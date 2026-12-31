@@ -29,6 +29,10 @@
   --orange: light-dark(#e95824, #ff895e);
   --good: light-dark(#16754e, #7cd7ab);
   --bad: light-dark(#b53727, #ff998a);
+  /* What a color says: up, down, a warning; the accent is for what can be pressed or is chosen, never for a figure. */
+  --positive: var(--good);
+  --negative: var(--bad);
+  --warning: light-dark(#8a5a00, #f2c46b);
   --c1: light-dark(#3866c6, #85afff);
   --c2: var(--orange);
   --c3: light-dark(#208568, #61cba7);

@@ -1321,6 +1321,19 @@ fn fill(
     };
     let sections = roots.iter().filter_map(|n| rows.section(n));
     page.sections = sections.collect();
+    // the bars of one page share one scale: a small debt isn't drawn as long as a large worth
+    let size = |r: &Row| {
+        let first = r.cells.first().and_then(Option::as_ref);
+        first.map_or(0.0, |a| place(a.exact).abs())
+    };
+    let longest = (page.sections.iter())
+        .flat_map(|s| s.rows.iter().map(size))
+        .fold(0.0, f64::max);
+    if longest > 0.0 {
+        for r in page.sections.iter_mut().flat_map(|s| s.rows.iter_mut()) {
+            r.share = size(r) / longest * 100.0;
+        }
+    }
     page.others = rows.others(&roots, profit.as_ref(), report);
     if page.sections.iter().all(|s| s.rows.is_empty()) && page.others.is_none() {
         page.sections.clear();
