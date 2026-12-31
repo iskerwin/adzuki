@@ -332,6 +332,44 @@ try {
   await at("a[download]").first().evaluate((link) => { link.href = "/overview/"; });
   await at("a[download]").first().click();
   await at(".export-error").waitFor();
+  // Insert a configured claims form before the deferred edit handlers run.
+  await page.addInitScript(() => document.addEventListener("readystatechange", () => {
+    if (location.pathname !== "/claims/" || document.readyState !== "interactive") return;
+    const claims = document.createElement("div");
+    claims.className = "grid rows claims";
+    const rows = ["12.50", "-2.30", "20.25"].map((n, i) => '<tr><td class="take"><input type="checkbox" name="advance" data-currency="' + (i === 2 ? "USD" : "EUR") + '" data-n="' +
+      n + '"></td><td>2026-01-01</td><td>Taxi</td><td></td><td></td><td class="sum">' + n + '</td></tr>');
+    claims.innerHTML = '<form class="card whole waiting" data-stage="waiting"><h2>Waiting</h2>' +
+      '<div class="scroll"><table class="plans stacked"><thead><tr><td class="take"><input data-all type="checkbox"></td>' +
+      '<th>Date</th><th>Payee</th><th>Category</th><th>Voucher</th><th>Amount</th></tr></thead><tbody>' + rows.join("") +
+      '</tbody></table></div><div class="tools"><button class="main">Claim</button><input name="link" aria-label="Claim" value="reimburse-1">' +
+      '<output></output><small class="claim-warning" hidden>One currency</small></div><div class="said"></div></form>' +
+      '<section data-stage="settled"><details><summary>Settled 1</summary><div class="scroll"><table>' +
+      '<tbody data-batch="done"><tr><th>Done</th><td>2025</td><td>Company</td><td></td><td></td><td></td></tr></tbody></table></div></details></section>';
+    document.querySelector("main").prepend(claims);
+  }));
+  await page.setViewportSize({ width: 320, height: 680 });
+  await go("/claims/");
+  const pending = at(".claim-picking");
+  await pending.locator("[data-all]").check();
+  assert(await pending.locator(".main").isDisabled());
+  assert(await pending.locator(".claim-warning").isVisible());
+  await pending.locator("[name=advance]").last().uncheck();
+  assert(await pending.locator(".main").isEnabled());
+  assert(await pending.locator(".claim-warning").isHidden());
+  assert.equal(await pending.locator("output").textContent(), "10.20 EUR");
+  await pending.locator("[name=advance]").nth(1).uncheck();
+  await pending.locator("h2 button").click();
+  assert.equal(await pending.locator("[name=advance]:visible").count(), 1);
+  await at(".claim-stages button").last().click();
+  await at(".claim-search input").fill("missing");
+  assert(await at("[data-batch=done]").isHidden());
+  await at(".claim-stages button").first().click();
+  assert.equal(await pending.locator("output").textContent(), "12.50 EUR");
+  await pending.locator(".claim-count button").click();
+  assert(await pending.locator(".main").isDisabled());
+  assert.equal(await pending.locator("[name=advance]:visible").count(), 3);
+
   // The example has no event directives. A draft must not write to the ledger.
   await page.setViewportSize({ width: 390, height: 844 });
   await go("/events/");

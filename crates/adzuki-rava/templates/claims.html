@@ -19,7 +19,7 @@
 <thead><tr><th scope="col">{{ w.date }}</th><th scope="col">{{ w.payee }}</th><th scope="col">{{ w.narration }}</th><th scope="col">{{ w.paid_with }}</th><th scope="col">{{ w.category }}</th><th scope="col">{{ w.voucher }}</th><th scope="col" class="num">{{ w.amount }}</th><td class="off"></td></tr></thead>
 <tbody>
 {%- for l in s.lines %}
-<tr data-id="{{ l.row.id }}" data-was="{{ l.row.was }}"><td>{% if l.row.href.is_empty() %}{{ l.row.date }}{% else %}<a href="{{ l.row.href }}">{{ l.row.date }}</a>{% endif %}</td><td class="first">{{ l.row.payee }}</td><td>{{ l.row.narration }}</td><td>{{ l.other }}</td>{% if l.fill %}<td data-text="{{ l.category }}"><input name="category" list="accounts" value="{{ l.category }}" placeholder="{{ l.usual }}" aria-label="{{ w.category }}" spellcheck="false" autocomplete="off"></td><td data-text="{{ l.voucher }}"><input name="voucher" list="vouchers" value="{{ l.voucher }}" aria-label="{{ w.voucher }}" autocomplete="off"></td>{% else %}<td>{{ l.category }}</td><td>{{ l.voucher }}</td>{% endif %}<td class="num sum">{% let a = l.a %}{% include "amount.html" %}</td><td class="off">{% if !l.row.id.is_empty() %}<button type="button" data-off>{{ w.take_off }}</button>{% endif %}</td></tr>
+<tr data-id="{{ l.row.id }}" data-was="{{ l.row.was }}"><td>{% if l.row.href.is_empty() %}{{ l.row.date }}{% else %}<a href="{{ l.row.href }}">{{ l.row.date }}</a>{% endif %}</td><td class="first">{{ l.row.payee }}</td><td>{{ l.row.narration }}</td><td>{{ l.other }}</td>{% if l.fill %}<td data-text="{{ l.category }}" data-field="{{ w.category }}"><input name="category" list="accounts" value="{{ l.category }}" placeholder="{{ l.usual }}" aria-label="{{ w.category }}" spellcheck="false" autocomplete="off"></td><td data-text="{{ l.voucher }}" data-field="{{ w.voucher }}"><input name="voucher" list="vouchers" value="{{ l.voucher }}" aria-label="{{ w.voucher }}" autocomplete="off"></td>{% else %}<td>{{ l.category }}</td><td>{{ l.voucher }}</td>{% endif %}<td class="num sum">{% let a = l.a %}{% include "amount.html" %}</td><td class="off">{% if !l.row.id.is_empty() %}<button type="button" data-off>{{ w.take_off }}</button>{% endif %}</td></tr>
 {%- endfor %}
 </tbody>
 <tfoot>
@@ -46,8 +46,11 @@
 <datalist id="vouchers"><option value="发票"></option><option value="收据"></option><option value="无"></option></datalist>
 </section>
 {%- else if !unset %}
-<form class="card whole waiting" autocomplete="off">
+<form class="card whole waiting" data-stage="waiting" autocomplete="off">
 <h2>{{ w.waiting }}</h2>
+{%- if !pending_totals.is_empty() %}
+<div class="pending-totals">{% for a in pending_totals %}{% include "amount.html" %}{% endfor %}</div>
+{%- endif %}
 {%- if waiting.is_empty() %}
 <p>{{ w.nothing_here }}</p>
 {%- else %}
@@ -61,7 +64,7 @@
 </tbody>
 </table>
 </div>
-<div class="tools"><button class="main" disabled>{{ w.claim_them }}</button><input name="link" value="{{ next }}" list="links" aria-label="{{ w.claim_link }}" spellcheck="false"><output></output></div>
+<div class="tools"><button class="main" disabled>{{ w.claim_them }}</button><input name="link" value="{{ next }}" list="links" aria-label="{{ w.claim_link }}" spellcheck="false"><output></output><small class="claim-warning" role="status" hidden>{{ w.mixed_currencies }}</small></div>
 <datalist id="links"><option value="{{ next }}"></option>{% for l in links %}<option value="{{ l }}"></option>{% endfor %}</datalist>{% for (_, list) in batches %}{% for b in list %}{% if b.left %}<data hidden value="{{ b.open.exact }}" data-of="{{ b.link }}" data-currency="{{ b.open.currency }}">{{ w.left_after }}</data>{% endif %}{% endfor %}{% endfor %}
 {%- endif %}
 {%- if !older.is_empty() %}
@@ -72,7 +75,7 @@
 {%- for (name, list) in batches %}
 {%- let now = loop.first %}
 {%- if !list.is_empty() %}
-<section class="card whole">
+<section class="card whole" data-stage="{% if now %}open{% else %}settled{% endif %}">
 {% if !now %}<details><summary>{{ name }} {{ list.len() }}</summary>{% else %}<h2>{{ name }}</h2>{% endif %}
 <div class="scroll">
 <table class="plans stacked">

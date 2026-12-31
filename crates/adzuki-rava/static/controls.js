@@ -221,6 +221,106 @@ function accountPeek(grid, word, button, icon) {
   });
 }
 
+// Switch between the original forms without discarding selections or payment drafts.
+function claimStages(claims, word, button) {
+  const stages = html("div", "whole claim-stages");
+  const sections = [...claims.querySelectorAll(":scope > [data-stage]")];
+  const waiting = claims.querySelector(".waiting");
+  const message = waiting.querySelector(".said");
+  if (message.childNodes.length) {
+    const notice = html("div", "whole said");
+    notice.append(...message.childNodes);
+    claims.prepend(notice);
+  }
+  function show(section) {
+    sections.forEach((s,i) => {
+      stages.children[i].setAttribute("aria-pressed", String(s === section));
+      s.classList.toggle("claim-inactive", s !== section);
+    });
+  }
+  for (const section of sections) {
+    const title = section.querySelector("h2, summary");
+    const batches = [...section.querySelectorAll("tbody[data-batch]")];
+    const n = batches.length || section.querySelectorAll("[name=advance]").length;
+    const label = title.textContent.trim().replace(/\s+\d+$/, "");
+    const pick = button(label, () => {
+      show(section);
+      history.replaceState(history.state, "", "#" + section.dataset.stage);
+    }, html("span", "", label), html("strong", "", String(n)));
+    pick.setAttribute("aria-label", label + " " + n);
+    stages.append(pick);
+    if (!batches.length) continue;
+    const details = section.querySelector("details");
+    if (details) details.open = true;
+    const find = html("input");
+    find.type = "search";
+    find.placeholder = word("搜索报销单、日期或付款方", "Search claim, date or payer");
+    find.setAttribute("aria-label", find.placeholder);
+    const count = html("small");
+    count.setAttribute("role", "status");
+    const empty = html("p", "nothing", word("没有匹配的报销单", "No matching claims"));
+    const terms = batches.map(b => [...b.rows[0].cells].slice(0,3).map(c => c.textContent).join(" ").toLowerCase());
+    const filter = () => {
+      const q = find.value.trim().toLowerCase();
+      let visible = 0;
+      batches.forEach((b,i) => {
+        const matches = terms[i].includes(q);
+        b.classList.toggle("claim-filtered", !matches);
+        if (matches) visible++;
+      });
+      count.textContent = visible + " / " + batches.length;
+      empty.hidden = visible > 0;
+    };
+    find.addEventListener("input", filter);
+    filter();
+    section.querySelector(".scroll").before(html("div", "claim-search", find, count), empty);
+  }
+  waiting.before(stages);
+  show(sections.find(s => "#" + s.dataset.stage === location.hash) || waiting);
+  const boxes = [...waiting.querySelectorAll("[name=advance]")];
+  if (!boxes.length) return;
+  const table = waiting.querySelector("table");
+  for (const i of [3,4]) {
+    if (boxes.every(b => !b.closest("tr").cells[i].textContent.trim())) {
+      for (const row of table.rows) row.cells[i].classList.add("claim-blank");
+    }
+  }
+  const actions = waiting.querySelector(".tools");
+  const link = waiting.elements.link;
+  const count = html("strong");
+  const clear = button(word("清空选择", "Clear selection"), () => {
+    for (const b of boxes) b.checked = false;
+    waiting.dispatchEvent(new Event("change", { bubbles: true }));
+  }, word("清空", "Clear"));
+  const review = html("label", "claim-link", html("span", "", link.getAttribute("aria-label")), link);
+  const submit = actions.querySelector("button.main");
+  const sum = actions.querySelector("output");
+  const head = html("div", "claim-count", count, clear);
+  actions.replaceChildren(head, sum, actions.querySelector(".claim-warning"), review, submit, message);
+  waiting.classList.add("claim-picking");
+  const all = waiting.querySelector("[data-all]");
+  const only = button(word("只看已选", "Selected only"), () => {
+    only.setAttribute("aria-pressed", String(only.getAttribute("aria-pressed") !== "true"));
+    update();
+  }, word("只看已选", "Selected only"));
+  only.setAttribute("aria-pressed", "false");
+  waiting.querySelector("h2").append(only);
+  function update() {
+    const n = boxes.filter(b => b.checked).length;
+    count.textContent = word("已选 ", "Selected ") + n + " / " + boxes.length;
+    clear.disabled = only.disabled = n === 0;
+    if (!n) only.setAttribute("aria-pressed", "false");
+    const selected = only.getAttribute("aria-pressed") === "true";
+    all.disabled = selected || boxes.every(b => b.disabled);
+    for (const b of boxes) b.closest("tr").classList.toggle("claim-filtered", selected && !b.checked);
+    waiting.classList.toggle("has-selection", n > 0);
+    waiting.toggleAttribute("data-dirty", n > 0 || link.value !== link.defaultValue);
+  }
+  waiting.addEventListener("change", update);
+  link.addEventListener("input", update);
+  update();
+}
+
 // The server's grouped tables also serve as the printable, sortable view.
 function eventTimeline(source, word, button, icon) {
   const today = document.documentElement.dataset.today;
@@ -1311,21 +1411,7 @@ function enhance(root) {
   if (plan) planning(plan, word, button);
   const claims = document.querySelector(".claims:has(> .waiting)");
   if (claims) {
-    const stages = html("div", "whole stages");
-    for (const section of claims.querySelectorAll(":scope > .waiting, :scope > section")) {
-      const title = section.querySelector("h2, summary");
-      const rows = section.querySelectorAll("input[name=advance], tbody[data-batch]");
-      if (!title || !rows.length) continue;
-      const label = title.textContent.trim().replace(/\s+\d+$/, "");
-      const jump = button(label, () => {
-        const details = section.querySelector(":scope > details");
-        if (details) details.open = true;
-        section.scrollIntoView({ block: "start" });
-        section.querySelector("input:enabled, a, summary")?.focus({ preventScroll: true });
-      }, label, html("strong", "", String(rows.length)));
-      stages.append(jump);
-    }
-    if (stages.children.length) claims.prepend(stages);
+    claimStages(claims, word, button);
     for (const body of claims.querySelectorAll("[data-batch]")) {
       const cells = body.rows[0].cells;
       const paid = cells[4].querySelector("[data-n]");

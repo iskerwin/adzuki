@@ -1848,6 +1848,42 @@ fn a_days_entries_change_places() {
 }
 
 #[test]
+fn pending_claim_totals_net_refunds_by_currency_and_exclude_batches() {
+    let l = Ledger::new(
+        "claim-totals",
+        r#"2021-01-01 custom "adzuki-report" "claims" Assets:Owed
+2021-01-01 open Assets:Owed
+2021-01-01 open Assets:Bank
+2021-05-01 * "Taxi" ""
+  Assets:Owed  12.50 EUR
+  Assets:Bank
+2021-05-02 * "Taxi" "" #refund
+  Assets:Owed  -2.30 EUR
+  Assets:Bank
+2021-05-03 * "Rail" ""
+  Assets:Owed  20.25 USD
+  Assets:Bank
+2021-05-04 * "Hotel" "" ^reimburse-1
+  Assets:Owed  100.00 EUR
+  Assets:Bank
+"#,
+    );
+    let (_, html) = get(&l.rava(), "/claims/");
+    let totals = html
+        .split("pending-totals")
+        .nth(1)
+        .unwrap()
+        .split("</div>")
+        .next()
+        .unwrap();
+    assert!(
+        totals.contains("10.20") && totals.contains("20.25"),
+        "{totals}"
+    );
+    assert_eq!(totals.matches("data-currency").count(), 2);
+}
+
+#[test]
 fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
     let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
         2021-01-05 * \"=1+1\" \"Taxi, late\" ^reimburse-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\
