@@ -221,6 +221,164 @@ function accountPeek(grid, word, button, icon) {
   });
 }
 
+function planning(plan, word, button) {
+  plan.classList.add("planning");
+  const source = plan.querySelector("#renewals").content;
+  const title = (text, n) => html("h2", "", text, html("small", "", String(n)));
+  for (const section of plan.querySelectorAll(".review section")) {
+    const heading = section.querySelector("h2"), table = section.querySelector("table");
+    const n = table.tBodies.length;
+    if (table.querySelector(".skip")) {
+      heading.replaceWith(title(heading.textContent, n));
+      continue;
+    }
+    // Never leave selected writes hidden behind a collapsed disclosure.
+    const details = html("details", "plan-suggestions", html("summary", "", heading.textContent + " · " + n), table);
+    heading.replaceWith(details);
+    const selected = () => !!table.querySelector(".take :checked");
+    details.open = selected();
+    details.addEventListener("toggle", () => { if (!details.open && selected()) details.open = true; });
+  }
+  const subs = plan.querySelector(".subs:not(.limits)");
+  const records = [...subs.querySelectorAll(".sub")];
+  const inactive = records.filter(r => r.querySelector(".who small"));
+  if (inactive.length) {
+    const archive = html("details", "past-subs", html("summary", "", word("已暂停和已取消", "Paused and cancelled") + " · " + inactive.length));
+    inactive[0].before(archive);
+    archive.append(...inactive);
+  }
+  const active = records.filter(r => !r.closest(".past-subs"));
+  const rules = new Map([...plan.querySelectorAll("[data-rule]")].map(r => [r.dataset.rule, r]));
+  const entries = new Map(active.map(r => [r.dataset.name, r]));
+  const schedule = [];
+  for (const item of source.querySelectorAll("[data-rule-name]")) {
+    const name = item.dataset.ruleName;
+    const row = (item.dataset.sub === "true" ? entries : rules).get(name);
+    if (!row) continue;
+    for (const date of item.textContent.trim().split(" ")) schedule.push({ date, name, row });
+  }
+  schedule.sort((a, b) => a.date.localeCompare(b.date));
+  const totals = [...source.querySelectorAll(".n")];
+  if (!totals.length && !schedule.length) return;
+
+  const reveal = row => {
+    if (row.matches("details")) row.open = true;
+    row.scrollIntoView({ block: "center" });
+    row.querySelector("summary, a")?.focus({ preventScroll: true });
+  };
+  const panel = html("section", "card whole renew-panel");
+  const content = html("div", "renew-body");
+  const tabs = html("div", "tabs");
+  const annual = word("订阅年费", "Annualized cost"), calendar = word("续费日历", "Calendar");
+  const costs = button(annual, () => switchView(false), annual);
+  const dates = button(calendar, () => switchView(true), calendar);
+  if (totals.length) tabs.append(costs);
+  if (schedule.length) tabs.append(dates);
+  panel.append(tabs, content);
+  subs.before(panel);
+
+  const list = html("div", "renew-list");
+  function showDates(label, events) {
+    list.replaceChildren(title(label, events.length));
+    if (!events.length) list.append(html("small", "", word("没有扣款安排", "Nothing scheduled")));
+    for (const { date, name, row } of events) {
+      const amount = row.querySelector(".cost .n, .sum")?.textContent || "";
+      const b = button(date + " " + name + " " + amount, () => reveal(row),
+        html("time", "", date.slice(0, 4) === today.slice(0, 4) ? date.slice(5) : date), html("strong", "", name), html("span", "", amount));
+      list.append(b);
+    }
+  }
+
+  const area = html("div", "renew-costs"), currencies = html("div", "renew-units"), rank = html("div", "renew-rank");
+  const hidden = document.body.hasAttribute("data-veiled");
+  const strip = html("div", "renew-strip");
+  strip.setAttribute("aria-hidden", "true");
+  area.append(currencies, strip, rank, html("small", "", word("按当前订阅价格与周期折算，非实际扣款。", "Annualized at current rates, not actual charges.")));
+  for (const total of totals) {
+    const unit = total.dataset.currency;
+    const rows = active.map(row => ({ row, price: row.querySelector(".sums .n") }))
+      .filter(r => r.price?.dataset.currency === unit);
+    const tab = button(total.textContent, () => {
+      for (const b of currencies.children) b.setAttribute("aria-pressed", String(tab === b));
+      rank.replaceChildren();
+      strip.replaceChildren();
+      if (!hidden) rows.sort((a, b) => Number(b.price.dataset.n) - Number(a.price.dataset.n));
+      for (const { row, price } of rows) {
+        const name = row.dataset.name;
+        const label = html("span", "", html("strong", "", name), html("small", "", row.querySelector(".cost").textContent));
+        const b = button(name + " " + price.textContent, () => reveal(row), label);
+        if (!hidden && Number(total.dataset.n) > 0) {
+          const share = Number(price.dataset.n) / Number(total.dataset.n);
+          const color = "var(--c" + (strip.childElementCount % 7 + 1) + ")";
+          const piece = html("i");
+          piece.style.flexGrow = share;
+          piece.style.backgroundColor = color;
+          strip.append(piece);
+          b.style.setProperty("--series", color);
+          b.append(html("small", "", Math.round(share * 100) + "%"));
+        }
+        b.append(html("b", "", price.textContent));
+        rank.append(b);
+      }
+    }, html("small", "", unit + " · " + rows.length + word(" 项", " plans")), html("b", "", total.firstChild.textContent.trim()));
+    currencies.append(tab);
+  }
+  currencies.firstChild?.click();
+
+  const month = html("div", "renew-month");
+  const today = document.documentElement.dataset.today;
+  let cursor = (schedule[0]?.date || today).slice(0, 7);
+  const shift = step => {
+    const date = new Date(cursor + "-01T00:00:00Z");
+    date.setUTCMonth(date.getUTCMonth() + step);
+    cursor = date.toISOString().slice(0, 7);
+    draw();
+  };
+  function draw() {
+    const days = html("div", "renew-days");
+    const events = schedule.filter(e => e.date.startsWith(cursor));
+    const prev = button(word("上月", "Previous month"), () => shift(-1), "‹");
+    const next = button(word("下月", "Next month"), () => shift(1), "›");
+    prev.disabled = cursor <= today.slice(0, 7);
+    next.disabled = cursor >= schedule.at(-1).date.slice(0, 7);
+    const all = () => {
+      for (const b of days.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+      showDates(cursor, events);
+    };
+    month.replaceChildren(html("div", "renew-nav", prev, button(word("查看全月", "Show whole month"), all, cursor), next), days);
+    for (const day of word("一二三四五六日", "MTWTFSS")) days.append(html("small", "", day));
+    const date = new Date(cursor + "-01T00:00:00Z");
+    for (let i = 0; i < (date.getUTCDay() + 6) % 7; i++) days.append(html("span"));
+    for (let i = 1; date.toISOString().startsWith(cursor); date.setUTCDate(++i)) {
+      const iso = date.toISOString().slice(0, 10);
+      const due = events.filter(e => e.date === iso);
+      const b = button(iso + " · " + due.length, () => {
+        all();
+        b.setAttribute("aria-pressed", "true");
+        showDates(iso, due);
+      }, String(i));
+      b.disabled = !due.length;
+      if (due.length) b.append(html("small", "", String(due.length)));
+      if (iso === today) b.setAttribute("aria-current", "date");
+      days.append(b);
+    }
+    all();
+    const text = word("查看全月", "Show whole month");
+    month.append(button(text, all, text));
+  }
+  function switchView(showMonth) {
+    costs.setAttribute("aria-pressed", String(!showMonth));
+    dates.setAttribute("aria-pressed", String(showMonth));
+    content.replaceChildren(showMonth ? month : area);
+    if (schedule.length) {
+      content.append(list);
+      if (showMonth) draw();
+      else showDates(word("近期安排", "Upcoming"), schedule.slice(0, 5));
+    }
+  }
+  switchView(!totals.length);
+}
+
 function enhance(root) {
   const zh = root.lang.startsWith("zh");
   const word = (cn, en) => zh ? cn : en;
@@ -260,7 +418,7 @@ function enhance(root) {
   }
   const add = head.querySelector(".add");
   const wide = matchMedia("(min-width: 60rem)");
-  if (window.HTMLDialogElement && !document.querySelector("form.adding, .entry-source, .review .foot") && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
+  if (window.HTMLDialogElement && !document.querySelector("form.adding, .entry-source") && (!document.querySelector(".review .foot") || document.getElementById("renewals")) && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
     const copy = key => pages.get(key).cloneNode(true);
     const routes = document.getElementById("pages");
     const more = word("更多", "More");
@@ -811,33 +969,8 @@ function enhance(root) {
     }
   }
 
-  const plan = document.querySelector(".grid:has(> .subs)");
-  if (plan) {
-    plan.classList.add("planning");
-    const schedule = [];
-    for (const sub of plan.querySelectorAll(".sub[data-next]")) {
-      if (!sub.querySelector(".who small")) schedule.push([sub.dataset.next, sub.dataset.name, sub]);
-    }
-    for (const row of plan.querySelectorAll("[data-rule]")) {
-      schedule.push([row.cells[1].textContent.trim(), row.dataset.rule, row]);
-    }
-    const next = schedule.filter(([date]) => /^\d{4}-\d\d-\d\d$/.test(date))
-      .sort(([a], [b]) => a.localeCompare(b)).slice(0, 4);
-    if (next.length) {
-      const timeline = html("div", "agenda");
-      for (const [date, name, entry] of next) {
-        const item = button(name, () => {
-          if (entry.matches("details")) entry.open = true;
-          entry.scrollIntoView({ block: "center" });
-          entry.querySelector("summary, a")?.focus({ preventScroll: true });
-        }, html("time", "", date), html("strong", "", name));
-        if (date < root.dataset.today) item.classList.add("late");
-        timeline.append(item);
-      }
-      const heading = word("近期安排", "Upcoming");
-      plan.prepend(html("section", "card whole upcoming", html("h2", "", heading), timeline));
-    }
-  }
+  const plan = document.getElementById("renewals")?.parentElement;
+  if (plan) planning(plan, word, button);
   const claims = document.querySelector(".claims:has(> .waiting)");
   if (claims) {
     const stages = html("div", "whole stages");

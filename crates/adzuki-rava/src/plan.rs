@@ -92,10 +92,10 @@ struct Page<'a> {
     goals: Vec<GoalRow>,
     /// The occurrences due, then the recurring transactions nobody planned.
     offers: Vec<(&'static str, Vec<Offer>)>,
-    /// Whether something is due: that comes before everything else.
-    due_first: bool,
     rules: Vec<RuleRow>,
     subs: Vec<Row>,
+    annual: Vec<Amount>,
+    schedule: std::collections::BTreeMap<(bool, String), Vec<Date>>,
     new: Form,
     /// How many recurring ones were found and are ignored.
     ignored: usize,
@@ -253,9 +253,10 @@ pub fn render<'a>(
         ahead: Vec::new(),
         goals: Vec::new(),
         offers: Vec::new(),
-        due_first: false,
         rules: Vec::new(),
         subs: Vec::new(),
+        annual: Vec::new(),
+        schedule: Default::default(),
         new: Form::new(book, today, w),
         ignored: 0,
         complete: book.ledger.unread.is_empty(),
@@ -326,6 +327,26 @@ pub fn render<'a>(
     }
 
     page.subs = subs::rows(&rows, &plans, &found, ask);
+    // Keep currencies separate and reuse the rule engine's annualization and
+    // matching (including skips, changes of interval and already paid charges).
+    let mut totals = std::collections::BTreeMap::new();
+    for s in page.subs.iter().filter(|s| s.on) {
+        let n = s.a_year.exact;
+        totals
+            .entry(&s.a_year.currency)
+            .and_modify(|sum: &mut Decimal| *sum = *sum + n)
+            .or_insert(n);
+    }
+    page.annual = totals.into_iter().map(|(c, n)| rows.named(n, c)).collect();
+    let horizon = year.nth(today, 2).unwrap_or(until);
+    for o in &found {
+        if o.open() && o.date >= today && o.date <= horizon {
+            page.schedule
+                .entry((o.rule.sub.is_some(), o.rule.name.clone()))
+                .or_default()
+                .push(o.date);
+        }
+    }
     page.budgets = subs::budget_rows(&rows, ask);
 
     for g in adzuki_plan::goals(&plans, &book.ledger, &found, today) {
@@ -396,7 +417,6 @@ pub fn render<'a>(
             })
         })
         .collect();
-    page.due_first = !due.is_empty();
     for (name, list) in [(w.due, due), (w.found_recurring, guessed)] {
         if !list.is_empty() {
             page.offers.push((name, list));

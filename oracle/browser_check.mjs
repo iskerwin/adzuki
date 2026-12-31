@@ -208,6 +208,27 @@ try {
     assert(titles.length && titles.every(title => title.startsWith(monthKey)));
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  // A disposable rule in the example ledger, undone before the next page.
+  await go("/planning/");
+  const added = await page.evaluate(() => send("/edit/subscription", {
+    do: "new", name: "Calendar check", every: "monthly", amount: "12", currency: "CNY",
+    account: "Expenses:Food:Groceries", funding: "Assets:Cash", payee: "",
+    date: document.documentElement.dataset.today, trial: "", next: "", entries: [], manual: false, varies: false,
+  }));
+  assert.equal(added.status, 200, added.error);
+  await page.reload();
+  await at(".renew-panel").waitFor();
+  await at(".renew-units button").filter({ hasText: "CNY" }).click();
+  await at(".renew-rank button").filter({ hasText: "Calendar check" }).click();
+  assert(await at('.sub[data-name="Calendar check"][open]').isVisible());
+  await page.setViewportSize({ width: 320, height: 760 });
+  await at(".renew-panel .tabs button").last().click();
+  await at(".renew-days button:enabled").first().click();
+  assert(await at(".renew-list button").count());
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
+  await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
+  assert.equal(await at('.sub[data-name="Calendar check"]').count(), 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await go("/accounts/");
   const directory = at(".accounts .groups a.one:visible");
   await directory.first().click();
