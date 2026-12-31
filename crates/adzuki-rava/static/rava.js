@@ -1019,13 +1019,19 @@ function ahead(all) {
   again();
 }
 
-// Use the same inline formats as Response::document. Other files remain downloads.
-document.addEventListener("click", e => {
-  const link = e.target.closest('a[href*="/document/"]:not([download],.preview a)');
-  if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
-      link.origin !== location.origin || link.pathname !== base + "/document/" || !window.HTMLDialogElement?.prototype.showModal) return;
+// Keep inline previews restricted to the same formats as Response::document.
+function previewName(link) {
+  if (link.origin !== location.origin || link.pathname !== base + "/document/") return;
   const name = new URL(link.href).searchParams.get("name")?.split("/").pop();
-  if (!name || !/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(name)) return;
+  if (/\.(pdf|png|jpe?g|gif|webp|txt|csv|md|bean|beancount)$/i.test(name)) return name;
+}
+
+document.addEventListener("click", e => {
+  const link = e.target.closest('a[href*="/document/"]:not([download],.preview a,.paper-original)');
+  if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+      !window.HTMLDialogElement?.prototype.showModal) return;
+  const name = previewName(link);
+  if (!name) return;
   e.preventDefault();
   const zh = document.documentElement.lang.startsWith("zh");
   const full = html("a", "", zh ? "打开原件" : "Open original");
@@ -1034,11 +1040,7 @@ document.addEventListener("click", e => {
   full.rel = "noopener";
   const close = html("button", "", zh ? "关闭" : "Close");
   close.type = "button";
-  const image = /\.(png|jpe?g|gif|webp)$/i.test(name);
-  const content = html(image ? "img" : "iframe");
-  if (image) content.alt = name;
-  content.title = name;
-  const pane = html("dialog", "preview", html("div", "tools", html("strong", "", name), full, close), content);
+  const pane = html("dialog", "preview", html("div", "tools", html("strong", "", name), full, close));
   pane.setAttribute("aria-label", name);
   close.autofocus = true;
   close.addEventListener("click", () => pane.close());
@@ -1048,10 +1050,25 @@ document.addEventListener("click", e => {
   });
   document.body.append(pane);
   pane.showModal();
+  renderPaper(pane, link);
+});
+
+function renderPaper(pane, link) {
+  const name = previewName(link);
+  const zh = document.documentElement.lang.startsWith("zh");
+  if (!name) {
+    pane.append(html("p", "unavailable", zh ? "请打开原件查看此格式" : "Open the original to view this file."));
+    return;
+  }
+  const image = /\.(png|jpe?g|gif|webp)$/i.test(name);
+  const content = html(image ? "img" : "iframe");
+  if (image) content.alt = name;
+  content.title = name;
+  pane.append(content);
   const failed = () => html("p", "unavailable", zh ? "无法预览，请打开原件。" : "Preview unavailable. Open the original file.");
   content.addEventListener("error", () => content.replaceWith(failed()));
   const inline = () => {
-    if (!pane.open) return;
+    if (!content.isConnected) return;
     if (/\.pdf$/i.test(name) && navigator.pdfViewerEnabled === false) content.replaceWith(failed());
     else content.src = link.href;
   };
@@ -1062,7 +1079,7 @@ document.addEventListener("click", e => {
   fetch(url).then(async response => {
     const count = response.ok && Number(await response.text());
     if (!Number.isSafeInteger(count) || count < 1) return inline();
-    if (!pane.open) return;
+    if (!content.isConnected) return;
     const pages = html("div", "preview-pages");
     for (let i = 1; i <= count; i++) {
       const img = html("img");
@@ -1075,7 +1092,7 @@ document.addEventListener("click", e => {
     }
     content.replaceWith(pages);
   }).catch(inline);
-});
+}
 
 // Keep the table's signs and precision in the tooltip. Plot spending and income on the same axis.
 function trend(d, w, h, pick) {

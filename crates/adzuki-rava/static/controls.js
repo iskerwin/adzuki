@@ -221,6 +221,145 @@ function accountPeek(grid, word, button, icon) {
   });
 }
 
+// Keep the original rows (including their write handlers) as the inspector.
+function documentDesk(table, word, button, icon) {
+  const rows = [...table.tBodies[0].rows];
+  if (!rows.length || !window.HTMLDialogElement?.prototype.showModal) return;
+  const scroll = table.closest(".scroll");
+  const accounts = new Map();
+  const files = rows.map(row => {
+    const [when, file, account, marks, entries] = row.cells;
+    const link = file.querySelector("a"), name = link.textContent, date = when.textContent;
+    const path = account.textContent.trim();
+    const state = entries.hasAttribute("data-linked") ? 1 : entries.children.length ? 2 : 0;
+    const extension = name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase() || "FILE";
+    entries.dataset.label = state === 1 ? word("关联交易", "Linked transactions") : word("可能匹配", "Possible matches");
+    const item = { row, date, link, name, path, state };
+    accounts.set(path, (accounts.get(path) || 0) + 1);
+    item.text = [name, path, date, marks.firstChild?.nodeValue, entries.textContent, file.querySelector("small")?.textContent].join(" ").toLowerCase();
+    const title = name.startsWith(date) ? name.slice(10).replace(/^[-_ ]+/, "") || name : name;
+    const badge = html("span", "paper-type", extension);
+    const caption = html("small", "", date.slice(5), " · ", path.split(":").at(-1));
+    if (state) caption.append(" · ", state === 1 ? word("已关联", "Linked") : word("有匹配", "Matches"));
+    item.pick = button(date + " " + name + " " + path, () => open(item), badge,
+      html("span", "", html("strong", "", title), caption), icon("m9 6 6 6-6 6"));
+    return item;
+  });
+
+  const search = html("input"), account = html("select"), status = html("select");
+  search.type = "search";
+  search.placeholder = word("查找文件名、账户或标签", "Find a file, account or tag");
+  search.setAttribute("aria-label", search.placeholder);
+  account.setAttribute("aria-label", word("账户", "Account"));
+  account.add(new Option(word("全部账户", "All accounts"), ""));
+  for (const path of accounts.keys()) if (path) account.add(new Option(path, path));
+  status.setAttribute("aria-label", word("关联状态", "Link status"));
+  status.add(new Option(word("全部状态", "All statuses"), ""));
+  const labels = [word("未关联", "Unlinked"), word("已关联", "Linked"), word("有匹配", "Matches")];
+  labels.forEach((label, i) => {
+    if (files.some(f => f.state === i)) status.add(new Option(label, String(i)));
+  });
+  status.hidden = status.length <= 2;
+  const count = html("small");
+  count.setAttribute("role", "status");
+  const list = html("div", "paper-list");
+  const filters = html("div", "paper-filters", search, account, status);
+  const index = html("div", "paper-index", filters, list);
+  const summary = html("section", "paper-summary", html("h2", "", word("按账户查看", "By account")));
+  const largest = Math.max(...accounts.values());
+  for (const [path, n] of [...accounts].sort((a,b) => b[1] - a[1])) {
+    const meter = html("progress");
+    meter.max = largest;
+    meter.value = n;
+    summary.append(button(path, () => {
+      account.value = path;
+      search.value = status.value = "";
+      filter();
+      list.querySelector("button")?.focus();
+    }, html("span", "", path), html("b", "", String(n)), meter));
+  }
+  const viewer = html("div", "paper-view");
+  const counter = html("span");
+  const prev = button(word("上一份", "Previous file"), () => step(-1), icon("m15 6-6 6 6 6"));
+  const next = button(word("下一份", "Next file"), () => step(1), icon("m9 6 6 6-6 6"));
+  const original = html("a", "paper-original", word("打开原件 ↗", "Open original ↗"));
+  original.target = "_blank";
+  original.rel = "noopener";
+  const close = button(word("关闭", "Close"), clear, icon("M6 6l12 12M6 18 18 6"));
+  const bar = html("div", "paper-nav", prev, counter, next, original, close);
+  const panel = html("section", "paper-panel", bar, viewer);
+  const desk = html("div", "paper-desk", index, summary, panel);
+  const sheet = html("dialog", "paper-sheet");
+  scroll.before(desk, sheet);
+  panel.append(scroll);
+  sheet.addEventListener("cancel", e => { e.preventDefault(); clear(); });
+  const small = matchMedia("(max-width: 59.99rem)");
+  small.addEventListener("change", clear);
+  let current, matches;
+  function clear() {
+    if (sheet.open) sheet.close();
+    if (panel.contains(document.activeElement)) current?.pick.focus({ preventScroll: true });
+    if (panel.parentNode !== desk) desk.append(panel);
+    panel.hidden = true;
+    summary.hidden = false;
+    viewer.replaceChildren();
+    current?.row.classList.remove("inspected");
+    current?.pick.removeAttribute("aria-current");
+    current = null;
+  }
+  function step(delta) {
+    const item = matches[matches.indexOf(current) + delta];
+    if (item) open(item);
+  }
+  function open(item) {
+    current?.row.classList.remove("inspected");
+    current?.pick.removeAttribute("aria-current");
+    current = item;
+    const i = matches.indexOf(item);
+    prev.disabled = i === 0;
+    next.disabled = i === matches.length - 1;
+    counter.textContent = (i + 1) + " / " + matches.length;
+    original.href = item.link.href;
+    item.row.classList.add("inspected");
+    item.pick.setAttribute("aria-current", "true");
+    summary.hidden = true;
+    panel.hidden = false;
+    if (small.matches) {
+      sheet.setAttribute("aria-label", item.name);
+      if (!sheet.open) {
+        sheet.append(panel);
+        sheet.showModal();
+      }
+    } else item.pick.scrollIntoView({ block: "nearest" });
+    scroll.scrollTop = 0;
+    viewer.replaceChildren();
+    renderPaper(viewer, item.link);
+  }
+  function filter() {
+    clear();
+    const terms = search.value.trim().toLowerCase().split(/\s+/);
+    matches = files.filter(f => (!account.value || f.path === account.value)
+      && (!status.value || String(f.state) === status.value) && terms.every(t => f.text.includes(t)));
+    count.textContent = matches.length + " / " + files.length;
+    list.replaceChildren();
+    list.scrollTop = 0;
+    let month;
+    for (const item of matches) {
+      if (month !== item.date.slice(0,7)) {
+        month = item.date.slice(0,7);
+        list.append(html("h3", "", month));
+      }
+      list.append(item.pick);
+    }
+    if (!matches.length) list.append(html("p", "nothing", word("没有符合条件的凭证", "No matching files")));
+  }
+  filters.append(count);
+  search.addEventListener("input", filter);
+  account.addEventListener("change", filter);
+  status.addEventListener("change", filter);
+  filter();
+}
+
 function planning(plan, word, button) {
   plan.classList.add("planning");
   const source = plan.querySelector("#renewals").content;
@@ -1039,6 +1178,8 @@ function enhance(root) {
     }
   }
 
+  const documents = document.querySelector("[data-remove] table.documents");
+  if (documents) documentDesk(documents, word, button, icon);
   const plan = document.getElementById("renewals")?.parentElement;
   if (plan) planning(plan, word, button);
   const claims = document.querySelector(".claims:has(> .waiting)");

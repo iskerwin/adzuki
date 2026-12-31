@@ -1491,6 +1491,7 @@ fn documents_are_searched_and_linked() {
     let (_, html) = get(&r, "/documents/");
     assert!(!html.contains("Read text"));
     assert_eq!(html.matches("data-was=").count(), 1);
+    assert!(!html.contains("data-linked"));
     assert!(html.contains("2021-03-05 Corner Cafe</a>"), "{html}");
     let (_, found) = get(&r, "/documents/?text=soup+corner");
     assert_eq!(found.matches("<tr data-name=").count(), 1);
@@ -1528,6 +1529,7 @@ fn documents_are_searched_and_linked() {
         "{text}"
     );
     let (_, html) = get(&r, "/documents/");
+    assert_eq!(html.matches("data-linked").count(), 1);
     assert!(!html.contains("data-was=") && html.contains("2021-03-05 Corner Cafe</a>"));
 }
 

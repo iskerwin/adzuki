@@ -814,7 +814,14 @@ if (find) {
   for (const b of document.querySelectorAll(".belongs .link")) {
     b.addEventListener("click", once(async () => {
       const r = await send("/edit/link", { file: b.closest("tr").dataset.name, id: b.dataset.id, was: b.dataset.was });
-      if (r.status === 200) location.reload(); else fail(r);
+      if (r.status === 200) return location.reload();
+      const cell = b.closest(".paper-panel .belongs");
+      if (!cell) return fail(r);
+      const error = cell.querySelector('[role="alert"]') || html("p", "bad");
+      error.setAttribute("role", "alert");
+      error.textContent = r.error;
+      cell.append(error);
+      error.scrollIntoView({ block: "nearest" });
     }));
   }
 }

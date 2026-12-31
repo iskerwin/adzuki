@@ -332,6 +332,39 @@ try {
   await at("a[download]").first().evaluate((link) => { link.href = "/overview/"; });
   await at("a[download]").first().click();
   await at(".export-error").waitFor();
+  // The example ledger ships without attachments. Exercise the real enhancement
+  // with unsupported formats so the test needs no document server.
+  await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+    if (location.pathname !== "/documents/") return;
+    const card = document.createElement("div");
+    card.dataset.remove = "";
+    card.innerHTML = '<div class="scroll"><table class="list documents"><tbody>' +
+      '<tr><td>2026-02-10</td><td><a href="/a.zip">a.zip</a></td><td>Assets:A</td><td>#food</td><td class="belongs" data-linked><div>Cafe</div></td></tr>' +
+      '<tr><td>2026-01-20</td><td><a href="/b.zip">b.zip</a></td><td>Assets:B</td><td></td><td class="belongs"></td></tr>' +
+      '</tbody></table></div>';
+    document.querySelector("main").prepend(card);
+  }, { once: true }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await go("/documents/");
+  const files = at(".paper-list button");
+  await files.first().click();
+  await at(".paper-panel .unavailable").waitFor();
+  await at(".paper-nav button").nth(1).click();
+  assert.equal(await at(".inspected a").first().textContent(), "b.zip");
+  await at(".paper-filters input").fill("#food");
+  assert.equal(await files.count(), 1);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await files.first().click();
+  await at(".paper-sheet[open] .inspected [data-linked]").waitFor();
+  // Native PDF previews render large page images inside a scrolling wrapper.
+  assert(await at(".paper-view").evaluate(view => {
+    view.innerHTML = '<div class="preview-pages"><img width="1343" alt="page"></div>';
+    const pages = view.firstChild;
+    return pages.clientWidth > 0 && pages.scrollWidth === pages.clientWidth;
+  }));
+  await page.keyboard.press("Escape");
+  await at(".paper-sheet").waitFor({ state: "hidden" });
+  assert.equal(await at(".paper-filters input").inputValue(), "#food");
   assert.deepEqual(errors, []);
   console.log(engine + " browser checks passed");
 } finally {

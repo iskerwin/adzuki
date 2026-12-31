@@ -33,6 +33,7 @@ struct Paper {
     file: String,
     /// Whether an entry names it.
     named: bool,
+    linked: bool,
     name: String,
     href: String,
     date: String,
@@ -117,6 +118,7 @@ pub fn render(
             papers.push(Paper {
                 file: filename.clone(),
                 named: named.contains(filename),
+                linked: !fits,
                 name: name.to_owned(),
                 href: document_href(&asked.ask.base, filename),
                 date: d.date.to_string(),
