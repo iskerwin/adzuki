@@ -522,6 +522,37 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   .activity-counts div + div { border-inline-start: 1px solid var(--line); padding-inline-start: clamp(.625rem,2vw,2rem); }
   .activity-counts strong { display: block; font-size: clamp(1.25rem,3vw,2rem); font-weight: 600; }
   .activity-heat { display: grid; grid-template-columns: 1rem repeat(var(--weeks),minmax(0,2rem)); gap: 3px; margin-bottom: 1rem; align-items: center; }
+  .footprints { container-type: inline-size; }
+  @media (min-width: 50rem) {
+    .footprints:has(.month-grid) {
+      display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr);
+      align-items: center; gap: 1rem 2rem;
+    }
+    .footprints .month-grid { grid-area: 1 / 2 / 4 / 3; width: 100%; margin-block: 0; }
+    .footprints:has(.month-grid) .activity-counts { margin: 0; }
+  }
+  .heat-controls[hidden], .heat-controls button[hidden] { display: none; }
+  .heat-controls button { border: none; background: transparent; }
+  .activity-heat.month-grid {
+    grid-template-columns: repeat(7,minmax(0,1fr)); gap: .35rem; text-align: center;
+    max-width: 31rem; margin-inline: auto;
+  }
+  .month-grid small { margin-bottom: .35rem; color: var(--second); }
+  .footprints .month-grid [data-level] {
+    display: grid; place-items: center; aspect-ratio: auto; height: clamp(2rem,11cqw,2.75rem);
+    font-style: normal; border-radius: .5rem; font-size: .8125rem; color: var(--text);
+  }
+  .footprints .month-grid [data-level="0"] { color: var(--muted); }
+  .footprints .month-grid :is([data-level="4"],[data-level="5"]) { color: var(--paper); }
+  @container (max-width: 38rem) {
+    .activity-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; text-align: center; margin: .875rem 0 1.125rem; }
+    .activity-counts div + div { padding-inline-start: 0; }
+    .activity-counts small { color: var(--second); }
+    .heat-head:last-child { justify-content: center; }
+    .heat-day { justify-content: space-between; width: 100%; font-size: .8125rem; }
+    .heat-key { font-size: .75rem; }
+    .footprints .heat-key i[data-level] { width: .625rem; }
+  }
   .activity-heat small { line-height: 1; }
   .footprints [data-level] {
     aspect-ratio: 1; min-width: 0; min-height: 0; width: 100%; height: auto; padding: 0;
@@ -567,16 +598,34 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .planning .review h2, .renew-list h2 { display: flex; align-items: center; gap: .5rem; }
 .planning .review h2 small, .renew-list h2 small { border-radius: .5rem; font-size: .75rem; padding: .12rem .48rem; background: var(--hover); color: var(--accent); }
 .planning .plan-suggestions > summary, .past-subs > summary { font-weight: 520; padding-block: .45rem; }
-.planning .review .foot { z-index: 2; }
-@media (max-width: 59.99rem) {
-  body:has(.dock) .planning .review .foot { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
-  .planning .review .foot .tools { gap: .5rem; }
+.planning .review {
+  gap: 0; min-width: 0; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper);
 }
+.planning .review > .card { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.planning .review > .card + .card { border-top: 1px solid var(--line); }
+.planning .review h2 { margin-bottom: .625rem; }
 .planning .review .proposals :is(.amount, .other, .what) { overflow-wrap: anywhere; }
-.planning .review .foot .tools label { min-width: 0; }
-.planning .review .foot select { max-width: 100%; }
+.planning .other button {
+  width: 100%; height: auto; padding: .25rem 0; border: 0; background: none; text-align: start;
+  color: inherit; overflow-wrap: anywhere; white-space: normal; font-size: .75rem;
+}
+.planning .other button::after { content: " ⌄"; }
+.planning .other button[aria-expanded=true]::after { content: " ⌃"; }
+.planning .review .foot {
+  position: static; padding-block: .75rem; background: var(--paper); border-radius: 0 0 1rem 1rem;
+}
+.planning .review .foot .tools { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .625rem; }
+.planning .review .foot .tools label {
+  grid-area: 1 / 1; display: flex; align-items: center; gap: .5rem; min-width: 0;
+  margin: 0; color: var(--second); white-space: nowrap;
+}
+.planning .review .foot select { width: 100%; max-width: 18rem; min-width: 0; text-overflow: ellipsis; }
+.planning .review .foot button.main { white-space: nowrap; padding-inline: .875rem; }
 .planning .review:not(:has(.take :checked, .said:not(:empty))) .foot { display: none; }
-.planning .review.one > section:first-child { border: 1px solid var(--line); border-radius: 1rem; }
+@media (max-width: 34rem) {
+  .planning .review .foot .tools label { font-size: .75rem; gap: .375rem; }
+  .planning .review .foot select { font-size: 1rem; flex: 1; width: 0; }
+}
 .planning .sub > summary { padding-block: .875rem; }
 .planning .sub .due-on { font-variant-numeric: tabular-nums; color: var(--second); }
 .renew-panel { container-type: inline-size; }
@@ -806,18 +855,38 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   .reminder-bar .reminder-dialog { position: static; display: block; width: 100%; max-height: none; }
 }
 .reminder-dialog::backdrop { background: #10121a66; }
-.reminder-dialog .card { overflow: visible; padding-top: 0; }
-.reminder-dialog h2 { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--paper); }
-.reminder-dialog h2 button { background: none; border: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; }
+.reminder-dialog .card { overflow: visible; padding: 0 1.125rem 1rem; border: 0; }
+.reminder-dialog .due-bills { margin-bottom: .625rem; }
+.reminder-dialog .due-bills .one {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .5rem;
+  padding: .675rem 0; font-variant-numeric: tabular-nums;
+}
+.reminder-dialog .due-bills small { display: block; margin-top: .125rem; }
+.reminder-dialog .todo > .one:not([data-bill]) {
+  background: var(--hover); border: 0; border-radius: .625rem; padding: .625rem .75rem; margin-top: .375rem;
+}
+.reminder-dialog .todo > .one .num::after { content: "  ›"; color: var(--second); }
+.reminder-dialog a.one:hover { color: var(--accent); }
+@media screen and (max-height: 30rem) {
+  .reminder-dialog { max-height: calc(100dvh - 2rem); }
+  .reminder-dialog .due-bills small { display: inline; }
+  .reminder-dialog .due-bills .one { padding-block: .5rem; }
+}
+.reminder-dialog h2:focus { outline: none; }
+.reminder-dialog h2 { z-index: 1; padding-block: .5rem; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--paper); }
+.reminder-dialog h2 button { background: var(--hover); outline-offset: -2px; border: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; }
 .reminder-dialog svg { width: 1.2rem; height: 1.2rem; stroke: currentColor; stroke-width: 2; }
 @media screen and (max-width: 44.99rem) {
   .reminder-dialog { width: 100%; max-width: none; margin: auto auto 0; border-radius: 1rem 1rem 0 0; padding-bottom: env(safe-area-inset-bottom); }
 }
 
+.chart-mode { display: grid; align-items: center; }
+.chart-mode > * { grid-area: 1 / 1; justify-self: end; }
+.chart-mode.show-shapes .every, .chart-mode:not(.show-shapes) .tabs { visibility: hidden; }
 /* Give long legends their own scroll track, independent of the shape switch. */
 @media screen {
   .chart .tools.keys { display: grid; grid-template-columns: minmax(0,1fr); }
-  .chart .keys .legend { flex-wrap: nowrap; overflow-x: auto; min-height: 1.65rem; scrollbar-width: thin; }
+  .chart .keys .legend { flex-wrap: nowrap; overflow-x: auto; height: 1.75rem; scrollbar-width: thin; }
   .chart .keys .legend span { flex: none; white-space: nowrap; }
   .renew-rank, .renew-list { overflow-y: auto; scrollbar-width: thin; }
   .renew-costs, .renew-month { min-height: 28rem; }
@@ -835,14 +904,18 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .accounts.faced .group[class*="f-"] { align-items: start; }
 .accounts.faced [class*="f-"] .due-row { grid-template-columns: minmax(0,1fr); align-items: stretch; border: 0; position: relative; }
 .accounts.faced [class*="f-"] .reminder {
-  position: absolute; top: .5rem; right: .5rem; z-index: 1; border-radius: 2rem;
-  background: var(--paper); min-height: 2.5rem;
+  position: absolute; top: .5rem; right: .5rem; z-index: 1; border-radius: .5rem;
+  color: white; background: #0003; border: 1px solid #ffffff40; min-height: 2.5rem;
+  max-width: 5rem; white-space: normal; line-height: 1.2;
+}
+.accounts.faced [class*="f-"] .reminder:is(:hover,[aria-expanded=true]) {
+  background: #0005;
 }
 .accounts.faced [class*="f-"] .one:not([hidden]) {
   align-items: stretch; padding: 1rem; color: white; background-color: var(--face); border-radius: .875rem;
 }
 .accounts.faced [class*="f-"] .one:is(:hover,[aria-expanded=true]) { box-shadow: inset 0 0 0 3px #ffffffa6; }
-.accounts.faced [class*="f-"] .due-row .one > :first-child { padding-right: 5rem; }
+.accounts.faced [class*="f-"] .due-row .one > :first-child { padding-right: 5.25rem; }
 .accounts.faced [class*="f-"] .one .num { text-align: end; }
 .accounts.faced [class*="f-"] .one .num > span { display: inline-block; }
 
