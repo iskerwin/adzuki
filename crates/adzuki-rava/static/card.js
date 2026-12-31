@@ -227,7 +227,6 @@ if (adding) {
     told.replaceChildren(r.status === 200 ? "" : r.error);
     if (r.status !== 200) return false;
     Object.assign(offers, r.offers);
-    shown = "";
     show();
     return true;
   };
@@ -343,7 +342,9 @@ if (adding) {
       const hide = button("", async () => { if (await settle(usuals, { do: "hide", value: o.id })) listing(); }, icon("eye-off"));
       for (const [b, n] of [[pin, w.pin], [hide, w.hide]]) { b.title = n; b.setAttribute("aria-label", `${n} ${o.label}`); }
       pressed(pin, o.pinned);
-      return html("div", "one", html("span", "line", html("span", "", o.label, html("small", "", [o.payee === o.label ? o.narration : "", called(o.of)].filter(Boolean).join(" · ")))), pin, hide);
+      const use = button("line", () => { usuals.close(); fill(o); change(); if (!f.sum.value) f.sum.focus(); },
+        html("span", "", o.label, html("small", "", [o.payee === o.label ? o.narration : "", called(o.of), o.amount ? `${o.amount} ${o.currency}` : ""].filter(Boolean).join(" · "))));
+      return html("div", "one", use, pin, hide);
     }) : [html("p", "", d.none)]));
     usuals.querySelector(".unhide").hidden = !offers.unseen;
   };
@@ -431,18 +432,6 @@ if (adding) {
     f[o.kind === "transfer" ? "to" : "category"].value = o.of;
     for (const n of ["to", "category"]) picked.add(n);
   };
-  let shown = "";
-  const often = () => {
-    if (shown === kind()) return;
-    shown = kind();
-    $(".often").replaceChildren(...offers.often.filter((o) => o.kind === kind()).map((o) => {
-      const b = button("", null, o.amount ? `${o.label} ${o.amount}` : o.label);
-      b.title = [o.narration, o.of, o.own].filter(Boolean).join(" · ");
-      b.classList.toggle("due", o.due);
-      hold(b, () => { fill(o); update(); if (!f.sum.value) f.sum.focus(); }, o.amount && (() => { f.sum.value = ""; clear("marks", "flag"); events = null; fill(o); update(); save(false, true); }));
-      return b;
-    }));
-  };
 
   // ── tags, and what goes on that day unless it was said otherwise ──
 
@@ -509,11 +498,7 @@ if (adding) {
     f.sum.style.fontSize = `max(1rem, min(${Math.max(1.25, Math.min(2.25, 20 / long))}rem, ${100 / long}vw))`;
     $(".currency").textContent = f.currency.value;
     $(".acts .main").classList.toggle("sums", small.matches && simple() && summed());
-    if (simple()) {
-      often();
-      $(".often").hidden = !$(".often").children.length;
-      cells();
-    }
+    if (simple()) cells();
     for (const b of $$(".side")) {
       const a = f[b.dataset.pick].value, o = own.get(a), [by, of] = moves(b.dataset.pick, when.crossed);
       fit(b, html("small", "", b.dataset.name), ...(a ? [icon(o?.icon ?? "landmark"), html("b", "", o?.name ?? a), html("span", "", o ? held(a, by || 0, of) : "")] : [html("b", "", b.dataset.choose)]));

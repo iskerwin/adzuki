@@ -1927,11 +1927,6 @@ button:disabled {
 .chips:empty { display: none; }
 .adding .chips button { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 
-/* one line of them, to be pushed along */
-.often { flex-wrap: nowrap; overflow-x: auto; margin: 0; scrollbar-width: none; }
-.adding .often button { flex: none; max-width: 16rem; }
-.often .due { border-color: var(--accent); color: var(--accent); }
-
 .chips button[aria-pressed="true"] { background: var(--pick); border-color: var(--accent); }
 
 .fields .wide {
@@ -3422,9 +3417,6 @@ main > .batch {
 .people .loan-entry[open] form { margin-top: .75rem; }
 .people .loan-entry { order: -1; }
 .people .contacts:has(> details:not(.person)) { order: 1; }
-@media (min-width: 64rem) {
-  .people:has(.wages):has(.contacts > .person) > :is(.wages, .contacts:has(> .person)) { grid-column: span 6; }
-}
 @media (max-width: 40rem) {
   .accounts .checking fieldset { grid-template-columns: minmax(0, 1fr) auto; }
   .checking fieldset:has(.verify[open]) > * { grid-column: 1 / -1; }

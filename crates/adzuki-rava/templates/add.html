@@ -15,7 +15,6 @@
 <button type="button" class="dots" data-open="ways" aria-label="{{ w.other_ways }}">{{ w.ways }}</button>
 </div>
 <div class="middle">
-<div class="chips often" data-for="expense income transfer"></div>
 <div class="cells" data-for="expense income"></div>
 <div class="chips within" data-for="expense income"></div>
 <div class="sides" data-for="transfer">
@@ -83,7 +82,7 @@
 {%- endif %}
 <a href="{{ shell.base }}/import/" target="_top">{{ w.import }}</a>
 <button type="button" class="arrange" data-for="expense income">{{ w.arrange }}</button>
-<button type="button" class="usual" data-for="expense income">{{ w.usual_ones }}</button>
+<button type="button" class="usual" data-for="expense income transfer">{{ w.usual_ones }}</button>
 <button type="button" class="source" data-for="expense income transfer">{{ w.as_written }}</button>
 <button type="button" class="over">{{ w.start_over }}</button>
 </div>

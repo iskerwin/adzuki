@@ -167,11 +167,15 @@ try {
     assert.deepEqual(await snapshot(), opened);
   }
   await go("/payees/");
-  const frequent = at(".frequent button").first();
-  await frequent.click();
-  assert.equal(await at(".payee-search input").inputValue(), await frequent.getAttribute("title"));
-  await frequent.click();
-  assert.equal(await at(".payee-search input").inputValue(), "");
+  assert.equal(await at(".frequent button").count(), 0);
+  const searchPayees = at(".payee-search input");
+  await searchPayees.fill("no-match-17be9");
+  assert(await at(".payee-ring").isHidden());
+  await searchPayees.fill("");
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const boardHeights = () => at(".payee-panel, .payee-ranks").evaluateAll(nodes => nodes.map(n => n.offsetHeight));
+  const [composition, ranking] = await boardHeights();
+  assert(composition > 0 && composition === ranking && ranking < 844);
   const units = at(".payee-tools select");
   // The example can have a single currency. A unit with no postings must clear
   // the previous distribution immediately, even without a search or a tab click.
@@ -180,10 +184,12 @@ try {
     select.add(new Option("TEST", "TEST"));
   });
   await units.selectOption("TEST", { force: true });
+  assert.deepEqual(await boardHeights(), [composition, ranking]);
   assert((await at(".payee-ranks h2").textContent()).endsWith("TEST"));
   assert(await at(".payee-ring").isHidden());
   await units.selectOption(originalCurrency, { force: true });
   assert(await at(".payee-ring").isVisible());
+  await page.setViewportSize({ width: 390, height: 690 });
   await at(".payee-ranks button").first().click();
   const profile = at(".profile-body:visible");
   await profile.waitFor();
@@ -230,6 +236,15 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   // A disposable rule in the example ledger, undone before the next page.
   await go("/planning/");
+  const addBudget = at(".limits .adding > summary");
+  await addBudget.click();
+  await at(".limits .adding input[name=account]").waitFor();
+  assert(await addBudget.evaluate(el => {
+    const field = el.parentElement.querySelector("input[name=account]").getBoundingClientRect();
+    const panel = el.closest(".limits").getBoundingClientRect();
+    return field.x >= panel.x && field.right <= panel.right + 1 && field.top < innerHeight;
+  }));
+  await addBudget.click();
   const added = await page.evaluate(() => send("/edit/subscription", {
     do: "new", name: "Calendar check", every: "monthly", amount: "12", currency: "CNY",
     account: "Expenses:Food:Groceries", funding: "Assets:Cash", payee: "",
