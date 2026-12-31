@@ -222,9 +222,12 @@ try {
   await at(".renew-rank button").filter({ hasText: "Calendar check" }).click();
   assert(await at('.sub[data-name="Calendar check"][open]').isVisible());
   await page.setViewportSize({ width: 320, height: 760 });
+  const panelHeight = () => at(".renew-panel").evaluate(e => e.offsetHeight);
+  const annualHeight = await panelHeight();
   await at(".renew-panel .tabs button").last().click();
   await at(".renew-days button:enabled").first().click();
   assert(await at(".renew-list button").count());
+  assert.equal(await panelHeight(), annualHeight);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
   await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
   assert.equal(await at('.sub[data-name="Calendar check"]').count(), 0);

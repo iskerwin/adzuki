@@ -279,6 +279,7 @@ function planning(plan, word, button) {
 
   const list = html("div", "renew-list");
   function showDates(label, events) {
+    list.scrollTop = 0;
     list.replaceChildren(title(label, events.length));
     if (!events.length) list.append(html("small", "", word("没有扣款安排", "Nothing scheduled")));
     for (const { date, name, row, amount } of events) {
@@ -299,6 +300,7 @@ function planning(plan, word, button) {
       .filter(r => r.price?.dataset.currency === unit);
     const tab = button(total.textContent, () => {
       for (const b of currencies.children) b.setAttribute("aria-pressed", String(tab === b));
+      rank.scrollTop = 0;
       rank.replaceChildren();
       strip.replaceChildren();
       if (!hidden) rows.sort((a, b) => Number(b.price.dataset.n) - Number(a.price.dataset.n));
@@ -376,6 +378,30 @@ function planning(plan, word, button) {
     }
   }
   switchView(!totals.length);
+}
+
+// Keep the server-rendered rows and their existing links and review handlers.
+function overviewReminders(word, button, icon) {
+  const sections = document.querySelectorAll(".overview > :is(.todo,.notices)");
+  if (!sections.length || !window.HTMLDialogElement?.prototype.showModal) return;
+  const bar = html("div", "reminder-bar whole");
+  sections[0].before(bar);
+  for (const section of sections) {
+    const heading = section.querySelector("h2");
+    const label = heading.textContent;
+    const count = section.dataset.unread ?? section.querySelectorAll("[data-todo]").length;
+    const late = section.querySelectorAll("[data-todo] .bad").length;
+    const dialog = html("dialog", "reminder-dialog");
+    dialog.setAttribute("aria-label", label);
+    const trigger = button(label, () => dialog.showModal(), label, html("b", "", String(count)));
+    if (late) trigger.append(html("span", "bad", word("逾期 ", "Overdue ") + late));
+    trigger.removeAttribute("aria-label");
+    trigger.setAttribute("aria-haspopup", "dialog");
+    heading.append(button(word("关闭", "Close"), () => dialog.close(), icon("M6 6l12 12M6 18 18 6")));
+    dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+    dialog.append(section);
+    bar.append(trigger, dialog);
+  }
 }
 
 function enhance(root) {
@@ -491,6 +517,7 @@ function enhance(root) {
 
   if (add && !document.querySelector(".entry-form.adding")) floatingEntry(add, word, button, icon);
   const directory = document.querySelector(".grid.accounts");
+  overviewReminders(word, button, icon);
   if (directory) accountPeek(directory, word, button, icon);
 
   // Reuse the current route's icon even on a detail page without a selected nav item.
