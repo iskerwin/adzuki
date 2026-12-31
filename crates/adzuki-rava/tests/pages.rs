@@ -2130,6 +2130,30 @@ fn a_document_taken_away_comes_back_as_it_was() {
 }
 
 #[test]
+fn a_budget_counts_what_was_spent_in_other_currencies() {
+    let l = Ledger::new(
+        "budget-currencies",
+        &format!(
+            "{TEXT}2020-01-01 custom \"budget\" Expenses:Food \"monthly\" 300 EUR\n\
+             2021-02-01 price JPY 0.01 EUR\n\
+             2021-02-05 * \"sushi\"\n  Expenses:Food  5000 JPY\n  Assets:Bank  -5000 JPY\n\
+             2021-02-06 * \"tacos\"\n  Expenses:Food  7 CHF\n  Assets:Bank  -7 CHF\n"
+        ),
+    );
+    let page = get(&l.rava(), "/income-statement/?time=2021-02").1;
+    let row = page
+        .split("data-budgeted=\"Expenses:Food\"")
+        .nth(1)
+        .unwrap();
+    let row = row.split("</tr>").next().unwrap();
+    // 14.845 EUR as typed, and 5000 JPY at 0.01: 64.845
+    assert!(row.contains("data-spent=\"64.845\""), "{row}");
+    // no price for francs: said, not counted
+    let apart = row.split("class=\"uncounted\"").nth(1).unwrap();
+    assert!(apart.contains("CHF") && apart.contains('7'), "{row}");
+}
+
+#[test]
 fn reports_show_the_basis_and_warn_about_ledger_errors() {
     let good = Ledger::new("basis", TEXT);
     let r = good.rava();
