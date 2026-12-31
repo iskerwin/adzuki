@@ -490,6 +490,16 @@ button.quiet:not(:focus-visible) {
   color: var(--muted);
 }
 
+/* what the figure holds in currencies it doesn't count in: said under it, so none looks lost */
+.stats small.besides {
+  display: block;
+  color: var(--second);
+}
+
+.stats .besides > span {
+  white-space: nowrap;
+}
+
 .stats .parts > span {
   margin-inline-end: 0.5rem;
   white-space: nowrap;
@@ -3159,8 +3169,9 @@ body:has(.changed) .undo {
   .grid.overview .stats p { grid-column: 1; white-space: nowrap; }
   .grid.overview .stats b { grid-column: 2; margin: 0; text-align: end; white-space: nowrap; }
   .grid.overview .stats b:first-of-type { font-size: 1.125rem; line-height: 1.5rem; }
-  .grid.overview .stats small:not(.parts, .unconverted) { display: contents; }
-  .grid.overview .stats small:not(.parts) > .n { grid-column: 3; margin: 0; text-align: end; white-space: nowrap; }
+  .grid.overview .stats small:not(.parts, .unconverted, .besides) { display: contents; }
+  .grid.overview .stats small:not(.parts, .besides) > .n { grid-column: 3; margin: 0; text-align: end; white-space: nowrap; }
+  .grid.overview .stats small.besides { grid-column: 1 / -1; text-align: end; }
 
   .overview .ranked .meter { display: none; }
   .overview .ranked th:first-child { width: auto; }

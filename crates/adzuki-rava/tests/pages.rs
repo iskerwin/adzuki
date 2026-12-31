@@ -2130,6 +2130,37 @@ fn a_document_taken_away_comes_back_as_it_was() {
 }
 
 #[test]
+fn a_figure_says_what_it_holds_in_other_currencies() {
+    let l = Ledger::new(
+        "besides",
+        &format!("{TEXT}2021-02-03 * \"dollars\"\n  Assets:Bank  300 USD\n  Income:Pay\n"),
+    );
+    let r = l.rava();
+    for path in [
+        "/balance-sheet/?time=2021-02",
+        "/income-statement/?time=2021-02",
+        "/overview/?time=2021-02",
+    ] {
+        let page = get(&r, path).1;
+        let besides = page
+            .split("class=\"besides\"")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{path}"));
+        let besides = besides.split("</small>").next().unwrap();
+        assert!(
+            besides.contains("USD") && besides.contains("300"),
+            "{path}: {besides}"
+        );
+    }
+    // a ledger in one currency says nothing more
+    assert!(
+        !get(&Ledger::new("one-currency", TEXT).rava(), "/balance-sheet/")
+            .1
+            .contains("class=\"besides\"")
+    );
+}
+
+#[test]
 fn reports_show_the_basis_and_warn_about_ledger_errors() {
     let good = Ledger::new("basis", TEXT);
     let r = good.rava();

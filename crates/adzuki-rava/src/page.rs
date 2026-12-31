@@ -138,6 +138,8 @@ pub struct Stat {
     pub amounts: Vec<Amount>,
     /// Those in other currencies that the first is made of.
     pub parts: Vec<Amount>,
+    /// What it holds in currencies it neither shows nor counts in, said beside it so none is lost.
+    pub besides: Vec<Amount>,
     /// The change since the period before.
     pub change: Vec<Amount>,
 }
@@ -1370,6 +1372,7 @@ fn fill(
                     name: w.net_worth.to_owned(),
                     amounts: rows.whole(&net, false),
                     parts: Vec::new(),
+                    besides: rows.besides(&net, false, &rows.whole(&net, false), &[]),
                     change: Vec::new(),
                 }
                 .short(),
@@ -1386,6 +1389,7 @@ fn fill(
                     name: w.gain.to_owned(),
                     amounts: rows.changes(&gain, false),
                     parts: Vec::new(),
+                    besides: rows.besides(&gain, false, &rows.whole(&gain, false), &[]),
                     change: Vec::new(),
                 };
                 page.stats.push(gain.short());
@@ -1747,6 +1751,28 @@ impl<'a> Rows<'a> {
             .collect()
     }
 
+    /// The currencies of `t` that neither `shown` nor `parts` has, each with its own amount, the largest first.
+    pub fn besides(
+        &self,
+        t: &Totals,
+        credit: bool,
+        shown: &[Amount],
+        parts: &[Amount],
+    ) -> Vec<Amount> {
+        let sign = |n: Decimal| if self.turned(credit) { -n } else { n };
+        let seen = |c: &str| shown.iter().chain(parts).any(|a| a.currency == c);
+        let mut out: Vec<Amount> = t
+            .iter()
+            .filter(|(c, n)| !n.is_zero() && !seen(c))
+            .map(|(c, n)| Amount {
+                named: true,
+                ..self.amount(sign(*n), c)
+            })
+            .collect();
+        out.sort_by_key(|a| std::cmp::Reverse(a.exact.abs()));
+        out
+    }
+
     pub fn changes(&self, t: &Totals, credit: bool) -> Vec<Amount> {
         let mut v = self.whole(t, credit);
         for a in &mut v {
@@ -1770,10 +1796,12 @@ impl<'a> Rows<'a> {
             }
             self.changes(&t, credit)
         });
+        let amounts = self.whole(&n.balance_children, credit);
         Stat {
             key,
             name: name.to_owned(),
-            amounts: self.whole(&n.balance_children, credit),
+            besides: self.besides(&n.balance_children, credit, &amounts, &[]),
+            amounts,
             parts: Vec::new(),
             change: change.unwrap_or_default(),
         }
