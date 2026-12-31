@@ -676,7 +676,7 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   .payee-modes button { flex: 1; white-space: nowrap; border: none; background: transparent; color: var(--second); }
   .payee-modes button[aria-pressed=true] { background: var(--paper); color: var(--text); box-shadow: 0 1px 4px #0002; }
   .payee-tools + .frequent { display: flex; flex-wrap: wrap; gap: .5rem; }
-  .payee-tools + .frequent button { display: flex; align-items: baseline; gap: .5rem; padding: .375rem .75rem; border-radius: 2rem; max-width: 100%; }
+  .payee-tools + .frequent button { display: flex; align-items: center; gap: .5rem; padding: .375rem .75rem; border-radius: 2rem; max-width: 100%; }
   .frequent span { flex: none; }
   .payee-board {
     display: grid; grid-template-columns: minmax(20rem, 2fr) minmax(0, 3fr);
@@ -756,7 +756,7 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .entry-refresh { margin: .5rem var(--start) 0; color: var(--accent); }
 .entry-window-box .entry-handle button[hidden] { display: none; }
 .account-peek { z-index: 20; inset: min(8.75rem,30dvh) 1rem 1rem auto; width: 24rem; overflow-y: auto; overscroll-behavior: contain; }
-.peek-bar { justify-content: space-between; position: sticky; top: 0; padding-left: 1.1rem; }
+.peek-bar { z-index: 1; justify-content: space-between; position: sticky; top: 0; padding-left: 1.1rem; }
 .peek-bar a { color: var(--accent); }
 .peek-content { padding: 1rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .peek-content h2 { font-size: 1.25rem; }
@@ -768,6 +768,7 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .peek-content h3 { margin-bottom: .75rem; }
 .peek-content details { border-top: 1px solid var(--line); }
 .peek-content summary, .peek-content details > div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,40%); gap: .625rem; padding-block: .75rem; align-items: center; }
+.peek-content summary { width: 100%; list-style: none; font-size: inherit; }
 .peek-content summary::-webkit-details-marker { display: none; }
 .peek-content b { font-weight: 560; }
 .peek-content details b { display: block; width: 100%; text-align: right; }
@@ -787,3 +788,66 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   .rolled.entry-window-box { inset: auto .5rem calc(4.75rem + env(safe-area-inset-bottom)) auto; border-radius: 1rem; }
 }
 @media print { .entry-window-box, .account-peek, .entry-refresh { display: none; } }
+
+/* Keep the overview compact while leaving overdue items visible. */
+.reminder-bar { display: flex; flex-wrap: wrap; gap: .5rem; }
+.reminder-bar > button {
+  display: inline-flex; align-items: center; gap: .5rem; border-radius: 2rem;
+  padding-inline: .875rem; background: var(--paper); border: 1px solid var(--line);
+}
+.reminder-bar > button:hover { background: var(--hover); }
+.reminder-bar b { color: var(--second); font-weight: 550; }
+.reminder-dialog {
+  margin: auto; width: min(32rem,94vw); max-height: 78dvh; overflow: auto; overscroll-behavior: contain;
+  border: 0; border-radius: 1rem; padding: 0; background: var(--paper); color: var(--text);
+}
+@media print {
+  .reminder-bar > button, .reminder-dialog h2 button { display: none; }
+  .reminder-bar .reminder-dialog { position: static; display: block; width: 100%; max-height: none; }
+}
+.reminder-dialog::backdrop { background: #10121a66; }
+.reminder-dialog .card { overflow: visible; padding-top: 0; }
+.reminder-dialog h2 { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--paper); }
+.reminder-dialog h2 button { background: none; border: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; }
+.reminder-dialog svg { width: 1.2rem; height: 1.2rem; stroke: currentColor; stroke-width: 2; }
+@media screen and (max-width: 44.99rem) {
+  .reminder-dialog { width: 100%; max-width: none; margin: auto auto 0; border-radius: 1rem 1rem 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* Give long legends their own scroll track, independent of the shape switch. */
+@media screen {
+  .chart .tools.keys { display: grid; grid-template-columns: minmax(0,1fr); }
+  .chart .keys .legend { flex-wrap: nowrap; overflow-x: auto; min-height: 1.65rem; scrollbar-width: thin; }
+  .chart .keys .legend span { flex: none; white-space: nowrap; }
+  .renew-rank, .renew-list { overflow-y: auto; scrollbar-width: thin; }
+  .renew-costs, .renew-month { min-height: 28rem; }
+  .renew-costs { display: flex; flex-direction: column; }
+  .renew-rank { flex: 1 0 12rem; min-height: 0; }
+  .renew-list { height: 21rem; }
+  .renew-days { grid-template-rows: auto repeat(6,3.1rem); }
+  .renew-month { display: flex; flex-direction: column; }
+  .renew-month > button { align-self: start; }
+  .renew-units { max-height: 10rem; overflow-y: auto; }
+}
+
+.accounts a.one { border-radius: .625rem; }
+.accounts .groups a.one { align-items: center; padding-inline: .375rem; }
+.accounts.faced .group[class*="f-"] { align-items: start; }
+.accounts.faced [class*="f-"] .due-row { grid-template-columns: minmax(0,1fr); align-items: stretch; border: 0; position: relative; }
+.accounts.faced [class*="f-"] .reminder {
+  position: absolute; top: .5rem; right: .5rem; z-index: 1; border-radius: 2rem;
+  background: var(--paper); min-height: 2.5rem;
+}
+.accounts.faced [class*="f-"] .one:not([hidden]) {
+  align-items: stretch; padding: 1rem; color: white; background-color: var(--face); border-radius: .875rem;
+}
+.accounts.faced [class*="f-"] .one:is(:hover,[aria-expanded=true]) { box-shadow: inset 0 0 0 3px #ffffffa6; }
+.accounts.faced [class*="f-"] .due-row .one > :first-child { padding-right: 5rem; }
+.accounts.faced [class*="f-"] .one .num { text-align: end; }
+.accounts.faced [class*="f-"] .one .num > span { display: inline-block; }
+
+@media screen and (max-width: 44.99rem) {
+  .journal .change[data-category] { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: .25rem; }
+  .journal .change[data-category]::before { padding: .0625rem .5rem; border-radius: 1rem; font-size: .6875rem; }
+  .journal .change[data-category] .n { font-weight: 560; }
+}

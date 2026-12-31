@@ -32,7 +32,7 @@
 </section>
 {%- endif %}
 {%- if notices.len() > 0 || fine.len() > 0 %}
-<section class="card notices">
+<section class="card notices" data-unread="{{ notices.len() }}">
 <h2>{{ w.worth_a_look }}</h2>
 {%- for n in notices.iter().take(3) %}
 {% call notice(n, w.fine, "true") %}{% endcall %}

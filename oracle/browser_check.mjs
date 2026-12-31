@@ -222,14 +222,32 @@ try {
   await at(".renew-rank button").filter({ hasText: "Calendar check" }).click();
   assert(await at('.sub[data-name="Calendar check"][open]').isVisible());
   await page.setViewportSize({ width: 320, height: 760 });
+  const panelHeight = () => at(".renew-panel").evaluate(e => e.offsetHeight);
+  const annualHeight = await panelHeight();
   await at(".renew-panel .tabs button").last().click();
   await at(".renew-days button:enabled").first().click();
   assert(await at(".renew-list button").count());
+  assert.equal(await panelHeight(), annualHeight);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
   await Promise.all([page.waitForEvent("load"), at(".undo").click()]);
   assert.equal(await at('.sub[data-name="Calendar check"]').count(), 0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await go("/accounts/");
+  // Two reminders in the same row, with the first reconciliation form expanded.
+  assert(await page.evaluate(() => {
+    const fixture = document.createElement("div");
+    fixture.className = "accounts faced";
+    fixture.style.width = "36rem";
+    fixture.innerHTML = '<div class="groups"><div class="group f-blue"></div></div>';
+    const group = fixture.querySelector(".group");
+    group.innerHTML = '<div class="due-row"><a class="one">Bank</a><button class="reminder">Check</button></div>'.repeat(2);
+    group.firstChild.insertAdjacentHTML("beforeend", '<div class="balances" style="height:12rem"></div>');
+    document.body.append(fixture);
+    const [a, b] = [...group.querySelectorAll(".one")].map(e => e.getBoundingClientRect());
+    const badge = group.lastChild.querySelector(".reminder").getBoundingClientRect();
+    fixture.remove();
+    return a.top === b.top && b.left > a.left && badge.top >= b.top && badge.bottom <= b.bottom;
+  }));
   const directory = at(".accounts .groups a.one:visible");
   await directory.first().click();
   await at(".account-peek h3").waitFor();
