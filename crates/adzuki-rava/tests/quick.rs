@@ -111,11 +111,30 @@ fn spent_and_earned() {
     for n in ["12.345", "0.0015"] {
         assert!(text(&r, lunch(), json!({"sum": n})).contains(&format!("Lunch {n} CNY\n")));
     }
-    let pay = json!({"kind": "income", "category": "Income:Pay", "payee": "", "narration": "June", "discount": "5", "shares": [{"name": "Ann"}]});
+    let pay = json!({"kind": "income", "category": "Income:Pay", "payee": "", "narration": "June"});
     assert_eq!(
-        text(&r, lunch(), pay),
+        text(&r, lunch(), pay.clone()),
         "2021-06-15 * \"June\"\n  Income:Pay -30.00 CNY\n  Assets:Bank:Lotus:Cash 30.00 CNY\n"
     );
+    // what income would leave out is refused, not dropped unseen
+    for more in [
+        json!({"discount": "5"}),
+        json!({"fee": "1"}),
+        json!({"claim": "own"}),
+        json!({"shares": [{"name": "Ann"}]}),
+        json!({"funds": [{"account": "Assets:Wallet", "amount": "5"}]}),
+    ] {
+        let mut v = pay.clone();
+        for (k, x) in more.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        assert_eq!(add(&r, lunch(), v).0, 400, "{more}");
+    }
+    // in one currency, what arrives is what was sent, and what was paid is the bill
+    let moved_less = json!({"kind": "transfer", "sum": "100", "currency": "CNY", "from": "Assets:Bank:Lotus:Cash", "to": "Assets:Wallet", "received": "99"});
+    assert_eq!(add(&r, lunch(), moved_less).0, 400);
+    assert_eq!(add(&r, lunch(), json!({"received": "29"})).0, 400);
+    assert_eq!(add(&r, lunch(), json!({"rate": "7.1"})).0, 400);
 }
 
 #[test]
