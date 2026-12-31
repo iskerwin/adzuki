@@ -239,6 +239,21 @@ function planning(plan, word, button) {
     details.open = selected();
     details.addEventListener("toggle", () => { if (!details.open && selected()) details.open = true; });
   }
+  for (const cell of plan.querySelectorAll(".review .other")) {
+    const path = cell.textContent.trim();
+    const short = path.split(" → ").map(account => {
+      const parts = account.split(":");
+      return parts.slice(parts.length > 3 ? -2 : -1).join(":");
+    }).join(" → ");
+    if (short === path) continue;
+    const toggle = button(path, () => {
+      const expand = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(expand));
+      toggle.textContent = expand ? path : short;
+    }, short);
+    toggle.setAttribute("aria-expanded", "false");
+    cell.replaceChildren(toggle);
+  }
   const subs = plan.querySelector(".subs:not(.limits)");
   const records = [...subs.querySelectorAll(".sub")];
   const inactive = records.filter(r => r.querySelector(".who small"));
@@ -391,12 +406,19 @@ function overviewReminders(word, button, icon) {
     const label = heading.textContent;
     const count = section.dataset.unread ?? section.querySelectorAll("[data-todo]").length;
     const late = section.querySelectorAll("[data-todo] .bad").length;
+    const bills = [...section.querySelectorAll("[data-bill]")];
+    if (bills.length) {
+      bills.sort((a, b) => Number(!!b.querySelector(".bad")) - Number(!!a.querySelector(".bad")));
+      heading.after(html("div", "due-bills", ...bills));
+    }
     const dialog = html("dialog", "reminder-dialog");
     dialog.setAttribute("aria-label", label);
     const trigger = button(label, () => dialog.showModal(), label, html("b", "", String(count)));
     if (late) trigger.append(html("span", "bad", word("逾期 ", "Overdue ") + late));
     trigger.removeAttribute("aria-label");
     trigger.setAttribute("aria-haspopup", "dialog");
+    heading.tabIndex = -1;
+    heading.autofocus = true;
     heading.append(button(word("关闭", "Close"), () => dialog.close(), icon("M6 6l12 12M6 18 18 6")));
     dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
     dialog.append(section);
@@ -848,7 +870,10 @@ function enhance(root) {
     const heat = html("div", "activity-heat");
     const period = html("span");
     const step = (label, glyph, sign) => button(label, () => {
-      end += sign * weeks * 7 * day;
+      if (calendar) {
+        const date = new Date(end);
+        end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + sign + 1, 0);
+      } else end += sign * weeks * 7 * day;
       draw();
     }, glyph);
     const prev = step(word("向前", "Earlier"), "‹", -1);
@@ -865,16 +890,28 @@ function enhance(root) {
     const card = html("section", "card whole footprints", html("div", "heat-head",
       html("h2", "", word("交易足迹", "Transaction activity")), controls), facts, heat, html("div", "heat-head", selected, key));
     grid.prepend(card);
-    let end = last, weeks;
+    let end = last, weeks, calendar;
+    const monthly = () => card.clientWidth < 640 || dates[0].slice(0, 7) === dates.at(-1).slice(0, 7);
     const span = () => Math.min(Math.ceil(((last - first) / day + 7) / 7),
       card.clientWidth < 640 ? 13 : card.clientWidth < 960 ? 26 : 52);
     function draw() {
+      calendar = monthly();
       weeks = span();
       const sunday = end + (7 - new Date(end).getUTCDay()) % 7 * day;
       const start = sunday - (weeks * 7 - 1) * day;
       prev.disabled = start <= first;
       next.disabled = end >= last;
       period.textContent = iso(Math.max(start, first)) + " – " + iso(Math.min(sunday, last));
+      heat.classList.toggle("month-grid", calendar);
+      const month = iso(end).slice(0, 7);
+      if (calendar) {
+        prev.disabled = month <= dates[0].slice(0, 7);
+        next.disabled = month >= dates.at(-1).slice(0, 7);
+        period.textContent = month;
+      }
+      controls.hidden = calendar && document.querySelector('#bar [name="time"]')?.value === month
+        && prev.disabled && next.disabled;
+      prev.hidden = next.hidden = prev.disabled && next.disabled;
       heat.style.setProperty("--weeks", weeks);
       heat.replaceChildren();
       const week = word(["一","二","三","四","五","六","日"], ["M","T","W","T","F","S","S"]);
@@ -888,22 +925,29 @@ function enhance(root) {
         selected.replaceChildren(label, open);
       }
       let initial;
-      for (let row = 0; row < 7; row++) {
-        heat.append(html("small", "", week[row]));
-        for (let w = 0; w < weeks; w++) {
-          const stamp = start + (7 * w + row) * day;
-          if (stamp < first || stamp > last) {
-            heat.append(html("span"));
-            continue;
+      function addDay(stamp) {
+        const date = iso(stamp), link = days.get(date);
+        const label = date + " · " + (link?.dataset.count || 0) + word(" 笔", " transactions");
+        const cell = link ? button(label, () => choose(cell, label, link)) : html("i");
+        if (calendar) cell.textContent = String(new Date(stamp).getUTCDate());
+        cell.title = label;
+        cell.dataset.level = Math.min(5, Number(link?.dataset.count || 0));
+        if (link && (!initial || date > initial.date)) initial = { date, cell };
+        heat.append(cell);
+      }
+      if (calendar) {
+        for (const name of week) heat.append(html("small", "", name));
+        const begin = Date.parse(month + "-01");
+        for (let i = 0; i < (new Date(begin).getUTCDay() + 6) % 7; i++) heat.append(html("span"));
+        for (let t = begin; iso(t).startsWith(month); t += day) addDay(t);
+      } else {
+        for (let row = 0; row < 7; row++) {
+          heat.append(html("small", "", week[row]));
+          for (let w = 0; w < weeks; w++) {
+            const stamp = start + (7 * w + row) * day;
+            if (stamp < first || stamp > last) heat.append(html("span"));
+            else addDay(stamp);
           }
-          const date = iso(stamp);
-          const link = days.get(date);
-          const label = date + " · " + (link?.dataset.count || 0) + word(" 笔", " transactions");
-          const cell = link ? button(label, () => choose(cell, label, link)) : html("i");
-          cell.title = label;
-          cell.dataset.level = Math.min(5, Number(link?.dataset.count || 0));
-          if (link && (!initial || date > initial.date)) initial = { date, cell };
-          heat.append(cell);
         }
       }
       selected.textContent = word("这段时间没有交易", "No transactions in this period");
@@ -911,7 +955,7 @@ function enhance(root) {
     }
     draw();
     new ResizeObserver(() => {
-      if (weeks !== span()) {
+      if (calendar !== monthly() || weeks !== span()) {
         end = last;
         draw();
       }

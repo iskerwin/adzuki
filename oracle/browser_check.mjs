@@ -203,9 +203,29 @@ try {
   const monthKey = date.slice(0, 7);
   await go("/statistics/?time=" + monthKey);
   await at(".activity-heat button").first().waitFor();
+  assert.equal(await at(".month-grid small").count(), 7);
+  assert.equal(await at(".month-grid [data-level]").count(), new Date(Date.UTC(+monthKey.slice(0, 4), +monthKey.slice(5), 0)).getUTCDate());
+  assert(await at(".heat-controls").isHidden());
   for (const selector of [".activity-heat [title]", ".usage-bars i"]) {
     const titles = await at(selector).evaluateAll(nodes => nodes.map(node => node.title));
     assert(titles.length && titles.every(title => title.startsWith(monthKey)));
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("/income-statement/");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const height = () => at("#chart").evaluate(e => e.offsetHeight);
+    const before = await height();
+    const views = at("#chart > .tools:first-child > .tabs:first-child button");
+    assert.equal(await views.count(), 4);
+    for (const tab of await views.all()) {
+      await tab.click();
+      assert.equal(await height(), before);
+    }
+    for (const shape of await at(".chart-mode button").all()) {
+      await shape.click();
+      assert.equal(await height(), before);
+    }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   // A disposable rule in the example ledger, undone before the next page.

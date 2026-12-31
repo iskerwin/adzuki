@@ -947,7 +947,7 @@ function start(all) {
   function again() {
     legend.replaceChildren(...(flow ? (view === 0 ? d.columns.slice(0, 3) : parts(d, view === 2)).map((c) => html("span", "", swatch(c.cls), c.name)) : []),
       ...(flow && view < 2 && d.points.some((p) => p.budgets.get("")?.n) ? [html("span", "", swatch("limit"), d.points[0].budgets.get("").name)] : []));
-    if (flow) shapes.hidden = view !== 3;
+    if (flow) mode.classList.toggle("show-shapes", view === 3);
     chart.again();
     if (flow) rank();
     else makeup.again();
@@ -978,9 +978,14 @@ function start(all) {
   if (flow) tools.append(tabs([text.flow, text.category, text.source, text.makeup], 0, (i) => { view = i; if (i === 3) picked = null; again(); }));
   else tools.append(html("h2", "", text.worth));
   if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
-  tools.append(...card.querySelectorAll(".every"));
-  // in a row of its own, so that nothing moves with how much there is to say
-  const keys = flow ? [html("div", "tools keys", shapes, legend)] : [];
+  // Both controls size the same slot. Switching views cannot reflow the toolbar.
+  const intervals = [...card.querySelectorAll(".every")];
+  const mode = html("div", "chart-mode");
+  if (flow) {
+    mode.append(...intervals, shapes);
+    tools.append(mode);
+  } else tools.append(...intervals);
+  const keys = flow ? [html("div", "tools keys", legend)] : [];
   if (!flow) {
     side.append(html("div", "tools", html("h2", "", side.dataset.makeup), shapes), makeup.box);
     side.hidden = !leaves(document.querySelector("[data-root]")?.dataset.root ?? "", d.currency).some((t) => t.n);

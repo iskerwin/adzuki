@@ -27,7 +27,7 @@
 <section class="card todo">
 <h2>{{ w.to_do }}</h2>
 {%- for t in todo %}
-<a class="one" href="{{ t.href }}" data-todo="{{ t.name }}"><span>{{ t.name }}{% if !t.note.is_empty() %} <small{% if t.late %} class="bad"{% endif %}>{{ t.note }}</small>{% endif %}</span><span class="num">{% if let Some(a) = t.amount %}{% include "amount.html" %}{% else %}{{ t.count }}{% endif %}</span></a>
+<a class="one" href="{{ t.href }}" data-todo="{{ t.name }}"{% if t.amount.is_some() %} data-bill{% endif %}><span>{{ t.name }}{% if !t.note.is_empty() %} <small{% if t.late %} class="bad"{% endif %}>{{ t.note }}</small>{% endif %}</span><span class="num">{% if let Some(a) = t.amount %}{% include "amount.html" %}{% else %}{{ t.count }}{% endif %}</span></a>
 {%- endfor %}
 </section>
 {%- endif %}
