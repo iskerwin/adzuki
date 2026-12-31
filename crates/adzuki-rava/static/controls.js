@@ -221,6 +221,131 @@ function accountPeek(grid, word, button, icon) {
   });
 }
 
+// The server's grouped tables also serve as the printable, sortable view.
+function eventTimeline(source, word, button, icon) {
+  const today = document.documentElement.dataset.today;
+  const groups = [...source.querySelectorAll("[data-event]")];
+  const events = groups.flatMap((group, index) =>
+    [...group.querySelectorAll("tbody tr")].map(row => ({
+      index, day: row.dataset.name, kind: group.dataset.event, text: row.cells[1].textContent,
+    })));
+  const editor = html("a", "", word("打开编辑器", "Open editor"), " ↗");
+  editor.href = document.body.dataset.base + "/editor/";
+  const day = html("input"), kind = html("input"), text = html("input");
+  day.type = "date";
+  day.value = today;
+  day.required = true;
+  kind.placeholder = word("如 地点", "e.g. location");
+  text.placeholder = word("如 搬到上海", "e.g. Moved to Shanghai");
+  const output = html("code");
+  const label = word("复制事件", "Copy event");
+  const copy = button(label, async () => {
+    const value = output.textContent;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (output.textContent !== value) return;
+      fields.removeAttribute("data-dirty");
+      copy.textContent = word("已复制", "Copied");
+    } catch {
+      if (output.textContent !== value) return;
+      const range = document.createRange();
+      range.selectNodeContents(output);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      copy.textContent = word("请手动复制", "Copy manually");
+    }
+  }, label);
+  copy.className = "main";
+  function update() {
+    const parts = [kind.value.trim(), text.value.trim()];
+    fields.toggleAttribute("data-dirty", day.value !== today || parts.some(Boolean));
+    copy.disabled = !day.value || !day.validity.valid || parts.includes("");
+    copy.textContent = label;
+    output.textContent = copy.disabled ? "" : day.value + " event " + parts.map(s => JSON.stringify(s)).join(" ");
+  }
+  const fields = html("div", "event-fields",
+    html("label", "", word("日期", "Date"), day),
+    html("label", "", word("类型", "Type"), kind),
+    html("label", "", word("内容", "Description"), text));
+  // Updating the copy button on blur cancels the first click in WebKit.
+  fields.addEventListener("input", update);
+  update();
+  const draft = html("div", "event-draft", fields, output, html("div", "event-actions", copy, editor));
+  const intro = word("复制后粘贴到编辑器，保存后生效", "Paste into the editor and save to record the event.");
+  const box = html("details", "card whole event-compose", html("summary", "",
+    word("记录事件", "Record an event")), draft, html("small", "", intro));
+  const page = html("div", "grid event-page");
+  if (!events.length) {
+    page.classList.add("event-first");
+    box.open = true;
+    box.querySelector("summary").prepend(icon(pageIcons.events));
+    draft.before(html("p", "", source.querySelector("p").textContent));
+    page.append(box);
+  } else {
+    const search = html("input");
+    search.type = "search";
+    search.placeholder = word("搜索类型或内容", "Search type or description");
+    search.setAttribute("aria-label", search.placeholder);
+    const list = html("div", "event-stream");
+    const count = html("small");
+    count.setAttribute("role", "status");
+    const menu = html("div", "event-kinds");
+    let active = -1;
+    function render() {
+      const query = search.value.trim().toLowerCase();
+      const matches = events.filter(e => (active < 0 || e.index === active)
+        && [e.kind, e.text, e.day].some(value => value.toLowerCase().includes(query)));
+      count.textContent = matches.length + " / " + events.length;
+      list.replaceChildren();
+      for (const [i, b] of [...menu.children].entries()) b.setAttribute("aria-pressed", String(i - 1 === active));
+      if (!matches.length) list.append(html("p", "nothing", word("没有匹配的事件", "No matching events")));
+      for (const future of [true, false]) {
+        const rows = matches.filter(e => (e.day >= today) === future)
+          .sort((a,b) => future ? a.day.localeCompare(b.day) : b.day.localeCompare(a.day));
+        if (!rows.length) continue;
+        let year;
+        for (const e of rows) {
+          if (year !== e.day.slice(0,4)) {
+            year = e.day.slice(0,4);
+            list.append(html("h3", "", future ? word("即将发生", "Upcoming") + " · " + year : year));
+          }
+          const time = html("time", "", e.day === today ? word("今天", "Today") : e.day.slice(5));
+          time.dateTime = e.day;
+          const item = html("div", "event-row", time, html("div", "",
+            html("small", "", e.kind), html("strong", "", e.text)));
+          item.style.setProperty("--tone", "var(--c" + (e.index % 6 + 1) + ")");
+          list.append(item);
+        }
+      }
+    }
+    function category(name, n, index) {
+      const pick = button(name, () => {
+        active = index;
+        render();
+      }, html("span", "", name), html("small", "", String(n)));
+      if (index >= 0) pick.style.setProperty("--tone", "var(--c" + (index % 6 + 1) + ")");
+      menu.append(pick);
+    }
+    category(word("全部", "All"), events.length, -1);
+    groups.forEach((g,i) => category(g.dataset.event, g.querySelectorAll("tbody tr").length, i));
+    search.addEventListener("input", render);
+    render();
+    const stream = html("section", "card event-feed", html("div", "event-search", icon("M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0"), search, count), list);
+    const tables = word("分类表", "Tables");
+    const toggle = button(tables, () => {
+      const grouped = !source.classList.toggle("event-fallback");
+      index.hidden = stream.hidden = grouped;
+      toggle.textContent = grouped ? word("时间线", "Timeline") : tables;
+      toggle.setAttribute("aria-label", toggle.textContent);
+      toggle.title = toggle.textContent;
+    }, tables);
+    const index = html("div", "card event-index", html("h2", "", word("事件类型", "Event types")), menu);
+    page.append(html("div", "event-top", box, toggle), index, stream);
+  }
+  source.before(page);
+  source.classList.add("event-fallback");
+}
+
 // Keep the original rows (including their write handlers) as the inspector.
 function documentDesk(table, word, button, icon) {
   const rows = [...table.tBodies[0].rows];
@@ -1178,6 +1303,8 @@ function enhance(root) {
     }
   }
 
+  const events = document.querySelector("[data-event-source]");
+  if (events) eventTimeline(events, word, button, icon);
   const documents = document.querySelector("[data-remove] table.documents");
   if (documents) documentDesk(documents, word, button, icon);
   const plan = document.getElementById("renewals")?.parentElement;

@@ -332,6 +332,44 @@ try {
   await at("a[download]").first().evaluate((link) => { link.href = "/overview/"; });
   await at("a[download]").first().click();
   await at(".export-error").waitFor();
+  // The example has no event directives. A draft must not write to the ledger.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go("/events/");
+  await at(".event-fields").waitFor();
+  assert(await at("[data-event-source]").isHidden());
+  const eventFields = at(".event-fields input");
+  await eventFields.nth(1).fill("location");
+  await eventFields.last().fill('A "quoted" place');
+  const eventDay = await eventFields.first().inputValue();
+  assert.equal(await at(".event-draft code").textContent(), eventDay + ' event "location" "A \\"quoted\\" place"');
+  const draftDirty = at(".event-fields[data-dirty]");
+  assert.equal(await draftDirty.count(), 1);
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async value => { window.copiedEvent = value; } },
+  }));
+  await at(".event-actions button").click();
+  assert.equal(await page.evaluate(() => window.copiedEvent), await at(".event-draft code").textContent());
+  assert.equal(await draftDirty.count(), 0);
+  await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+    if (location.pathname !== "/events/") return;
+    document.documentElement.dataset.today = "2026-01-01";
+    document.querySelector("[data-event-source]").innerHTML =
+      '<div data-event="location"><table><tbody><tr data-name="2025-05-01"><td>2025-05-01</td><td>Paris</td></tr>' +
+      '<tr data-name="2026-01-01"><td>2026-01-01</td><td>Lyon</td></tr></tbody></table></div>' +
+      '<div data-event="work"><table><tbody><tr data-name="2027-03-01"><td>2027-03-01</td><td>Office</td></tr></tbody></table></div>';
+  }, { once: true }));
+  await go("/events/");
+  await at(".event-stream").waitFor();
+  assert(await at(".event-top").evaluate(top => top.firstElementChild.offsetHeight === top.lastElementChild.offsetHeight));
+  assert.deepEqual(await at(".event-row strong").allTextContents(), ["Lyon", "Office", "Paris"]);
+  await at(".event-kinds button").nth(1).click();
+  await at(".event-search input").fill("par");
+  assert.deepEqual(await at(".event-row strong").allTextContents(), ["Paris"]);
+  await at(".event-top > button").click();
+  await at("[data-event-source]").waitFor();
+  await at(".event-top > button").click();
+  assert.equal(await at(".event-search input").inputValue(), "par");
+
   // The example ledger ships without attachments. Exercise the real enhancement
   // with unsupported formats so the test needs no document server.
   await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {

@@ -1,7 +1,7 @@
 {% extends "shell.html" %}
 {% block content %}
 {%- if kinds.len() > 0 %}
-<div class="grid">
+<div class="grid" data-event-source>
 <div class="card chart" id="chart" data-draw="events" hidden></div>
 {%- for (name, g) in kinds %}
 <div class="card" data-event="{{ name }}">
@@ -11,6 +11,6 @@
 {%- endfor %}
 </div>
 {%- else %}
-{% if shell.time.is_empty() && !shell.narrowed() %}<div class="card whole statements"><p>{{ w.empty_events }}</p><pre>2026-01-01 event "location" "Taipei"</pre><a href="{{ shell.base }}/editor/">{{ w.editor }}</a></div>{% else %}<p class="nothing">{{ w.nothing }}</p>{% endif %}
+{% if shell.time.is_empty() && !shell.narrowed() %}<div class="card whole statements" data-event-source><p>{{ w.empty_events }}</p><pre>{{ shell.today }} event "location" "Taipei"</pre><a href="{{ shell.base }}/editor/">{{ w.editor }}</a></div>{% else %}<p class="nothing">{{ w.nothing }}</p>{% endif %}
 {%- endif %}
 {% endblock %}
