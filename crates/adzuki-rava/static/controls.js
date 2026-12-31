@@ -255,7 +255,7 @@ function planning(plan, word, button) {
     const name = item.dataset.ruleName;
     const row = (item.dataset.sub === "true" ? entries : rules).get(name);
     if (!row) continue;
-    for (const date of item.textContent.trim().split(" ")) schedule.push({ date, name, row });
+    for (const date of item.textContent.trim().split(" ")) schedule.push({ date, name, row, amount: item.dataset.price });
   }
   schedule.sort((a, b) => a.date.localeCompare(b.date));
   const totals = [...source.querySelectorAll(".n")];
@@ -281,8 +281,7 @@ function planning(plan, word, button) {
   function showDates(label, events) {
     list.replaceChildren(title(label, events.length));
     if (!events.length) list.append(html("small", "", word("没有扣款安排", "Nothing scheduled")));
-    for (const { date, name, row } of events) {
-      const amount = row.querySelector(".cost .n, .sum")?.textContent || "";
+    for (const { date, name, row, amount } of events) {
       const b = button(date + " " + name + " " + amount, () => reveal(row),
         html("time", "", date.slice(0, 4) === today.slice(0, 4) ? date.slice(5) : date), html("strong", "", name), html("span", "", amount));
       list.append(b);

@@ -95,7 +95,7 @@ struct Page<'a> {
     rules: Vec<RuleRow>,
     subs: Vec<Row>,
     annual: Vec<Amount>,
-    schedule: std::collections::BTreeMap<(bool, String), Vec<Date>>,
+    schedule: std::collections::BTreeMap<(bool, String, String), Vec<Date>>,
     new: Form,
     /// How many recurring ones were found and are ignored.
     ignored: usize,
@@ -341,8 +341,16 @@ pub fn render<'a>(
     let horizon = year.nth(today, 2).unwrap_or(until);
     for o in &found {
         if o.open() && o.date >= today && o.date <= horizon {
+            // A later rule of the same name may have a different price.
+            let amount = if let Some(s) = &o.rule.sub {
+                let prefix = if o.rule.varies { "≈ " } else { "" };
+                let price = rows.amount(s.number, &s.currency);
+                format!("{prefix}{} {}", price.text, price.currency)
+            } else {
+                legs(&rows, &of(o.rule), o.rule.varies).0
+            };
             page.schedule
-                .entry((o.rule.sub.is_some(), o.rule.name.clone()))
+                .entry((o.rule.sub.is_some(), o.rule.name.clone(), amount))
                 .or_default()
                 .push(o.date);
         }

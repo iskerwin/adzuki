@@ -1322,6 +1322,21 @@ const PLANS: &str = "2021-04-30 custom \"recurring\" \"<b>Rent\" \"monthly\" Ass
     2021-05-02 * \"April's\"\n  Assets:Bank  -300 EUR\n  Expenses:Rent\n";
 
 #[test]
+fn calendar_uses_the_price_in_force_on_each_date() {
+    let ledger = Ledger::new(
+        "renewal-prices",
+        r#"2020-01-01 open Assets:Bank
+2020-01-01 open Expenses:Rent
+2021-06-20 custom "recurring" "Rent" "monthly" Assets:Bank -300.00 EUR Expenses:Rent
+2021-07-20 custom "recurring" "Rent" "monthly" Assets:Bank -350.00 EUR Expenses:Rent
+"#,
+    );
+    let (_, page) = get(&ledger.rava(), "/planning/");
+    assert!(page.contains("data-price=\"−300.00 EUR\">2021-06-20 </i>"));
+    assert!(page.contains("data-price=\"−350.00 EUR\">2021-07-20 2021-08-20 "));
+}
+
+#[test]
 fn what_is_due_is_offered_and_written() {
     let l = Ledger::new("plans", PLANS);
     let r = l.rava();

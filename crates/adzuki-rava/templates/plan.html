@@ -10,8 +10,8 @@
 {%- if complete %}
 <template id="renewals">
 {%- for a in annual %}{% include "amount.html" %}{% endfor %}
-{%- for ((sub, name), dates) in schedule %}
-<i data-sub="{{ sub }}" data-rule-name="{{ name }}">{% for date in dates %}{{ date }} {% endfor %}</i>
+{%- for ((sub, name, amount), dates) in schedule %}
+<i data-sub="{{ sub }}" data-rule-name="{{ name }}" data-price="{{ amount }}">{% for date in dates %}{{ date }} {% endfor %}</i>
 {%- endfor %}
 </template>
 {% include "subs.html" %}
