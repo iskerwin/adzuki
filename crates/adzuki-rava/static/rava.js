@@ -202,6 +202,23 @@ const look = setInterval(async () => {
   document.body.append(button);
 }, 3000);
 
+// In the browser version the pages come from a worker, which keeps the version it was installed with. A phone's app is
+// often brought back without being loaded again, so a new version is looked for whenever the page is shown, and once a
+// new one has taken over the page says so, with the one press that shows it.
+const sw = navigator.serviceWorker;
+if (sw?.controller && !window.frameElement) {
+  const update = () => sw.getRegistration().then((r) => r?.update()).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
+  update();
+  sw.addEventListener("controllerchange", () => {
+    if (document.querySelector(".changed.new-version")) return;
+    const button = html("button", "changed new-version", zh ? "Rava 已更新，点此刷新" : "Rava was updated: reload");
+    button.type = "button";
+    button.addEventListener("click", () => location.reload());
+    document.body.append(button);
+  }, { once: true });
+}
+
 // ── the journal ──
 
 const html = (tag, cls = "", ...kids) => {
