@@ -2317,7 +2317,9 @@ fn a_query_that_cant_be_read_says_where_under_the_query() {
         html.find(r#"class="wrong""#) < html.find(r#"class="tabs saved""#).or(Some(usize::MAX))
     );
     assert!(html.contains(r#"class="example""#), "{html}");
+}
 
+#[test]
 fn an_entry_is_under_no_subscription_until_one_is_picked() {
     let l = Ledger::new(
         "join-none",
