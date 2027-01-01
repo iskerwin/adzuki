@@ -622,10 +622,20 @@ if (adding) {
     finally { if (host) host.dispatchEvent(new Event("entry-written")); }
   };
   const save = once(async (force, stay) => {
-    // the first thing that is missing is asked for
+    // the first thing that is missing is asked for, and said beside the amount
+    const missing = (text, field) => {
+      said.classList.add("bad");
+      said.replaceChildren(text);
+      field?.setAttribute("aria-invalid", "true");
+      field?.setAttribute("aria-describedby", "add-said");
+    };
+    said.id ||= "add-said";
+    f.sum.removeAttribute("aria-invalid");
     if (simple()) {
-      if (!val("sum")) { said.replaceChildren(); return f.sum.focus(); }
-      if (kind() !== "transfer" && !val("category") && !val("claim")) { find(""); return open("all"); }
+      const sum = val("sum");
+      if (/^[-−]/.test(sum)) { missing(d.negative, f.sum); return f.sum.focus(); }
+      if (!sum || !/[1-9]/.test(sum)) { missing(d.needsAmount, f.sum); return f.sum.focus(); }
+      if (kind() !== "transfer" && !val("category") && !val("claim")) { missing(d.needsCategory); find(""); return open("all"); }
       if (!val("from")) return ask("from");
       if (kind() === "transfer" && !val("to")) return ask("to");
       if (!f.received.closest("[hidden]") && !val("received") && !val("rate") && offers.in[kind() === "transfer" ? f.to.value : f.from.value]) {
@@ -633,9 +643,12 @@ if (adding) {
         if (kind() === "transfer" || !(f.currency.value in held)) { open("ways-to-pay"); return f.received.focus(); }
       }
     }
+    said.classList.remove("bad");
     const r = await writeEntry({ ...entry(), force });
     say(said, r, d, () => save(true, stay));
     if (r.status !== 200) return;
+    // the page it goes back to says so too, beside the way to undo it
+    try { sessionStorage.setItem("rava-saved", d.saved); } catch { /* said here only */ }
     clearTimeout(timer);
     asked += 1;
     writing(false);

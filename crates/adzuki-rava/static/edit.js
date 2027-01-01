@@ -66,8 +66,12 @@ function offer(now, text) {
     if (now) sessionStorage.setItem(UNDO, now); else sessionStorage.removeItem(UNDO);
   } catch { /* offered on this page only */ }
   if (!now && !text) return;
-  const b = html("button", "undo", text ?? W_UNDO);
+  // just after an entry is saved, the way back says so: "Saved · Undo"
+  let saved = null;
+  try { saved = sessionStorage.getItem("rava-saved"); sessionStorage.removeItem("rava-saved"); } catch { /* not said */ }
+  const b = html("button", "undo", text ?? (saved ? `${saved} · ${W_UNDO}` : W_UNDO));
   b.type = "button";
+  if (saved && !text) b.setAttribute("role", "status");
   if (text) { b.disabled = true; setTimeout(() => b.remove(), 4000); } else b.addEventListener("click", undo);
   document.querySelector(".bar").append(b);
 }
