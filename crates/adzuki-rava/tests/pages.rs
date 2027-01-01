@@ -2328,6 +2328,12 @@ fn an_entrys_page_groups_its_balances_and_asks_before_deleting() {
         sure.find(r#"value="keep""#) < sure.find(r#"value="delete""#),
         "{sure}"
     );
+    // its form is its own: inside the entry's, Keep would save the entry
+    let source = page.split("entry-source").nth(1).expect(&page);
+    assert!(
+        source.find("</form>") < source.find("sure-delete"),
+        "{source}"
+    );
     // a day's order goes both ways, and its Save says what it saves
     let day = page
         .split(r#"class="card beside day-order""#)
