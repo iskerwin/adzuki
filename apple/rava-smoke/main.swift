@@ -147,18 +147,18 @@ func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
     // saving goes back to the page before, which would undo a move made sooner
     await p.at("/income-statement/")
 
-    // deleting asks: no, then yes
+    // deleting asks in the page's own words: keep, then delete
     await p.go("/journal/")
     let entry = await p.js("return [...document.querySelectorAll('tbody')].find((b) => b.textContent.includes('Smoke')).querySelector('a[href*=\"/entry/\"]').getAttribute('href')") as! String
     await p.go(entry)
-    answer = false
-    asked = []
+    let sure = "document.querySelector('.sure-delete')"
     await p.js("document.querySelector('.delete').click()")
-    await until("question") { !asked.isEmpty }
+    await until("question") { await p.js("return \(sure)?.open === true") as? Bool == true }
+    await p.js("\(sure).querySelector('button[value=keep]').click()")
     try? await Task.sleep(for: .milliseconds(300))
     check(text(ledger).contains("Smoke"), "kept when not agreed to")
-    answer = true
-    await p.js("setTimeout(() => document.querySelector('.delete').click())")
+    check(await p.js("return \(sure).open") as? Bool == false, "the question closes when kept")
+    await p.js("document.querySelector('.delete').click(); setTimeout(() => \(sure).querySelector('button[value=delete]').click())")
     await until("deleting") { text(ledger) == was }
     await until("page after deleting") { p.web.url?.path().contains("/entry/") == false && !p.web.isLoading }
     try? await Task.sleep(for: .milliseconds(300))

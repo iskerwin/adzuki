@@ -13,6 +13,7 @@
 <script src="/static/controls.js"></script>
 </head>
 <body{% if shell.local %} data-export-error="{{ w.download_failed }}"{% endif %} data-base="{{ shell.base }}" data-version="{{ shell.version }}" data-changed="{{ w.changed }}" data-token="{{ shell.token }}" data-folders="{{ shell.folders }}" data-undo="{{ w.undo }}|{{ w.undone }}" data-attach="{{ w.attach }}" data-move="{{ w.move_document }}" data-words="{{ w.file }}|{{ w.file_name }}|{{ w.date }}|{{ w.account }}|{{ w.folder }}|{{ w.save }}|{{ w.close }}"{% if shell.reload %} data-reload{% endif %}{% if shell.veiled %} data-veiled{% endif %}>
+<a class="skip-link" href="#main">{{ w.skip_to_content }}</a>
 <header>
 <div class="head">
 <button type="button" class="menu" aria-label="{{ w.pages }}" aria-expanded="false" aria-controls="pages"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
@@ -38,7 +39,7 @@
 {%- endfor %}
 </div>
 </header>
-<main>
+<main id="main" tabindex="-1">
 <form class="bar" id="bar" action="{{ shell.path }}" method="get">
 <h1>{% for l in shell.above %}<a href="{{ l.href }}">{{ l.name }}</a>:<wbr>{% endfor %}{{ shell.heading }}{% if let Some(d) = shell.dot %} {% include "dot.html" %}{% endif %}</h1>
 {%- for (k, v) in shell.hidden %}
@@ -72,7 +73,7 @@
 <datalist id="accounts">{% for a in shell.accounts %}<option value="{{ a }}"></option>{% endfor %}</datalist>
 </form>
 {% if shell.errors > 0 && shell.timed && !shell.veiled %}<p class="problem" role="alert"><a href="{{ shell.base }}/errors/">{{ w.check_totals }} · {{ shell.errors }}</a></p>{% endif %}
-{% if shell.filtered && (!shell.account.is_empty() || !shell.filter.is_empty()) %}<button type="button" class="clear-filters">{{ w.clear_filters }} · {{ shell.account }} {{ shell.filter }}</button>{% endif %}
+{% if shell.filtered && (!shell.account.is_empty() || !shell.filter.is_empty()) %}<button type="button" class="clear-filters" aria-label="{{ w.clear_filters }}: {{ shell.account }} {{ shell.filter }}" title="{{ w.clear_filters }}"><span>{{ shell.account }} {{ shell.filter }}</span><span class="x" aria-hidden="true">×</span></button>{% endif %}
 {%- if shell.unread.len() > 0 && !shell.always %}
 <div class="problem" role="alert">
 <p>{{ w.incomplete }}</p>

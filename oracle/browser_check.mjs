@@ -316,6 +316,34 @@ try {
   await go("/add/");
   await at("form.adding.simple").waitFor();
   await page.setViewportSize({ width: 390, height: 690 });
+  // Editing text, adding tags and showing the device keyboard in a sheet must
+  // not move the amount or the keypad in the underlying entry.
+  const cardPositions = () => at("form.adding").evaluate(form =>
+    [".sum", ".text", ".choices", ".keys", ".acts"].map(selector => {
+      const r = form.querySelector(selector).getBoundingClientRect();
+      return [r.top, r.height];
+    }));
+  const initialCard = await cardPositions();
+  const entryWho = at('.text input[name=payee]');
+  await entryWho.fill("Regression");
+  assert(await at(".keys").isVisible());
+  assert.deepEqual(await cardPositions(), initialCard);
+  await entryWho.press("Enter");
+  assert(await at('.text input[name=narration]').evaluate(el => el === document.activeElement));
+  await at(".further").click();
+  await at("#further input[name=marks]").fill("#test");
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 360 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  assert.deepEqual(await cardPositions(), initialCard);
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await at("#further .main.close").click();
+  assert.deepEqual(await cardPositions(), initialCard);
+  await entryWho.fill("");
   for (const offset of [44, -44]) {
     await page.evaluate(value => {
       Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value });

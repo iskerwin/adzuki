@@ -328,6 +328,11 @@ fn fill<'b>(
     if let Some(s) = &mut page.below {
         w.subaccounts.clone_into(&mut s.title);
         s.stacked = true;
+        // the page is this account's own: its title and its row lead nowhere else
+        s.href = None;
+        for r in s.rows.iter_mut().filter(|r| r.account == name) {
+            r.href = None;
+        }
     }
     let path = crate::page::account_path(name);
     page.views = [
