@@ -70,7 +70,7 @@ if (adding) {
     s.toggleAttribute("autofocus", small.matches);
     s.showModal();
     // on a desk the search is where typing goes, not the × now first in the sheet
-    if (!small.matches) s.querySelector(".find")?.focus();
+    if (!small.matches) s.querySelector(".find")?.focus({ preventScroll: true });
     return s;
   };
   for (const s of $$("dialog")) {
