@@ -815,18 +815,42 @@ function enhance(root) {
   const head = document.querySelector(".head");
   const logo = svg("svg", { viewBox: "0 0 32 32", "aria-hidden": true });
   for (let i = 0; i < 16; i++) logo.append(svg("path", { d: "M16 1v10", transform: "rotate(" + i * 22.5 + " 16 16)" }));
-  const fold = button(word("折叠侧栏", "Toggle sidebar"), () => {
+  // the button says what it will do: fold the sidebar when it is open, unfold it when folded
+  const named = () => {
+    const compact = root.classList.contains("compact"), name = compact ? word("展开侧栏", "Expand sidebar") : word("折叠侧栏", "Collapse sidebar");
+    fold.setAttribute("aria-label", name);
+    fold.title = name;
+    fold.setAttribute("aria-expanded", String(!compact));
+  };
+  const fold = button(word("折叠侧栏", "Collapse sidebar"), () => {
     const compact = root.classList.toggle("compact");
     localStorage.setItem("rava-compact", String(compact));
-    fold.setAttribute("aria-expanded", String(!compact));
+    named();
   }, icon("M12 6l-6 6 6 6m6-12-6 6 6 6"));
-  fold.setAttribute("aria-expanded", String(!root.classList.contains("compact")));
+  named();
   head.before(html("div", "brand", logo, html("strong", "", "Rava"), fold));
+  // three states, each with its own icon: as the system has it, light, dark; the name says the one shown and the next
+  const looks = {
+    "": [word("跟随系统", "System"), "M12 3a9 9 0 1 0 0 18V3Z M12 3a9 9 0 0 1 0 18"],
+    light: [word("浅色", "Light"), "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"],
+    dark: [word("深色", "Dark"), "M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9Z"],
+  };
+  const order = ["", "light", "dark"];
+  const drawn = () => {
+    const now = root.dataset.theme || "", next = order[(order.indexOf(now) + 1) % 3];
+    const name = `${word("外观", "Theme")}: ${looks[now][0]} (${word("下一个", "next")}: ${looks[next][0]})`;
+    theme.setAttribute("aria-label", name);
+    theme.title = name;
+    theme.replaceChildren(icon(looks[now][1]));
+  };
   const theme = button(word("切换深浅色", "Toggle theme"), () => {
-    root.dataset.theme = getComputedStyle(root).colorScheme === "dark" ? "light" : "dark";
-    localStorage.setItem("rava-theme", root.dataset.theme);
-  }, icon("M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9Z"));
+    const next = order[(order.indexOf(root.dataset.theme || "") + 1) % 3];
+    root.dataset.theme = next;
+    try { localStorage.setItem("rava-theme", next); } catch { /* for this page only */ }
+    drawn();
+  });
   theme.className = "theme";
+  drawn();
   head.querySelector(".veil").after(theme);
 
   const pages = new Map();
@@ -1661,7 +1685,9 @@ function suggestions() {
     const r = field.getBoundingClientRect(), v = window.visualViewport;
     const top = v?.offsetTop || 0, bottom = top + (v?.height || innerHeight);
     if (r.bottom <= top || r.top >= bottom) return hide();
-    const above = bottom - r.bottom < 170 && r.top - top > bottom - r.bottom;
+    // Leave the amount keys accessible while choosing a payee or narration.
+    const above = (field.closest(".adding.simple .text") && r.top - top >= 170) ||
+      (bottom - r.bottom < 170 && r.top - top > bottom - r.bottom);
     const width = Math.min(innerWidth - 16, Math.max(r.width, 200));
     box.style.width = width + "px";
     box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.left)) + "px";
