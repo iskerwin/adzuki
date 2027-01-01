@@ -2300,3 +2300,19 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
         assert!(!response.body.is_empty());
     }
 }
+
+#[test]
+fn every_page_lets_the_keyboard_skip_to_its_content() {
+    let l = Ledger::new("skip", TRAVELS);
+    let r = l.rava();
+    for path in ["/income-statement/", "/journal/", "/balance-sheet/"] {
+        let page = get(&r, path).1;
+        let skip = page.find(r##"<a class="skip-link" href="#main">Skip to content</a>"##);
+        let header = page.find("<header>");
+        assert!(
+            skip.is_some() && skip < header,
+            "{path}: the first stop is before the pages"
+        );
+        assert!(page.contains(r#"<main id="main" tabindex="-1">"#), "{path}");
+    }
+}
