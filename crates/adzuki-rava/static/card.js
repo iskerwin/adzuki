@@ -75,6 +75,8 @@ if (adding) {
       try { s.showModal(); } finally { s.inert = false; }
       s.focus({ preventScroll: true });
     } else s.showModal();
+    // on a desk the search is where typing goes, not the × now first in the sheet
+    if (!small.matches) s.querySelector(".find")?.focus({ preventScroll: true });
     return s;
   };
   for (const s of $$("dialog")) {
@@ -167,7 +169,8 @@ if (adding) {
     localStorage.setItem(key, JSON.stringify(order));
     return order.map((i) => all.find((g) => g.id === i));
   };
-  const take = (a) => { f.category.value = a; picked.add("category"); };
+  // on a desk the amount keeps the keys: a category is picked beside it, not instead of it
+  const take = (a) => { f.category.value = a; picked.add("category"); if (!small.matches) setTimeout(() => f.sum.focus({ preventScroll: true })); };
   const cell = (g, on) => {
     const b = button("cell", on, html("span", "round", icon(g.icon)), html("span", "", g.name));
     b.title = g.last;
@@ -378,7 +381,8 @@ if (adding) {
     const sign = o.debt ? -1 : 1, was = o.left[c] ?? "0", n = Number(was.replaceAll(",", "").replace("−", "-")), places = Math.max(2, (was.split(".")[1] ?? "").length);
     // hidden with the other amounts
     if (Number.isNaN(n)) return "";
-    const said = (x) => (x * sign || 0).toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
+    // a minus sign, not a hyphen, as every other figure
+    const said = (x) => (x * sign || 0).toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places }).replace("-", "−");
     const now = by && c === of ? ` → ${said(n + by)}` : "";
     return `${o.debt ? d.owing : d.left} ${said(n)}${now} ${c}`;
   };
@@ -688,7 +692,27 @@ if (adding) {
   });
   $(".again").addEventListener("click", () => save(false, true));
   $(".shut").addEventListener("click", leave);
-  $(".over").addEventListener("click", () => { empty(); said.replaceChildren(); $("#ways").close(); });
+  // starting over is from nothing: the usual account too, and the page keeps the time it was opened for
+  $(".over").addEventListener("click", () => {
+    const time = new URLSearchParams(location.search).get("time");
+    empty();
+    if (offers.own[0]) { choose("from", offers.funding ?? offers.own[0][0]); picked.delete("from"); }
+    if (!host && time) history.replaceState(null, "", `${location.pathname}?${new URLSearchParams({ time })}`);
+    said.replaceChildren();
+    $("#ways").close();
+    update();
+  });
+  // Esc leaves the card as its × does, once no sheet is open over it
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.defaultPrevented && !$$("dialog[open]").length && !e.target.closest?.("dialog")) leave();
+  });
+  // every sheet says what it is and has its own way out
+  for (const s of $$("dialog.sheet[aria-label]")) {
+    if (s.querySelector(".sheet-head")) continue;
+    const x = button("close", () => {}, "×");
+    x.setAttribute("aria-label", d.close);
+    s.prepend(html("div", "sheet-head", html("h2", "", s.getAttribute("aria-label")), x));
+  }
   $(".source").addEventListener("click", () => open("source"));
   for (const b of $$("[data-kind]")) {
     b.addEventListener("click", () => {
@@ -781,8 +805,11 @@ if (adding) {
     if (!last.of) return;
     const of = now === "transfer" ? "to" : "category";
     if (!picked.has(of) && (by === "payee" || !f[of].value)) f[of].value = last.of;
+    const had = f.from.value;
     if (!picked.has("from")) { choose("from", last.own); picked.delete("from"); }
     show();
+    // an account changed by the payee, not by a tap, is shown to have changed
+    if (f.from.value !== had) for (const b of $$('[data-pick="from"]')) { b.classList.remove("changed"); void b.offsetWidth; b.classList.add("changed"); }
     preview();
   };
   f.narration.addEventListener("change", () => { if (simple() && f.narration.value.trim()) known("narration"); });

@@ -2415,3 +2415,21 @@ fn an_entry_is_under_no_subscription_until_one_is_picked() {
     assert!(join.contains(r#"<option value="" selected disabled>Pick a subscription</option><option>Cloud</option>"#), "{join}");
     assert!(join.contains("<button disabled>"), "{join}");
 }
+
+#[test]
+fn the_payees_offered_are_the_last_used_and_not_who_opens_the_books() {
+    let l = Ledger::new(
+        "add-payees",
+        "2020-01-01 open Assets:Bank\n2020-01-01 open Equity:Opening\n2020-01-01 open Expenses:Food\n\
+         2020-01-02 * \"Opening\" \"\"\n  Assets:Bank  100 CNY\n  Equity:Opening\n\
+         2020-01-03 * \"Often\" \"\"\n  Expenses:Food  1 CNY\n  Assets:Bank\n\
+         2020-01-04 * \"Often\" \"\"\n  Expenses:Food  1 CNY\n  Assets:Bank\n\
+         2020-02-01 * \"Lately\" \"\"\n  Expenses:Food  1 CNY\n  Assets:Bank\n",
+    );
+    let r = l.rava();
+    let page = get(&r, "/add/").1;
+    let list = page.split(r#"<datalist id="payees">"#).nth(1).expect(&page);
+    let list = list.split("</datalist>").next().unwrap();
+    assert!(!list.contains("Opening"), "{list}");
+    assert!(list.find("Lately") < list.find("Often"), "{list}");
+}

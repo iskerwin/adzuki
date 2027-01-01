@@ -246,3 +246,17 @@
   .long .middle { flex: none; overflow: visible; }
   .adding:not(.simple) .acts { position: sticky; bottom: 0; background: var(--paper); }
 }
+
+/* a sheet's title and its way out */
+.sheet-head { display: flex; align-items: center; gap: .5rem; margin: -.25rem -.25rem 0 0; }
+.sheet-head h2 { flex: 1; margin: 0; font-size: 1rem; font-weight: 600; }
+.sheet-head .close { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--second); font-size: 1.25rem; }
+.sheet-head .close:hover { background: var(--hover); color: var(--text); }
+/* the account chosen is ticked, and a long name keeps to its line */
+.sheet .line[aria-pressed="true"] { background: var(--hover); }
+.sheet .line[aria-pressed="true"]::after { content: "\2713"; color: var(--accent); font-weight: 700; }
+.sheet .line span:not(.n) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.sheet .line small { overflow: hidden; text-overflow: ellipsis; }
+/* an account the payee changed is shown to have changed */
+@keyframes changed { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
+[data-pick].changed { animation: changed 1.6s ease-out; }
