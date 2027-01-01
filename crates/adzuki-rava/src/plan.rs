@@ -1,6 +1,7 @@
 //! The planning page (docs/planning.md): where the balances are heading, the goals, the occurrences to write into the
 //! ledger, and the recurring transactions, planned or only found.
 
+use adzuki_report::tree::is_under;
 use std::sync::Arc;
 
 use adzuki_core::{Date, Decimal};
@@ -89,6 +90,8 @@ struct Page<'a> {
     shell: Shell<'a>,
     problems: Vec<(String, String, String)>,
     ahead: Vec<Ahead>,
+    /// No plan brings money in, so the balances ahead only fall.
+    no_income: bool,
     goals: Vec<GoalRow>,
     /// The occurrences due, then the recurring transactions nobody planned.
     offers: Vec<(&'static str, Vec<Offer>)>,
@@ -209,7 +212,7 @@ fn due_offer(rows: &Rows, w: &Words, o: &Occurrence) -> Offer {
         rows: text.lines().count() + 1,
         text,
         skip: skip(o),
-        taken: true,
+        taken: false,
         sub: None,
     }
 }
@@ -251,6 +254,7 @@ pub fn render<'a>(
         shell,
         problems: Vec::new(),
         ahead: Vec::new(),
+        no_income: false,
         goals: Vec::new(),
         offers: Vec::new(),
         rules: Vec::new(),
@@ -306,6 +310,11 @@ pub fn render<'a>(
         let of = |sums: &[(String, Decimal)], c: &str| {
             (sums.iter().find(|(x, _)| x == c)).map_or(Decimal::new(false, 0, 0), |(_, n)| *n)
         };
+        let income = book.ledger.options.root_names()[3];
+        page.no_income = !plans
+            .rules
+            .iter()
+            .any(|r| r.legs.iter().any(|l| is_under(&l.account, income)));
         for currency in currencies(book, &plans) {
             let row = |p: &adzuki_plan::Point| {
                 let total = of(&p.total, &currency);

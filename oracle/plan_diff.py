@@ -218,22 +218,24 @@ def subscribed(entries, subs, today, through, used: set) -> list[list]:
             if open_(day(k)):
                 out.append([day(k), s["name"], "coming", None, s])
             k += 1
-        if not i or not open_(day(i - 1)):
-            continue
-        d, amount = day(i - 1), s["amount"]
-        best = None
-        for t in txns:
-            if id(t) in used or "subscription" in t.meta or any(x.startswith("sub-") for x in t.links):
+        # each open day up to today is due unless something paid it, the twelve latest at most
+        amount = s["amount"]
+        for j in range(max(0, i - 12), i):
+            if not open_(day(j)):
                 continue
-            if t.date < d - DAY * 5 or t.date >= day(i) or (i > 1 and t.date <= day(i - 2)):
-                continue
-            if any(p.account == s["legs"][0][0] and p.units.currency == amount.currency
-                   and abs(p.units.number - amount.number) <= max(D("0.01"), amount.number / 5) for p in t.postings):
-                if best is None or abs((t.date - d).days) < abs((best.date - d).days):
-                    best = t
-        if best:
-            used.add(id(best))
-        out.append([d, s["name"], "matched" if best else "due", best, s])
+            d, best = day(j), None
+            for t in txns:
+                if id(t) in used or "subscription" in t.meta or any(x.startswith("sub-") for x in t.links):
+                    continue
+                if t.date < d - DAY * 5 or t.date >= day(j + 1) or (j > 0 and t.date <= day(j - 1)):
+                    continue
+                if any(p.account == s["legs"][0][0] and p.units.currency == amount.currency
+                       and abs(p.units.number - amount.number) <= max(D("0.01"), amount.number / 5) for p in t.postings):
+                    if best is None or abs((t.date - d).days) < abs((best.date - d).days):
+                        best = t
+            if best:
+                used.add(id(best))
+            out.append([d, s["name"], "matched" if best else "due", best, s])
     return out
 
 

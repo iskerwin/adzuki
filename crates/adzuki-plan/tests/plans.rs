@@ -187,3 +187,28 @@ fn what_was_bought_before_is_not_of_it() {
     let first = l.directives[found[0].at[0]].date;
     assert_eq!((found[0].at.len(), first), (8, on(2026, 1, 5)));
 }
+
+#[test]
+fn every_missed_day_of_a_subscription_is_due() {
+    let l = ledger(
+        "2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Sub\n\
+         2026-01-10 custom \"subscription\" \"Tunes\" \"monthly\" 30.00 USD\n  account: \"Expenses:Sub\"\n  funding: \"Assets:Bank\"\n  link: \"sub-tunes\"\n\
+         2026-01-10 * \"Shop\" \"Tunes\" ^sub-tunes\n  Expenses:Sub  30.00 USD\n  Assets:Bank\n",
+    );
+    let p = plans(&l);
+    let today = on(2026, 5, 15);
+    let due: Vec<Date> = occurrences(&p, &l.directives, today, today)
+        .iter()
+        .filter(|o| o.state == adzuki_plan::State::Due)
+        .map(|o| o.date)
+        .collect();
+    assert_eq!(
+        due,
+        [
+            on(2026, 2, 10),
+            on(2026, 3, 10),
+            on(2026, 4, 10),
+            on(2026, 5, 10)
+        ]
+    );
+}

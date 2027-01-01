@@ -180,16 +180,38 @@ fn subscribed<'a>(
     let all: Vec<Date> = rule.dates(through).collect();
     let past = all.partition_point(|d| *d <= today);
     out.extend(all[past..].iter().map(|d| one(*d, State::Coming)));
-    // the last day of its count up to today, whether or not it is to be charged
-    let days = (0..).map_while(|i| rule.every.nth(rule.first, i));
-    let days = days.take_while(|d| *d <= today);
-    let Some((i, last)) = days.enumerate().last() else {
-        return;
-    };
-    if past == 0 || all[past - 1] != last {
-        return;
+    // each day of its count up to today, whether or not it is to be charged: a missed one is due, however many
+    // there are, the twelve latest at most
+    let days: Vec<Date> = (0..)
+        .map_while(|i| rule.every.nth(rule.first, i))
+        .take_while(|d| *d <= today)
+        .collect();
+    let owed = &all[..past];
+    let first = days.len().saturating_sub(MISSED);
+    for (i, &day) in days.iter().enumerate().skip(first) {
+        if !owed.contains(&day) {
+            continue;
+        }
+        let hit = paid_near(rule, entries, taken, i, day);
+        if let Some(i) = hit {
+            taken.insert(i);
+        }
+        out.push(one(day, hit.map_or(State::Due, State::Matched)));
     }
-    // near the day, and in no other period
+}
+
+/// How many missed days of a subscription are offered at most.
+const MISSED: usize = 12;
+
+/// The entry that seems to pay a subscription's `i`th day: near the day, in no other period, and within a fifth
+/// of its amount.
+fn paid_near(
+    rule: &Rule,
+    entries: &[Arc<Directive>],
+    taken: &HashSet<usize>,
+    i: usize,
+    last: Date,
+) -> Option<usize> {
     let near = |i: u32| rule.every.nth(rule.first, i).map(Date::ordinal);
     let i = u32::try_from(i).unwrap_or(u32::MAX);
     let before = i.checked_sub(1).and_then(near).map_or(i64::MIN, |d| d + 1);
@@ -220,14 +242,10 @@ fn subscribed<'a>(
                     })
             })
     };
-    let hit = (entries.iter().enumerate())
+    (entries.iter().enumerate())
         .filter(|(i, d)| about(*i, d))
-        .min_by_key(|(_, d)| (d.date.ordinal() - last.ordinal()).abs());
-    let hit = hit.map(|(i, _)| i);
-    if let Some(i) = hit {
-        taken.insert(i);
-    }
-    out.push(one(last, hit.map_or(State::Due, State::Matched)));
+        .min_by_key(|(_, d)| (d.date.ordinal() - last.ordinal()).abs())
+        .map(|(i, _)| i)
 }
 
 /// The transaction that records `o`, dated its day.
