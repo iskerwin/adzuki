@@ -68,7 +68,13 @@ if (adding) {
     // a phone's keyboard comes up for a field only when it is touched
     s.tabIndex = -1;
     s.toggleAttribute("autofocus", small.matches);
-    s.showModal();
+    // WebKit scrolls the statement behind a fixed iframe during showModal's
+    // automatic focus. Defer focus until we can request it without scrolling.
+    if (host) {
+      s.inert = true;
+      try { s.showModal(); } finally { s.inert = false; }
+      s.focus({ preventScroll: true });
+    } else s.showModal();
     return s;
   };
   for (const s of $$("dialog")) {
