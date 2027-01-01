@@ -1207,6 +1207,8 @@ function selectionPanel(form, count, all) {
   back.addEventListener("click", () => sheet.close());
   panel.insertBefore(form.querySelector(".said"), preview);
   return (entries) => {
+    // nothing chosen, nothing to review
+    view.disabled = !entries.length;
     const amounts = netExpenses(entries);
     totals.replaceChildren(html("span", "", zh ? "净支出" : "Net expenses"),
       ...amounts.map(value => html("strong", "", value)));

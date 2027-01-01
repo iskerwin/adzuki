@@ -99,10 +99,13 @@ header .head .add:hover, button.main:hover { opacity: .83; }
   body { grid-template-columns: 14.5rem minmax(0,1fr); }
   header { display: flex; flex-direction: column; background: color-mix(in srgb,var(--hover) 65%,var(--paper)); padding: 1rem; }
   header > * { flex: none; }
-  /* Below the pages, so that they stay in place when there is something to commit. */
+  /* The pages scroll by themselves, and what waits to be downloaded or committed has its own place under them,
+     over none of them, at any height of the window. */
+  header:has(> .pending:not([hidden])) { overflow: hidden; }
+  header:has(> .pending:not([hidden])) > .pages { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
   header > .pending:not([hidden]) {
-    order: 1; margin-block: auto -1rem; padding: .4rem .4rem 1.4rem; position: sticky; bottom: -1rem;
-    background: inherit; text-align: center; white-space: nowrap;
+    order: 1; margin: .5rem -.25rem 0; padding: .5rem .4rem; border-top: 1px solid var(--line);
+    text-align: center; white-space: nowrap;
   }
   .pages nav a { white-space: nowrap; overflow: hidden; }
   .brand { display: flex; align-items: center; gap: .5rem; padding: 0 .375rem 1rem; font-size: 1.18rem; letter-spacing: -.04em; }
@@ -113,7 +116,9 @@ header .head .add:hover, button.main:hover { opacity: .83; }
   .bar { min-height: 4rem; }
   .compact body { grid-template-columns: 4.25rem minmax(0,1fr); }
   .compact header { padding: 1rem .625rem; scrollbar-width: none; }
+  /* folded, the count keeps a sign of what it counts, and the whole words are its title */
   .compact header > .pending:not([hidden]) { font-size: 0; }
+  .compact header > .pending:not([hidden])::before { content: "\2193\00a0"; font-size: .875rem; }
   .compact header > .pending b { font-size: .875rem; }
   .compact .brand > :is(strong, svg), .compact header .head, .compact .pages nav b { display: none; }
   .compact .brand button { margin: auto; transform: rotate(180deg); }
@@ -456,6 +461,12 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .ledger-list:has(.batch:not([hidden])) { max-width: 100rem; }
 .ledger-list .picking tbody:not(:has(.pick)), .ledger-list:has(.picking) .show .tabs:first-child button:not([data-eligible]) { display: none; }
 .ledger-list .picking .pick { accent-color: var(--accent); width: 1rem; height: 1rem; }
+/* On a phone an entry takes two lines and its date the second: the box goes at the start of the row, as large as a
+   finger needs, and not beside the date. */
+@media screen and (max-width: 44.99rem) {
+  .ledger-list .picking tbody > tr:first-child { position: relative; padding-inline-start: 2.25rem; }
+  .ledger-list .picking .pick { position: absolute; inset-inline-start: 0; top: 50%; width: 1.375rem; height: 1.375rem; margin: 0; translate: 0 -50%; }
+}
 .ledger-list .picking tbody:has(.pick:checked) > tr:first-child { background: color-mix(in srgb,var(--accent) 9%,var(--paper)); }
 .ledger-list .picking .date { white-space: nowrap; }
 .ledger-list .pick-panel .said:empty { display: none; }
@@ -483,7 +494,14 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
   border: 1px solid var(--line); border-radius: 1rem 1rem 0 0; }
 .pick-sheet::backdrop { background: rgb(0 0 0 / 35%); }
 @media (max-width: 72rem), (max-height: 30rem) {
-  .ledger-list .batch { padding: .5rem; bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  /* A grid's item can't stick past its own cell, so the bar is held to the window: always in reach, whatever the
+     length of the list, and the list ends above it. */
+  .ledger-list .batch:not([hidden]) {
+    position: fixed; z-index: 3; inset-inline: var(--start) var(--end); bottom: max(.75rem, env(safe-area-inset-bottom));
+    padding: .5rem;
+  }
+  body:has(.dock) .ledger-list .batch:not([hidden]) { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  .ledger-list:has(.batch:not([hidden])) { padding-bottom: 7rem; }
   .ledger-list .pick-head button { padding-inline: .4rem; }
   .ledger-list .pick-head { flex-wrap: wrap; }
 }
