@@ -691,7 +691,7 @@ function drawList(kind) {
     card.classList.toggle("beside", gains.length > 0);
     side.replaceChildren(html("div", "tools", html("h2", "", side.dataset.gain)), html("div", "rank", ...gains.flatMap((i) => [
       html("span", "", i.account.split(":").at(-1)),
-      svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.n > 0 ? "c0" : "c8" })),
+      svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.n > 0 ? "up" : "down" })),
       html("span", "", i.text),
     ])));
   };
