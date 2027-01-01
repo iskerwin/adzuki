@@ -13,7 +13,7 @@
 .top > button { margin: 0; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; background: none; }
 .top .tabs { display: flex; margin-inline: auto; padding: 3px; border-radius: var(--radius-m); background: var(--hover); }
 .top .tabs label { min-width: 4rem; text-align: center; }
-.top .tabs label:has(:checked) { background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.top .tabs label:has(:checked) { background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
 .top .tabs label:nth-child(n + 4):not(:has(:checked)) { display: none; }
 
 .cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem 0.25rem; }
@@ -138,7 +138,10 @@
 #look-of .tools { position: sticky; bottom: 0; background: var(--paper); }
 
 @media (min-width: 45rem) {
+  /* the label beside the field says it */
+  .adding .text input::placeholder { color: transparent; }
   .adding { width: 100%; max-width: 44rem; margin-inline: auto; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--paper); }
+  main > .adding { width: calc(100% - 2.5rem); margin-block: 1rem; }
   .middle, .desk, .money { display: contents; }
   .shut, .keys { display: none; }
   .top { order: 0; }
@@ -262,7 +265,7 @@
 .sheet-head .close:hover { background: var(--hover); color: var(--text); }
 /* the account chosen is ticked, and a long name keeps to its line */
 .sheet .line[aria-pressed="true"] { background: var(--hover); }
-.sheet .line[aria-pressed="true"]::after { content: "\2713"; color: var(--accent); font-weight: 700; }
+.sheet .line[aria-pressed="true"]::after { content: "\2713"; color: var(--accent); font-weight: 600; }
 .sheet .line span:not(.n) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 .sheet .line small { overflow: hidden; text-overflow: ellipsis; }
 /* an account the payee changed is shown to have changed */

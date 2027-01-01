@@ -1246,8 +1246,9 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
     let group = |a: &str| a.splitn(3, ':').take(2).collect::<Vec<_>>().join(":");
     let icon = |a: &str| {
         let given = set.style_of("icons", &group(a)).and_then(of_symbol);
+        // its kind, and not the last word of its name: `Assets:Bank:Wise:Personal` is at a bank
         given.unwrap_or(picture(
-            a,
+            &group(a),
             if under(a, liabilities) {
                 "credit-card"
             } else {

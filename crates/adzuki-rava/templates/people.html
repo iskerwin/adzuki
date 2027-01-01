@@ -32,7 +32,7 @@
 {%- for (name, list) in people %}
 {%- if !list.is_empty() %}
 <section class="card whole contacts">
-{%- if name.is_empty() %}<h2>{{ w.people }}</h2>{% endif %}
+{%- if name.is_empty() %}<h2>{{ w.individuals }}</h2>{% endif %}
 {%- if !name.is_empty() %}<details><summary>{{ name }} {{ list.len() }}</summary>{% endif %}
 {%- for p in list %}
 <details class="person" data-person="{{ p.name }}">

@@ -189,7 +189,10 @@ fn legs(rows: &Rows, legs: &[(&str, Decimal, &str)], about: bool) -> (String, St
     }
     (
         format!("{about}{} {c}", rows.amount(*n, c).text),
-        names.join(" → "),
+        (names.iter())
+            .map(|a| rows.book.label(a, rows.w))
+            .collect::<Vec<_>>()
+            .join(" → "),
     )
 }
 

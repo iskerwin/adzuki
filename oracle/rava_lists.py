@@ -82,6 +82,9 @@ class Lists(HTMLParser):
             self.into = "text"
         elif tag == "td" and "data-n" in a:
             self.points.append([self.day, plain(a["data-n"])])
+        elif tag in ("a", "span") and "title" in a and self.cell and self.into == "text":
+            self.cell[2] += a["title"]  # an account goes by its name, and says in full which it is
+            self.into = "named"
         elif tag == "span" and "data-n" in a:
             self.into = ""
             if "data-currency" in a:
@@ -104,6 +107,8 @@ class Lists(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "small" and getattr(self, "kept", None) is not None:
             self.amounts, self.kept = self.kept, None
+        elif tag in ("a", "span") and self.into == "named":
+            self.into = "text"
         elif tag in ("span", "i") and self.cell and self.into == "":
             self.into = "text" if tag == "span" else ""
         elif tag in ("td", "pre"):

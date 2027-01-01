@@ -525,6 +525,14 @@ fn fill(page: &mut Holdings, book: &Book, asked: &Asked, t: &Table) {
         }
     }
     g.columns.insert(value + 1, head("gain", w.gain, true));
+    if let Some(i) = g.columns.iter().position(|c| c.key == "account") {
+        for line in &mut g.rows {
+            let cell = &mut line.cells[i];
+            if let Some(t) = cell.text.first() {
+                cell.label = book.label(&t.text, w).to_owned();
+            }
+        }
+    }
     for c in &mut g.columns {
         c.name = match &*c.key {
             "account" => w.account,

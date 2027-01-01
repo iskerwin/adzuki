@@ -38,6 +38,7 @@ struct Paper {
     href: String,
     date: String,
     account: String,
+    account_title: String,
     account_href: Option<String>,
     marks: String,
     entries: Vec<Entry>,
@@ -123,6 +124,7 @@ pub fn render(
                 href: document_href(&asked.ask.base, filename),
                 date: d.date.to_string(),
                 account: account.clone(),
+                account_title: rows.book.label(account, rows.w).to_owned(),
                 account_href: rows.href(account),
                 marks: marks.join(" "),
                 // several that fit equally: a few to choose from

@@ -326,7 +326,7 @@ pub fn budget_rows(rows: &Rows, ask: &Ask) -> Vec<BudgetRow> {
             })
         });
         out.push(BudgetRow {
-            title: title(book, b.account),
+            title: book.label(b.account, w).to_owned(),
             href: ask.to_account(b.account),
             seen: seen(book, mine.iter().map(|x| &x.at)),
             from: shown.date.max(month),

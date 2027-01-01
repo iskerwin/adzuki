@@ -442,6 +442,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         let title = names.get(a.name).cloned().unwrap_or_default();
         let leaf = a.name.rsplit(':').next().unwrap_or("");
         let said = if title.is_empty() { leaf } else { &title };
+        let letter = said.chars().next().map_or(String::new(), String::from);
         let holds: Vec<Amount> = (held.get(a.name).into_iter().flatten())
             .filter(|(_, n)| own && !n.is_zero())
             .map(|(c, n)| {
@@ -467,11 +468,17 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         let empty = own && !closed && holds.is_empty() && owed.is_none();
         page.empty += usize::from(empty);
         let rest = a.name.strip_prefix(&*id).and_then(|r| r.strip_prefix(':'));
+        // N26, called N26, is said once
+        let title = if Some(title.as_str()) == rest {
+            String::new()
+        } else {
+            title
+        };
         let one = One {
             short: rest.unwrap_or(leaf).to_owned(),
             account: a.name.to_owned(),
             pattern: number(a.name) % 4,
-            letter: said.chars().next().map_or(String::new(), String::from),
+            letter,
             title,
             href: ask.to_account(a.name),
             holds,
@@ -498,7 +505,12 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
                 let words = [w.assets, w.liabilities, w.equity, w.income, w.expenses];
                 let at = roots.iter().position(|r| *r == root);
                 let root = at.map_or(root, |i| words[i]);
-                let known = icons::chinese(part).filter(|_| w.lang.starts_with("zh"));
+                // what the state keeps for one is no fee paid to it
+                let known = match part {
+                    "Government" if at == Some(0) => Some("社保医保"),
+                    _ => icons::chinese(part),
+                };
+                let known = known.filter(|_| w.lang.starts_with("zh"));
                 match known.unwrap_or(part) {
                     "" => root.to_owned(),
                     part => format!("{root} · {part}"),

@@ -168,6 +168,8 @@ pub struct Points {
     pub rows: Vec<Point>,
     /// The categories' and sources' sums over the whole period.
     pub sums: Vec<Amount>,
+    /// The income, the expenses and what is left of the whole period.
+    pub flow: Vec<Amount>,
 }
 
 pub struct Column {
@@ -866,7 +868,7 @@ pub fn render(
         title: &book.title,
         heading: match place {
             Place::Report(r) => r.name(w).to_owned(),
-            Place::Account(a) => a.rsplit(':').next().unwrap_or(a).to_owned(),
+            Place::Account(a) => book.label(a, w).to_owned(),
             Place::Journal => w.journal.to_owned(),
             Place::Entry(_) => w.entry.to_owned(),
             _ => tool.map_or("", |t| t.name(w)).to_owned(),
@@ -875,7 +877,7 @@ pub fn render(
             Place::Account(a) => a
                 .match_indices(':')
                 .map(|(i, _)| Link {
-                    name: a[..i].rsplit(':').next().unwrap_or("").to_owned(),
+                    name: book.label(&a[..i], w).to_owned(),
                     href: ask.to_account(&a[..i]),
                     current: false,
                     count: 0,
@@ -1639,7 +1641,10 @@ impl<'a> Rows<'a> {
             out.insert(at + 1, self.row(n, depth + 1, true));
         } else if shown == 1 {
             let joined = out.remove(at);
-            out[at].name = format!("{}:{}", joined.name, out[at].name);
+            // `Wise:Personal`, both called Wise, is Wise
+            if joined.name != out[at].name {
+                out[at].name = format!("{}:{}", joined.name, out[at].name);
+            }
             for r in &mut out[at..] {
                 r.depth -= 1;
             }
@@ -1685,7 +1690,7 @@ impl<'a> Rows<'a> {
         let name = if own {
             self.w.own
         } else {
-            n.account.rsplit(':').next().unwrap_or("")
+            self.book.label(&n.account, self.w)
         };
         Row {
             name: name.to_owned(),
@@ -1982,7 +1987,7 @@ impl<'a> Rows<'a> {
                     || plain(rest, self.w.other),
                     |c| Column {
                         key,
-                        name: c.rsplit(':').next().unwrap_or(c).to_owned(),
+                        name: self.book.label(c, self.w).to_owned(),
                         account: c.clone(),
                         color: i + 1,
                     },
@@ -2030,6 +2035,17 @@ impl<'a> Rows<'a> {
                     .iter()
                     .map(|i| show(number(&sums[*i]), credit(*i)))
                     .collect(),
+                flow: {
+                    let (earned, spent) = (
+                        number(&income.balance_children),
+                        number(&expenses.balance_children),
+                    );
+                    vec![
+                        show(earned, true),
+                        show(spent, false),
+                        show(earned + spent, true),
+                    ]
+                },
                 columns,
             }
         };
@@ -2143,6 +2159,7 @@ impl<'a> Rows<'a> {
                 })
                 .collect(),
             sums: Vec::new(),
+            flow: Vec::new(),
         };
         self.main.iter().map(make).collect()
     }

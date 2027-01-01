@@ -1068,6 +1068,14 @@ impl New {
                 format!("{date} balance {account} {}\n", field("amount")),
                 vec![account],
             ),
+            "event" => {
+                let (sort, what) = (field("type"), field("comment"));
+                if sort.is_empty() || what.is_empty() {
+                    return Err(w.not_an_entry.to_owned());
+                }
+                let said = format!("{date} event {} {}\n", quoted(sort), quoted(what));
+                (said, Vec::new())
+            }
             "note" => (
                 format!("{date} note {account} {}\n", quoted(field("comment"))),
                 vec![account],

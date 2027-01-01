@@ -323,3 +323,36 @@ fn a_cards_bill_is_on_its_own_row() {
     // not a card: no statement day
     assert!(!page.contains("data-card=\"Liabilities:Card\""));
 }
+
+#[test]
+fn an_event_is_written_as_one() {
+    let (dir, r) = site("event", "", false);
+    let mut v =
+        json!({"kind": "event", "date": "2026-03-01", "type": "location", "comment": "Say \"hi\""});
+    let (status, said) = post(&r, "/edit/add", &v);
+    assert_eq!(status, 200, "{said}");
+    let text = said["text"].as_str().unwrap();
+    assert_eq!(text, "2026-03-01 event \"location\" \"Say \\\"hi\\\"\"\n");
+    assert!(dir.text().contains(text));
+    v["type"] = " ".into();
+    assert_ne!(post(&r, "/edit/add", &v).0, 200);
+}
+
+#[test]
+fn a_report_says_what_an_account_is_called() {
+    let more = "2020-01-01 open Assets:Savings:Blue\n  name: \"Rainy days\"\n
+2026-05-02 * \"kept\"\n  Assets:Savings:Blue  5 CNY\n  Assets:Bank\n
+2026-05-03 * \"lunch\"\n  Expenses:Food  3 CNY\n  Assets:Bank\n";
+    let (_dir, r) = site("names", more, false);
+    let page = |path: &str| String::from_utf8(r.respond(path, "").body).unwrap();
+    let sheet = page("/balance-sheet/");
+    assert!(sheet.contains("Rainy days"), "{sheet}");
+    assert!(sheet.contains("title=\"Assets:Savings:Blue\""));
+    // the figures' last row adds up what came in and went out as well as the categories
+    let income = page("/income-statement/");
+    let foot = income.split("<tfoot>").nth(1).unwrap();
+    let foot = foot.split("</tfoot>").next().unwrap();
+    for n in ["0", "3", "-3"] {
+        assert!(foot.contains(&format!("data-n=\"{n}\"")), "{foot}");
+    }
+}

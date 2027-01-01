@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use adzuki_core::Date;
-use adzuki_core::data::{Directive, Kind};
+use adzuki_core::data::{Directive, Kind, MetaValue};
 use adzuki_engine::{
     Db, EntryId, FileSource, FsSource, Loaded, Parsed, SourceError, Stage, WalkDir,
 };
@@ -14,8 +14,10 @@ use adzuki_report::options::FavaOptions;
 use adzuki_report::stats::{Standing, account_states};
 use adzuki_syntax::options::OptValue;
 
+use crate::icons;
 use crate::links;
 use crate::money::Precisions;
+use crate::words::Words;
 
 pub struct Book {
     pub ledger: Parsed,
@@ -26,6 +28,8 @@ pub struct Book {
     /// Every account opened or closed.
     pub accounts: BTreeSet<String>,
     pub closed: HashMap<String, Date>,
+    /// What the accounts opened with a `name:` are called.
+    named: HashMap<String, String>,
     /// Those, the ones with postings, and every account above them: the ones with a page.
     pub known: HashSet<String>,
     pub operating_currencies: Vec<String>,
@@ -46,13 +50,30 @@ pub struct Book {
 }
 
 impl Book {
+    /// What an account is called where its place is plain: its `name:`, or else its last part, in Chinese when that is
+    /// a common word and the page is in Chinese.
+    pub fn label<'a>(&'a self, account: &'a str, w: &Words) -> &'a str {
+        if let Some(name) = self.named.get(account) {
+            return name;
+        }
+        let last = account.rsplit(':').next().unwrap_or(account);
+        let chinese = icons::chinese(last).filter(|_| w.lang.starts_with("zh"));
+        chinese.unwrap_or(last)
+    }
+
     fn new(Loaded { ledger, ids }: Loaded) -> Self {
         let mut accounts = BTreeSet::new();
         let mut closed = HashMap::new();
+        let mut named = HashMap::new();
         for d in &ledger.directives {
             match &d.kind {
                 Kind::Open { account, .. } => {
                     accounts.insert(account.clone());
+                    if let Some(MetaValue::Str(s)) = d.meta.get("name")
+                        && !s.trim().is_empty()
+                    {
+                        named.insert(account.clone(), s.trim().to_owned());
+                    }
                 }
                 Kind::Close { account } => {
                     accounts.insert(account.clone());
@@ -97,6 +118,7 @@ impl Book {
             known: known(&ledger, &accounts),
             accounts,
             closed,
+            named,
             operating_currencies,
             categories: categories(&ledger, 4),
             sources: categories(&ledger, 3),

@@ -488,7 +488,7 @@ button.quiet:not(:focus-visible) {
 .share-list > :nth-child(3n + 1) { overflow-wrap: anywhere; }
 .share-list > :not(:nth-child(3n + 1)) { text-align: end; }
 .share-list small { color: var(--second); }
-.share-list > :nth-child(3n) { font-weight: 540; }
+.share-list > :nth-child(3n) { font-weight: 500; }
 
 /* the sections of a report, each under the one before in its own column: no holes, whatever is unfolded */
 .stacks {
@@ -2256,7 +2256,7 @@ main:has(> .editor) {
 
 .editor .faulty::before {
   color: var(--bad);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .editor .faulty {
@@ -3454,7 +3454,7 @@ main > .batch {
 }
 .batch .tools input { max-width: 100%; }
 .editor.wrapped textarea { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: .75rem; }
-.editor.wrapped .wrap { color: var(--text); background: var(--pick); border-color: var(--text); font-weight: 560; }
+.editor.wrapped .wrap { color: var(--text); background: var(--pick); border-color: var(--text); font-weight: 600; }
 .statements pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote small { display: block; white-space: nowrap; }
 @media screen and (max-width: 59.99rem) {
@@ -3603,3 +3603,7 @@ main > .batch {
 }
 /* what keeps a figure without cents at the others' decimal point: there, and not seen */
 .n .pad { visibility: hidden; }
+
+/* never smaller than the smallest size there is */
+:where(small, sub, sup) { font-size: var(--text-xs); }
+:where(button, input, select, textarea) { font-size: inherit; }

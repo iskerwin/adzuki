@@ -390,6 +390,7 @@ function eventTimeline(source, word, button, icon) {
       copy.textContent = word("已复制", "Copied");
     } catch {
       if (output.textContent !== value) return;
+      said.before(output);
       const range = document.createRange();
       range.selectNodeContents(output);
       getSelection().removeAllRanges();
@@ -397,11 +398,24 @@ function eventTimeline(source, word, button, icon) {
       copy.textContent = word("请手动复制", "Copy manually");
     }
   }, label);
-  copy.className = "main";
+  const said = html("div", "said");
+  said.setAttribute("role", "status");
+  const save = button(word("保存", "Save"), async () => {
+    save.disabled = true;
+    const r = await send("/edit/add", { kind: "event", date: day.value, type: kind.value.trim(), comment: text.value.trim() });
+    if (r.status === 200) {
+      fields.removeAttribute("data-dirty");
+      return location.reload();
+    }
+    said.textContent = r.error ?? word("没有保存", "Not saved");
+    save.disabled = false;
+  }, word("保存", "Save"));
+  save.className = "main";
   function update() {
     const parts = [kind.value.trim(), text.value.trim()];
     fields.toggleAttribute("data-dirty", day.value !== today || parts.some(Boolean));
     copy.disabled = !day.value || !day.validity.valid || parts.includes("");
+    save.disabled = copy.disabled;
     copy.textContent = label;
     output.textContent = copy.disabled ? "" : day.value + " event " + parts.map(s => JSON.stringify(s)).join(" ");
   }
@@ -412,10 +426,9 @@ function eventTimeline(source, word, button, icon) {
   // Updating the copy button on blur cancels the first click in WebKit.
   fields.addEventListener("input", update);
   update();
-  const draft = html("div", "event-draft", fields, output, html("div", "event-actions", copy, editor));
-  const intro = word("复制后粘贴到编辑器，保存后生效", "Paste into the editor and save to record the event.");
+  const draft = html("div", "event-draft", fields, said, html("div", "event-actions", save, copy));
   const box = html("details", "card whole event-compose", html("summary", "",
-    word("记录事件", "Record an event")), draft, html("small", "", intro));
+    word("记录事件", "Record an event")), draft);
   const page = html("div", "grid event-page");
   if (!events.length) {
     page.classList.add("event-first");
@@ -493,20 +506,21 @@ function documentDesk(table, word, button, icon) {
   const rows = [...table.tBodies[0].rows];
   if (!rows.length || !window.HTMLDialogElement?.prototype.showModal) return;
   const scroll = table.closest(".scroll");
-  const accounts = new Map();
+  const accounts = new Map(), names = new Map();
   const files = rows.map(row => {
     const [when, file, account, marks, entries] = row.cells;
     const link = file.querySelector("a"), name = link.textContent, date = when.textContent;
-    const path = account.textContent.trim();
+    const path = account.dataset.path, called = account.textContent.trim();
+    names.set(path, called);
     const state = entries.hasAttribute("data-linked") ? 1 : entries.children.length ? 2 : 0;
     const extension = name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase() || "FILE";
     entries.dataset.label = state === 1 ? word("关联交易", "Linked transactions") : word("可能匹配", "Possible matches");
     const item = { row, date, link, name, path, state };
     accounts.set(path, (accounts.get(path) || 0) + 1);
-    item.text = [name, path, date, marks.firstChild?.nodeValue, entries.textContent, file.querySelector("small")?.textContent].join(" ").toLowerCase();
+    item.text = [name, path, called, date, marks.firstChild?.nodeValue, entries.textContent, file.querySelector("small")?.textContent].join(" ").toLowerCase();
     const title = name.startsWith(date) ? name.slice(10).replace(/^[-_ ]+/, "") || name : name;
     const badge = html("span", "paper-type", extension);
-    const caption = html("small", "", date.slice(5), " · ", path.split(":").at(-1));
+    const caption = html("small", "", date.slice(5), " · ", called);
     if (state) caption.append(" · ", state === 1 ? word("已关联", "Linked") : word("有匹配", "Matches"));
     item.pick = button(date + " " + name + " " + path, () => open(item), badge,
       html("span", "", html("strong", "", title), caption), icon("m9 6 6 6-6 6"));
@@ -515,11 +529,12 @@ function documentDesk(table, word, button, icon) {
 
   const search = html("input"), account = html("select"), status = html("select");
   search.type = "search";
-  search.placeholder = word("查找文件名、账户或标签", "Find a file, account or tag");
+  const words = document.querySelector("main form.find");
+  search.placeholder = words ? word("文件名、账户或标签，回车搜全文", "File, account or tag; Enter searches the text") : word("查找文件名、账户或标签", "Find a file, account or tag");
   search.setAttribute("aria-label", search.placeholder);
   account.setAttribute("aria-label", word("账户", "Account"));
   account.add(new Option(word("全部账户", "All accounts"), ""));
-  for (const path of accounts.keys()) if (path) account.add(new Option(path, path));
+  for (const path of accounts.keys()) if (path) account.add(new Option(names.get(path), path));
   status.setAttribute("aria-label", word("关联状态", "Link status"));
   status.add(new Option(word("全部状态", "All statuses"), ""));
   const labels = [word("未关联", "Unlinked"), word("已关联", "Linked"), word("有匹配", "Matches")];
@@ -543,7 +558,7 @@ function documentDesk(table, word, button, icon) {
       search.value = status.value = "";
       filter();
       list.querySelector("button")?.focus();
-    }, html("span", "", path), html("b", "", String(n)), meter));
+    }, html("span", "", names.get(path)), html("b", "", String(n)), meter));
   }
   const viewer = html("div", "paper-view");
   const counter = html("span");
@@ -623,10 +638,34 @@ function documentDesk(table, word, button, icon) {
     if (!matches.length) list.append(html("p", "nothing", word("没有符合条件的凭证", "No matching files")));
   }
   filters.append(count);
+  if (words) {
+    const asked = words.elements.text, had = asked.value;
+    const read = words.querySelector(".read");
+    asked.type = "hidden";
+    words.classList.add("merged");
+    if (read) filters.append(words);
+    else words.hidden = true;
+    search.value = had;
+    search.addEventListener("keydown", e => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      asked.value = search.value.trim();
+      words.requestSubmit();
+    });
+    // what was found in the texts stays until the box is emptied
+    search.addEventListener("input", e => {
+      if (!had) return;
+      e.stopImmediatePropagation();
+      if (!search.value.trim()) { asked.value = ""; words.requestSubmit(); }
+    });
+  }
   search.addEventListener("input", filter);
   account.addEventListener("change", filter);
   status.addEventListener("change", filter);
+  const typed = search.value;
+  search.value = "";
   filter();
+  search.value = typed;
 }
 
 function planning(plan, word, button) {
@@ -1018,7 +1057,9 @@ function enhance(root) {
 
   // Reuse the current route's icon even on a detail page without a selected nav item.
   const route = form.action.split("/").filter(Boolean).at(-1);
-  const mark = pageIcons[route] || pageIcons[document.querySelector(".pages [aria-current]")?.dataset.page];
+  // an entry is the journal's and an account the accounts', whichever page led there
+  const within = /\/(entry|account|add)\//.exec(new URL(form.action).pathname)?.[1];
+  const mark = pageIcons[route] || { entry: pageIcons.journal, account: pageIcons.accounts, add: "M12 5v14 M5 12h14" }[within] || pageIcons[document.querySelector(".pages [aria-current]")?.dataset.page];
   if (mark) {
     const emblem = icon(mark);
     emblem.classList.add("page-mark");
@@ -1222,7 +1263,7 @@ function enhance(root) {
       const max = positive[0]?.n || 1;
       const heading = labels[mode] + (mode === 2 ? "" : " · " + code);
       const donut = chart(120, 120);
-      const center = html("div", "", html("small", "", heading), html("strong", "", total.toLocaleString(root.lang, {maximumFractionDigits: 8})));
+      const center = html("div", "", html("small", "", heading), html("strong", "", total.toLocaleString(root.lang, mode === 2 ? {} : {minimumFractionDigits: 2, maximumFractionDigits: 8})));
       const ring = html("div", "payee-ring", donut, center);
       ring.hidden = !total;
       composition.replaceChildren(html("h2", "", word("构成", "Distribution")), ring);
@@ -1328,7 +1369,7 @@ function enhance(root) {
     const day = 86400000;
     const iso = t => new Date(t).toISOString().slice(0, 10);
     const first = Date.parse(dates[0]), last = Date.parse(dates.at(-1));
-    const metric = (label, value) => html("div", "", html("small", "", label), html("strong", "", String(value)));
+    const metric = (label, value) => html("div", "", html("small", "", label), html("strong", "", Number(value).toLocaleString("en")));
     const facts = html("div", "activity-counts",
       metric(word("交易", "Transactions"), [...days.values()].reduce((n,a) => n + Number(a.dataset.count), 0)),
       metric(word("交易日", "Active days"), days.size),

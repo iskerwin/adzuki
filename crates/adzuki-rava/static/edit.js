@@ -1267,7 +1267,7 @@ if (batch) {
     x.mark.hidden = account;
     x.from.hidden = x.to.hidden = !account;
   };
-  const choose = html("button", "", ledger && document.documentElement.lang.startsWith("zh") ? "批量" : d.choose);
+  const choose = html("button", "", d.choose);
   choose.type = "button";
   choose.setAttribute("aria-pressed", "false");
   choose.addEventListener("click", () => {

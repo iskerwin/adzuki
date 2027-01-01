@@ -441,14 +441,13 @@ try {
   await eventFields.nth(1).fill("location");
   await eventFields.last().fill('A "quoted" place');
   const eventDay = await eventFields.first().inputValue();
-  assert.equal(await at(".event-draft code").textContent(), eventDay + ' event "location" "A \\"quoted\\" place"');
   const draftDirty = at(".event-fields[data-dirty]");
   assert.equal(await draftDirty.count(), 1);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
     value: { writeText: async value => { window.copiedEvent = value; } },
   }));
-  await at(".event-actions button").click();
-  assert.equal(await page.evaluate(() => window.copiedEvent), await at(".event-draft code").textContent());
+  await at(".event-actions button:not(.main)").click();
+  assert.equal(await page.evaluate(() => window.copiedEvent), eventDay + ' event "location" "A \\"quoted\\" place"');
   assert.equal(await draftDirty.count(), 0);
   await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
     if (location.pathname !== "/events/") return;

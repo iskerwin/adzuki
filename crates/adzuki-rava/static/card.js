@@ -589,6 +589,10 @@ if (adding) {
     if (filled()) localStorage.setItem(DRAFT, JSON.stringify({ ...entry(), marks: f.marks.value, events, picked: [...picked] }));
     else if (drafted) localStorage.removeItem(DRAFT);
   };
+  const sent = (on) => {
+    if (!drafted) return;
+    try { localStorage.setItem(DRAFT, JSON.stringify({ ...JSON.parse(localStorage.getItem(DRAFT)), sent: on })); } catch { /* not kept */ }
+  };
   let timer, asked = 0;
   const preview = () => {
     clearTimeout(timer);
@@ -676,7 +680,10 @@ if (adding) {
       }
     }
     said.classList.remove("bad");
+    // the page may be left before the answer comes: the draft then says that it was sent, and may be in the ledger
+    sent(true);
     const r = await writeEntry({ ...entry(), force });
+    if (r.status >= 400) sent(false);
     say(said, r, d, () => save(true, stay));
     if (r.status !== 200) return;
     // the page it goes back to says so too, beside the way to undo it
@@ -891,7 +898,7 @@ if (adding) {
       update();
     });
   } else {
-    if (draft) {
+    const restore = () => {
       drafted = true;
       const k = $(`[name=kind][value="${draft.kind}"]`);
       if (k) k.checked = true;
@@ -904,7 +911,13 @@ if (adding) {
       for (const p of draft.shares) if (pairs("shares")) pair("shares", p.name, p.amount);
       for (const p of draft.funds) pair("funds", p.account, p.amount);
       said.replaceChildren(d.draft, button("", () => { empty(); said.replaceChildren(); }, $(".over").textContent));
-    }
+    };
+    if (draft?.sent) {
+      const zh = document.documentElement.lang.startsWith("zh");
+      said.replaceChildren(zh ? "上次离开时这笔正在保存，可能已经记上" : "You left while this was being saved: it may be in the ledger",
+        button("", () => { localStorage.removeItem(DRAFT); said.replaceChildren(); }, zh ? "不用了" : "Discard"),
+        button("", () => { restore(); update(); }, zh ? "恢复草稿" : "Restore"));
+    } else if (draft) restore();
     update();
     if (simple()) f.sum.focus();
   }

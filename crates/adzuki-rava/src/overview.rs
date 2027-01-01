@@ -403,6 +403,12 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     page.stats.push(worth);
     let stats = std::mem::take(&mut page.stats).into_iter();
     page.stats = stats.map(|s| values.together(&rows, s)).collect();
+    // the balance sheet says each currency by itself, so its figure is another: this one is of them all
+    for s in &mut page.stats {
+        if s.key == "worth" && !s.parts.is_empty() {
+            s.name = format!("{} · {}", w.net_worth, w.all_converted);
+        }
+    }
 
     if going {
         page.todo = todo(&rows, ask);
@@ -695,7 +701,7 @@ fn notices(rows: &Rows) -> Vec<Notice> {
                 Notice {
                     id: format!("cat|{day}|{group}"),
                     kind: w.above_usual,
-                    name: group.rsplit(':').next().unwrap_or("").to_owned(),
+                    name: rows.book.label(group, w).to_owned(),
                     href: ask.link_at(&crate::page::account_path(group), &day, "", &[]),
                     entries: Vec::new(),
                     note: format!("{day} · {} {}", w.usually, mean.text),
@@ -825,7 +831,7 @@ fn categories(
                 let now = now.map_or(n, |now| sum(node(&now[2], account)));
                 now - sum(node(old, account))
             });
-            let last = account.rsplit(':').next().unwrap_or(account);
+            let last = rows.book.label(account, rows.w);
             Ranked {
                 name: set.style_of("titles", account).unwrap_or(last).to_owned(),
                 account: (*account).to_owned(),
