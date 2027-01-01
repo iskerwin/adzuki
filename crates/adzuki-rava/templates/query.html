@@ -9,13 +9,13 @@
 <textarea name="query_string" rows="4" aria-label="{{ w.query }}" placeholder="SELECT account, sum(position) GROUP BY account" spellcheck="false" autocapitalize="off" maxlength="8000">
 {{ query }}</textarea>
 <button>{{ w.run }}</button>
-{% if query.is_empty() %}<button type="button" class="example">{{ w.example_query }}</button>{% endif %}
+<button type="button" class="example">{{ w.example_query }}</button>
 </form>
+{%- if let Some(p) = problem %}
+<p class="wrong" role="alert">{% if p.contains("syntax error") %}<span>{{ w.check_query }}</span> {% endif %}{% if let Some(at) = place %}<span class="at">{{ at }}</span> {% endif %}<code>{{ p }}</code></p>
+{%- endif %}
 {%- if saved.len() > 0 %}
 <div class="tabs saved">{% for v in saved %}<a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}</div>
-{%- endif %}
-{%- if let Some(p) = problem %}
-<p class="wrong" role="alert">{% if p.contains("syntax error") %}{{ w.check_query }} {% endif %}{{ p }}</p>
 {%- endif %}
 </div>
 {%- if let Some(p) = printed %}

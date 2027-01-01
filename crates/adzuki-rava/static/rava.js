@@ -1245,7 +1245,9 @@ document.querySelector(".new-account")?.addEventListener("click", () => {
 });
 document.querySelector(".ask .example")?.addEventListener("click", () => {
   const q = document.querySelector(".ask textarea");
-  if (!q.value.trim()) q.value = q.placeholder;
+  // the example takes the box's place even after a run: what was there can be had back with undo
+  q.select();
+  if (!document.execCommand?.("insertText", false, q.placeholder)) q.value = q.placeholder;
   q.focus();
 });
 

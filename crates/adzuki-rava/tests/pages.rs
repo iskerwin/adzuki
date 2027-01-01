@@ -2302,6 +2302,24 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
 }
 
 #[test]
+fn a_query_that_cant_be_read_says_where_under_the_query() {
+    let l = Ledger::new("query-place", TEXT);
+    let r = l.rava();
+    let (status, html) = get(&r, "/query/?query_string=SELECT+account%0AWHERE+%3D%3D");
+    assert_eq!(status, 400);
+    let wrong = html.split(r#"<p class="wrong""#).nth(1).expect(&html);
+    assert!(
+        wrong.contains(r#"<span class="at">line 2, column"#),
+        "{wrong}"
+    );
+    // what to do and where come before the engine's own words, and the example can still be had
+    assert!(
+        html.find(r#"class="wrong""#) < html.find(r#"class="tabs saved""#).or(Some(usize::MAX))
+    );
+    assert!(html.contains(r#"class="example""#), "{html}");
+}
+
+#[test]
 fn the_journals_order_link_says_what_it_turns_to_and_a_filter_can_be_taken_off() {
     let l = Ledger::new("journal-bar", TEXT);
     let r = l.rava();
