@@ -286,6 +286,8 @@ struct Budgeted {
     spent: Amount,
     budget: Amount,
     left: Amount,
+    /// What was spent in other currencies with no price to count it in the budget's.
+    uncounted: Vec<Amount>,
     /// How much of the bar is full, of 100.
     share: String,
     over: bool,
@@ -2040,12 +2042,37 @@ impl<'a> Rows<'a> {
             if !is_under(account, &expenses.account) {
                 continue;
             }
-            let spent = node(expenses, account).map(|n| &n.balance_children);
             for (c, budget) in f.budgets.calculate_children(account, r.begin, r.end) {
                 if budget.is_zero() || budget.is_sign_negative() {
                     continue;
                 }
-                let spent = spent.and_then(|t| find(t, &c)).unwrap_or(Decimal::ZERO);
+                // what was spent, whatever the report converts to: the budget's own currency as it is, any
+                // other at the price of its own day, and without a price said apart
+                let mut uncounted = Totals::default();
+                let mut spent = Decimal::ZERO;
+                for d in f
+                    .entries
+                    .iter()
+                    .filter(|d| r.begin <= d.date && d.date < r.end)
+                {
+                    let Kind::Transaction { postings, .. } = &d.kind else {
+                        continue;
+                    };
+                    for p in postings.iter().filter(|p| is_under(&p.account, account)) {
+                        let Some((n, other)) = p.units.as_ref().and_then(journal::parts) else {
+                            continue;
+                        };
+                        match f.prices.get(other, &c, Some(d.date)) {
+                            Some(rate) => spent = spent + n * rate,
+                            None => uncounted.add(&other.to_owned(), n),
+                        }
+                    }
+                }
+                let uncounted = uncounted
+                    .iter()
+                    .filter(|(_, n)| !n.is_zero())
+                    .map(|(o, n)| self.named(*n, o))
+                    .collect();
                 let name = account.strip_prefix(&*expenses.account).unwrap_or("");
                 let name = name.trim_start_matches(':');
                 out.push(Budgeted {
@@ -2065,6 +2092,7 @@ impl<'a> Rows<'a> {
                     spent: self.amount(spent, &c),
                     left: self.amount(budget - spent, &c),
                     budget: self.named(budget, &c),
+                    uncounted,
                 });
             }
         }

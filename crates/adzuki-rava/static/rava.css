@@ -893,6 +893,13 @@ path.limit {
   white-space: nowrap;
 }
 
+/* spent in a currency with no price: said under the row's figures, so the bar isn't taken for all of it */
+.budgets small.uncounted {
+  display: block;
+  color: var(--second);
+  white-space: normal;
+}
+
 .budgets .meter {
   width: 44%;
   padding: 0 1rem;
