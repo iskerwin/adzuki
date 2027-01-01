@@ -73,9 +73,7 @@ function floatingEntry(add, word, button, icon) {
     position = { x: drag[2] + e.clientX - drag[0], y: drag[3] + e.clientY - drag[1] };
     place();
   });
-  grip.addEventListener("pointerup", e => {
-    if (drag && phone.matches && Math.abs(e.clientY - drag[1]) > 36) fold(e.clientY > drag[1]);
-  });
+  // on a phone the card stays where it is: no swipe folds or moves it, its buttons do
   grip.addEventListener("lostpointercapture", () => { drag = null; remember(); });
   grip.addEventListener("dblclick", () => { position = null; place(); remember(); });
   grip.addEventListener("keydown", e => {

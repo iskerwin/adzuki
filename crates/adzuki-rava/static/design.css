@@ -1294,3 +1294,9 @@ main details[open] > summary:not(.action-summary):not(.peek-content summary):not
 .renew-costs { min-height: 0; }
 .renew-rank { flex: none; }
 .renew-rank button { padding-block: .55rem; }
+/* On a phone the open add card is fixed: the statement behind it doesn't scroll, and nothing in the card pulls the page. */
+@media (max-width: 44.99rem) {
+  html:has(.entry-window-box:not(.rolled)) { overflow: hidden; overscroll-behavior: none; }
+  .entry-window-box { overscroll-behavior: contain; }
+  .entry-grip { cursor: default; }
+}

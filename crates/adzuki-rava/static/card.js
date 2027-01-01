@@ -783,7 +783,8 @@ if (adding) {
     s.setProperty("--sheet-height", v.height + "px");
     if ($("dialog[open]")) return;
     adding.classList.toggle("soft-keyboard", gap > 120 && v.scale === 1);
-    s.setProperty("--off", top + "px");
+    // in its window on a page the card stays put: a finger's scroll there must not move it the other way
+    s.setProperty("--off", host ? "0px" : top + "px");
     if (s.getPropertyValue("--seen") !== `${v.height}px`) {
       s.setProperty("--seen", `${v.height}px`);
       room();

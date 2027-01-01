@@ -261,3 +261,5 @@
 /* an account the payee changed is shown to have changed */
 @keyframes changed { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
 [data-pick].changed { animation: changed 1.6s ease-out; }
+/* the As written sheet before there is anything to write says what it will show */
+#source pre:empty::before { content: attr(data-empty); color: var(--second); white-space: normal; }
