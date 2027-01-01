@@ -318,7 +318,9 @@ fn as_xlsx(s: &Sheet, w: &Words) -> Option<Vec<u8>> {
 /// gets a quote before it.
 fn as_csv(s: &Sheet, w: &Words) -> String {
     let text = |t: &str| {
-        let runs = t.starts_with(['=', '+', '-', '@', '\t', '\r']);
+        // spaces before a formula don't stop a spreadsheet from running it
+        let runs =
+            t.starts_with(['\t', '\r', '\n']) || t.trim_start().starts_with(['=', '+', '-', '@']);
         if runs { format!("'{t}") } else { t.to_owned() }
     };
     let mut out = "\u{feff}".to_owned();
@@ -682,8 +684,14 @@ impl Desk<'_> {
                         return Err(No::NotThere);
                     };
                     let own = postings.iter().filter(|p| mine(&p.account));
-                    let own = own.filter_map(|p| p.units.as_ref()?.currency.as_option());
-                    currencies.extend(own.cloned());
+                    let own: Vec<_> = own
+                        .filter_map(|p| p.units.as_ref()?.currency.as_option())
+                        .collect();
+                    // only an entry with something on the claims account is claimed
+                    if own.is_empty() {
+                        return Err(wrong(w.nothing_to_claim));
+                    }
+                    currencies.extend(own.into_iter().cloned());
                 }
                 if currencies.windows(2).any(|c| c[0] != c[1]) {
                     return Err(wrong(w.mixed_currencies));

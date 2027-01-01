@@ -1015,6 +1015,19 @@ fn documents_are_put_named_and_moved() {
     ] {
         assert_eq!(up(q, b"x").0, 400, "{q}");
     }
+    // a date that isn't exactly YYYY-MM-DD is not taken: it can't lead out of the folder
+    for date in ["2021-01-05/../../..", "2021/01/05", "2021-01-05x"] {
+        let (status, v) = up(
+            &format!("account=Assets:Bank&date={date}&name=out.txt"),
+            b"x",
+        );
+        assert_eq!(status, 200, "{v}");
+        let file = serde_json::from_str::<serde_json::Value>(&v).unwrap()["file"].clone();
+        let file = file.as_str().unwrap().to_owned();
+        assert!(file.starts_with("papers/Assets/Bank/"), "{date}: {file}");
+        assert!(!file.contains(date), "{date}: {file}");
+        std::fs::remove_file(l.0.join(&file)).unwrap();
+    }
     let (id, was) = entry_of(&r, "first");
     let (status, v) = up(&format!("{bank}&name=c.txt&id={id}&was={was}"), b"c");
     assert_eq!(status, 200, "{v}");
@@ -1887,7 +1900,7 @@ fn pending_claim_totals_net_refunds_by_currency_and_exclude_batches() {
 fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
     let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n\
         2021-01-05 * \"=1+1\" \"Taxi, late\" ^reimburse-1\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\
-        2021-01-06 * \"Taxi\" \"Back\" #refund ^reimburse-1\n  Assets:Owed  -2.50 EUR\n  Assets:Bank\n";
+        2021-01-06 * \" +Taxi\" \"Back\" #refund ^reimburse-1\n  Assets:Owed  -2.50 EUR\n  Assets:Bank\n";
     let l = Ledger::new("claim-csv", ledger);
     let (status, csv) = get(&l.rava(), "/claims/?link=reimburse-1&csv=1");
     assert_eq!(status, 200, "{csv}");
@@ -1900,8 +1913,30 @@ fn a_claim_is_a_csv_a_spreadsheet_reads_as_text() {
         lines.next(),
         Some("2021-01-05,'=1+1,\"Taxi, late\",Bank,,,12.50,EUR")
     );
-    assert_eq!(lines.next(), Some("2021-01-06,Taxi,Back,Bank,,,-2.50,EUR"));
+    assert_eq!(
+        lines.next(),
+        Some("2021-01-06,' +Taxi,Back,Bank,,,-2.50,EUR")
+    );
     assert_eq!(lines.next(), None);
+}
+
+#[test]
+fn only_an_entry_on_the_claims_account_is_claimed() {
+    let ledger = "2021-01-01 custom \"adzuki-report\" \"claims\" Assets:Owed\n2021-01-01 open Assets:Owed\n2021-01-01 open Assets:Bank\n2021-01-01 open Expenses:Food\n\
+        2021-01-05 * \"Taxi\" \"owed\"\n  Assets:Owed  12.50 EUR\n  Assets:Bank\n\
+        2021-01-06 * \"Cafe\" \"mine\"\n  Expenses:Food  4 EUR\n  Assets:Bank\n";
+    let l = Ledger::new("claim-only-owed", ledger);
+    let r = l.rava();
+    let claim = |text: &str| {
+        let (id, was) = entry_of(&r, text);
+        let body =
+            json!({"do": "claim", "link": "reimburse-1", "entries": [{"id": id, "was": was}]});
+        post(&r, "/edit/claim", &body).0
+    };
+    assert_eq!(claim("mine"), 400);
+    assert!(!l.read("main.bean").contains("#reimbursed"));
+    assert_eq!(claim("owed"), 200);
+    assert!(l.read("main.bean").contains("#reimbursed"));
 }
 
 #[test]
@@ -2141,6 +2176,14 @@ fn reports_show_the_basis_and_warn_about_ledger_errors() {
         assert!(journal.contains(&format!("data-category=\"{label}\"")));
     }
     assert!(journal.contains("class=\"edit-entry\""));
+    // money back to an expense is a refund, not an expense
+    let back = Ledger::new(
+        "refund-label",
+        &format!("{TEXT}2021-03-02 * \"back\"\n  Assets:Bank  5 EUR\n  Expenses:Food  -5 EUR\n"),
+    );
+    let journal = get(&back.rava(), "/journal/?search=back").1;
+    assert!(journal.contains("data-category=\"Refund\""), "{journal}");
+    assert!(!journal.contains("data-category=\"Expense\""));
     let broken = Ledger::new(
         "broken-overview",
         &format!("{TEXT}2021-03-02 * \"bad\"\n  Assets:Bank  5 EUR\n  Expenses:Food  5 EUR\n"),
