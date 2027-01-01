@@ -36,7 +36,9 @@
 .sum label { display: block; color: var(--second); }
 .sum input { display: block; width: 100%; height: 3rem; padding: 0; border: 0; outline: 0; background: none; color: var(--kind); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sum .currency { height: 2.25rem; margin-bottom: 0.375rem; border-radius: 1.125rem; font-weight: 500; }
-.adding .sum output { grid-column: 1 / -1; margin: 0; text-align: start; }
+/* the sum a sum comes to, under the amount; its line is kept when there is none, so nothing moves as it comes and goes */
+.adding .sum output { grid-column: 1 / -1; min-height: 1.25rem; margin: 0; color: var(--second); text-align: start; font-variant-numeric: tabular-nums; }
+.adding .sum output[hidden] { display: block !important; visibility: hidden; }
 .lines { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .lines button { height: 2rem; padding: 0; border: 0; background: none; color: var(--second); font-variant-numeric: tabular-nums; text-decoration: underline dotted; text-underline-offset: 3px; }
 .lines .bad { color: var(--bad); }
@@ -53,8 +55,6 @@
 .acts { display: flex; gap: 0.5rem; }
 .acts button { flex: 1; height: 2.75rem; }
 .acts .main { flex: 1.4; }
-.acts .main .equals, .acts .sums span:first-child { display: none; }
-.acts .main.sums .equals { display: inline; font-size: 1.375rem; }
 
 /* sheets */
 .sheet { width: min(30rem, 100%); max-width: 100%; max-height: min(85dvh, calc(var(--seen, 100dvh) - 1rem)); margin: auto; padding: 1rem; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--text); }
@@ -193,7 +193,10 @@
   .text label { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; color: var(--second); }
   .text input { width: 100%; height: 2.75rem; color: var(--text); font-size: 1rem; }
   .text .ready { display: none; height: 2.75rem; }
-  .writing .text .ready { display: block; }
+  /* Done finishes what the keys' Save would have: it looks like it */
+  .writing .text .ready { display: block; border-color: transparent; background: var(--accent); color: var(--paper); font-weight: 500; }
+  .writing .desk { min-height: var(--desk, auto); }
+  .writing .text { align-content: start; }
   .suggested { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .suggested button { flex: none; height: 2.25rem; max-width: 14rem; }
   .simple .look { display: none; }
