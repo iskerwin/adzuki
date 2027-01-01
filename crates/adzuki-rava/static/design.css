@@ -1280,3 +1280,42 @@ main summary:not(.action-summary):not(.peek-content summary):not(.event-compose 
   border-width: 0 1.5px 1.5px 0; transform: translateY(-.1em) rotate(-45deg); transition: transform .15s;
 }
 main details[open] > summary:not(.action-summary):not(.peek-content summary):not(.event-compose summary)::before { transform: translateY(-.2em) rotate(45deg); }
+
+/* An account's row on a narrow screen: name and code on the left, balances on the right, and a reminder as a small tag
+   under them at the same right edge, whether the account has a balance or not; rows differ only by their lines. */
+@media screen and (max-width: 59.99rem) {
+  .accounts:not(.faced) .groups .due-row:has(> .one, .num > span) { grid-template-columns: minmax(0,1fr); }
+  .accounts:not(.faced) .groups .due-row:has(> .one, .num > span) > .reminder {
+    justify-self: end; min-height: 1.5rem; margin: -.25rem .375rem .5rem; padding: 0 .5rem; border-radius: .75rem;
+    font-size: .6875rem; line-height: 1.5rem;
+  }
+}
+/* The yearly cost of subscriptions is as tall as its list, not as the calendar beside it, and its rows sit closer. */
+.renew-costs { min-height: 0; }
+.renew-rank { flex: none; }
+.renew-rank button { padding-block: .55rem; }
+/* On a phone the open add card is fixed: the statement behind it doesn't scroll, and nothing in the card pulls the page. */
+@media (max-width: 44.99rem) {
+  html:has(.entry-window-box:not(.rolled)) { overflow: hidden; overscroll-behavior: none; }
+  .entry-window-box { overscroll-behavior: contain; }
+  .entry-grip { cursor: default; }
+}
+
+/* A row's highlight has the same rounded corners as the rest of the site, in every table and list. */
+@media screen {
+  main .list tbody tr:hover, main .unit-table tbody tr:hover { clip-path: inset(0 round .5rem); }
+  .people .person > summary { border-radius: .625rem; }
+}
+/* On a phone a table shows each row as a small card: its head is one rounded strip with the same
+   inner margin as the rows, and the rows' highlight keeps off the card's edge. */
+@media screen and (max-width: 44.99rem) {
+  main :is(.accounts, .errors-list, .options, .documents, .payees, .holds) thead { border-radius: .5rem; }
+  main :is(.accounts, .errors-list, .options, .documents, .payees, .holds) thead tr { padding: .5rem .625rem; }
+  main :is(.accounts, .errors-list, .options, .documents, .payees, .holds) tbody tr { padding-inline: .625rem; }
+  main :is(.accounts, .errors-list, .options, .documents, .payees, .holds) tbody tr:hover { border-top-color: transparent; }
+  main :is(.accounts, .errors-list, .options, .documents, .payees, .holds) tbody tr:hover + tr { border-top-color: transparent; }
+  /* the head reads like the rows under it: the account with its last entry on the left, the balance on the right */
+  main .accounts thead th:last-child { margin-inline-start: auto; }
+  main .accounts tbody td:nth-child(n) { padding-inline: 0; text-align: start; }
+  main .accounts tbody td.num { text-align: end; }
+}

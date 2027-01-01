@@ -392,14 +392,19 @@ function frame(w, h, lo, hi, names) {
   }
   const band = (w - PAD.l - PAD.r) / Math.max(1, names.length);
   const x = (i) => PAD.l + band * (i + 0.5);
-  // a place with no name gets no label; of the named, as many as there is room for, none cut at an edge
+  // a place with no name gets no label; of the named, as many as fit side by side, none over another or cut at an edge
   const named = names.map((s, i) => [s, i]).filter(([s]) => s);
-  const every = Math.ceil(named.length / Math.max(1, (w - PAD.l) / (68 * K)));
+  const wide = (s) => s.length * 6.8 * K, gap = 10 * K;
+  const widest = Math.max(0, ...named.map(([s]) => wide(s)));
+  const apart = named.length > 1 ? (x(named.at(-1)[1]) - x(named[0][1])) / (named.length - 1) : Infinity;
+  const every = Math.max(1, Math.ceil((widest + gap) / apart));
+  let end = -Infinity;
   named.forEach(([s, i], n) => {
     if (n % every) return;
-    const half = s.length * 3.6 * K, at = x(i);
-    const anchor = at + half > w - 2 ? "end" : at - half < PAD.l - 8 ? "start" : "middle";
-    root.append(svg("text", { x: anchor === "end" ? w - 2 : at, y: h - 6 * K, "text-anchor": anchor }, s));
+    const half = wide(s) / 2, at = Math.min(Math.max(x(i), PAD.l - 8 + half), w - 2 - half);
+    if (at - half < end + gap) return;
+    end = at + half;
+    root.append(svg("text", { x: at, y: h - 6 * K, "text-anchor": "middle" }, s));
   });
   return { root, x, y, band, w, h };
 }
@@ -457,7 +462,8 @@ function read(table) {
   return { columns, points, sums, up: "booked" in table.dataset ? -1 : 1, kind: table.dataset.kind, currency: table.dataset.currency };
 }
 
-const label = (name) => (name.length > 10 ? name.slice(5, 10) : name);
+// a day is named by its month and day, as a week's or a longer interval's first day is; a month or a year as it is
+const label = (name) => (name.length > 10 || /^\d{4}-\d\d-\d\d$/.test(name) ? name.slice(5, 10) : name);
 const lineOf = (points, f, at) => points.map((p, i) => `${i ? "L" : "M"}${f.x(i)},${f.y(at(p))}`).join("");
 
 // what the budget allows, across the bar it is for

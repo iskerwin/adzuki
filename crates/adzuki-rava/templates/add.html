@@ -181,7 +181,7 @@
 </dialog>
 {%- endif %}
 
-<dialog class="sheet" id="source" aria-label="{{ w.as_written }}"><pre></pre></dialog>
+<dialog class="sheet" id="source" aria-label="{{ w.as_written }}"><pre data-empty="{{ w.as_written_empty }}"></pre></dialog>
 <dialog class="sheet" id="one"><div class="picks"></div></dialog>
 
 <datalist id="payees">{% for p in payees %}<option value="{{ p }}"></option>{% endfor %}</datalist>
