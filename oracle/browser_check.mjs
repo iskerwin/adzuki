@@ -289,6 +289,21 @@ try {
   await at(".head a.add").click();
   const floating = page.frameLocator(".entry-window");
   await floating.locator("input[name=sum]").fill("12.34");
+  // Check the statement while the sheet is open, not only the card after closing.
+  const statementY = await page.evaluate(() => {
+    scrollTo({ top: 120, behavior: "instant" });
+    return scrollY;
+  });
+  for (const selector of [".further", ".currency", ".paid", ".day"]) {
+    await floating.locator(selector).click();
+    const sheet = floating.locator("dialog[open]");
+    await sheet.waitFor();
+    assert(await sheet.evaluate(el => el.contains(document.activeElement)));
+    assert.equal(await page.evaluate(() => scrollY), statementY, selector);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => scrollY), statementY, selector);
+  }
   const handle = at(".entry-grip");
   const corner = await handle.boundingBox();
   await page.mouse.move(corner.x + 24, corner.y + 18);
