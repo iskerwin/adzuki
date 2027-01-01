@@ -34,7 +34,7 @@ fn zero() -> Decimal {
 
 /// What was typed for an amount, which may be a sum; `None` for anything else.
 pub fn typed(book: &Book, text: &str, currency: &str) -> Option<Decimal> {
-    let text = text.trim().replace([',', ' '], "").replace('\u{2212}', "-");
+    let text = quick::ungrouped(text.trim())?.replace('\u{2212}', "-");
     let (minus, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, &*text),

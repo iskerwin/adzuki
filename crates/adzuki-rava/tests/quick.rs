@@ -173,6 +173,9 @@ fn in_parts() {
     assert!(!text(&r, lunch(), all).contains("Lunch"));
     let some = json!({"sum": "100", "shares": [{"name": "Ann", "amount": "40"}, {"name": "Bo"}]});
     assert!(text(&r, lunch(), some).contains("Lunch 30.00 CNY"));
+    // a comma that groups no thousands isn't dropped: 1,2 isn't twelve
+    assert_eq!(add(&r, lunch(), json!({"sum": "1,2"})).0, 400);
+    assert!(text(&r, lunch(), json!({"sum": "1,200"})).contains("Lunch 1200.00 CNY"));
     // the odd cents go round, so no one pays more than a cent over another
     let odd = json!({"sum": "2.99", "shares": [{"name": "Ann"}, {"name": "Bo"}, {"name": "Cy"}]});
     let t = text(&r, lunch(), odd);

@@ -708,7 +708,12 @@ if (adding) {
     else if (k === ".") now = number.includes(".") ? was : was + (number ? "." : "0.");
     else if (/\d/.test(k)) {
       if (number === "0") now = was.slice(0, -1) + k;
-      else if (!/\.\d\d/.test(number) && number.replace(".", "").length < 10) now = was + k;
+      else {
+        // as many places as the currency has, and no more digits than a number keeps exactly
+        const places = Number(f.currency.selectedOptions[0]?.dataset.places ?? 2);
+        const after = number.split(".")[1];
+        if ((after === undefined || after.length < places) && number.replace(".", "").length < 15) now = was + k;
+      }
     } else if (was) now = (sign ? was.slice(0, -1) : was.replace(/\.$/, "")) + k;
     f.sum.value = now;
     picked.add("sum");

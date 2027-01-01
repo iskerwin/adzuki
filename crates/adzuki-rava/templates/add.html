@@ -130,7 +130,7 @@
 
 <dialog class="sheet" id="ways-to-pay" aria-label="{{ w.money_ways }}">
 <div class="fields">
-<label class="wide">{{ w.currency }}<select name="currency">{% for c in currencies %}<option>{{ c }}</option>{% endfor %}</select></label>
+<label class="wide">{{ w.currency }}<select name="currency">{% for (c, places) in currencies %}<option data-places="{{ places }}">{{ c }}</option>{% endfor %}</select></label>
 <label class="crossed" data-for="expense income transfer" data-when="crossed"><span><span data-for="expense">{{ w.charged }}</span><span data-for="income transfer">{{ w.came_in }}</span> <b class="other"></b></span><input name="received" inputmode="decimal" spellcheck="false"></label>
 <label data-for="expense income" data-when="crossed">{{ w.rate_of }}<input name="rate" inputmode="decimal" spellcheck="false"></label>
 {%- if fees %}
