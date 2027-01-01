@@ -1661,7 +1661,9 @@ function suggestions() {
     const r = field.getBoundingClientRect(), v = window.visualViewport;
     const top = v?.offsetTop || 0, bottom = top + (v?.height || innerHeight);
     if (r.bottom <= top || r.top >= bottom) return hide();
-    const above = bottom - r.bottom < 170 && r.top - top > bottom - r.bottom;
+    // Leave the amount keys accessible while choosing a payee or narration.
+    const above = (field.closest(".adding.simple .text") && r.top - top >= 170) ||
+      (bottom - r.bottom < 170 && r.top - top > bottom - r.bottom);
     const width = Math.min(innerWidth - 16, Math.max(r.width, 200));
     box.style.width = width + "px";
     box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.left)) + "px";

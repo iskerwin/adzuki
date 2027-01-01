@@ -77,7 +77,10 @@ if (adding) {
       // a key pressed on a button is a click without a place
       if ((e.target === s && e.detail && out) || e.target.closest(".close")) s.close();
     });
-    s.addEventListener("close", () => update());
+    s.addEventListener("close", () => {
+      if (window.visualViewport) seen();
+      update();
+    });
   }
   for (const b of $$("[data-open]")) {
     b.addEventListener("click", () => {
@@ -170,7 +173,13 @@ if (adding) {
     pressed(b, a === f.category.value);
     return b;
   });
-  let was = null;
+  const partsOf = (g) => {
+    const s = open("one");
+    s.setAttribute("aria-label", g.name);
+    s.firstElementChild.replaceChildren(html("div", "chips", ...inner(g, () => s.close())));
+  };
+  $(".all-parts").addEventListener("click", () => partsOf(holding(f.category.value)));
+  let lastCategory;
   const cells = () => {
     if (!simple() || kind() === "transfer") return;
     const all = placed(), mine = holding(f.category.value), room = small.matches ? 7 : 11, seen = all.filter((g) => !g.hidden || g === mine);
@@ -180,12 +189,7 @@ if (adding) {
     fit(to, ...some.map((g) => {
       const b = cell(g, () => {
         if (g !== holding(f.category.value)) take(g.last);
-        else if (g.accounts.length > 1) {
-          const s = open("one");
-          s.setAttribute("aria-label", g.name);
-          s.firstElementChild.replaceChildren(html("div", "chips", ...inner(g, () => s.close())));
-          return;
-        }
+        else if (g.accounts.length > 1) return partsOf(g);
         update();
       });
       pressed(b, g === mine);
@@ -195,12 +199,19 @@ if (adding) {
       open("all");
     }, html("span", "round", icon("layout-grid")), html("span", "", d.all))] : []));
     const parts = mine?.accounts.length > 1 ? inner(mine) : [];
-    fit($(".within"), ...parts);
-    $(".within").hidden = !parts.length;
-    if (parts.length && mine !== was) {
-      $(".within").scrollIntoView({ block: "nearest", container: "nearest" });
+    const strip = $(".within");
+    fit(strip, ...parts);
+    $(".subcategories").hidden = !parts.length;
+    // Reveal only the chosen chip. Scrolling its ancestors would clip the first row of icons.
+    if (lastCategory !== f.category.value) {
+      const selected = strip.querySelector('[aria-pressed="true"]');
+      if (selected) {
+        const r = selected.getBoundingClientRect(), bounds = strip.getBoundingClientRect();
+        if (r.left < bounds.left) strip.scrollLeft += r.left - bounds.left;
+        if (r.right > bounds.right) strip.scrollLeft += r.right - bounds.right;
+      }
+      lastCategory = f.category.value;
     }
-    was = mine;
   };
   const everything = $("#all"), search = everything.querySelector(".find");
   const find = (q) => {
@@ -465,7 +476,9 @@ if (adding) {
     // Measuring without switching scroll containers preserves the position on resize.
     const space = adding.clientHeight - $(".top").offsetHeight - $(".desk").offsetHeight
       - parseFloat(getComputedStyle(adding).paddingTop);
-    adding.classList.toggle("long", small.matches && simple() && !adding.classList.contains("writing") && space < 150);
+    const compact = small.matches && simple();
+    adding.classList.toggle("tight", compact && space >= 116 && space < 186);
+    adding.classList.toggle("long", compact && space < 116);
   };
   addEventListener("resize", room);
   const show = () => {
@@ -521,7 +534,11 @@ if (adding) {
     tags();
     $(".tags").hidden ||= !$(".tags").children.length;
     // each line leads to where it is set
-    const lines = [], c = f.currency.value, line = (sheet, text, wrong) => lines.push(button(wrong ? "bad" : "", () => open(sheet), text));
+    const lines = [], c = f.currency.value;
+    const line = (sheet, text, wrong) => lines.push(button(wrong ? "bad" : "", () => {
+      open(sheet);
+      if (wrong) (f.rate.disabled ? f.received : f.rate).focus({ preventScroll: true });
+    }, text));
     if (when.crossed) line("ways-to-pay", val("received") ? `= ${val("received")} ${when.crossed && in_other !== c ? in_other : ""}` : val("rate") ? `1 ${c} = ${val("rate")} ${in_other}` : d.rate, !val("received") && !val("rate"));
     if (val("fee")) line("ways-to-pay", `${d.fee} ${val("fee")}`);
     for (const x of listed("funds")) line("further", `${own.get(x.account)?.name ?? called(x.account)} ${x.amount}`);
@@ -529,11 +546,7 @@ if (adding) {
     const word = (n) => f[n].closest("label").firstChild.textContent.trim();
     if (val("discount")) line("further", `${word("discount")} ${val("discount")}`);
     if (val("claim")) line("further", f.claim.selectedOptions[0].textContent);
-    fit($(".lines"), ...lines);
-    $(".lines").hidden ||= !lines.length;
-    const text = [f.payee.value.trim(), f.narration.value.trim()].filter(Boolean).join(" · ");
-    $(".summary").textContent = text || d.text;
-    $(".summary").classList.toggle("empty", !text);
+    fit($(".entry-hints"), ...lines);
     const set = [marks(), f.flag.checked ? "!" : ""].filter(Boolean).join(" ");
     room();
     fit($(".further"), icon(now === "expense" && !set ? "ellipsis" : "tag"), html("span", "", set || (now === "expense" ? MORE : TAGS)));
@@ -595,6 +608,7 @@ if (adding) {
   // ── saving ──
 
   const empty = () => {
+    $("#said").replaceChildren();
     clear("payee", "narration", "marks", "account", "amount", "comment", "sum", "category", "to", "flag");
     extras();
     refund = events = null;
@@ -650,7 +664,6 @@ if (adding) {
     try { sessionStorage.setItem("rava-saved", d.saved); } catch { /* said here only */ }
     clearTimeout(timer);
     asked += 1;
-    writing(false);
     const other = copied;
     empty();
     notifyHost();
@@ -687,11 +700,10 @@ if (adding) {
       picked.delete("currency");
       if (simple() && f.from.value) { const by = picked.has("from"); choose("from", f.from.value); if (!by) picked.delete("from"); }
       look.hidden = true;
-      writing(false);
     } else if (n) picked.add(n);
     if (e.target.matches(".find, [data-float]")) return;
     change();
-    if (n === "payee" || n === "narration") suggest();
+    if (n === "payee") $("#said").replaceChildren();
   });
   adding.addEventListener("keydown", (e) => {
     // what a Chinese keyboard ends its word with isn't the end of the field
@@ -703,7 +715,7 @@ if (adding) {
       e.preventDefault();
       (sheet.querySelector(".tools .main") ?? sheet.querySelector(".cell, .line"))?.click();
     } else if (e.target === f.payee) { e.preventDefault(); f.narration.focus(); }
-    else if (e.target === f.narration && small.matches) { e.preventDefault(); writing(false); }
+    else if (e.target === f.narration && small.matches) { e.preventDefault(); f.narration.blur(); }
   });
 
   // ── the number keys ──
@@ -729,54 +741,19 @@ if (adding) {
   };
   for (const b of $$("[data-key]")) hold(b, () => press(b.dataset.key), b.dataset.hold && (() => press(b.dataset.hold)));
 
-  // ── payee and text ──
-
-  const payees = [...$("#payees").options].map((o) => o.value);
-  let told = [];
-  const suggest = () => {
-    const at = document.activeElement === f.narration ? f.narration : f.payee, q = at.value.trim().toLowerCase();
-    const all = (at === f.payee ? payees : told).filter((x) => x.toLowerCase().includes(q) && x !== at.value.trim()).slice(0, 8);
-    $(".suggested").replaceChildren(...all.map((x) => {
-      const b = button("", async () => {
-        at.value = x;
-        picked.add(at.name);
-        change();
-        if (at === f.payee) { f.narration.focus(); await known("payee"); suggest(); } else { known("narration"); writing(false); }
-      }, x);
-      // the keyboard stays up
-      b.addEventListener("pointerdown", (e) => e.preventDefault());
-      return b;
-    }));
-  };
-  const writing = (on) => {
-    // the fields take the room the keys had, so nothing above them moves and no gap opens
-    if (on && small.matches) adding.style.setProperty("--desk", `${$(".desk").offsetHeight}px`);
-    adding.classList.toggle("writing", on);
-    room();
-    if (on) { f.payee.focus(); suggest(); } else if (small.matches) document.activeElement?.blur();
-  };
-  $(".summary").addEventListener("click", () => writing(true));
-  $(".ready").addEventListener("click", () => writing(false));
-  for (const n of ["payee", "narration"]) f[n].addEventListener("focus", suggest);
-  const lists = () => {
-    for (const [n, id] of [["payee", "payees"], ["narration", "said"]]) {
-      if (small.matches) {
-        f[n].removeAttribute("list");
-        delete f[n].dataset.suggestions;
-        for (const attr of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) f[n].removeAttribute(attr);
-      } else f[n].setAttribute("list", id);
-    }
-  };
-  small.addEventListener("change", () => { lists(); writing(false); show(); });
-  lists();
+  small.addEventListener("change", show);
   // what the keyboard leaves of the screen
   const seen = () => {
     const v = window.visualViewport, s = document.documentElement.style;
     // Safari also reports offsets during rubber-banding. Only follow the visible viewport.
     const gap = Math.max(0, innerHeight - v.height);
     const top = Math.max(0, Math.min(gap, v.offsetTop));
-    s.setProperty("--off", `${top}px`);
     s.setProperty("--keyboard", `${gap - top}px`);
+    // Only the open sheet should resize when its keyboard appears.
+    s.setProperty("--sheet-height", v.height + "px");
+    if ($("dialog[open]")) return;
+    adding.classList.toggle("soft-keyboard", gap > 120 && v.scale === 1);
+    s.setProperty("--off", top + "px");
     if (s.getPropertyValue("--seen") !== `${v.height}px`) {
       s.setProperty("--seen", `${v.height}px`);
       room();
@@ -790,10 +767,10 @@ if (adding) {
     const now = kind(), q = new URLSearchParams({ kind: now, payee: f.payee.value.trim() });
     if (by === "narration") q.set("narration", f.narration.value.trim());
     const last = await load(`/last?${q}`);
-    if (!last || now !== kind()) return;
+    if (!last || now !== kind() || q.get("payee") !== f.payee.value.trim() ||
+        (by === "narration" && q.get("narration") !== f.narration.value.trim())) return;
     if (by === "payee") {
-      told = last.said;
-      $("#said").replaceChildren(...told.map((x) => { const o = html("option"); o.value = x; return o; }));
+      $("#said").replaceChildren(...last.said.map((x) => { const o = html("option"); o.value = x; return o; }));
     }
     if (!last.of) return;
     const of = now === "transfer" ? "to" : "category";
