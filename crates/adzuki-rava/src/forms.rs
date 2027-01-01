@@ -253,8 +253,9 @@ pub fn editor(book: &Book, w: &Words, shell: Shell, query: &str) -> Response {
 fn grouped(words: &str) -> String {
     let one = |w: &str| {
         let (n, rest) = w.strip_suffix(',').map_or((w, ""), |n| (n, ","));
+        let (minus, n) = n.strip_prefix('-').map_or(("", n), |n| ("\u{2212}", n));
         match adzuki_core::Decimal::from_literal(n) {
-            Some(d) => format!("{}{rest}", crate::money::exact(d)),
+            Some(d) => format!("{minus}{}{rest}", crate::money::exact(d)),
             None => w.to_owned(),
         }
     };
