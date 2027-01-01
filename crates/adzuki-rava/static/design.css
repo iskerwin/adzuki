@@ -1280,3 +1280,17 @@ main summary:not(.action-summary):not(.peek-content summary):not(.event-compose 
   border-width: 0 1.5px 1.5px 0; transform: translateY(-.1em) rotate(-45deg); transition: transform .15s;
 }
 main details[open] > summary:not(.action-summary):not(.peek-content summary):not(.event-compose summary)::before { transform: translateY(-.2em) rotate(45deg); }
+
+/* An account's row on a narrow screen: name and code on the left, balances on the right, and a reminder as a small tag
+   under them at the same right edge, whether the account has a balance or not; rows differ only by their lines. */
+@media screen and (max-width: 59.99rem) {
+  .accounts:not(.faced) .groups .due-row:has(> .one, .num > span) { grid-template-columns: minmax(0,1fr); }
+  .accounts:not(.faced) .groups .due-row:has(> .one, .num > span) > .reminder {
+    justify-self: end; min-height: 1.5rem; margin: -.25rem .375rem .5rem; padding: 0 .5rem; border-radius: .75rem;
+    font-size: .6875rem; line-height: 1.5rem;
+  }
+}
+/* The yearly cost of subscriptions is as tall as its list, not as the calendar beside it, and its rows sit closer. */
+.renew-costs { min-height: 0; }
+.renew-rank { flex: none; }
+.renew-rank button { padding-block: .55rem; }
