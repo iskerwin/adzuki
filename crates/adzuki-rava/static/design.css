@@ -123,6 +123,8 @@ header .head .add:hover, button.main:hover { opacity: .83; }
 }
 @media screen and (max-width: 59.99rem) {
   body:has(.dock) { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  /* an entry's page has the same pages below as every other; while its text is typed in, the keyboard has the room */
+  body:has(.entry-source textarea:focus) .dock { display: none; }
   body:has(.dock .add) header .head .add { display: none; }
   .dock {
     position: fixed; inset: auto 0 0; z-index: 4; background: var(--paper);

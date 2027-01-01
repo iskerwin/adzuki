@@ -1405,6 +1405,9 @@ for (const card of document.querySelectorAll(".subs, form.join")) {
   const first = (e) => (e.type === "checkbox" ? e.defaultChecked : e.tagName === "SELECT" ? ([...e.options].find((o) => o.defaultSelected) ?? e.options[0])?.value : e.defaultValue);
   if (card.matches("form")) {
     const { id, was } = document.querySelector(".entry-source").dataset;
+    // none is chosen at first, so a press of Save can't put the entry under a subscription it isn't part of
+    const save = card.querySelector("button");
+    card.elements.name.addEventListener("change", () => { save.disabled = !card.elements.name.value; });
     card.addEventListener("submit", (e) => {
       e.preventDefault();
       ask({ do: "join", name: card.elements.name.value, id, was }, card.querySelector(".said"));
