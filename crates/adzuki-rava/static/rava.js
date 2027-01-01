@@ -3,9 +3,21 @@
 // `data-n` only for where to draw.
 "use strict";
 
+// What the browser keeps between pages. Storage turned off or full, or a value spoiled, costs only the memory of
+// choices: the page still works with its defaults.
+const recall = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key) ?? fallback); } catch { return JSON.parse(fallback); }
+};
+const remembered = (key) => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+const keep = (key, value) => {
+  try { localStorage.setItem(key, value); } catch { /* remembered for this page only */ }
+};
+
 // the accounts opened or folded by hand; the others are folded
 const KEY = "rava-open";
-const chosen = new Map(JSON.parse(localStorage.getItem(KEY) ?? "[]"));
+const chosen = new Map(recall(KEY, "[]"));
 const keyOf = (row) => row.dataset.account ?? (row.dataset.wide ? `=${row.dataset.wide}` : `:${row.dataset.other}`);
 const isOpen = (row) => chosen.get(keyOf(row)) ?? "open" in row.dataset;
 
@@ -28,7 +40,7 @@ for (const row of document.querySelectorAll("tr[data-parent]")) {
   button.setAttribute("aria-expanded", String(isOpen(row)));
   button.addEventListener("click", () => {
     chosen.set(key, !isOpen(row));
-    localStorage.setItem(KEY, JSON.stringify([...chosen]));
+    keep(KEY, JSON.stringify([...chosen]));
     button.setAttribute("aria-expanded", String(isOpen(row)));
     show(row.parentElement);
   });
@@ -48,7 +60,7 @@ for (const table of document.querySelectorAll(".tree[data-fold]")) {
       chosen.set(keyOf(row), open);
       row.querySelector("button").setAttribute("aria-expanded", String(open));
     }
-    localStorage.setItem(KEY, JSON.stringify([...chosen]));
+    keep(KEY, JSON.stringify([...chosen]));
     for (const body of table.tBodies) show(body);
     name();
   });
@@ -124,13 +136,23 @@ const { base, changed } = document.body.dataset;
 // the version this page shows, or the one its own changes made (edit.js), and how many of those are under way
 let { version } = document.body.dataset, busy = 0;
 const unsaved = () => document.querySelector("[data-dirty]") !== null;
+// anything changed in a field and not yet applied, such as a filter typed and not run
+const typed = () => [...document.querySelectorAll("input, textarea, select")].some((f) => {
+  if (f.disabled || f.type === "hidden") return false;
+  if (f.type === "checkbox" || f.type === "radio") return f.checked !== f.defaultChecked;
+  if (f.tagName === "SELECT") return [...f.options].some((o) => o.selected !== o.defaultSelected);
+  return f.value !== f.defaultValue;
+}) || document.activeElement?.matches?.("input:not([type=checkbox], [type=radio]), textarea") === true;
+let looking = false;
 const look = setInterval(async () => {
-  if (document.hidden || busy) return;
-  const now = await fetch(`${base}/version`).then((r) => (r.ok ? r.text() : version), () => version);
+  // one question at a time: a slow answer isn't asked again over itself
+  if (document.hidden || busy || looking) return;
+  looking = true;
+  const now = await fetch(`${base}/version`).then((r) => (r.ok ? r.text() : version), () => version).finally(() => { looking = false; });
   if (now === version || busy) return;
   clearInterval(look);
   // what is typed and not saved isn't lost to it
-  if ("reload" in document.body.dataset && !unsaved() && !document.querySelector("iframe.entry-window") && !window.frameElement) return location.reload();
+  if ("reload" in document.body.dataset && !unsaved() && !typed() && !document.querySelector("iframe.entry-window") && !window.frameElement) return location.reload();
   const button = html("button", "changed", changed);
   button.type = "button";
   button.addEventListener("click", () => location.reload());
@@ -199,8 +221,8 @@ if (journal) {
     });
   }
   // what is chosen here stays chosen: the kinds of entries hidden, and whether each shows its postings
-  const kept = JSON.parse(localStorage.getItem("rava-journal") ?? '{"hidden":["opened"],"details":false}');
-  const keep = () => localStorage.setItem("rava-journal", JSON.stringify(kept));
+  const kept = recall("rava-journal", '{"hidden":["opened"],"details":false}');
+  const keepIt = () => keep("rava-journal", JSON.stringify(kept));
   const box = html("div", "tabs");
   const toggle = (name, on, go) => {
     const b = html("button", "", name);
@@ -210,7 +232,7 @@ if (journal) {
       const now = b.getAttribute("aria-pressed") !== "true";
       b.setAttribute("aria-pressed", String(now));
       go(now);
-      keep();
+      keepIt();
     });
     return b;
   };
@@ -812,10 +834,10 @@ if (ask) {
   });
   // the queries run in this browser, the last first
   const KEPT = "rava-queries", now = field.defaultValue.trim();
-  let recent = JSON.parse(localStorage.getItem(KEPT) ?? "[]");
+  let recent = recall(KEPT, "[]");
   if (now && !document.querySelector(".wrong")) {
     recent = [now, ...recent.filter((q) => q !== now)].slice(0, 20);
-    localStorage.setItem(KEPT, JSON.stringify(recent));
+    keep(KEPT, JSON.stringify(recent));
   }
   const others = recent.filter((q) => q !== now);
   if (others.length) {
@@ -935,11 +957,11 @@ function start(all) {
     return view ? drawStack(d, view === 2, w, h, picked, pick) : drawFlow(d, w, h, picked, pick);
   });
   // the makeup of the first section, as tiles or as rings, whichever was chosen last
-  let rings = localStorage.getItem("rava-makeup") !== "tiles";
+  let rings = remembered("rava-makeup") !== "tiles";
   const shape = (w, h) => (rings ? drawRings(expensesRoot(), d.currency, w, h) : drawTiles(leaves(expensesRoot(), d.currency), w, h));
   const shapes = tabs([text.tiles, text.rings], Number(rings), (i) => {
     rings = i === 1;
-    localStorage.setItem("rava-makeup", rings ? "rings" : "tiles");
+    keep("rava-makeup", rings ? "rings" : "tiles");
     again();
   });
   const makeup = plot(shape);

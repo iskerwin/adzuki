@@ -3,7 +3,9 @@
 "use strict";
 
 // the language chosen on Rava's options page, or else the browser's
-const zh = /^zh/i.test(localStorage.getItem("rava-language") ?? navigator.language);
+// storage turned off doesn't stop the page: its choices just aren't remembered
+const remembered = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const zh = /^zh/i.test(remembered("rava-language") ?? navigator.language);
 const W = zh ? {
   title: "打开账本", what: "账本只在这个浏览器里打开。从本机选的不会上传，原来的文件也不会改动：在这里改的内容要下载，再放回原来的文件夹。",
   folder: "选文件夹", files: "选文件", example: "试用示例账本", main: "哪个是主文件？", none: "没有找到 .beancount 或 .bean 文件。",
@@ -51,7 +53,7 @@ const MOST = 200 << 20;
 
 const main = document.querySelector("main");
 document.documentElement.lang = zh ? "zh-CN" : "en";
-document.documentElement.dataset.theme = localStorage.getItem("rava-theme") || "";
+document.documentElement.dataset.theme = remembered("rava-theme") || "";
 main.querySelector(".loading").textContent = zh ? "正在准备账本…" : "Preparing ledger…";
 document.title = `${W.title} · Rava`;
 
@@ -75,12 +77,22 @@ function say(...kids) {
 
 const failure = (e) => W.refused[e?.kind] ? `${W.refused[e.kind]}${e.kind === "twice" ? ` ${e.message}` : ""}` : `${W.failed} ${e?.message ?? e}`;
 
+// One way in at a time: while a folder, the example or a repository is being opened, the others wait, so one
+// doesn't land over another.
+let attempting = false;
 async function attempt(work, first = W.opening) {
+  if (attempting) return;
+  attempting = true;
+  const off = [...document.querySelectorAll("button:not([disabled]), input:not([disabled])")];
+  off.forEach((b) => { b.disabled = true; });
   say(first);
   try {
     await work();
   } catch (e) {
     say(failure(e));
+  } finally {
+    attempting = false;
+    off.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -127,7 +139,9 @@ function outer(ledgers) {
 }
 
 // a draft, and where the categories are, belong to the ledger that was here
-const forget = () => { for (const k of Object.keys(localStorage)) if (/^rava-(draft|cells)/.test(k)) localStorage.removeItem(k); };
+const forget = () => {
+  try { for (const k of Object.keys(localStorage)) if (/^rava-(draft|cells)/.test(k)) localStorage.removeItem(k); } catch { /* nothing kept */ }
+};
 
 async function open(path, files, github, remote) {
   const token = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -135,8 +149,9 @@ async function open(path, files, github, remote) {
   const version = Math.floor(Date.now() / 1000);
   const about = { id: crypto.randomUUID(), main: path, token, version, changed: [], removed: [], added: [], github };
   if (!await leave()) return show();
-  forget();
   await AdzukiStore.alone(() => AdzukiStore.replace(about, files, remote));
+  // only once the new ledger is in: a store that is full keeps the draft
+  forget();
   navigator.storage?.persist?.();
   location.replace(destination());
 }
