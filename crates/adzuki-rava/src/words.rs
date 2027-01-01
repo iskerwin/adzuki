@@ -480,6 +480,14 @@ pub struct Words {
     pub nothing_to_undo: &'static str,
     pub same_day: &'static str,
     pub move_up: &'static str,
+    /// Beside move_up in a day's order.
+    pub move_down: &'static str,
+    /// The way out of a question that would delete something: nothing is done.
+    pub keep_it: &'static str,
+    /// The first choice of an account's booking method: none of its own, the ledger's.
+    pub ledger_default: &'static str,
+    /// The save of a day's order, told from the entry's own Save.
+    pub save_order: &'static str,
     pub refund: &'static str,
     pub refund_suffix: &'static str,
     pub compare_since: &'static str,
@@ -1183,6 +1191,10 @@ static EN: Words = Words {
     nothing_to_undo: "There is nothing to undo",
     same_day: "Same day",
     move_up: "Move up",
+    move_down: "Move down",
+    keep_it: "Keep it",
+    ledger_default: "As the ledger",
+    save_order: "Save order",
     refund: "Refund",
     refund_suffix: " (refund)",
     compare_since: "Compare with now",
@@ -1866,6 +1878,10 @@ static ZH: Words = Words {
     nothing_to_undo: "没有可以撤销的改动",
     same_day: "当天顺序",
     move_up: "上移",
+    move_down: "下移",
+    keep_it: "保留",
+    ledger_default: "跟随账本",
+    save_order: "保存排序",
     refund: "登记退款",
     refund_suffix: "退款",
     compare_since: "与现在比较",

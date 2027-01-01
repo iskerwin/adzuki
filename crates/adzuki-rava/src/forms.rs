@@ -209,7 +209,7 @@ pub fn entry(book: &Book, id: EntryId, w: &Words, shell: Shell, ask: &Ask) -> Re
                         text: c.account,
                         href,
                     };
-                    (account, c.before, c.after)
+                    (account, grouped(&c.before), grouped(&c.after))
                 })
                 .collect(),
         },
@@ -246,4 +246,17 @@ pub fn editor(book: &Book, w: &Words, shell: Shell, query: &str) -> Response {
             files: files(book),
         },
     )
+}
+
+/// The numbers in a balance's words with the page's thousands separators, as every other figure is shown:
+/// `6763.51 CNY, 20 HKD` is `6,763.51 CNY, 20 HKD`.
+fn grouped(words: &str) -> String {
+    let one = |w: &str| {
+        let (n, rest) = w.strip_suffix(',').map_or((w, ""), |n| (n, ","));
+        match adzuki_core::Decimal::from_literal(n) {
+            Some(d) => format!("{}{rest}", crate::money::exact(d)),
+            None => w.to_owned(),
+        }
+    };
+    words.split(' ').map(one).collect::<Vec<_>>().join(" ")
 }

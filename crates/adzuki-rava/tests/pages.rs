@@ -2300,3 +2300,42 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
         assert!(!response.body.is_empty());
     }
 }
+
+#[test]
+fn an_entrys_page_groups_its_balances_and_asks_before_deleting() {
+    let l = Ledger::new(
+        "entry-page",
+        "2020-01-01 open Assets:Bank\n2020-01-01 open Equity:Start\n2020-01-01 open Expenses:Food\n\
+         2020-01-02 * \"start\"\n  Assets:Bank  6763.51 CNY\n  Equity:Start\n\
+         2020-01-03 * \"Shop\" \"\"\n  Expenses:Food  12.00 CNY\n  Assets:Bank\n\
+         2020-01-03 * \"Cafe\" \"\"\n  Expenses:Food  3.00 CNY\n  Assets:Bank\n",
+    );
+    let r = l.rava();
+    let (id, _) = entry_of(&r, "12.00 CNY");
+    let page = get(&r, &format!("/entry/{id}/")).1;
+    // as every other figure: with its thousands
+    assert!(page.contains("6,763.51 CNY"), "{page}");
+    // the page's own question, Keep first, and no browser box
+    assert!(
+        page.contains(r#"<button type="button" class="delete danger">"#),
+        "{page}"
+    );
+    let sure = page
+        .split(r#"class="put sure-delete""#)
+        .nth(1)
+        .expect(&page);
+    assert!(
+        sure.find(r#"value="keep""#) < sure.find(r#"value="delete""#),
+        "{sure}"
+    );
+    // a day's order goes both ways, and its Save says what it saves
+    let day = page
+        .split(r#"class="card beside day-order""#)
+        .nth(1)
+        .expect(&page);
+    assert!(
+        day.contains(r#"class="up""#) && day.contains(r#"class="down""#),
+        "{day}"
+    );
+    assert!(day.contains("Save order"), "{day}");
+}
