@@ -1200,3 +1200,14 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 @media print {
   .claim-stages, .claim-search, .claim-count, .claim-picking h2 button { display: none; }
 }
+
+/* a sorted column says which way; one that can be sorted says so on hover */
+th[aria-sort] > button::after { margin-inline-start: .25rem; color: var(--accent); }
+th[aria-sort=ascending] > button::after { content: "\2191"; }
+th[aria-sort=descending] > button::after { content: "\2193"; }
+th:not([aria-sort]) > button:hover::after { content: "\21C5"; margin-inline-start: .25rem; color: var(--muted); }
+/* the pair whose prices are drawn */
+.card.below tr[aria-current=true] > * { background: var(--pick); }
+.card.below tr[aria-current=true] a { font-weight: 570; color: var(--text); }
+/* a chart's lone point has its value beside it */
+svg .point-value { fill: var(--text); font-weight: 570; }

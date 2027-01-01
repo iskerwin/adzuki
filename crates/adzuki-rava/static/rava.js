@@ -344,9 +344,14 @@ function frame(w, h, lo, hi, names) {
   }
   const band = (w - PAD.l - PAD.r) / Math.max(1, names.length);
   const x = (i) => PAD.l + band * (i + 0.5);
-  const every = Math.ceil(names.length / Math.max(1, (w - PAD.l) / (68 * K)));
-  names.forEach((s, i) => {
-    if (i % every === 0) root.append(svg("text", { x: x(i), y: h - 6 * K, "text-anchor": "middle" }, s));
+  // a place with no name gets no label; of the named, as many as there is room for, none cut at an edge
+  const named = names.map((s, i) => [s, i]).filter(([s]) => s);
+  const every = Math.ceil(named.length / Math.max(1, (w - PAD.l) / (68 * K)));
+  named.forEach(([s, i], n) => {
+    if (n % every) return;
+    const half = s.length * 3.6 * K, at = x(i);
+    const anchor = at + half > w - 2 ? "end" : at - half < PAD.l - 8 ? "start" : "middle";
+    root.append(svg("text", { x: anchor === "end" ? w - 2 : at, y: h - 6 * K, "text-anchor": anchor }, s));
   });
   return { root, x, y, band, w, h };
 }
@@ -474,7 +479,12 @@ function shaded(root, path) {
 function drawLine(d, w, h) {
   const v = (p) => p.cells[0].n, vs = d.points.map(v);
   const lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
-  const f = frame(w, h, lo * 1.05, hi * 1.05, d.points.map((p) => p.name.slice(0, 7)));
+  // days over a few months are named by day; over longer, each month once, where it begins
+  const days = d.points.map((p) => p.name), months = new Set(days.map((s) => s.slice(0, 7))).size;
+  const names = days.length > months && months <= 3
+    ? days.map((s) => (s.length > 7 ? s.slice(5, 10) : s))
+    : days.map((s, i) => (i && s.slice(0, 7) === days[i - 1].slice(0, 7) ? "" : s.slice(0, 7)));
+  const f = frame(w, h, lo * 1.05, hi * 1.05, names);
   const last = d.points.length - 1, path = lineOf(d.points, f, v);
   const cross = svg("line", { y1: PAD.t, y2: h - PAD.b, class: "cross", visibility: "hidden" });
   const dot = svg("circle", { r: 4, class: "dot worth" });
@@ -485,6 +495,8 @@ function drawLine(d, w, h) {
     seen: (i) => { put(i); cross.setAttribute("x1", f.x(i)); cross.setAttribute("x2", f.x(i)); cross.setAttribute("visibility", "visible"); },
   });
   f.root.addEventListener("pointerleave", () => { put(last); cross.setAttribute("visibility", "hidden"); });
+  // one point is no line: its value is written by it
+  if (d.points.length === 1) f.root.append(svg("text", { x: f.x(0), y: f.y(vs[0]) - 10, "text-anchor": "middle", class: "point-value" }, d.points[0].cells[0].text));
   return f.root;
 }
 
@@ -824,6 +836,14 @@ for (const table of document.querySelectorAll(".list")) {
       body.append(...rows.map((r) => r[1]), ...total);
     });
   });
+}
+
+// on the prices page the pair drawn above is marked in the list of pairs
+const drawn = document.querySelector('#chart[data-draw="prices"]')?.dataset.pair;
+if (drawn) {
+  for (const a of document.querySelectorAll('.card.below a[href*="pair="]')) {
+    if (new URL(a.href).searchParams.get("pair") === drawn) a.closest("tr")?.setAttribute("aria-current", "true");
+  }
 }
 
 const ask = document.querySelector(".ask");
