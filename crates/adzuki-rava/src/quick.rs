@@ -52,6 +52,31 @@ fn pad(n: Decimal, places: i32) -> Decimal {
     n.quantize(Decimal::new(false, 1, -places)).unwrap_or(n)
 }
 
+/// `s` without the commas or spaces that group thousands, as in `1,234,567`; `None` when a comma
+/// sits anywhere else, as in `1,2`, which would otherwise be taken for twelve.
+pub fn ungrouped(s: &str) -> Option<String> {
+    let all: Vec<char> = s.chars().collect();
+    let digit = |i: Option<usize>| {
+        i.and_then(|i| all.get(i))
+            .is_some_and(|c| c.is_ascii_digit() || ('０'..='９').contains(c))
+    };
+    let mut out = String::new();
+    for (i, &c) in all.iter().enumerate() {
+        let comma = matches!(c, ',' | '，');
+        if !comma && !c.is_whitespace() {
+            out.push(c);
+            continue;
+        }
+        let between = digit(i.checked_sub(1)) && digit(Some(i + 1));
+        // a group is three digits and no more
+        let group = (1..=3).all(|k| digit(Some(i + k))) && !digit(Some(i + 4));
+        if between && !group || comma && !between {
+            return None;
+        }
+    }
+    Some(out)
+}
+
 /// A sum as typed: `12.5`, `1,234+8×3`, `(30-5)÷4`. Whether it was one number comes with it.
 struct Sum<'a> {
     left: std::iter::Peekable<std::str::Chars<'a>>,
@@ -60,9 +85,8 @@ struct Sum<'a> {
 
 impl Sum<'_> {
     fn read(s: &str) -> Option<(Decimal, bool)> {
-        let plain: String = s
+        let plain: String = ungrouped(s)?
             .chars()
-            .filter(|c| !c.is_whitespace() && !matches!(c, ',' | '，'))
             .map(|c| match c {
                 '０'..='９' | '．' | '＋' | '－' | '＊' | '／' | '（' | '）' => {
                     char::from_u32(c as u32 - 0xfee0).unwrap_or(c)
@@ -141,7 +165,7 @@ impl Sum<'_> {
 /// What a sum comes to, in a currency's digits.
 pub fn sum(book: &Book, typed: &str, currency: &str) -> Option<String> {
     let (n, _) = Sum::read(typed)?;
-    Some(round(n, book.precisions.places(currency).min(2)).to_fixed())
+    Some(round(n, book.precisions.places(currency)).to_fixed())
 }
 
 // ── the ledger ──
@@ -268,8 +292,9 @@ impl<'a> Form<'a> {
         Err(e.to_owned())
     }
 
+    /// As many as the ledger writes for the currency: three for a dinar, none for a yen.
     fn places(&self, currency: &str) -> i32 {
-        self.book.precisions.places(currency).min(2)
+        self.book.precisions.places(currency)
     }
 
     /// An account the ledger has.
@@ -337,7 +362,10 @@ impl<'a> Form<'a> {
         let (amount, sent) = self.amount(self.field("sum"), sent)?;
         let into = self.money.of(to).unwrap_or(sent);
         let got = self.optional("received", into)?;
-        // what comes in is in another currency, or in the same one and then it is what was sent
+        // in the same currency what comes in is what was sent: a difference is a fee, said as one
+        if got.is_some_and(|(n, c)| c == sent && n != amount) {
+            return self.says(self.w.received_differs);
+        }
         let exchanged = got.filter(|(_, c)| *c != sent);
         if exchanged.is_none() && from == to {
             return self.says(self.w.same_account);
@@ -457,6 +485,22 @@ impl<'a> Form<'a> {
         let (amount, billed) = self.amount(self.field("sum"), billed.unwrap_or(""))?;
         let charged = own.unwrap_or(billed);
 
+        // income takes none of what only spending has: refused rather than left out unseen
+        if earned {
+            let listed = |k: &str| {
+                self.v[k].as_array().into_iter().flatten().any(|x| {
+                    ["account", "name", "amount"]
+                        .iter()
+                        .any(|k| !text(x, k).trim().is_empty())
+                })
+            };
+            let typed = ["claim", "discount", "fee"]
+                .iter()
+                .any(|k| !self.field(k).is_empty());
+            if typed || listed("funds") || listed("shares") {
+                return self.says(w.not_for_income);
+            }
+        }
         let mut t = self.txn(date);
         let claimed = self.field("claim");
         let claimed = Some(claimed).filter(|c| !c.is_empty() && !earned);
@@ -524,6 +568,10 @@ impl<'a> Form<'a> {
 
         let paid = self.optional("received", charged)?;
         let rate = self.field("rate");
+        // in the bill's own currency the amount paid is the bill: another amount or a rate would be left out
+        if charged == billed && (!rate.is_empty() || paid.is_some_and(|(n, _)| n != amount)) {
+            return self.says(w.paid_differs);
+        }
         let crossed = charged != billed && (paid.is_some() || !rate.is_empty());
         if charged != billed && !crossed && !self.money.holds(from, billed) {
             return Err(format!("{} {charged}", w.needs_paid));
@@ -727,6 +775,9 @@ impl<'a> Form<'a> {
             if name.is_empty() {
                 return self.says(self.w.person_missing);
             }
+            if out.iter().any(|(had, _)| *had == name) {
+                return self.says(self.w.person_twice);
+            }
             let n = match text(s, "amount").trim() {
                 "" => {
                     even += 1;
@@ -753,9 +804,24 @@ impl<'a> Form<'a> {
         if even > 1 && (each.is_zero() || each.is_sign_negative()) {
             return self.says(self.w.shares_too_much);
         }
+        // the odd cents go round one each, the one who paid first, so no one pays more than a cent over
+        let mut odd = rest - each * Decimal::new(false, even, 0);
+        if !odd.is_zero() {
+            odd = odd - cent;
+        }
         Ok(out
             .into_iter()
-            .map(|(p, n)| (p, n.unwrap_or(each)))
+            .map(|(p, n)| {
+                let n = n.unwrap_or_else(|| {
+                    if odd.is_zero() || odd.is_sign_negative() {
+                        each
+                    } else {
+                        odd = odd - cent;
+                        each + cent
+                    }
+                });
+                (p, n)
+            })
             .collect())
     }
 }
@@ -1333,11 +1399,15 @@ mod tests {
             (".5", "0.50"),
             ("5.", "5.00"),
             ("-3+5", "2.00"),
+            ("1,234,567.5", "1234567.50"),
+            ("1 234", "1234.00"),
         ] {
             assert_eq!(read(s).as_deref(), Some(n), "{s}");
         }
         for s in [
             "", "+", "1+", "1//2", "1/0", "abc", "1.2.3", "(1", "1)", "2 USD",
+            // a comma or a space that doesn't group thousands isn't dropped
+            "1,2", "12,3456", ",5", "1 2",
         ] {
             assert_eq!(read(s), None, "{s}");
         }

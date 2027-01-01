@@ -110,6 +110,14 @@ impl<'a> Values<'a> {
         let (now, change) = (totals(&s.amounts), totals(&s.change));
         s.parts = self.parts(rows, &now, first);
         s.amounts = shown(rows.whole(&apart(&now), false));
+        // what is in no column and has no price to count it in stays said beside the figure
+        let seen: Vec<String> = s
+            .amounts
+            .iter()
+            .chain(&s.parts)
+            .map(|a| a.currency.clone())
+            .collect();
+        s.besides.retain(|b| !seen.contains(&b.currency));
         if !s.change.is_empty() {
             s.change = shown(rows.changes(&apart(&change), false));
         }
@@ -385,6 +393,7 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         name: w.net_worth.to_owned(),
         amounts: rows.whole(&to, false),
         parts: Vec::new(),
+        besides: rows.besides(&to, false, &rows.whole(&to, false), &[]),
         change: if past.is_some() && !year {
             rows.changes(&change, false)
         } else {

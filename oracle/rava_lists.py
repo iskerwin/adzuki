@@ -69,6 +69,8 @@ class Lists(HTMLParser):
             self.rows = self.lists.setdefault(cls[1], []) if cls[0] == "list" else None
         elif tag == "div" and "data-stat" in a:
             self.amounts, self.rows = self.stats.setdefault(a["data-stat"], {}), None
+        elif tag == "small" and cls == ["besides"]:
+            self.kept, self.amounts = self.amounts, {}  # the other currencies' line is Rava's own, left out
         elif tag == "tr" and "data-point" in a:
             self.day = a["data-point"]
         elif tag == "tr" and self.rows is not None and "data-name" in a:
@@ -100,7 +102,9 @@ class Lists(HTMLParser):
             self.pre += data
 
     def handle_endtag(self, tag):
-        if tag in ("span", "i") and self.cell and self.into == "":
+        if tag == "small" and getattr(self, "kept", None) is not None:
+            self.amounts, self.kept = self.kept, None
+        elif tag in ("span", "i") and self.cell and self.into == "":
             self.into = "text" if tag == "span" else ""
         elif tag in ("td", "pre"):
             self.into, self.cell = "", None

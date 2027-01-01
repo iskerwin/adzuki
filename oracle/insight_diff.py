@@ -234,6 +234,7 @@ def rows(page, kind):
 def stats(page):
     out = {}
     for key, body in re.findall(r'<div data-stat="(\w+)">(.*?)</div>', page, re.S):
+        body = re.sub(r'<small class="besides">.*?</small>', "", body, flags=re.S)  # Rava's own line, beside the figure
         now, _, then = body.partition("<small>")
         now, _, parts = now.partition('<small class="parts">')
         out[key] = [{c: D(n) for n, c in re.findall(N, x)} for x in (now, then, parts)]

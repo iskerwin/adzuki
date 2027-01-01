@@ -333,5 +333,20 @@ impl Desk<'_> {
 
 /// The day a statement's name starts with, if it does.
 pub fn dated(name: &str) -> Option<&str> {
-    name.get(..10).filter(|d| parse_date(d).is_some())
+    name.get(..10).filter(|d| iso_date(d))
+}
+
+/// Whether `text` is exactly a real date written as `YYYY-MM-DD`, and
+/// nothing else: a date that goes into a file name must not carry a `/`.
+pub fn iso_date(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+        && parse_date(text).is_some()
 }

@@ -34,7 +34,7 @@ fn zero() -> Decimal {
 
 /// What was typed for an amount, which may be a sum; `None` for anything else.
 pub fn typed(book: &Book, text: &str, currency: &str) -> Option<Decimal> {
-    let text = text.trim().replace([',', ' '], "").replace('\u{2212}', "-");
+    let text = quick::ungrouped(text.trim())?.replace('\u{2212}', "-");
     let (minus, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, &*text),
@@ -981,7 +981,8 @@ impl Desk<'_> {
                 return Err(No::NotThere);
             }
             let n = Decimal::from_literal(&typed.trim().replace(',', ""));
-            let n = n.filter(|n| !n.is_zero());
+            // a price is above zero: a negative one would turn a value's sign
+            let n = n.filter(|n| !n.is_zero() && !n.is_sign_negative());
             let n = n.ok_or_else(|| No::Wrong(format!("{} {typed}", w.bad_amount)))?;
             // one that was asked for is of its own day
             let day = if text(p, "date").is_empty() {
