@@ -120,7 +120,14 @@ header .head .add:hover, button.main:hover { opacity: .83; }
   .compact header > .pending:not([hidden]) { font-size: 0; }
   .compact header > .pending:not([hidden])::before { content: "\2193\00a0"; font-size: .875rem; }
   .compact header > .pending b { font-size: .875rem; }
-  .compact .brand > :is(strong, svg), .compact header .head, .compact .pages nav b { display: none; }
+  .compact .brand > :is(strong, svg), .compact header .head { display: none; }
+  /* folded, a page's count stays, as a badge on its icon */
+  .compact .pages nav a { position: relative; }
+  .compact .pages nav b {
+    position: absolute; top: .125rem; inset-inline-end: .25rem; min-width: 1rem; height: 1rem; margin: 0; padding: 0 .25rem;
+    border-radius: .5rem; background: var(--bad); color: var(--paper); font-size: .625rem; font-weight: 600; line-height: 1rem; text-align: center;
+  }
+  .compact .pages nav a[data-page=events] b { background: var(--second); }
   .compact .brand button { margin: auto; transform: rotate(180deg); }
   /* The headings keep their room: no icon moves when the sidebar is folded. */
   .compact .pages .group-toggle { visibility: hidden; white-space: nowrap; overflow: hidden; }
@@ -409,6 +416,18 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 }
 .entry-source > .tools:last-child { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .875rem; flex-wrap: wrap; }
 .entry-source .delete { margin-inline-start: auto; }
+/* what deletes is told apart from what saves, beside it or in its question */
+button.danger { border-color: color-mix(in srgb, var(--negative, var(--bad)) 45%, transparent); color: var(--negative, var(--bad)); }
+button.danger:hover { background: color-mix(in srgb, var(--negative, var(--bad)) 8%, var(--paper)); }
+.sure-delete .tools { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.sure-delete .tools .danger { border-color: transparent; background: var(--negative, var(--bad)); color: var(--paper); }
+/* a day's order: both ways */
+.day-order li button + button { margin-inline-start: .25rem; }
+/* the entry's text has room for itself on a phone, and its file is the small print above it */
+.entry-source h2 a { color: var(--second); font-size: .8125rem; font-weight: 400; overflow-wrap: anywhere; }
+@media screen and (max-width: 44.99rem) {
+  .entry-source textarea { min-height: 12rem; font-size: .8125rem; white-space: pre; overflow-x: auto; }
+}
 .balance-groups section { border-radius: .625rem; }
 .day-order li { padding-block: .375rem; }
 .card.settings fieldset { border-radius: .875rem; }
@@ -1218,3 +1237,26 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 /* in a row that opens, a name or tag that filters reads as a link */
 .journal tbody tr:first-child .what a { text-decoration: underline dotted color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; }
 .journal tbody tr:first-child .what a:hover { text-decoration-style: solid; color: var(--accent); }
+
+/* the way down to an account's entries is a link that looks like one, above what it leads past */
+.grid > .jump { display: inline-flex; align-items: center; gap: .25rem; min-height: 2.25rem; padding: 0 .75rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); }
+
+/* the keyboard's first stop on a page, seen only when it has the focus */
+.skip-link { position: absolute; z-index: 20; inset-inline-start: .75rem; top: -3rem; padding: .5rem .75rem; border-radius: .5rem; background: var(--paper); color: var(--accent); box-shadow: 0 2px 12px rgb(0 0 0 / 15%); }
+.skip-link:focus { top: .75rem; }
+main:focus { outline: none; }
+/* what may follow a g or an f, while it waits */
+.key-hint { position: fixed; z-index: 9; inset-inline-end: 1.25rem; bottom: 1.25rem; max-width: min(36rem, calc(100vw - 2.5rem)); padding: .5rem .75rem; border: 1px solid var(--field); border-radius: .5rem; background: var(--paper); color: var(--second); font-size: .8125rem; }
+.key-help table { margin: .75rem 0; }
+.key-help th { padding-inline-end: 1rem; white-space: nowrap; }
+.key-help kbd { font: .8125rem ui-monospace, Menlo, monospace; }
+/* the More sheet lists only what the row at the bottom doesn't */
+.page-menu .pages a:is([data-page=overview], [data-page=journal], [data-page=accounts]) { display: none; }
+/* one sign for folding everywhere: the same chevron as the sidebar's groups, not the browser's triangle */
+main summary:not(.action-summary):not(.peek-content summary):not(.event-compose summary) { list-style: none; }
+main summary:not(.action-summary):not(.peek-content summary):not(.event-compose summary)::-webkit-details-marker { display: none; }
+main summary:not(.action-summary):not(.peek-content summary):not(.event-compose summary)::before {
+  content: ""; display: inline-block; width: .375rem; height: .375rem; margin-inline-end: .5rem; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-.1em) rotate(-45deg); transition: transform .15s;
+}
+main details[open] > summary:not(.action-summary):not(.peek-content summary):not(.event-compose summary)::before { transform: translateY(-.2em) rotate(45deg); }

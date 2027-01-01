@@ -235,7 +235,14 @@ if (source) {
   field.addEventListener("input", () => { attach.disabled = source.toggleAttribute("data-dirty", field.value !== was); });
   source.addEventListener("keydown", (e) => { if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); source.requestSubmit(); } });
   source.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
-  source.querySelector(".delete").addEventListener("click", () => { if (confirm(source.dataset.sure)) remove(false); });
+  // asked in the page's own words, with Keep first: no browser box, and no delete by a stray Enter
+  const sure = document.querySelector(".sure-delete");
+  source.querySelector(".delete").addEventListener("click", () => {
+    if (!sure) { if (confirm(source.dataset.sure)) remove(false); return; }
+    sure.returnValue = "";
+    sure.showModal();
+  });
+  sure?.addEventListener("close", () => { if (sure.returnValue === "delete") remove(false); });
   attach.hidden = !site.folders;
   attach.addEventListener("click", () => document_dialog({
     entry: me(), account: document.querySelector("[data-context]")?.dataset.context, date: was.slice(0, 10).replaceAll("/", "-"),
@@ -250,15 +257,20 @@ if (day) {
   const list = day.querySelector("ol"), go = day.querySelector("button.main"), said = day.querySelector(".said");
   const ids = () => [...list.children].map((x) => x.dataset.id).join(), was = ids();
   const show = () => {
-    [...list.children].forEach((x, i) => { x.querySelector("button").disabled = i === 0; });
+    const rows = [...list.children];
+    rows.forEach((x, i) => { x.querySelector(".up").disabled = i === 0; x.querySelector(".down").disabled = i === rows.length - 1; });
     go.hidden = !day.toggleAttribute("data-dirty", ids() !== was);
   };
   list.addEventListener("click", (e) => {
     const b = e.target.closest("button"), row = b?.closest("li");
-    if (!row?.previousElementSibling) return;
-    row.previousElementSibling.before(row);
+    if (!row) return;
+    const up = b.classList.contains("up");
+    if (up && row.previousElementSibling) row.previousElementSibling.before(row);
+    else if (!up && row.nextElementSibling) row.nextElementSibling.after(row);
+    else return;
     show();
-    (b.disabled ? row.nextElementSibling.querySelector("button") : b).focus();
+    // the focus stays on the row, on whichever of its buttons can still move it
+    (b.disabled ? row.querySelector(up ? ".down" : ".up") : b).focus();
   });
   const save = once(async (force) => {
     const r = await send("/edit/order", { entries: [...list.children].map((x) => ({ id: x.dataset.id, was: x.dataset.was })), force });

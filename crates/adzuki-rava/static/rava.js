@@ -117,18 +117,61 @@ for (const [key, name] of Object.entries(FIELDS)) {
   if (form.elements[name]?.type === "text") form.elements[name].title ||= `f ${key}`;
 }
 let before = "";
+// what the keys do, said when ? is pressed, and what may follow a g or an f while one is waiting
+const zh = document.documentElement.lang.startsWith("zh");
+const choices = (first) => first === "g"
+  ? [...places].map(([key, a]) => `${key} ${a.textContent.replace(/\d+$/, "").trim()}`)
+  : Object.entries(FIELDS).filter(([, name]) => form.elements[name]).map(([key, name]) => `${key} ${form.elements[name].getAttribute("aria-label") || name}`);
+const hint = document.createElement("div");
+hint.className = "key-hint";
+hint.setAttribute("role", "status");
+hint.hidden = true;
+document.body.append(hint);
+let help;
+const showHelp = () => {
+  if (!help) {
+    help = document.createElement("dialog");
+    help.className = "put key-help";
+    help.setAttribute("aria-label", zh ? "快捷键" : "Keyboard shortcuts");
+    const rows = [["n", zh ? "记一笔" : "New entry"], ["g …", zh ? "转到页面" : "Go to a page"], ...choices("g").map((c) => [`g ${c.split(" ")[0]}`, c.slice(2)]),
+      ["f …", zh ? "转到筛选框" : "Go to a filter"], ...choices("f").map((c) => [`f ${c.split(" ")[0]}`, c.slice(2)]), ["?", zh ? "显示这张表" : "Show this list"]];
+    const table = document.createElement("table");
+    for (const [k, v] of rows) {
+      const tr = table.insertRow();
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.append(Object.assign(document.createElement("kbd"), { textContent: k }));
+      tr.append(th);
+      tr.insertCell().textContent = v;
+    }
+    const close = Object.assign(document.createElement("button"), { type: "button", textContent: zh ? "关闭" : "Close" });
+    close.addEventListener("click", () => help.close());
+    help.append(Object.assign(document.createElement("h2"), { textContent: zh ? "快捷键" : "Keyboard shortcuts" }), table, close);
+    document.body.append(help);
+  }
+  help.showModal();
+};
 document.addEventListener("keydown", (e) => {
   const first = before;
   before = "";
+  hint.hidden = true;
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
-  if (e.key === "n" && !first) document.querySelector(".add")?.click();
+  if (document.querySelector("dialog[open]")) return;
+  if (e.key === "?" && !first) showHelp();
+  else if (e.key === "n" && !first) document.querySelector(".add")?.click();
   else if (first === "g") places.get(e.key)?.click();
   else if (first === "f" && form.elements[FIELDS[e.key]]) {
     e.preventDefault();
     const field = form.elements[FIELDS[e.key]];
     if (field.closest(".more")) opens(form.querySelector(".filters"), true);
     field.focus();
-  } else before = e.key;
+  } else {
+    before = e.key;
+    if ((e.key === "g" || e.key === "f") && !first) {
+      hint.textContent = `${e.key} → ${choices(e.key).join(" · ")}`;
+      hint.hidden = false;
+    }
+  }
 });
 
 // a ledger changed on disk is shown when asked, or by itself if it says so
