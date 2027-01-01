@@ -35,6 +35,8 @@ async function send(path, body, raw) {
   try {
     const r = await fetch(`${base}${path}`, {
       method: "POST", headers: { "X-Rava-Token": site.token }, body: raw ? body : JSON.stringify(body),
+      // a file may take long to send; anything else that hangs gives the buttons back
+      signal: raw ? undefined : AbortSignal.timeout(120_000),
     });
     const pending = document.querySelector(".pending"), count = r.headers.get("X-Rava-Pending");
     if (pending && count !== null) {
@@ -50,6 +52,9 @@ async function send(path, body, raw) {
     }
     return { status: r.status, ...(v && !Array.isArray(v) ? v : { value: v }) };
   } catch (e) {
+    if (e.name === "TimeoutError") return { status: 0, error: document.documentElement.lang.startsWith("zh")
+      ? "两分钟没有回应，可能已经写入。请先刷新页面看看，再决定要不要重试。"
+      : "No answer for two minutes. It may have been written: reload the page and look before trying again." };
     return { status: 0, error: String(e.message ?? e) };
   } finally {
     busy -= 1;
@@ -93,7 +98,8 @@ if (sessionStorage.getItem(`${UNDO}-done`)) offer(null, W_UNDONE);
 else if (sessionStorage.getItem(UNDO) === version) offer(version);
 sessionStorage.removeItem(`${UNDO}-done`);
 
-const load = (path) => fetch(`${base}${path}`).then((r) => r.json());
+const load = (path) => fetch(`${base}${path}`, { signal: AbortSignal.timeout(30_000) }).then((r) => r.json());
+const failed = (e) => ({ error: String(e.message ?? e) });
 
 // what a request came to; errors it would add can be accepted
 function say(box, r, words, again) {
@@ -418,7 +424,7 @@ if (site.folders) {
       const put = (f) => document_dialog({ file: f, account: t.dataset.account, then: next(put) });
       return put(file);
     }
-    const { was } = await load(`/was?id=${t.dataset.id}`);
+    const { was } = await load(`/was?id=${t.dataset.id}`).catch(failed);
     const account = t.querySelector(".posting a, .of a")?.textContent.trim();
     const date = t.querySelector(".date").textContent.trim();
     const put = (f, entry) => document_dialog({ file: f, account, date, entry: { id: entry.id, was: entry.was }, then: next(put) });
@@ -538,7 +544,7 @@ if (editor) {
     timer = setTimeout(check, 400);
   }
   async function open(name, line) {
-    const r = await load(`/source?file=${encodeURIComponent(name)}`);
+    const r = await load(`/source?file=${encodeURIComponent(name)}`).catch(failed);
     if (r.error) return say(said, { ...r, status: 400 }, words);
     file = pick.value = name;
     was = r.was;
@@ -546,7 +552,8 @@ if (editor) {
     area.value = saved = r.text;
     errors = [];
     changed();
-    go(line ?? 0);
+    // the page takes the focus, and with it a phone's keyboard, only to show a line asked for
+    if (line) go(line); else { area.setSelectionRange(0, 0); area.scrollTop = 0; draw(); }
   }
   const keep = once(async () => {
     if (save.disabled) return;

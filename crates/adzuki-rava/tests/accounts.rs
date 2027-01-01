@@ -243,3 +243,34 @@ fn what_the_form_does_not_have_is_kept() {
         .replace("\"Odd\"", "\"Other\"");
     assert!(d.text().contains(&want), "{}", d.text());
 }
+
+#[test]
+fn a_group_says_what_it_is_in_the_pages_language() {
+    let (d, _) = site("words", "2020-01-01 open Assets:EWallet:One\n", false);
+    let at = d.0.join("main.bean").to_str().unwrap().to_owned();
+    let today = Date::new(2026, 6, 1).unwrap();
+    let page = |lang| {
+        let r = Rava::new(std::slice::from_ref(&at), Some(lang), move || today);
+        String::from_utf8(r.respond("/accounts/", "").body).unwrap()
+    };
+    let zh = page(Lang::Zh);
+    assert!(
+        zh.contains("资产 · 电子钱包</h3>") && zh.contains("支出</h3>"),
+        "{zh}"
+    );
+    assert!(page(Lang::En).contains("Assets · EWallet</h3>"));
+}
+
+#[test]
+fn a_credit_limit_is_above_zero() {
+    let (d, r) = site("limit", "", true);
+    let before = d.text();
+    for limit in ["-5000", "0", "-5000 CNY"] {
+        let new = json!({"do": "open", "account": "Liabilities:New", "date": "2026-06-01", "currencies": "CNY", "limit": limit});
+        assert_eq!(post(&r, "/edit/account", &new).0, 400, "{limit}");
+    }
+    assert_eq!(d.text(), before);
+    let new = json!({"do": "open", "account": "Liabilities:New", "date": "2026-06-01", "currencies": "CNY", "limit": "5000"});
+    assert_eq!(post(&r, "/edit/account", &new).0, 200);
+    assert!(d.text().contains("credit_limit: 5000"));
+}

@@ -1056,12 +1056,13 @@ pre {
 
 .ask {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   gap: 0.75rem;
 }
 
 .ask textarea {
+  grid-column: 1 / -1;
   height: auto;
   min-height: 5.5rem;
   padding: 0.5rem;
@@ -3081,9 +3082,11 @@ body:has(.changed) .undo {
 /* subscriptions and budgets */
 .subs > details { border-top: 1px solid var(--line); }
 .subs summary { cursor: pointer; }
-.sub > summary { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: minmax(0, 1fr) auto minmax(11rem, auto); gap: 0 1.25rem; align-items: baseline; padding: 0.625rem 0; list-style: none; }
+/* its arrow is beside the columns, not in the first of them */
+.sub > summary { position: relative; padding-inline-start: 1rem !important; display: grid; width: 100%; box-sizing: border-box; grid-template-columns: minmax(0, 1fr) auto minmax(11rem, auto); gap: 0 1.25rem; align-items: baseline; padding: 0.625rem 0; list-style: none; }
 .limits .sub > summary { grid-template-columns: minmax(0, 1fr) auto; }
 .sub > summary::-webkit-details-marker { display: none; }
+.sub > summary::before { position: absolute; inset: 1.25rem auto auto .0625rem; }
 .sub > summary:hover .who { text-decoration: underline; }
 .sub .who { overflow-wrap: anywhere; }
 .sub .due-on { color: var(--second); font-variant-numeric: tabular-nums; }
@@ -3328,7 +3331,7 @@ main > .batch {
 }
 .batch .tools input { max-width: 100%; }
 .editor.wrapped textarea { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: .75rem; }
-.editor.wrapped .wrap { color: var(--accent); background: var(--back); }
+.editor.wrapped .wrap { color: var(--text); background: var(--pick); border-color: var(--text); font-weight: 560; }
 .statements pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote small { display: block; white-space: nowrap; }
 @media screen and (max-width: 59.99rem) {
@@ -3342,9 +3345,14 @@ main > .batch {
 .entry-fields:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .entry-fields label { display: grid; gap: .25rem; min-width: 0; color: var(--second); font-size: var(--text-s); }
 .entry-fields input { width: 100%; min-width: 0; }
-/* The kind sits before the amount on one line, so every amount in the column shares the row's first line. */
-.journal .change[data-category] { display: flex; justify-content: flex-end; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; }
+/* The kind sits before the amount on one line, so every amount in the column shares the row's first line. The cell stays a
+   table's cell: as a flex box it would leave its column, and its amounts the others' edge. */
 .journal .change[data-category]::before { content: attr(data-category); color: var(--second); font-size: var(--text-xs); }
+@media (min-width: 45rem), print {
+  .journal .change[data-category] { white-space: nowrap; }
+  .journal .change[data-category]::before { margin-inline-end: .5rem; }
+  .journal .change[data-category] .n:first-child { display: inline; }
+}
 .ask .example { justify-self: start; border-color: var(--line); color: var(--accent); background: var(--paper); }
 @media screen and (max-width: 44.99rem) {
   .journal .change[data-category]::before { display: block; margin: 0; }

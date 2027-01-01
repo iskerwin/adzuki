@@ -958,6 +958,14 @@ function enhance(root) {
   overviewReminders(word, button, icon);
   if (directory) accountPeek(directory, word, button, icon);
 
+  // A table without a name is called what the heading of its card, or of the page, says.
+  for (const table of document.querySelectorAll("main table:not([aria-label], [aria-labelledby])")) {
+    if (table.caption) continue;
+    const heading = table.querySelector("thead h2") ?? table.closest(".card")?.querySelector("h2, h3, summary") ?? form.querySelector("h1");
+    const name = heading?.textContent.trim().replace(/\s+/g, " ");
+    if (name) table.setAttribute("aria-label", name);
+  }
+
   // Reuse the current route's icon even on a detail page without a selected nav item.
   const route = form.action.split("/").filter(Boolean).at(-1);
   const mark = pageIcons[route] || pageIcons[document.querySelector(".pages [aria-current]")?.dataset.page];
@@ -967,7 +975,10 @@ function enhance(root) {
     form.querySelector("h1").prepend(emblem);
     for (const state of document.querySelectorAll("main > .nothing, main > .statements, [data-history-problem], .sync .main:only-child p.card, .grid > .nothing, .statements > .nothing")) {
       state.classList.add("empty-state");
-      state.prepend(emblem.cloneNode(true));
+      // no errors is good news, which a warning sign doesn't say
+      const shown = emblem.cloneNode(true);
+      if (route === "errors" && state.matches(".nothing")) shown.querySelector("path").setAttribute("d", "M4 12l5 5L20 6");
+      state.prepend(shown);
     }
   }
 

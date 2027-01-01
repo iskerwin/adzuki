@@ -587,7 +587,7 @@ if (adding) {
     timer = setTimeout(async () => {
       const mine = (asked += 1), e = entry(), is = $(".sum output");
       if (simple() && summed()) {
-        load(`/sum?of=${encodeURIComponent(e.sum)}&in=${encodeURIComponent(e.currency)}`).then((r) => {
+        load(`/sum?of=${encodeURIComponent(e.sum)}&in=${encodeURIComponent(e.currency)}`).catch(() => null).then((r) => {
           if (mine !== asked) return;
           is.hidden = !r?.is;
           is.textContent = r?.is ? `= ${r.is}` : "";
@@ -797,7 +797,7 @@ if (adding) {
   const known = async (by) => {
     const now = kind(), q = new URLSearchParams({ kind: now, payee: f.payee.value.trim() });
     if (by === "narration") q.set("narration", f.narration.value.trim());
-    const last = await load(`/last?${q}`);
+    const last = await load(`/last?${q}`).catch(() => null);
     if (!last || now !== kind() || q.get("payee") !== f.payee.value.trim() ||
         (by === "narration" && q.get("narration") !== f.narration.value.trim())) return;
     if (by === "payee") {
@@ -818,7 +818,7 @@ if (adding) {
     if (!f.payee.value.trim()) return;
     if (simple()) return known("payee");
     if (rows().some((p) => p.account || p.amount)) return;
-    const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`);
+    const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`).catch(() => null);
     if (!last || rows().some((p) => p.account || p.amount)) return;
     f.narration.value ||= last.narration;
     box.replaceChildren();
@@ -871,7 +871,7 @@ if (adding) {
     copied = true;
     $("[name=kind][value=transaction]").checked = true;
     show();
-    load(`/like?id=${encodeURIComponent(like)}${asked_for.has("refund") ? "&refund=1" : ""}`).then((v) => {
+    load(`/like?id=${encodeURIComponent(like)}${asked_for.has("refund") ? "&refund=1" : ""}`).catch(failed).then((v) => {
       if (!v.postings) return say(said, { status: 404, error: v.error }, {});
       f.payee.value = v.payee;
       f.narration.value = v.narration;

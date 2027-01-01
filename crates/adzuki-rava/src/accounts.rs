@@ -421,6 +421,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
     let names: HashMap<&str, String> = (all.iter())
         .map(|a| (a.name, said(a.meta.get(terms::NAME))))
         .collect();
+    let roots = book.ledger.options.root_names();
     for a in &all {
         let own = under(a.name, assets) || under(a.name, liabilities);
         let id = if own {
@@ -467,7 +468,17 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         };
         let color = set.style_of("colors", &id).unwrap_or("");
         page.groups.push(Group {
-            name: id.replace(':', " · "),
+            name: {
+                let (root, part) = id.split_once(':').unwrap_or((&id, ""));
+                let words = [w.assets, w.liabilities, w.equity, w.income, w.expenses];
+                let at = roots.iter().position(|r| *r == root);
+                let root = at.map_or(root, |i| words[i]);
+                let known = icons::chinese(part).filter(|_| w.lang.starts_with("zh"));
+                match known.unwrap_or(part) {
+                    "" => root.to_owned(),
+                    part => format!("{root} · {part}"),
+                }
+            },
             icon: icons::of_symbol(symbol).unwrap_or_else(|| icons::picture(&id, usual)),
             symbol: symbol.to_owned(),
             color: COLORS
@@ -487,7 +498,6 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         });
     }
     // what one has and owes before what comes and goes
-    let roots = book.ledger.options.root_names();
     page.groups.sort_by_key(|g| {
         let root = g.id.split(':').next().unwrap_or("");
         roots.iter().position(|r| *r == root)
@@ -639,7 +649,7 @@ impl Fields {
             Some(s) => {
                 let s = s.replace(',', "");
                 let (n, c) = s.split_once(' ').unwrap_or((&s, ""));
-                let n = Decimal::from_literal(n).filter(|n| !n.is_zero());
+                let n = Decimal::from_literal(n).filter(|n| !n.is_zero() && !n.is_sign_negative());
                 let n = n.ok_or_else(|| wrong(w.bad_amount))?.to_fixed();
                 let c = c.trim();
                 Some(if c.is_empty() {

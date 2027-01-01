@@ -569,7 +569,6 @@ button.danger:hover { background: color-mix(in srgb, var(--negative, var(--bad))
   appearance: none; border: 0; height: .375rem; display: block; border-radius: var(--radius-l); overflow: hidden;
   background: var(--line); color: var(--good);
 }
-.distribution tr:nth-child(even) progress { color: var(--accent); }
 :is(.distribution,.claims) progress::-webkit-progress-bar { background: transparent; }
 :is(.distribution,.claims) progress::-webkit-progress-value { background: currentColor; border-radius: var(--radius-l); }
 :is(.distribution,.claims) progress::-moz-progress-bar { background: currentColor; border-radius: var(--radius-l); }
@@ -587,7 +586,8 @@ button.danger:hover { background: color-mix(in srgb, var(--negative, var(--bad))
   .heat-controls button { width: 2.75rem; height: 2.75rem; font-size: var(--text-xl); }
   .activity-counts { margin: 1rem 0 1.5rem; gap: clamp(.625rem,2vw,2rem); }
   .activity-counts div + div { border-inline-start: 1px solid var(--line); padding-inline-start: clamp(.625rem,2vw,2rem); }
-  .activity-counts strong { display: block; font-size: clamp(1.25rem,3vw,2rem); font-weight: 600; }
+  .activity-counts small { display: block; margin-bottom: .25rem; }
+  .activity-counts strong { display: block; line-height: 1.15; font-size: clamp(1.25rem,3vw,2rem); font-weight: 600; }
   .activity-heat { display: grid; grid-template-columns: 1rem repeat(var(--weeks),minmax(0,2rem)); gap: 3px; margin-bottom: 1rem; align-items: center; }
   .footprints { container-type: inline-size; }
   @media (min-width: 50rem) {
@@ -663,7 +663,6 @@ button.danger:hover { background: color-mix(in srgb, var(--negative, var(--bad))
 .grid .distribution, .grid .activity { grid-column: 1 / -1; min-width: 0; }
 .distribution .list td:first-child { width: 75%; }
 .distribution h2 small { font-weight: 450; color: var(--second); }
-.distribution .types tr:nth-child(even) progress { accent-color: var(--accent); }
 @container (min-width: 61rem) {
   .grid .distribution:has(~ .activity) { grid-column: span 4; }
   .grid .distribution ~ .activity { grid-column: span 8; }

@@ -760,7 +760,8 @@ function drawList(kind) {
       const largest = Math.abs(list[0]?.n ?? 0);
       const rank = html("div", "rank allocation");
       for (const item of list) {
-        const name = html("span", "", item.account);
+        // a long name breaks after a colon, not inside a word
+        const name = html("span", "", ...item.account.split(/(?<=:)/).flatMap((part, i) => (i ? [document.createElement("wbr"), part] : [part])));
         rank.append(name, svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": true },
           svg("rect", { width: Math.abs(item.n) / largest * 100, height: 8, class: item.n < 0 ? "expenses" : "income" })),
           html("span", "", item.text));
@@ -1263,8 +1264,14 @@ if (card?.dataset.draw === "months") {
   else if (all.length) start(all);
 }
 
+// the form to open an account is asked for from the bar above the accounts, and not offered a second time under them
+{
+  const details = document.querySelector(".accounts .opening:not([open])");
+  if (details && document.querySelector(".new-account")) details.hidden = true;
+}
 document.querySelector(".new-account")?.addEventListener("click", () => {
   const details = document.querySelector(".accounts .opening");
+  details.hidden = false;
   details.open = true;
   details.scrollIntoView({ block: "center" });
   details.querySelector("input:not([type=hidden])")?.focus();
