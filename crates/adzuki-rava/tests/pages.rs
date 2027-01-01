@@ -2339,3 +2339,21 @@ fn an_entrys_page_groups_its_balances_and_asks_before_deleting() {
     );
     assert!(day.contains("Save order"), "{day}");
 }
+
+#[test]
+fn an_entry_is_under_no_subscription_until_one_is_picked() {
+    let l = Ledger::new(
+        "join-none",
+        "2020-01-01 open Assets:Card\n2020-01-01 open Expenses:Software\n\
+         2021-01-15 custom \"subscription\" \"Cloud\" \"monthly\" 21.00 USD\n  account: \"Expenses:Software\"\n  funding: \"Assets:Card\"\n\
+         2021-02-15 * \"Other shop\" \"\"\n  Expenses:Software  19.00 USD\n  Assets:Card\n",
+    );
+    let r = l.rava();
+    let (id, _) = entry_of(&r, "19.00 USD");
+    let page = get(&r, &format!("/entry/{id}/")).1;
+    let join = page.split("class=\"card below join\"").nth(1).expect(&page);
+    let join = join.split("</form>").next().unwrap();
+    // the first choice is none, and Save waits for one
+    assert!(join.contains(r#"<option value="" selected disabled>Pick a subscription</option><option>Cloud</option>"#), "{join}");
+    assert!(join.contains("<button disabled>"), "{join}");
+}
