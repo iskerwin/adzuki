@@ -41,7 +41,7 @@
 </header>
 <main id="main" tabindex="-1">
 <form class="bar" id="bar" action="{{ shell.path }}" method="get">
-<h1>{% for l in shell.above %}<a href="{{ l.href }}">{{ l.name }}</a>:<wbr>{% endfor %}{{ shell.heading }}{% if let Some(d) = shell.dot %} {% include "dot.html" %}{% endif %}</h1>
+<h1>{% for l in shell.above %}<span class="above"><a href="{{ l.href }}">{{ l.name }}</a>:<wbr></span>{% endfor %}{{ shell.heading }}{% if let Some(d) = shell.dot %} {% include "dot.html" %}{% endif %}</h1>
 {%- for (k, v) in shell.hidden %}
 <input type="hidden" name="{{ k }}" value="{{ v }}">
 {%- endfor %}

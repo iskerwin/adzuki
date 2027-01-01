@@ -589,6 +589,10 @@ if (adding) {
     if (filled()) localStorage.setItem(DRAFT, JSON.stringify({ ...entry(), marks: f.marks.value, events, picked: [...picked] }));
     else if (drafted) localStorage.removeItem(DRAFT);
   };
+  const sent = (on) => {
+    if (!drafted) return;
+    try { localStorage.setItem(DRAFT, JSON.stringify({ ...JSON.parse(localStorage.getItem(DRAFT)), sent: on })); } catch { /* not kept */ }
+  };
   let timer, asked = 0;
   const preview = () => {
     clearTimeout(timer);
@@ -596,7 +600,7 @@ if (adding) {
     timer = setTimeout(async () => {
       const mine = (asked += 1), e = entry(), is = $(".sum output");
       if (simple() && summed()) {
-        load(`/sum?of=${encodeURIComponent(e.sum)}&in=${encodeURIComponent(e.currency)}`).then((r) => {
+        load(`/sum?of=${encodeURIComponent(e.sum)}&in=${encodeURIComponent(e.currency)}`).catch(() => null).then((r) => {
           if (mine !== asked) return;
           is.hidden = !r?.is;
           is.textContent = r?.is ? `= ${r.is}` : "";
@@ -676,7 +680,10 @@ if (adding) {
       }
     }
     said.classList.remove("bad");
+    // the page may be left before the answer comes: the draft then says that it was sent, and may be in the ledger
+    sent(true);
     const r = await writeEntry({ ...entry(), force });
+    if (r.status >= 400) sent(false);
     say(said, r, d, () => save(true, stay));
     if (r.status !== 200) return;
     // the page it goes back to says so too, beside the way to undo it
@@ -806,7 +813,7 @@ if (adding) {
   const known = async (by) => {
     const now = kind(), q = new URLSearchParams({ kind: now, payee: f.payee.value.trim() });
     if (by === "narration") q.set("narration", f.narration.value.trim());
-    const last = await load(`/last?${q}`);
+    const last = await load(`/last?${q}`).catch(() => null);
     if (!last || now !== kind() || q.get("payee") !== f.payee.value.trim() ||
         (by === "narration" && q.get("narration") !== f.narration.value.trim())) return;
     if (by === "payee") {
@@ -827,7 +834,7 @@ if (adding) {
     if (!f.payee.value.trim()) return;
     if (simple()) return known("payee");
     if (rows().some((p) => p.account || p.amount)) return;
-    const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`);
+    const last = await load(`/last?payee=${encodeURIComponent(f.payee.value)}`).catch(() => null);
     if (!last || rows().some((p) => p.account || p.amount)) return;
     f.narration.value ||= last.narration;
     box.replaceChildren();
@@ -880,7 +887,7 @@ if (adding) {
     copied = true;
     $("[name=kind][value=transaction]").checked = true;
     show();
-    load(`/like?id=${encodeURIComponent(like)}${asked_for.has("refund") ? "&refund=1" : ""}`).then((v) => {
+    load(`/like?id=${encodeURIComponent(like)}${asked_for.has("refund") ? "&refund=1" : ""}`).catch(failed).then((v) => {
       if (!v.postings) return say(said, { status: 404, error: v.error }, {});
       f.payee.value = v.payee;
       f.narration.value = v.narration;
@@ -891,7 +898,7 @@ if (adding) {
       update();
     });
   } else {
-    if (draft) {
+    const restore = () => {
       drafted = true;
       const k = $(`[name=kind][value="${draft.kind}"]`);
       if (k) k.checked = true;
@@ -904,7 +911,13 @@ if (adding) {
       for (const p of draft.shares) if (pairs("shares")) pair("shares", p.name, p.amount);
       for (const p of draft.funds) pair("funds", p.account, p.amount);
       said.replaceChildren(d.draft, button("", () => { empty(); said.replaceChildren(); }, $(".over").textContent));
-    }
+    };
+    if (draft?.sent) {
+      const zh = document.documentElement.lang.startsWith("zh");
+      said.replaceChildren(zh ? "上次离开时这笔正在保存，可能已经记上" : "You left while this was being saved: it may be in the ledger",
+        button("", () => { localStorage.removeItem(DRAFT); said.replaceChildren(); }, zh ? "不用了" : "Discard"),
+        button("", () => { restore(); update(); }, zh ? "恢复草稿" : "Restore"));
+    } else if (draft) restore();
     update();
     if (simple()) f.sum.focus();
   }

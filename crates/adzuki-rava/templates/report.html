@@ -19,7 +19,7 @@
 {%- endfor %}
 </tbody>
 {%- if t.sums.len() > 0 %}
-<tfoot><tr><th scope="row">{{ w.total }}</th><td></td><td></td><td></td>{% for a in t.sums %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr></tfoot>
+<tfoot><tr><th scope="row">{{ w.total }}</th>{% for a in t.flow %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}{% for a in t.sums %}<td data-n="{{ a.exact }}">{{ a.text }}</td>{% endfor %}</tr></tfoot>
 {%- endif %}
 </table>
 </details>

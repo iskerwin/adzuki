@@ -225,14 +225,14 @@ fn chinese_names_line_up() {
     let mut app = App::new(rava(&file), Lang::Zh, today(), (40, 20));
     let lines = screen(&mut app, 40, 20);
     let ends: Vec<usize> = (lines.iter())
-        .filter(|l| l.contains("餐饮") || l.contains("Transport"))
+        .filter(|l| l.contains("餐饮") || l.contains("交通"))
         .map(|l| unicode_width::UnicodeWidthStr::width(&**l))
         .collect();
     assert_eq!(ends, [40, 40], "{lines:#?}");
     // Enter goes to the account, Esc back to the same row
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Enter);
-    assert_eq!(app.view().sheet.heading, "Transport");
+    assert_eq!(app.view().sheet.heading, "交通");
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.view().pos, 1);
     std::fs::remove_dir_all(dir).unwrap();

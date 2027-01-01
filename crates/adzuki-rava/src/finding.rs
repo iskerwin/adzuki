@@ -136,6 +136,8 @@ impl Finding {
                 chips.push(chip(&t, &t));
             }
         }
+        // one kept under a usual one's name takes its place
+        chips.retain(|c| !kept.iter().any(|k| k.name == c.name));
         let time = ask.time_beside_calendar();
         let open = !ask.month.is_empty();
         let month = if open { "" } else { "latest" };

@@ -95,6 +95,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("fee", "receipt", "手续费"),
     ("fees", "receipt", "手续费"),
     ("bank", "landmark", "银行"),
+    ("crypto", "wallet-cards", "加密货币"),
     ("interest", "percent", "利息"),
     ("misc", "ellipsis", "杂项"),
     ("miscellaneous", "ellipsis", "杂项"),
@@ -114,6 +115,9 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("rewards", "award", "返现优惠"),
     ("creditcard", "credit-card", "信用卡"),
     ("wallet", "wallet", "钱包"),
+    ("ewallet", "wallet", "电子钱包"),
+    ("receivable", "users", "应收"),
+    ("receivables", "users", "应收"),
     ("cash", "banknote", "现金"),
     ("savings", "banknote", "储蓄"),
     ("broker", "chart-line", "证券"),
@@ -226,7 +230,11 @@ pub fn picture(account: &str, or: &'static str) -> &'static str {
         .collect::<Vec<_>>()
         .into_iter()
         .rev();
-    parts.find_map(known).map_or(or, |k| k.1)
+    parts.find_map(known).map_or(or, |k| match k.0 {
+        // what the state keeps for one isn't at a bank; what one pays it has its own picture
+        "government" if or == "landmark" => "shield",
+        _ => k.1,
+    })
 }
 
 pub fn chinese(part: &str) -> Option<&'static str> {

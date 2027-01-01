@@ -245,6 +245,37 @@ fn what_the_form_does_not_have_is_kept() {
 }
 
 #[test]
+fn a_group_says_what_it_is_in_the_pages_language() {
+    let (d, _) = site("words", "2020-01-01 open Assets:EWallet:One\n", false);
+    let at = d.0.join("main.bean").to_str().unwrap().to_owned();
+    let today = Date::new(2026, 6, 1).unwrap();
+    let page = |lang| {
+        let r = Rava::new(std::slice::from_ref(&at), Some(lang), move || today);
+        String::from_utf8(r.respond("/accounts/", "").body).unwrap()
+    };
+    let zh = page(Lang::Zh);
+    assert!(
+        zh.contains("资产 · 电子钱包</h3>") && zh.contains("支出</h3>"),
+        "{zh}"
+    );
+    assert!(page(Lang::En).contains("Assets · EWallet</h3>"));
+}
+
+#[test]
+fn a_credit_limit_is_above_zero() {
+    let (d, r) = site("limit", "", true);
+    let before = d.text();
+    for limit in ["-5000", "0", "-5000 CNY"] {
+        let new = json!({"do": "open", "account": "Liabilities:New", "date": "2026-06-01", "currencies": "CNY", "limit": limit});
+        assert_eq!(post(&r, "/edit/account", &new).0, 400, "{limit}");
+    }
+    assert_eq!(d.text(), before);
+    let new = json!({"do": "open", "account": "Liabilities:New", "date": "2026-06-01", "currencies": "CNY", "limit": "5000"});
+    assert_eq!(post(&r, "/edit/account", &new).0, 200);
+    assert!(d.text().contains("credit_limit: 5000"));
+}
+
+#[test]
 fn a_cards_bill_is_on_its_own_row() {
     // closed on May 20 and due June 10; Late was due on May 25, Paid has nothing left
     let more = "
@@ -291,4 +322,37 @@ fn a_cards_bill_is_on_its_own_row() {
     assert!(!row("Liabilities:Paid").contains("owed"));
     // not a card: no statement day
     assert!(!page.contains("data-card=\"Liabilities:Card\""));
+}
+
+#[test]
+fn an_event_is_written_as_one() {
+    let (dir, r) = site("event", "", false);
+    let mut v =
+        json!({"kind": "event", "date": "2026-03-01", "type": "location", "comment": "Say \"hi\""});
+    let (status, said) = post(&r, "/edit/add", &v);
+    assert_eq!(status, 200, "{said}");
+    let text = said["text"].as_str().unwrap();
+    assert_eq!(text, "2026-03-01 event \"location\" \"Say \\\"hi\\\"\"\n");
+    assert!(dir.text().contains(text));
+    v["type"] = " ".into();
+    assert_ne!(post(&r, "/edit/add", &v).0, 200);
+}
+
+#[test]
+fn a_report_says_what_an_account_is_called() {
+    let more = "2020-01-01 open Assets:Savings:Blue\n  name: \"Rainy days\"\n
+2026-05-02 * \"kept\"\n  Assets:Savings:Blue  5 CNY\n  Assets:Bank\n
+2026-05-03 * \"lunch\"\n  Expenses:Food  3 CNY\n  Assets:Bank\n";
+    let (_dir, r) = site("names", more, false);
+    let page = |path: &str| String::from_utf8(r.respond(path, "").body).unwrap();
+    let sheet = page("/balance-sheet/");
+    assert!(sheet.contains("Rainy days"), "{sheet}");
+    assert!(sheet.contains("title=\"Assets:Savings:Blue\""));
+    // the figures' last row adds up what came in and went out as well as the categories
+    let income = page("/income-statement/");
+    let foot = income.split("<tfoot>").nth(1).unwrap();
+    let foot = foot.split("</tfoot>").next().unwrap();
+    for n in ["0", "3", "-3"] {
+        assert!(foot.contains(&format!("data-n=\"{n}\"")), "{foot}");
+    }
 }

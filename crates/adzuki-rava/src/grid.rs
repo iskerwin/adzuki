@@ -36,6 +36,8 @@ pub struct Cell {
     pub number: Option<(String, String)>,
     /// `good` or `bad`; or `same`, which a narrow window leaves out: it says again how much there is.
     pub tone: &'static str,
+    /// What the page says for the account that `text` names in full, as a downloaded table does.
+    pub label: String,
 }
 
 impl Cell {

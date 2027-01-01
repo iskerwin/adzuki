@@ -411,16 +411,17 @@ function frame(w, h, lo, hi, names) {
   const x = (i) => PAD.l + band * (i + 0.5);
   // a place with no name gets no label; of the named, as many as fit side by side, none over another or cut at an edge
   const named = names.map((s, i) => [s, i]).filter(([s]) => s);
-  const wide = (s) => s.length * 6.8 * K, gap = 10 * K;
+  const wide = (s) => s.length * 7.4 * K, gap = 10 * K;
   const widest = Math.max(0, ...named.map(([s]) => wide(s)));
   const apart = named.length > 1 ? (x(named.at(-1)[1]) - x(named[0][1])) / (named.length - 1) : Infinity;
   const every = Math.max(1, Math.ceil((widest + gap) / apart));
-  let end = -Infinity;
-  named.forEach(([s, i], n) => {
+  let from = Infinity;
+  // counted from the last, which is always said
+  named.reverse().forEach(([s, i], n) => {
     if (n % every) return;
     const half = wide(s) / 2, at = Math.min(Math.max(x(i), PAD.l - 8 + half), w - 2 - half);
-    if (at - half < end + gap) return;
-    end = at + half;
+    if (at + half > from - gap) return;
+    from = at - half;
     root.append(svg("text", { x: at, y: h - 6 * K, "text-anchor": "middle" }, s));
   });
   return { root, x, y, band, w, h };
@@ -610,6 +611,11 @@ function lay(items, x, y, w, h) {
   }
   return out;
 }
+// "1,384.75 CNY" as the amount and its currency, which stands back
+function unitApart(text) {
+  const at = text.lastIndexOf(" ");
+  return at < 0 ? [text] : [text.slice(0, at + 1), html("i", "unit", text.slice(at + 1))];
+}
 // the accounts of a section that hold something themselves, under the top ones
 function leaves(root, currency) {
   const tops = [];
@@ -630,7 +636,7 @@ function drawRings(root, currency, w, h) {
     const depth = Number(row.dataset.depth), n = [...row.querySelectorAll(".n")].find((e) => e.dataset.currency === currency);
     const parent = "parent" in row.dataset;
     const held = !parent && n ? Math.max(0, Number(n.dataset.n)) : 0;
-    const node = { n: held, kids: [], account: row.dataset.account, text: n?.textContent ?? "", cls: row.querySelector("rect").getAttribute("class"), href: row.querySelector("a")?.href };
+    const node = { n: held, kids: [], account: row.dataset.account, text: n?.textContent ?? "", cls: row.querySelector("rect").getAttribute("class"), href: row.querySelector("a")?.href, name: row.querySelector("th > span:last-of-type")?.textContent.trim().split(":").at(-1) || row.dataset.account.split(":").at(-1) };
     path.length = depth + 1;
     path[depth]?.kids.push(node);
     path.forEach((p) => { p.n += held; });
@@ -641,18 +647,26 @@ function drawRings(root, currency, w, h) {
   const rings = deep(top) - 1, size = Math.min(w, h) / 2 - 2, hole = size * 0.32, thick = (size - hole) / Math.max(1, rings);
   const at = (r, a) => `${r * Math.sin(a)},${-r * Math.cos(a)}`;
   const draw = (node, from, to, ring) => {
-    let a = from;
+    let a = from, nth = 0;
     for (const k of node.kids.filter((x) => x.n > 0).sort((x, y) => y.n - x.n)) {
+      // what has no colors of its own is told apart by shades of the one
+      if (ring === 0) k.shade = Math.max(28, 80 - 18 * nth++); else k.shade = node.shade;
       // a whole circle has no two ends to draw an arc between
       const b = a + Math.min((k.n / node.n) * (to - from), Math.PI * 2 - 1e-4), big = b - a > Math.PI ? 1 : 0;
       const r = hole + ring * thick, s = r + thick - 1;
       const arc = svg("path", { d: `M${at(r, a)}L${at(s, a)}A${s},${s} 0 ${big} 1 ${at(s, b)}L${at(r, b)}A${r},${r} 0 ${big} 0 ${at(r, a)}Z`, class: `tile ring ${k.cls}`, role: "img", "aria-label": `${k.account} ${k.text}` });
+      if (!/\bc[1-9]\b/.test(k.cls)) arc.style.setProperty("--shade", `${k.shade}%`);
       arc.addEventListener("pointermove", (e) => showTip(k.account, [["", "", k.text]], e.clientX, e.clientY));
       arc.addEventListener("pointerleave", hideTip);
       if (k.href) arc.addEventListener("click", () => { location.href = k.href; });
       out.append(arc);
-      const name = k.account.split(":").at(-1), middle = (a + b) / 2, c = r + thick / 2;
-      if ((b - a) * c > 16 && thick > name.length * 7 + 6) {
+      const name = k.name, middle = (a + b) / 2, c = r + thick / 2;
+      const long = [...name].reduce((n, x) => n + (x > "\u2e80" ? 12 : 7), 0);
+      if ((b - a) * c > long + 24 && thick > 18) {
+        // along the ring where that is long enough, and never upside down
+        const deg = (middle * 180) / Math.PI, low = deg > 90 && deg < 270;
+        out.append(svg("text", { transform: `rotate(${deg}) translate(0,${-c})${low ? " rotate(180)" : ""}`, y: 4, "text-anchor": "middle", class: "on-tile" }, name));
+      } else if ((b - a) * c > 16 && thick > long + 6) {
         const turn = (middle * 180) / Math.PI - 90;
         out.append(svg("text", { transform: `rotate(${turn}) translate(${c},0)${turn > 90 ? " rotate(180)" : ""}`, y: 4, "text-anchor": "middle", class: "on-tile" }, name));
       }
@@ -781,23 +795,28 @@ function drawList(kind) {
   const first = document.querySelector('[data-stat="value"] .n')?.dataset.currency;
   const currencies = [...counts.keys()].sort((a, b) => (b === first) - (a === first) || counts.get(b) - counts.get(a)).slice(0, 6);
   if (!currencies.length) return;
-  let currency = currencies[0], tiles = false;
-  const items = (at) => rows.map((r) => ({ account: r.dataset.name, cls: "c0", ...amount(r, at, currency) })).filter((i) => i.n);
+  let currency = currencies[0], tiles = false, owed = false;
+  const both = kind === "holdings" && rows.some((r) => amount(r, column, currency)?.n > 0) && rows.some((r) => amount(r, column, currency)?.n < 0);
+  const side_of = (list) => (both ? list.filter((i) => (i.n < 0) === owed) : list);
+  // what the table calls it
+  const called = (r) => r.querySelector("td [title]")?.textContent ?? r.dataset.name;
+  const items = (at) => rows.map((r) => ({ account: called(r), cls: "c0", ...amount(r, at, currency) })).filter((i) => i.n);
   const chart = plot((w, h) => {
     if (kind === "holdings" && !tiles) {
-      const list = items(column).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
+      const list = side_of(items(column)).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
       const largest = Math.abs(list[0]?.n ?? 0);
       const rank = html("div", "rank allocation");
       for (const item of list) {
-        const name = html("span", "", item.account);
+        // a long name breaks after a colon, not inside a word
+        const name = html("span", "", ...item.account.split(/(?<=:)/).flatMap((part, i) => (i ? [document.createElement("wbr"), part] : [part])));
         rank.append(name, svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": true },
           svg("rect", { width: Math.abs(item.n) / largest * 100, height: 8, class: item.n < 0 ? "expenses" : "income" })),
-          html("span", "", item.text));
+          html("span", "", ...unitApart(item.text)));
       }
       return rank;
     }
     if (kind === "steps") return drawSteps(items(column).map((i) => ({ name: i.account, cells: [i] })).sort((a, b) => (a.name < b.name ? -1 : 1)), currency, w, h);
-    const all = items(column), turned = all.every((i) => i.n < 0);
+    const all = side_of(items(column)), turned = all.every((i) => i.n < 0);
     return drawTiles(all.map((i) => ({ ...i, n: turned ? -i.n : i.n })).map((i) => ({ n: i.n, items: [i] })), w, h);
   });
   const again = () => {
@@ -809,11 +828,12 @@ function drawList(kind) {
     side.replaceChildren(html("div", "tools", html("h2", "", side.dataset.gain)), html("div", "rank", ...gains.flatMap((i) => [
       html("span", "", i.account.split(":").at(-1)),
       svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.n > 0 ? "up" : "down" })),
-      html("span", "", i.text),
+      html("span", "", ...unitApart(i.text)),
     ])));
   };
   const tools = html("div", "tools");
   if (card.dataset.makeup) tools.append(html("h2", "", card.dataset.makeup));
+  if (both) tools.append(tabs(document.documentElement.lang.startsWith("zh") ? ["资产", "负债"] : ["Assets", "Debts"], 0, (i) => { owed = i === 1; chart.again(); }));
   if (kind === "holdings") {
     tools.append(tabs(document.documentElement.lang.startsWith("zh") ? ["排行", "方块"] : ["Rank", "Tiles"], 0, i => {
       tiles = i === 1;
@@ -1269,7 +1289,12 @@ function trend(d, w, h, pick) {
     if (!k && line) f.root.append(svg("path", {
       d: line + "V" + f.y(0) + "H" + f.x(0) + "Z", fill: "url(#trend-dots)", opacity: 0.15,
     }));
-    f.root.append(svg("path", { d: line, class: "line " + cls }));
+    const open = d.points.length > 1 && d.points.at(-1).name === card.dataset.now;
+    f.root.append(svg("path", { d: open ? lineOf(d.points.slice(0, -1), f, at) : line, class: "line " + cls }));
+    if (open) {
+      const n = d.points.length - 1, y = (i) => f.y(at(d.points[i]));
+      f.root.append(svg("path", { d: `M${f.x(n - 1)},${y(n - 1)}L${f.x(n)},${y(n)}`, class: "line so-far " + cls }));
+    }
     d.points.forEach((p, i) => f.root.append(svg("circle", {
       cx: f.x(i), cy: f.y(at(p)), r: p.name === card.dataset.now ? 5 : 3, class: "dot " + cls,
     })));
@@ -1304,7 +1329,7 @@ function months(all) {
     const ns = series.points.map(p => p.cells[k].n * (k === 1 ? 1 : series.up));
     const scale = Math.max(...ns.map(Math.abs));
     if (!scale) continue;
-    const strip = svg("svg", { class: "spark", viewBox: "0 0 216 48", "aria-hidden": true });
+    const strip = svg("svg", { class: "spark", viewBox: `0 0 ${series.points.length * 18} 48`, preserveAspectRatio: "xMinYMax meet", "aria-hidden": true });
     const signed = ns.some(n => n < 0);
     ns.forEach((n, i) => {
       const rows = Math.round(Math.abs(n) / scale * (signed ? 4 : 8));
@@ -1328,8 +1353,14 @@ if (card?.dataset.draw === "months") {
   else if (all.length) start(all);
 }
 
+// the form to open an account is asked for from the bar above the accounts, and not offered a second time under them
+{
+  const details = document.querySelector(".accounts .opening:not([open])");
+  if (details && document.querySelector(".new-account")) details.hidden = true;
+}
 document.querySelector(".new-account")?.addEventListener("click", () => {
   const details = document.querySelector(".accounts .opening");
+  details.hidden = false;
   details.open = true;
   details.scrollIntoView({ block: "center" });
   details.querySelector("input:not([type=hidden])")?.focus();
@@ -1470,7 +1501,7 @@ function plainUnits(text) {
   const values = new Map();
   if (text === "0") return values;
   for (const item of text.split(", ")) {
-    const pair = /^(-?\d+(?:\.\d+)?) (\S+)$/.exec(item);
+    const pair = /^(-?\d[\d,]*(?:\.\d+)?) (\S+)$/.exec(item);
     if (!pair || values.has(pair[2])) return null;
     values.set(pair[2], pair[1]);
   }
@@ -1479,13 +1510,17 @@ function plainUnits(text) {
 
 function unitChange(before, after, sum = false) {
   // Subtract in integer minor units, retaining the ledger's precision.
+  const grouped = /,/.test(before + after);
+  before = before.replaceAll(",", "");
+  after = after.replaceAll(",", "");
   const places = (s) => s.split(".")[1]?.length ?? 0;
   const scale = Math.max(places(before), places(after));
   const exact = (s) => BigInt(s.replace(".", "") + "0".repeat(scale - places(s)));
   const delta = exact(after) + (sum ? exact(before) : -exact(before));
   const digits = String(delta < 0n ? -delta : delta).padStart(scale + 1, "0");
   const sign = delta < 0n ? "−" : !sum && delta > 0n ? "+" : "";
-  return sign + (scale ? digits.slice(0, -scale) + "." + digits.slice(-scale) : digits);
+  const whole = scale ? digits.slice(0, -scale) : digits;
+  return sign + (grouped ? whole.replace(/\B(?=(\d{3})+$)/g, ",") : whole) + (scale ? "." + digits.slice(-scale) : "");
 }
 
 for (const table of document.querySelectorAll(".context[data-unit]")) {
