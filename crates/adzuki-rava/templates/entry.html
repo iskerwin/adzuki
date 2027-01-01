@@ -11,7 +11,7 @@
 </form>
 {%- if joins.len() > 0 %}
 <form class="card below join" data-back="{{ journal }}" data-saved="{{ w.saved }}" data-anyway="{{ w.save_anyway }}">
-<div class="tools"><label>{{ w.join_sub }} <select name="name">{% for n in joins %}<option>{{ n }}</option>{% endfor %}</select></label><button>{{ w.save }}</button></div>
+<div class="tools"><label>{{ w.join_sub }} <select name="name" required><option value="" selected disabled>{{ w.pick_sub }}</option>{% for n in joins %}<option>{{ n }}</option>{% endfor %}</select></label><button disabled>{{ w.save }}</button></div>
 <div class="said" role="status"></div>
 </form>
 {%- endif %}
