@@ -58,14 +58,26 @@ struct Add<'a> {
 }
 
 pub fn add(book: &Book, w: &Words, shell: Shell, today: Date) -> Response {
-    let mut used: HashMap<&str, usize> = HashMap::new();
+    // who is paid or pays: the last used first, and not who only starts or closes the books (an entry to equity)
+    let equity = book.ledger.options.root_names()[2];
+    let booked = |a: &str| a.strip_prefix(equity).is_some_and(|r| r.starts_with(':'));
+    let mut used: HashMap<&str, (Date, usize)> = HashMap::new();
     for d in &book.ledger.directives {
-        if let Kind::Transaction { payee: Some(p), .. } = &d.kind {
-            *used.entry(p).or_default() += 1;
+        if let Kind::Transaction {
+            payee: Some(p),
+            postings,
+            ..
+        } = &d.kind
+            && !postings.iter().any(|x| booked(&x.account))
+        {
+            let e = used.entry(p).or_insert((d.date, 0));
+            e.0 = e.0.max(d.date);
+            e.1 += 1;
         }
     }
-    let mut payees: Vec<(&str, usize)> = used.into_iter().filter(|(p, _)| !p.is_empty()).collect();
-    payees.sort_by_key(|(p, n)| (std::cmp::Reverse(*n), *p));
+    let mut payees: Vec<(&str, (Date, usize))> =
+        used.into_iter().filter(|(p, _)| !p.is_empty()).collect();
+    payees.sort_by_key(|(p, (last, n))| (std::cmp::Reverse(*last), std::cmp::Reverse(*n), *p));
     let offers = crate::quick::offers(book, today, w);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let name = |v: &Value| v.as_str().map(str::to_owned);
