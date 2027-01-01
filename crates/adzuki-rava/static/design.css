@@ -82,7 +82,8 @@ header .head .add:hover, button.main:hover { opacity: .83; }
 .pages nav svg { width: 1.2rem; height: 1.2rem; stroke: var(--text); }
 .pages nav a[aria-current] { color: var(--text); background: var(--pick); }
 .pages nav a[aria-current] svg { stroke: var(--text); }
-.pages nav a[data-page=accounts] { --tile: #252527; }
+/* dark enough for white lines in both themes, and still a tile on a dark page */
+.pages nav a[data-page=accounts] { --tile: light-dark(#252527, #5b5c63); }
 .pages nav a[data-page=claims] { --tile: #cf521f; }
 .pages nav a[data-page=people] { --tile: #3362cc; }
 .pages nav a[data-page=holdings] { --tile: #198456; }
@@ -126,8 +127,10 @@ header .head .add:hover, button.main:hover { opacity: .83; }
   }
   .dock :is(button,a) {
     display: grid; justify-items: center; gap: .15rem; flex: 1; min-height: 2.75rem;
-    color: var(--second); font-size: .7rem; padding: .15rem; background: none; border: none;
+    color: var(--second); font-size: .7rem; padding: .15rem; background: none; border: none; border-radius: .75rem;
   }
+  /* The chosen page keeps its rounded mark clear of the screen's edges. */
+  .dock { gap: .25rem; padding-inline: max(.375rem, env(safe-area-inset-left)) max(.375rem, env(safe-area-inset-right)); }
   .dock a[aria-current] { color: var(--accent); font-weight: 600; }
   .dock .add svg { width: 2.65rem; height: 2.65rem; background: var(--text); color: var(--paper); padding: .625rem; border-radius: 50%; }
   .dock b, body:has(.dock) header .head .menu { display: none; }
@@ -156,7 +159,7 @@ header .head .add:hover, button.main:hover { opacity: .83; }
   .page-menu .pages nav a, .page-menu .group-toggle { min-height: 2.75rem; }
   .page-menu .pages nav + nav { border-top: 1px solid var(--line); margin-top: .5rem; }
   .dock a[data-page=accounts] svg {
-    background: #252527; color: white; stroke: white; padding: .135rem; border-radius: .35rem;
+    background: light-dark(#252527, #5b5c63); color: white; stroke: white; padding: .135rem; border-radius: .35rem;
   }
   body:has(.dock) :is(.changed, .undo) { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
   html:has(.dock) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
@@ -313,7 +316,8 @@ select:not([multiple]):not([size]) {
   .journal .mark { background: var(--hover); border-radius: .35rem; padding: .125rem .375rem; }
   .journal .change[data-category]::before { padding: .15rem .375rem; border-radius: .375rem; background: var(--hover); }
   .find .chips > *, .find a.button { border-radius: 2rem; }
-  .find [type=search], .accounts .find-account, .diagnostics input { background: var(--hover); border-color: transparent; padding-inline: .875rem; }
+  /* A search field is a field like any other: white, with the field's line. */
+  .find [type=search], .accounts .find-account, .diagnostics input { padding-inline: .875rem; }
   .payee-search {
     display: flex; align-items: center; gap: .5rem; padding: .125rem .75rem;
     border: 1px solid var(--line); border-radius: .75rem; margin-bottom: 1rem; color: var(--muted);
@@ -953,7 +957,8 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 .accounts.faced [class*="f-"] .one .num > span { display: inline-block; }
 
 @media screen and (max-width: 44.99rem) {
-  .journal .change[data-category] { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: .25rem; }
+  /* The amount stays on the first line, as in a row without a kind; the kind goes under it. */
+  .journal .change[data-category] { grid-row: 1 / 3; display: flex; flex-direction: column-reverse; align-items: flex-end; justify-content: space-between; gap: .25rem; }
   .journal .change[data-category]::before { padding: .0625rem .5rem; border-radius: 1rem; font-size: .6875rem; }
   .journal .change[data-category] .n { font-weight: 560; }
 }

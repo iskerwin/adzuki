@@ -171,8 +171,7 @@ nav p {
   header { background: color-mix(in srgb, var(--paper) 48%, var(--back)); }
   .ledger { font-size: 1rem; }
   .pages nav a { min-height: 2.25rem; font-size: .875rem; }
-  .pages nav a[aria-current] { background: color-mix(in srgb, var(--text) 7%, transparent); font-weight: 600; }
-  .card { border-radius: .875rem; }
+  .pages nav a[aria-current] { background: var(--pick); font-weight: 600; }
 }
 
 nav a {
@@ -365,7 +364,10 @@ button.quiet:not(:focus-visible) {
   background: var(--paper);
 }
 
+/* a warning spans the page like the cards under it */
 .problem {
+  max-width: none;
+  border-radius: 1rem;
   color: var(--bad);
 }
 
@@ -865,9 +867,11 @@ path.limit {
   font-weight: 400;
 }
 
+/* a category's name is never broken inside a word: the meter gives way instead */
 .budgets th:first-child {
   width: 24%;
   text-align: start;
+  white-space: nowrap;
 }
 
 .budgets td,
@@ -3306,7 +3310,9 @@ main > .batch {
 .entry-fields:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .entry-fields label { display: grid; gap: .25rem; min-width: 0; color: var(--second); font-size: .8125rem; }
 .entry-fields input { width: 100%; min-width: 0; }
-.journal .change[data-category]::before { content: attr(data-category); color: var(--second); font-size: .75rem; margin-inline-end: .5rem; }
+/* The kind sits before the amount on one line, so every amount in the column shares the row's first line. */
+.journal .change[data-category] { display: flex; justify-content: flex-end; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; }
+.journal .change[data-category]::before { content: attr(data-category); color: var(--second); font-size: .75rem; }
 .ask .example { justify-self: start; border-color: var(--line); color: var(--accent); background: var(--paper); }
 @media screen and (max-width: 44.99rem) {
   .journal .change[data-category]::before { display: block; margin: 0; }
