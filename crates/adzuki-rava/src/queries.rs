@@ -38,6 +38,16 @@ pub fn run(
     query: &str,
     w: &Words,
 ) -> Result<Answer, String> {
+    placed(entries, book, query, w).map_err(|(e, _)| e)
+}
+
+/// As [`run`], with the character of the query where it can't be read or compiled, when the engine says.
+fn placed(
+    entries: &[Arc<Directive>],
+    book: &Book,
+    query: &str,
+    w: &Words,
+) -> Result<Answer, (String, Option<usize>)> {
     let (mut depth, mut deepest) = (0_usize, 0);
     for c in query.chars() {
         match c {
@@ -48,10 +58,10 @@ pub fn run(
         deepest = deepest.max(depth);
     }
     if query.len() > LONGEST || deepest > DEEPEST {
-        return Err(w.long_query.to_owned());
+        return Err((w.long_query.to_owned(), None));
     }
     let work = || {
-        let plan = compile(query).map_err(|e| e.message)?;
+        let plan = compile(query).map_err(|e| (e.message, e.span.map(|s| s.start)))?;
         let options = &book.ledger.options;
         let t = run_over(
             Scope {
@@ -77,7 +87,7 @@ pub fn run(
     // a query may nest deeper than a server's thread can follow
     std::thread::scope(|s| {
         let thread = std::thread::Builder::new().stack_size(STACK);
-        let failed = || w.failed_query.to_owned();
+        let failed = || (w.failed_query.to_owned(), None);
         thread
             .spawn_scoped(s, work)
             .map_err(|_| failed())?
@@ -91,6 +101,16 @@ fn saved(book: &Book) -> impl Iterator<Item = (&str, &str)> {
         Kind::Query { name, query_string } => Some((&**name, &**query_string)),
         _ => None,
     })
+}
+
+/// Where in a query its `at`th character is: `line 2, column 7`, counted from 1.
+fn place(query: &str, at: usize, w: &Words) -> String {
+    let before: String = query.chars().take(at).collect();
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    w.at_line
+        .replace("{line}", &line.to_string())
+        .replace("{column}", &column.to_string())
 }
 
 /// The query itself, or the saved one that `run NAME` asks for, and its name.
@@ -117,6 +137,8 @@ struct Page<'a> {
     kept: Vec<(&'static str, String)>,
     saved: Vec<Link>,
     problem: Option<String>,
+    /// Where in the query the problem is, as its line and column.
+    place: Option<String>,
     printed: Option<String>,
     grid: Option<Grid>,
     /// How many rows there are, and whether they are all shown.
@@ -197,6 +219,7 @@ pub fn query(
             })
             .collect(),
         problem: None,
+        place: None,
         printed: None,
         grid: None,
         total: 0,
@@ -211,9 +234,14 @@ pub fn query(
     if let Some((f, asked)) = seen
         && !text.is_empty()
     {
-        let answer = asked_for(book, text, w).and_then(|(_, q)| run(&f.with_prices(), book, q, w));
+        let named = asked_for(book, text, w);
+        let answer = named.clone().map_err(|e| (e, None)).and_then(|(_, q)| {
+            placed(&f.with_prices(), book, q, w)
+                .map_err(|(e, at)| (e, at.map(|at| place(q, at, w))))
+        });
         match answer {
-            Err(e) => {
+            Err((e, at)) => {
+                page.place = at;
                 page.problem = Some(e);
                 status = 400;
             }

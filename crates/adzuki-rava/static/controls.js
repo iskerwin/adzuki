@@ -815,18 +815,42 @@ function enhance(root) {
   const head = document.querySelector(".head");
   const logo = svg("svg", { viewBox: "0 0 32 32", "aria-hidden": true });
   for (let i = 0; i < 16; i++) logo.append(svg("path", { d: "M16 1v10", transform: "rotate(" + i * 22.5 + " 16 16)" }));
-  const fold = button(word("折叠侧栏", "Toggle sidebar"), () => {
+  // the button says what it will do: fold the sidebar when it is open, unfold it when folded
+  const named = () => {
+    const compact = root.classList.contains("compact"), name = compact ? word("展开侧栏", "Expand sidebar") : word("折叠侧栏", "Collapse sidebar");
+    fold.setAttribute("aria-label", name);
+    fold.title = name;
+    fold.setAttribute("aria-expanded", String(!compact));
+  };
+  const fold = button(word("折叠侧栏", "Collapse sidebar"), () => {
     const compact = root.classList.toggle("compact");
     localStorage.setItem("rava-compact", String(compact));
-    fold.setAttribute("aria-expanded", String(!compact));
+    named();
   }, icon("M12 6l-6 6 6 6m6-12-6 6 6 6"));
-  fold.setAttribute("aria-expanded", String(!root.classList.contains("compact")));
+  named();
   head.before(html("div", "brand", logo, html("strong", "", "Rava"), fold));
+  // three states, each with its own icon: as the system has it, light, dark; the name says the one shown and the next
+  const looks = {
+    "": [word("跟随系统", "System"), "M12 3a9 9 0 1 0 0 18V3Z M12 3a9 9 0 0 1 0 18"],
+    light: [word("浅色", "Light"), "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"],
+    dark: [word("深色", "Dark"), "M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9Z"],
+  };
+  const order = ["", "light", "dark"];
+  const drawn = () => {
+    const now = root.dataset.theme || "", next = order[(order.indexOf(now) + 1) % 3];
+    const name = `${word("外观", "Theme")}: ${looks[now][0]} (${word("下一个", "next")}: ${looks[next][0]})`;
+    theme.setAttribute("aria-label", name);
+    theme.title = name;
+    theme.replaceChildren(icon(looks[now][1]));
+  };
   const theme = button(word("切换深浅色", "Toggle theme"), () => {
-    root.dataset.theme = getComputedStyle(root).colorScheme === "dark" ? "light" : "dark";
-    localStorage.setItem("rava-theme", root.dataset.theme);
-  }, icon("M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9Z"));
+    const next = order[(order.indexOf(root.dataset.theme || "") + 1) % 3];
+    root.dataset.theme = next;
+    try { localStorage.setItem("rava-theme", next); } catch { /* for this page only */ }
+    drawn();
+  });
   theme.className = "theme";
+  drawn();
   head.querySelector(".veil").after(theme);
 
   const pages = new Map();
@@ -1514,8 +1538,20 @@ function enhance(root) {
       for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
     }
     const optionsGrid = html("div", "options");
+    // months can be picked as a range: the first tap is where it starts, the second where it ends
+    let from = "";
+    function tap(value) {
+      if (pop.dataset.range === undefined) return pick(value);
+      if (!from) {
+        from = value;
+        for (const b of optionsGrid.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.title === value));
+        pop.querySelector(".calendar-hint").textContent = word(`从 ${value} 起，再选结束月份`, `From ${value}: now pick the last month`);
+        return;
+      }
+      pick(from <= value ? `${from} - ${value}` : `${value} - ${from}`);
+    }
     function choice(text, value, disabled, label = text) {
-      const b = button(label, () => pick(value), text);
+      const b = button(label, () => tap(value), text);
       b.disabled = disabled;
       b.setAttribute("aria-pressed", String(field.value === value));
       optionsGrid.append(b);
@@ -1573,7 +1609,8 @@ function enhance(root) {
         test.value = value;
         if (test.validity.valid) footer.append(button(name, () => pick(value), name));
       }
-      if (!field.required) shortcut(word("清除", "Clear"), "");
+      // nearest first: today, then the days before it
+      shortcut(month ? word("本月", "This month") : word("今天", "Today"), month ? today.slice(0, 7) : today);
       if (field.closest("form.adding")) {
         const yesterday = new Date(today + "T00:00:00Z");
         yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -1581,15 +1618,36 @@ function enhance(root) {
         yesterday.setUTCDate(yesterday.getUTCDate() - 1);
         shortcut(word("前天", "Two days ago"), yesterday.toISOString().slice(0, 10));
       }
-      shortcut(month ? word("本月", "This month") : word("今天", "Today"), month ? today.slice(0, 7) : today);
-      pop.append(footer);
+      if (field === time) {
+        // the time filter takes more than a month: the one before, a quarter, a year, a range
+        const [ty, tm] = today.split("-").map(Number);
+        shortcut(word("上月", "Last month"), tm === 1 ? `${ty - 1}-12` : `${ty}-${two(tm - 1)}`);
+        shortcut(word("本季度", "This quarter"), `${ty}-Q${Math.ceil(tm / 3)}`);
+        shortcut(word("今年", "This year"), String(ty));
+        footer.append(button(word("整年", "Whole year"), () => pick(String(year)), word("整年", "Whole year")));
+        const range = button(word("选择范围", "Pick a range"), () => {
+          const on = pop.toggleAttribute("data-range");
+          range.setAttribute("aria-pressed", String(on));
+          from = "";
+          hint.textContent = on ? word("先选开始月份", "Pick the first month") : "";
+          for (const b of optionsGrid.querySelectorAll("button")) b.setAttribute("aria-pressed", String(!on && field.value === b.title));
+        }, word("选择范围", "Pick a range"));
+        range.setAttribute("aria-pressed", "false");
+        footer.append(range);
+      }
+      // no time at all is a choice of its own, said as what it shows
+      if (!field.required) shortcut(field === time ? word("全部时间", "All time") : word("清除", "Clear"), "");
+      const hint = html("p", "calendar-hint");
+      hint.setAttribute("aria-live", "polite");
+      pop.append(footer, hint);
     }
     const cancel = word("取消", "Cancel");
     pop.append(button(cancel, close, cancel));
     document.body.append(pop);
     pop.showModal();
     if (innerWidth > 600) {
-      const rect = anchor.getBoundingClientRect();
+      // under the field it sets, where there is one to see, not under the small button beside it
+      const rect = (field.offsetParent ? field.closest(".when") || field : anchor).getBoundingClientRect();
       pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, rect.left)) + "px";
       pop.style.top = Math.max(8, Math.min(innerHeight - pop.offsetHeight - 8, rect.bottom + 5)) + "px";
     }
