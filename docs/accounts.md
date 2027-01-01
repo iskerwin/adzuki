@@ -43,6 +43,9 @@ When the bank says otherwise, its figures go in `custom "card-bill"` on the clos
 pay if given. A second one for the same bill takes the first one's place, and an empty amount takes it back. The balance
 isn't touched. A payment is a transaction from one of the assets, in the card's currency.
 
+On the accounts page a bill that isn't paid is on the card's own row: how it stands and the day it is due, and what is
+left to pay where that isn't the balance beside it. The overview lists the bills to pay together.
+
 ## Balances to check
 
 Assets and liabilities with a `statement_day` wait to be checked from the day after it, until they have a `balance`

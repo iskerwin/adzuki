@@ -19,10 +19,9 @@
 .cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem 0.25rem; }
 .cell { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; height: auto; min-height: 0; padding: 0.25rem 0; border: 0; background: none; }
 .cell > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.round { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-l); background: var(--hover); color: var(--second); }
+.round { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-l); background: var(--hover); color: var(--text); }
 .cell[aria-pressed="true"] .round { background: var(--kind); color: var(--paper); }
 .cell[aria-pressed="true"] { font-weight: 500; }
-.several .round::after { content: "…"; position: absolute; inset-inline-end: -0.125rem; bottom: -0.125rem; width: 1rem; height: 1rem; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--second); font-size: var(--text-xs); line-height: 0.5rem; text-align: center; }
 .subcategories { display: flex; align-items: center; gap: .375rem; min-width: 0; container-type: inline-size; }
 .adding .all-parts { display: none; flex: none; width: 2.25rem; height: 2.25rem; padding: 0; place-items: center; }
 .adding .within {
@@ -37,6 +36,7 @@
   .adding .within:has(:nth-child(4)) button { flex-basis: calc((100% - .75rem) / 3); }
   .adding .within:has(:nth-child(4)) + .all-parts { display: grid; }
 }
+.adding .within button[aria-pressed="true"] { background: color-mix(in srgb, var(--kind) 18%, var(--paper)); border-color: var(--kind); }
 .adding .within button:focus-visible { outline-offset: -2px; }
 
 .sides { position: relative; display: grid; gap: 0.5rem; }
@@ -151,7 +151,6 @@
   .middle .cell[aria-pressed=true] { background: color-mix(in srgb,var(--kind) 7%,var(--paper)); }
   .middle .cell .round { width: 1.25rem; height: 1.25rem; background: none; }
   .middle .cell .icon { width: 1rem; height: 1rem; }
-  .middle .cell .round::after { display: none; }
   .middle .cell[aria-pressed="true"] { border-color: var(--kind); color: var(--kind); }
   .middle .cell[aria-pressed="true"] .round { background: none; color: inherit; }
   .subcategories { order: 5; }
@@ -204,6 +203,8 @@
   .simple .choices { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .simple[data-now=transfer] .choices { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .middle > .cells { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+  .middle .round { width: 3rem; height: 3rem; }
+  .middle .round .icon { width: 1.5rem; height: 1.5rem; }
   .tight .middle { gap: .25rem; padding-block: .125rem; }
   .tight .middle > .cells { gap: .125rem; }
   .tight .middle .cell { height: 2rem; justify-content: center; border-radius: var(--radius-m); background: var(--hover); }
@@ -243,6 +244,12 @@
   .middle .round { width: 2.25rem; height: 2.25rem; border-radius: var(--radius-m); }
 }
 @media (max-width: 44.99rem) {
+  /* three rows of categories where there is just room for them */
+  .dense .middle { gap: .375rem; padding-block: .25rem; }
+  .dense .middle > .cells { gap: .25rem; }
+  .dense .middle .cell { padding: .125rem 0; gap: .125rem; }
+  .dense .middle .round { width: 2.25rem; height: 2.25rem; border-radius: var(--radius-m); }
+  .dense .middle .round .icon { width: 1.25rem; height: 1.25rem; }
   main .adding.long { overflow-y: auto; }
   .long .middle { flex: none; overflow: visible; }
   .adding:not(.simple) .acts { position: sticky; bottom: 0; background: var(--paper); }

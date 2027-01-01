@@ -331,6 +331,10 @@ try {
   await go("/add/");
   await at("form.adding.simple").waitFor();
   await page.setViewportSize({ width: 390, height: 690 });
+  // The card follows the visible viewport a moment after the window has changed.
+  await at("form.adding").evaluate(async form => {
+    while (Math.round(form.getBoundingClientRect().bottom) !== 690) await new Promise(requestAnimationFrame);
+  });
   // Editing text, adding tags and showing the device keyboard in a sheet must
   // not move the amount or the keypad in the underlying entry.
   const cardPositions = () => at("form.adding").evaluate(form =>

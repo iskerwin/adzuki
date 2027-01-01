@@ -44,11 +44,12 @@
 {%- for week in c.weeks %}
 <tr>
 {%- for d in week %}
-{%- if let Some(d) = d %}
+{%- match d %}
+{%- when crate::finding::Cell::Day with (d) %}
 <td{% if d.today %} class="today"{% endif %}>{% if let Some(h) = d.href %}<a href="{{ h }}" aria-label="{{ d.date }} {{ d.says }}" title="{{ d.says }}"{% if d.chosen %} aria-current="date"{% endif %}>{{ d.number }}<span>{% if d.spent > 0 %}<i class="out l{{ d.spent }}"></i>{% endif %}{% if d.received > 0 %}<i class="in l{{ d.received }}"></i>{% endif %}{% if d.spent == 0 && d.received == 0 %}<i class="l1"></i>{% endif %}</span></a>{% else %}<b>{{ d.number }}</b>{% endif %}</td>
-{%- else %}
-<td></td>
-{%- endif %}
+{%- when crate::finding::Cell::Other with (n) %}
+<td aria-hidden="true"><span class="other">{{ n }}</span></td>
+{%- endmatch %}
 {%- endfor %}
 </tr>
 {%- endfor %}

@@ -1565,7 +1565,7 @@ if (opened) {
     const groups = opened.querySelector(".all .groups");
     const rows = new Map([...opened.querySelectorAll(".all .groups a.one[title]")].map(a => [a.title, a]));
     const summary = checking.querySelector("summary");
-    const reminder = summary.firstChild.textContent.trim();
+    const reminder = summary.firstChild.textContent.trim(), done = document.documentElement.lang.startsWith("zh") ? "已核对" : "Checked";
     if (groups && all.every(x => rows.has(x.dataset.account))) {
       groups.before(checking);
       checking.classList.remove("card", "whole");
@@ -1598,6 +1598,26 @@ if (opened) {
         item.querySelector(".balances").append(x);
         x.querySelector(".verify").open = true;
       }
+      // the group says how many wait, and opens them all; a row has only a dot, beside its balance
+      for (const group of groups.querySelectorAll(".group:has(.due-row)")) {
+        const head = html("button", "due-count");
+        head.type = "button";
+        const each = [...group.querySelectorAll(".due-row")];
+        head.addEventListener("click", () => {
+          const open = each.some((i) => i.querySelector(".balances").hidden);
+          for (const i of each) if (i.querySelector(".balances").hidden === open) i.querySelector(".reminder").click();
+        });
+        group.querySelector("h3").append(head);
+      }
+      counted();
+    }
+    function counted() {
+      for (const head of opened.querySelectorAll(".due-count")) {
+        const left = head.closest(".group").querySelectorAll(".due-row:not(.confirmed)").length;
+        head.textContent = left ? `${reminder} ${left}` : done;
+        head.classList.toggle("confirmed", !left);
+      }
+      for (const dot of opened.querySelectorAll(".due-row .reminder")) dot.title = dot.textContent;
     }
     const agreed = () => all.filter((x) => box(x, "same").checked || box(x, "bank").value.trim());
     checking.addEventListener("input", (e) => {
@@ -1615,7 +1635,8 @@ if (opened) {
         const item = x.closest(".due-row");
         const complete = [...item.querySelectorAll("fieldset")].every(f => agreed().includes(f));
         item.classList.toggle("confirmed", complete);
-        item.querySelector(".reminder").textContent = complete ? x.querySelector(".verify summary").textContent : reminder;
+        item.querySelector(".reminder").textContent = complete ? done : reminder;
+        counted();
       }
     });
     checking.addEventListener("submit", (e) => {
