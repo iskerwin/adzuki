@@ -1319,3 +1319,10 @@ main details[open] > summary:not(.action-summary):not(.peek-content summary):not
   main .accounts tbody td:nth-child(n) { padding-inline: 0; text-align: start; }
   main .accounts tbody td.num { text-align: end; }
 }
+
+/* The time of every page is in the same place on a computer, at the end of the bar, whether or not the page has
+   filters before it. */
+@media screen and (min-width: 60rem) {
+  .bar > .when { order: 1; }
+  .bar > .apply { order: 2; }
+}

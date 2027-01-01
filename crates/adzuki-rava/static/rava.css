@@ -426,10 +426,13 @@ button.quiet:not(:focus-visible) {
   grid-column: span 4;
 }
 
-/* beside its chart a card is as tall */
-.chart,
-#side {
+/* a chart is as tall as the card beside it; that card is as tall as its own content, with no space left under it */
+.chart {
   align-self: stretch;
+}
+
+#side {
+  align-self: start;
 }
 
 /* the sections of a report, each under the one before in its own column: no holes, whatever is unfolded */
@@ -879,9 +882,12 @@ path.limit {
   width: 100%;
 }
 
-.budgets thead th:last-child {
+.budgets thead th {
   color: var(--second);
+  font-size: var(--text-xs);
   font-weight: 400;
+  text-align: end;
+  white-space: nowrap;
 }
 
 /* a category's name is never broken inside a word: the meter gives way instead */
@@ -3454,3 +3460,12 @@ main > .batch {
   .accounts .checking fieldset { grid-template-columns: minmax(0, 1fr) auto; }
   .checking fieldset:has(.verify[open]) > * { grid-column: 1 / -1; }
 }
+
+/* the room a shorter column of figures leaves, so that its section's bars start where the others' do (rava.js) */
+.tree .meter {
+  width: calc(5.5rem + var(--figures-room, 0px));
+  min-width: calc(5.5rem + var(--figures-room, 0px));
+  padding-inline-end: var(--figures-room, 0px);
+}
+/* what keeps a figure without cents at the others' decimal point: there, and not seen */
+.n .pad { visibility: hidden; }

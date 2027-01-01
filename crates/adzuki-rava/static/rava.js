@@ -1417,3 +1417,62 @@ for (const table of document.querySelectorAll(".context[data-unit]")) {
   }
   table.replaceWith(groups);
 }
+
+// In the other currencies' columns of figures a currency shown without cents, such as JPY's 0, keeps its place by the others' decimal point:
+// the missing ".00" is there, unseen.
+for (const table of document.querySelectorAll(".others")) {
+  const columns = new Map();
+  for (const row of table.rows) {
+    [...row.cells].forEach((cell, at) => {
+      for (const n of cell.querySelectorAll(".n")) {
+        const text = n.firstChild;
+        const m = text?.nodeType === Node.TEXT_NODE && /^[−\-+]?[\d,]+(?:\.(\d+))?$/.exec(text.data.trim());
+        if (!m) continue;
+        if (!columns.has(at)) columns.set(at, []);
+        columns.get(at).push([text, m[1]?.length ?? 0]);
+      }
+    });
+  }
+  for (const figures of columns.values()) {
+    const most = Math.max(...figures.map(([, d]) => d));
+    for (const [text, d] of figures) {
+      if (d >= most) continue;
+      const pad = html("span", "pad", (d ? "" : ".") + "0".repeat(most - d));
+      pad.setAttribute("aria-hidden", "true");
+      text.after(pad);
+    }
+  }
+}
+
+// The bars of a report's sections start at one place in each column of cards: the figures after a shorter bar leave it
+// as much room as the widest figures of the others.
+{
+  const trees = [...document.querySelectorAll(".stacks .tree:not(.piled)")];
+  const figures = (t) => {
+    const meter = t.tHead?.rows[0]?.querySelector(".meter");
+    return meter?.offsetWidth ? t.getBoundingClientRect().right - meter.getBoundingClientRect().right : null;
+  };
+  const line = () => {
+    for (const t of trees) t.style.removeProperty("--figures-room");
+    const columns = new Map();
+    for (const t of trees) {
+      const w = figures(t);
+      if (w === null) continue;
+      const x = Math.round(t.getBoundingClientRect().right);
+      columns.set(x, [...(columns.get(x) ?? []), [t, w]]);
+    }
+    for (const column of columns.values()) {
+      const most = Math.max(...column.map(([, w]) => w));
+      for (const [t, w] of column) if (most - w > 0.5) t.style.setProperty("--figures-room", `${most - w}px`);
+    }
+  };
+  if (trees.length > 1) {
+    let waiting = false;
+    new ResizeObserver(() => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => { waiting = false; line(); });
+    }).observe(document.querySelector(".stacks"));
+    document.fonts?.ready.then(line);
+  }
+}
