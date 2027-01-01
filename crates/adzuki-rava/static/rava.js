@@ -495,6 +495,18 @@ function parts(d, income) {
   const keys = income ? ["source", "other-income"] : ["category", "rest"];
   return d.columns.map((c, k) => ({ ...c, k, up: income ? d.up : 1 })).filter((c) => keys.includes(c.key));
 }
+// each category's share of them all, as a ring: from the top, the largest first
+function shareRing(items) {
+  const gap = items.length > 1 ? 0.6 : 0;
+  let at = 0;
+  return svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" }, ...items.map(({ cls, part }) => {
+    const long = Math.max(part * 100 - gap, 0.4);
+    const arc = svg("circle", { cx: 50, cy: 50, r: 43, pathLength: 100, class: cls, transform: "rotate(-90 50 50)",
+      "stroke-dasharray": `${long} ${100 - long}`, "stroke-dashoffset": -at });
+    at += part * 100;
+    return arc;
+  }));
+}
 // those on each other, in the same order and color everywhere; what was given back is below the line
 function drawStack(d, income, w, h, picked, pick) {
   const cats = parts(d, income), all = income ? 0 : 1;
@@ -1054,7 +1066,6 @@ function start(all) {
     const p = picked === null ? null : d.points[picked];
     const items = parts(d, view === 2).map((c) => ({ ...c, ...(p ? p.cells[c.k] : d.sums[c.k - 3]) })).filter((i) => i.n).sort((a, b) => b.n * b.up - a.n * a.up);
     const title = view === 2 ? side.dataset.income : side.dataset.expenses;
-    const most = Math.max(...items.map((i) => Math.abs(i.n)), 0);
     const head = html("div", "tools", html("h2", "", p ? `${p.name} ${title}` : title));
     if (p) {
       const open = html("a", "", side.dataset.open), whole = html("button", "", side.dataset.whole);
@@ -1063,18 +1074,28 @@ function start(all) {
       whole.addEventListener("click", () => pick(picked));
       head.append(html("div", "tabs", whole, open));
     }
-    side.replaceChildren(head, html("div", "rank", ...items.flatMap((i) => [
-      html("span", "", i.name),
-      svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("rect", { width: (Math.abs(i.n) / most) * 100, height: 8, class: i.cls })),
-      html("span", "", i.text),
-    ])));
+    // a share is of what was spent or earned; a category given back more than it took has none
+    const size = (i) => Math.max(0, i.n * i.up), whole = items.reduce((a, i) => a + size(i), 0);
+    const said = p ? p.cells[view === 2 ? 0 : 1].text
+      : document.querySelector(`[data-stat="${view === 2 ? "income" : "expenses"}"] b > .n[data-currency="${CSS.escape(d.currency)}"]`)?.firstChild.textContent.trim();
+    side.replaceChildren(head, html("div", "shares",
+      ...(whole ? [html("div", "share-ring", shareRing(items.filter(size).map((i) => ({ cls: i.cls, part: size(i) / whole }))), html("b", "", said ?? ""))] : []),
+      html("div", "share-list", ...items.flatMap((i) => [
+        html("span", "", swatch(i.cls), i.name),
+        html("small", "", size(i) ? `${((size(i) / whole) * 100).toFixed(1)}%` : ""),
+        html("span", "", i.text),
+      ]))));
     // the chart keeps its width where only this currency has nothing
     side.hidden = !p && !all.some((x) => x.sums.some((s) => s.n));
   }
 
   if (flow) tools.append(tabs([text.flow, text.category, text.source, text.makeup], 0, (i) => { view = i; if (i === 3) picked = null; again(); }));
   else tools.append(html("h2", "", text.worth));
-  if (all.length > 1) tools.append(tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); }));
+  if (all.length > 1) {
+    const units = tabs(all.map((x) => x.currency), 0, (i) => { d = all[i]; picked = null; again(); });
+    units.classList.add("chart-units");
+    tools.append(units);
+  }
   // Both controls size the same slot. Switching views cannot reflow the toolbar.
   const intervals = [...card.querySelectorAll(".every")];
   const mode = html("div", "chart-mode");
@@ -1167,6 +1188,7 @@ function renderPaper(pane, link) {
   const inline = () => {
     if (!content.isConnected) return;
     if (/\.pdf$/i.test(name) && navigator.pdfViewerEnabled === false) content.replaceWith(failed());
+    else if (/\.pdf$/i.test(name) && /Apple/.test(navigator.vendor) && navigator.maxTouchPoints > 1) fitPaper(content, link.href);
     else content.src = link.href;
   };
   // The native server can render PDF pages even when the embedded viewer cannot.
@@ -1189,6 +1211,32 @@ function renderPaper(pane, link) {
     }
     content.replaceWith(pages);
   }).catch(inline);
+}
+
+// Safari on a phone draws a PDF in a frame at its own size, a point to a pixel, on nothing. So the frame is made as wide as
+// the file's first page, on white, and is scaled to the room there is.
+async function fitPaper(frame, href) {
+  const box = html("div", "paper-fit");
+  frame.replaceWith(box);
+  box.append(frame);
+  let width = 595;
+  try {
+    const text = new TextDecoder("latin1").decode(await (await fetch(href)).arrayBuffer());
+    const sides = text.match(/\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/)?.slice(1).map(Number);
+    const turned = /\/Rotate\s+(90|270)\b/.test(text);
+    const across = sides && Math.abs(turned ? sides[3] - sides[1] : sides[2] - sides[0]);
+    if (across >= 72 && across <= 5000) width = across;
+  } catch { /* most are A4 */ }
+  const fit = () => {
+    const scale = box.clientWidth / width;
+    if (!scale) return;
+    frame.style.width = width + "px";
+    frame.style.height = box.clientHeight / scale + "px";
+    frame.style.transform = `scale(${scale})`;
+  };
+  fit();
+  new ResizeObserver(fit).observe(box);
+  frame.src = href;
 }
 
 // Keep the table's signs and precision in the tooltip. Plot spending and income on the same axis.
@@ -1298,20 +1346,17 @@ for (const box of document.querySelectorAll(".diagnostics")) {
 // the headline, and compare like with like in the rows beneath it.
 for (const stats of document.querySelectorAll("[data-report-currency] > .stats")) {
   const columns = [...stats.children].map((box) => ({
-    name: box.querySelector("p").textContent,
     values: new Map([...box.querySelectorAll("b > .n")].map((n) => [n.dataset.currency, n])),
     changes: [...box.querySelectorAll("small > .n")],
-    empty: html("b", "", "—"),
+    empty: html("b", "none", "—"),
     box,
   }));
   const units = new Set(columns.flatMap((c) => [...c.values.keys(), ...c.changes.map((n) => n.dataset.currency)]));
   if (units.size < 2) continue;
-  const table = html("table", "unit-table");
-  const heading = table.createTHead().insertRow();
-  for (const label of [stats.parentElement.dataset.reportCurrency, ...columns.map((c) => c.name)]) {
-    heading.append(html("th", "", label));
-  }
-  const body = table.createTBody();
+  // The chart and the card beside it follow the same choice. Their own one stays only where the two lists differ: a
+  // currency of the last period alone has a change in the headline, and no points.
+  const own = stats.parentElement.querySelector(".chart-units"), drawn = [...own?.children ?? []];
+  if (own) own.hidden = drawn.length === units.size && drawn.every((b) => units.has(b.textContent));
   const select = (unit) => {
     for (const c of columns) {
       for (const [key, n] of c.values) n.parentElement.hidden = key !== unit;
@@ -1319,20 +1364,10 @@ for (const stats of document.querySelectorAll("[data-report-currency] > .stats")
       for (const n of c.changes) n.hidden = n.dataset.currency !== unit;
       if (c.changes.length) c.changes[0].parentElement.hidden = c.changes.every((n) => n.hidden);
     }
-    for (const b of [...table.querySelectorAll("button"), ...switches.children]) b.setAttribute("aria-pressed", String(b.textContent === unit));
+    for (const b of switches.children) b.setAttribute("aria-pressed", String(b.textContent === unit));
+    drawn.find((b) => b.textContent === unit)?.click();
   };
   for (const c of columns) c.box.querySelector("p").after(c.empty);
-  for (const unit of units) {
-    const tr = body.insertRow();
-    const button = html("button", "unit", unit);
-    button.addEventListener("click", () => select(unit));
-    tr.append(html("th", "", button));
-    for (const c of columns) {
-      const n = c.values.get(unit)?.cloneNode(true);
-      n?.querySelector("i")?.remove();
-      tr.insertCell().append(n ?? "—");
-    }
-  }
 
   const switches = html("div", "tabs currencies");
   for (const unit of units) {
@@ -1341,11 +1376,60 @@ for (const stats of document.querySelectorAll("[data-report-currency] > .stats")
     choice.addEventListener("click", () => select(unit));
     switches.append(choice);
   }
-  const compare = html("details", "by-unit", html("summary", "",
-    document.documentElement.lang.startsWith("zh") ? "分币种对比" : "Compare currencies"), table);
-  stats.after(html("div", "whole currency-tools", switches, compare));
+  stats.after(html("div", "whole currency-tools", switches));
   select(units.values().next().value);
   document.querySelector(".basis-units")?.setAttribute("hidden", "");
+}
+
+// The figures behind a chart open in a window of one size, which scrolls both ways: unfolded in place they would push
+// the page down by a row for each day. A chart's currencies are switched in the window, so it has one button for them
+// all. The tables themselves go there and back, so there is one of each. Without a script they unfold.
+if (window.HTMLDialogElement?.prototype.showModal) for (const card of new Set([...document.querySelectorAll("details.figures")].map((f) => f.parentElement))) {
+  const all = [...card.querySelectorAll(":scope > details.figures")].map((figures) => ({
+    figures, table: figures.querySelector("table"), name: figures.querySelector("summary").textContent.trim(),
+  })).filter((f) => f.table);
+  if (!all.length) continue;
+  const units = all.map((f) => f.table.dataset.currency ?? f.name.split(" ").at(-1));
+  const summary = all[0].figures.querySelector("summary"), zh = document.documentElement.lang.startsWith("zh");
+  if (all.length > 1) {
+    summary.textContent = all[0].name.slice(0, -units[0].length).replace(/[\s·]+$/, "");
+    for (const f of all.slice(1)) f.figures.hidden = true;
+  }
+  summary.setAttribute("aria-haspopup", "dialog");
+  for (const f of all) for (const td of f.table.querySelectorAll("tbody td[data-n]")) td.classList.toggle("nil", Number(td.dataset.n) === 0);
+  summary.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (document.querySelector(".figures-window")) return;
+    // it opens at the currency the chart shows
+    const shown = [...card.querySelectorAll(".tabs [aria-pressed=true]")].map((b) => units.indexOf(b.textContent)).find((i) => i >= 0) ?? 0;
+    const time = document.querySelector("main input[name=time]")?.value;
+    const title = [document.querySelector("h1")?.textContent.trim(), time].filter(Boolean).join(" · ") || all[0].name;
+    const close = html("button", "close", svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M6 18 18 6" })));
+    close.type = "button";
+    close.setAttribute("aria-label", zh ? "关闭" : "Close");
+    const body = html("div", "scroll");
+    body.tabIndex = 0;
+    // the arrow keys scroll it at once
+    body.autofocus = true;
+    body.setAttribute("role", "region");
+    let now;
+    const back = () => now?.figures.append(now.table);
+    const show = (i) => {
+      back();
+      now = all[i];
+      body.replaceChildren(now.table);
+      body.scrollTo(0, 0);
+      body.setAttribute("aria-label", now.name);
+    };
+    const pane = html("dialog", "figures-window", html("div", "tools", html("h2", "", title), ...(all.length > 1 ? [tabs(units, shown, show)] : []), close), body);
+    pane.setAttribute("aria-label", title);
+    show(shown);
+    close.addEventListener("click", () => pane.close());
+    pane.addEventListener("click", (event) => { if (event.target === pane) pane.close(); });
+    pane.addEventListener("close", () => { back(); pane.remove(); });
+    document.body.append(pane);
+    pane.showModal();
+  });
 }
 
 // Extra currencies should not move any of the rows below them.

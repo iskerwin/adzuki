@@ -22,14 +22,6 @@
 </details>
 </form>
 {%- endif %}
-{%- if !cards.is_empty() %}
-<section class="card whole cards">
-<h2>{{ w.cards_word }}</h2>
-{%- for b in cards %}
-<a class="one" href="{{ b.href }}" data-card="{{ b.account }}"><span>{{ b.title }} <small{% if !b.class.is_empty() %} class="{{ b.class }}"{% endif %}>{{ b.standing }}{% if !b.settled %} {{ b.due }}{% endif %}</small></span><span class="num">{% if b.settled %}<small>{{ w.unbilled }}</small> {% let a = &b.unbilled %}{% include "amount.html" %}{% else %}{% let a = &b.left %}{% include "amount.html" %}{% endif %}</span></a>
-{%- endfor %}
-</section>
-{%- endif %}
 <section class="card whole all">
 <div class="tools"><input type="search" class="find-account" placeholder="{{ w.find_account }}" aria-label="{{ w.find_account }}" autocomplete="off" spellcheck="false">{% if empty > 0 %}<button type="button" class="empty" aria-pressed="false">{{ w.nothing_in }} {{ empty }}</button>{% endif %}{% if closed > 0 %}<button type="button" class="closed" aria-pressed="false">{{ w.closed_word }} {{ closed }}</button>{% endif %}<button type="button" class="new-account">{{ w.open_account }}</button><button type="button" class="faces" aria-pressed="false">{{ w.card_faces }}</button></div>
 {%- if !unopened.is_empty() %}
@@ -43,7 +35,7 @@
 {%- for g in groups %}
 <div class="group{% if !g.face.is_empty() %} f-{{ g.face }}{% endif %}" data-group="{{ g.id }}"><h3>{% if g.styled %}<button type="button" class="round{% if !g.color.is_empty() %} t-{{ g.color }}{% endif %}" data-symbol="{{ g.symbol }}" data-color="{{ g.color }}" aria-label="{{ w.group_look }} {{ g.id }}">{% call icon(g.icon) %}{% endcall %}</button>{% endif %}{{ g.name }}</h3>
 {%- for x in g.accounts %}
-<a class="one p-{{ x.pattern }}" href="{{ x.href }}" data-letter="{{ x.letter }}" data-name="{{ x.account }} {{ x.title }}"{% if x.closed %} data-closed hidden{% endif %}{% if x.empty %} data-empty hidden{% endif %} title="{{ x.account }}"><span>{% if x.title.is_empty() %}{{ x.short }}{% else %}{{ x.title }} <small>{{ x.short }}</small>{% endif %}</span><span class="num">{% for a in x.holds %}<span>{% if x.debt && !shell.veiled %}<small>{% if a.exact.is_sign_negative() %}{{ w.debt_credit }}{% else %}{{ w.debt_due }}{% endif %}</small> {% endif %}{% include "amount.html" %}</span> {% endfor %}</span></a>
+<a class="one p-{{ x.pattern }}" href="{{ x.href }}" data-letter="{{ x.letter }}" data-name="{{ x.account }} {{ x.title }}"{% if x.closed %} data-closed hidden{% endif %}{% if x.empty %} data-empty hidden{% endif %}{% if x.card %} data-card="{{ x.account }}"{% endif %} title="{{ x.account }}"><span>{% if x.title.is_empty() %}{{ x.short }}{% if x.bill.is_some() %} <small>{% if let Some(b) = x.bill %}<span class="owed{% if !b.class.is_empty() %} {{ b.class }}{% endif %}">{{ b.standing }} {{ b.due }}{% if let Some(a) = b.left %} {% include "amount.html" %}{% endif %}</span>{% endif %}</small>{% endif %}{% else %}{{ x.title }} <small>{% if x.bill.is_some() %}<span class="code">{{ x.short }}</span> {% else %}{{ x.short }}{% endif %}{% if x.bill.is_some() %}{% if let Some(b) = x.bill %}<span class="owed{% if !b.class.is_empty() %} {{ b.class }}{% endif %}">{{ b.standing }} {{ b.due }}{% if let Some(a) = b.left %} {% include "amount.html" %}{% endif %}</span>{% endif %}{% endif %}</small>{% endif %}</span><span class="num">{% for a in x.holds %}<span>{% if x.debt && !shell.veiled %}<small>{% if a.exact.is_sign_negative() %}{{ w.debt_credit }}{% else %}{{ w.debt_due }}{% endif %}</small> {% endif %}{% include "amount.html" %}</span> {% endfor %}</span></a>
 {%- endfor %}
 </div>
 {%- endfor %}

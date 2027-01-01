@@ -127,6 +127,26 @@ fn the_calendar_opens_where_something_is() {
 }
 
 #[test]
+fn every_month_has_six_weeks() {
+    let (_d, r) = site("weeks");
+    // four weeks to the day, five, six, and the first and last there are
+    for month in ["2027-02", "2026-04", "2026-08", "0001-01", "9999-12"] {
+        let p = page(&r, "/journal/", &format!("month={month}"));
+        let of = p.split("<div class=\"month\">").nth(1).unwrap();
+        let of = of.split("</table>").next().unwrap();
+        assert!(of.contains(&format!("<h2>{month}</h2>")));
+        assert_eq!(of.matches("<td").count(), 42, "{month}");
+    }
+    let p = page(&r, "/journal/", "month=2026-04");
+    // Wednesday the first, after the end of March
+    let days: Vec<&str> = (p.split("class=\"other\">").skip(1))
+        .map(|d| d.split('<').next().unwrap())
+        .collect();
+    assert_eq!(days[..3], ["30", "31", "1"]);
+    assert_eq!((days.len(), days.last()), (12, Some(&"10")));
+}
+
+#[test]
 fn what_a_plugin_made_is_in_the_list_and_sums_are_not() {
     let main = "plugin \"beancount.plugins.auto_accounts\"
 2026-05-01 * \"a\"

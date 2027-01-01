@@ -174,7 +174,6 @@ if (adding) {
   const cell = (g, on) => {
     const b = button("cell", on, html("span", "round", icon(g.icon)), html("span", "", g.name));
     b.title = g.last;
-    b.classList.toggle("several", g.accounts.length > 1);
     return b;
   };
   const inner = (g, then) => g.accounts.map((a) => {
@@ -188,11 +187,12 @@ if (adding) {
     s.firstElementChild.replaceChildren(html("div", "chips", ...inner(g, () => s.close())));
   };
   $(".all-parts").addEventListener("click", () => partsOf(holding(f.category.value)));
-  let lastCategory;
+  let lastCategory, tiers = 2; // of categories on a phone, as room() finds place for them
   const cells = () => {
     if (!simple() || kind() === "transfer") return;
-    const all = placed(), mine = holding(f.category.value), room = small.matches ? 7 : 11, seen = all.filter((g) => !g.hidden || g === mine);
-    let some = seen.length > room + 1 ? seen.slice(0, room) : seen;
+    const all = placed(), mine = holding(f.category.value), room = small.matches ? 4 * tiers - 1 : 11, seen = all.filter((g) => !g.hidden || g === mine);
+    // the last place is for the rest, when there are any
+    let some = all.length > seen.length || seen.length > room + 1 ? seen.slice(0, room) : seen;
     if (mine && !some.includes(mine)) some = [...some.slice(0, -1), mine];
     const to = $(".middle > .cells");
     fit(to, ...some.map((g) => {
@@ -481,6 +481,7 @@ if (adding) {
     return t.toLocaleDateString("sv");
   };
   const summed = () => /\d\s*[-+*/×÷−xX(]/.test(f.sum.value);
+  let sized = 0;
   // too little room for the keys to stay below: all of it is pushed along together
   const room = () => {
     // Measuring without switching scroll containers preserves the position on resize.
@@ -489,8 +490,16 @@ if (adding) {
     const compact = small.matches && simple();
     adding.classList.toggle("tight", compact && space >= 116 && space < 186);
     adding.classList.toggle("long", compact && space < 116);
+    // Only another height of the window changes the rows, so nothing moves under the finger while an entry is written.
+    if (!compact || !adding.classList.contains("simple") || sized === adding.clientHeight || adding.classList.contains("soft-keyboard")) return;
+    sized = adding.clientHeight;
+    const had = tiers;
+    tiers = space >= 264 ? 3 : 2; // with the line of subcategories under them
+    adding.classList.toggle("dense", tiers === 3 && space < 340);
+    if (tiers !== had) cells();
   };
   addEventListener("resize", room);
+  addEventListener("load", room); // the style sheet may come after this script
   const show = () => {
     const now = kind(), from = f.from.value, to = f.to.value;
     adding.dataset.now = now;

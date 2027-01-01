@@ -211,7 +211,14 @@ pub struct Calendar {
     /// Spent, received, and the difference.
     pub sums: Vec<(&'static str, Vec<Amount>)>,
     pub weekdays: Vec<&'static str>,
-    pub weeks: Vec<Vec<Option<Day>>>,
+    /// Always six, so that turning the months moves nothing.
+    pub weeks: Vec<Vec<Cell>>,
+}
+
+pub enum Cell {
+    Day(Day),
+    /// A day of the month before or after, only to be seen.
+    Other(u8),
 }
 
 pub struct Day {
@@ -310,10 +317,16 @@ impl Calendar {
                 date: iso,
             }
         };
-        let mut cells: Vec<Option<Day>> = (0..first.weekday()).map(|_| None).collect();
+        let ends =
+            |d: &Date| (28..=31).rfind(|n| Date::new(d.year.into(), d.month.into(), *n).is_some());
+        let last = month(-1).as_ref().and_then(ends).unwrap_or(31) as u8;
+        let before = first.weekday() as u8;
+        let mut cells: Vec<Cell> = (0..before)
+            .map(|i| Cell::Other(last + 1 + i - before))
+            .collect();
         let dates = std::iter::successors(Some(first), |d| d.next_day());
-        cells.extend(dates.take_while(|d| *d < next).map(|d| Some(one(d))));
-        cells.resize_with(cells.len().next_multiple_of(7), || None);
+        cells.extend(dates.take_while(|d| *d < next).map(|d| Cell::Day(one(d))));
+        cells.extend((1..).map(Cell::Other).take(42 - cells.len()));
         let mut weeks = Vec::new();
         while !cells.is_empty() {
             weeks.push(cells.drain(..7).collect());

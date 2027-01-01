@@ -42,7 +42,7 @@ function floatingEntry(add, word, button, icon) {
   function place() {
     if (!win.isConnected) return;
     const w = document.documentElement.clientWidth, h = innerHeight;
-    const left = position?.x ?? (document.querySelector(".account-peek") ? 16 : w - win.offsetWidth - 16);
+    const left = position?.x ?? (document.querySelector(".account-peek:not(.at-start)") ? 16 : w - win.offsetWidth - 16);
     const top = position?.y ?? (h - win.offsetHeight) / 2;
     win.style.left = phone.matches ? "" : Math.max(0, Math.min(left, w - win.offsetWidth)) + "px";
     win.style.top = phone.matches ? "" : Math.max(0, Math.min(top, h - win.offsetHeight)) + "px";
@@ -153,6 +153,36 @@ function accountPeek(grid, word, button, icon) {
     if (!values.length) return item.textContent.trim();
     return values.map(a => a.textContent.trim() + (a.querySelector("i") || !a.dataset.currency ? "" : " " + a.dataset.currency)).join(" · ");
   }
+  // The list stays as it is, and the panel takes the place of one of its columns: the last, or the one before it for
+  // an account of the last. Card faces have one wide column, and the panel an end of it.
+  const groups = grid.querySelector(".groups"), wide = window.matchMedia("(min-width: 60rem)");
+  function side() {
+    if (!active || !panel.isConnected) return;
+    for (const at of ["left", "width", "top"]) panel.style[at] = "";
+    panel.style.right = "";
+    panel.classList.remove("at-start");
+    if (!wide.matches) return;
+    const all = groups.getBoundingClientRect(), row = active.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(groups).columnGap) || 0;
+    const one = active.closest(".group").getBoundingClientRect().width;
+    const count = Math.round((all.width + gap) / (one + gap));
+    const width = count > 1 ? one : panel.offsetWidth;
+    const step = count > 1 ? one + gap : all.width - width;
+    const last = Math.max(1, count - 1);
+    // how much of the account it would hide there
+    const hides = (x) => Math.max(0, Math.min(row.right, x + width) - Math.max(row.left, x));
+    const end = all.left + last * step, before = all.left + (last - 1) * step;
+    const under = hides(before) < hides(end), left = under ? before : end;
+    panel.classList.toggle("at-start", under);
+    panel.style.left = left + "px";
+    panel.style.right = "auto";
+    panel.style.width = width + "px";
+    // with the first groups, and under the bar once they have gone past it
+    const bar = document.querySelector("main > .bar, .bar").getBoundingClientRect().bottom;
+    panel.style.top = Math.max(all.top, bar + 12) + "px";
+  }
+  window.addEventListener("scroll", side, { passive: true });
+  new ResizeObserver(side).observe(groups);
   async function show(link) {
     request?.abort();
     const current = new AbortController();
@@ -169,11 +199,10 @@ function accountPeek(grid, word, button, icon) {
     status.setAttribute("role", "status");
     body.replaceChildren(title, html("small", "", name), status);
     if (!panel.isConnected) {
-      const y = link.getBoundingClientRect().top;
       document.body.append(panel);
-      window.scrollBy(0, link.getBoundingClientRect().top - y);
-      document.dispatchEvent(new Event("peek-change"));
     }
+    side();
+    document.dispatchEvent(new Event("peek-change"));
     panel.scrollTop = 0;
     try {
       const response = await fetch(link.href, { signal: current.signal });
@@ -217,6 +246,21 @@ function accountPeek(grid, word, button, icon) {
   document.addEventListener("keydown", e => {
     if (active && e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]") && !(CSS.supports("selector(:popover-open)") && document.querySelector(":popover-open"))) close.click();
   });
+}
+
+// The days before and after a month (YYYY-MM) that make six weeks of it from a Monday. Every calendar has them, only to be
+// seen, so that turning the months moves nothing.
+function aroundMonth(month) {
+  const day = 864e5, begin = Date.parse(month + "-01"), monday = begin - (new Date(begin).getUTCDay() + 6) % 7 * day;
+  const before = [], after = [];
+  for (let i = 0; i < 42; i++) {
+    const date = new Date(monday + i * day);
+    if (date.getTime() >= begin && date.getUTCMonth() === new Date(begin).getUTCMonth()) continue;
+    const other = html("span", "other", String(date.getUTCDate()));
+    other.setAttribute("aria-hidden", "true");
+    (date.getTime() < begin ? before : after).push(other);
+  }
+  return [before, after];
 }
 
 // Switch between the original forms without discarding selections or payment drafts.
@@ -542,6 +586,8 @@ function documentDesk(table, word, button, icon) {
     prev.disabled = i === 0;
     next.disabled = i === matches.length - 1;
     counter.textContent = (i + 1) + " / " + matches.length;
+    // as wide for the first file as for the last, so that the button after it stays under the finger
+    counter.style.minWidth = 2 * String(matches.length).length + 3 + "ch";
     original.href = item.link.href;
     item.row.classList.add("inspected");
     item.pick.setAttribute("aria-current", "true");
@@ -735,7 +781,8 @@ function planning(plan, word, button) {
     month.replaceChildren(html("div", "renew-nav", prev, button(word("查看全月", "Show whole month"), all, cursor), next), days);
     for (const day of word("一二三四五六日", "MTWTFSS")) days.append(html("small", "", day));
     const date = new Date(cursor + "-01T00:00:00Z");
-    for (let i = 0; i < (date.getUTCDay() + 6) % 7; i++) days.append(html("span"));
+    const [before, after] = aroundMonth(cursor);
+    days.append(...before);
     for (let i = 1; date.toISOString().startsWith(cursor); date.setUTCDate(++i)) {
       const iso = date.toISOString().slice(0, 10);
       const due = events.filter(e => e.date === iso);
@@ -749,6 +796,7 @@ function planning(plan, word, button) {
       if (iso === today) b.setAttribute("aria-current", "date");
       days.append(b);
     }
+    days.append(...after);
     all();
     const text = word("查看全月", "Show whole month");
     month.append(button(text, all, text));
@@ -760,7 +808,7 @@ function planning(plan, word, button) {
     if (schedule.length) {
       content.append(list);
       if (showMonth) draw();
-      else showDates(word("近期安排", "Upcoming"), schedule.slice(0, 5));
+      else showDates(word("近期安排", "Upcoming"), schedule.slice(0, 8));
     }
   }
   switchView(!totals.length);
@@ -827,26 +875,28 @@ function enhance(root) {
   }, icon("M12 6l-6 6 6 6m6-12-6 6 6 6"));
   named();
   head.before(html("div", "brand", logo, html("strong", "", "Rava"), fold));
-  // three states, each with its own icon: as the system has it, light, dark; the name says the one shown and the next
+  // Each press changes what is seen. What the system has anyway isn't kept as a choice, so the page goes on following it.
   const looks = {
-    "": [word("跟随系统", "System"), "M12 3a9 9 0 1 0 0 18V3Z M12 3a9 9 0 0 1 0 18"],
     light: [word("浅色", "Light"), "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"],
     dark: [word("深色", "Dark"), "M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9Z"],
   };
-  const order = ["", "light", "dark"];
+  const night = window.matchMedia("(prefers-color-scheme: dark)");
+  const system = () => night.matches ? "dark" : "light";
+  const shown = () => root.dataset.theme || system();
+  const other = () => shown() === "dark" ? "light" : "dark";
   const drawn = () => {
-    const now = root.dataset.theme || "", next = order[(order.indexOf(now) + 1) % 3];
-    const name = `${word("外观", "Theme")}: ${looks[now][0]} (${word("下一个", "next")}: ${looks[next][0]})`;
+    const name = `${word("外观", "Theme")}: ${looks[shown()][0]} (${word("切换到", "switch to")}${word("", " ")}${looks[other()][0]})`;
     theme.setAttribute("aria-label", name);
     theme.title = name;
-    theme.replaceChildren(icon(looks[now][1]));
+    theme.replaceChildren(icon(looks[shown()][1]));
   };
   const theme = button(word("切换深浅色", "Toggle theme"), () => {
-    const next = order[(order.indexOf(root.dataset.theme || "") + 1) % 3];
+    const next = other() === system() ? "" : other();
     root.dataset.theme = next;
     try { localStorage.setItem("rava-theme", next); } catch { /* for this page only */ }
     drawn();
   });
+  night.addEventListener("change", drawn);
   theme.className = "theme";
   drawn();
   head.querySelector(".veil").after(theme);
@@ -1353,9 +1403,10 @@ function enhance(root) {
       }
       if (calendar) {
         for (const name of week) heat.append(html("small", "", name));
-        const begin = Date.parse(month + "-01");
-        for (let i = 0; i < (new Date(begin).getUTCDay() + 6) % 7; i++) heat.append(html("span"));
-        for (let t = begin; iso(t).startsWith(month); t += day) addDay(t);
+        const [before, after] = aroundMonth(month);
+        heat.append(...before);
+        for (let t = Date.parse(month + "-01"); iso(t).startsWith(month); t += day) addDay(t);
+        heat.append(...after);
       } else {
         for (let row = 0; row < 7; row++) {
           heat.append(html("small", "", week[row]));
@@ -1600,16 +1651,17 @@ function enhance(root) {
           for (const day of zh ? "一二三四五六日" : "MTWTFSS") optionsGrid.append(html("small", "", day));
         }
         const first = new Date(prefix + "-01T00:00:00Z");
-        const offset = month ? 0 : (first.getUTCDay() + 6) % 7;
+        const [before, after] = month ? [[], []] : aroundMonth(prefix);
+        optionsGrid.append(...before);
         const days = month ? 12 : new Date(first.setUTCMonth(m, 0)).getUTCDate();
         const check = field.cloneNode(false);
         for (let i = 1; i <= days; i++) {
           const value = (month ? prefix.slice(0, 4) : prefix) + "-" + two(i);
           check.value = value;
           const b = choice(i + (month && zh ? "月" : ""), value, !check.validity.valid, value);
-          if (i === 1) b.style.gridColumnStart = offset + 1;
           if (today.startsWith(value)) b.setAttribute("aria-current", "date");
         }
+        optionsGrid.append(...after);
       }
       draw();
       const footer = html("div", "calendar-foot");
@@ -1731,7 +1783,7 @@ function suggestions() {
     // Leave the amount keys accessible while choosing a payee or narration.
     const above = (field.closest(".adding.simple .text") && r.top - top >= 170) ||
       (bottom - r.bottom < 170 && r.top - top > bottom - r.bottom);
-    const width = Math.min(innerWidth - 16, Math.max(r.width, 200));
+    const width = Math.min(innerWidth - 16, field.form === form ? r.width : Math.max(r.width, 200));
     box.style.width = width + "px";
     box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.left)) + "px";
     box.style.maxHeight = Math.min(300, Math.max(0, (above ? r.top - top : bottom - r.bottom) - 14)) + "px";
@@ -1745,12 +1797,19 @@ function suggestions() {
     for (const o of source.options) {
       if (!o.value || o.disabled || !o.value.toLowerCase().includes(q)) continue;
       const row = html("div", "", o.value);
+      // under a field of the bar the list is as wide as the field: a name too long for it loses its middle, not its last part
+      const last = o.value.lastIndexOf(":");
+      if (input.form === form && last > 0) {
+        row.replaceChildren(html("span", "", o.value.slice(0, last)), html("span", "", o.value.slice(last)));
+        row.title = o.value;
+      }
       row.id = box.id + "-" + options.length;
       row.setAttribute("role", "option");
       options.push(row);
     }
     if (!options.length || (options.length === 1 && options[0].textContent === input.value && input.form !== form)) return hide();
     field = input;
+    box.classList.toggle("of-bar", input.form === form);
     index = -1;
     field.removeAttribute("aria-activedescendant");
     field.setAttribute("aria-expanded", "true");
@@ -1772,7 +1831,8 @@ function suggestions() {
   }
   box.addEventListener("mousedown", e => e.preventDefault());
   box.addEventListener("click", e => {
-    if (e.target.matches("[role=option]")) choose(e.target);
+    const row = e.target.closest("[role=option]");
+    if (row) choose(row);
   });
   for (const type of ["focusin", "input", "click"]) document.addEventListener(type, e => {
     if (e.target.matches("input[data-suggestions]") && (type !== "click" || field !== e.target)) show(e.target);

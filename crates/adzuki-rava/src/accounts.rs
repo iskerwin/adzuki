@@ -324,8 +324,20 @@ struct One {
     closed: bool,
     /// Open, and nothing in it.
     empty: bool,
+    /// It is a card, and its bill if that isn't paid.
+    card: bool,
+    bill: Option<Owed>,
     /// Its name without its group's.
     short: String,
+}
+
+/// A card's bill on the account's own row.
+struct Owed {
+    standing: &'static str,
+    class: &'static str,
+    due: Date,
+    /// What is left to pay, where the balance beside it is another amount.
+    left: Option<Amount>,
 }
 
 struct Group {
@@ -348,7 +360,6 @@ struct Page<'a> {
     shell: Shell<'a>,
     icons: &'static str,
     waits: Vec<Waits>,
-    cards: Vec<Bill>,
     groups: Vec<Group>,
     /// Used and never opened, with the first day.
     unopened: Vec<(String, String)>,
@@ -365,7 +376,6 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         shell,
         icons: include_str!("../static/icons.svg"),
         waits: Vec::new(),
-        cards: Vec::new(),
         groups: Vec::new(),
         unopened: Vec::new(),
         closed: 0,
@@ -395,9 +405,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             check: c,
         });
     }
-    page.cards = (cards(book, ask.today).iter())
-        .map(|c| bill(&rows, c))
-        .collect();
+    let cards = cards(book, ask.today);
     let mut held: HashMap<&str, BTreeMap<&str, Decimal>> = HashMap::new();
     for d in &book.ledger.directives {
         // as of today, like all else here
@@ -441,7 +449,22 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
                 rows.named(if turned { -*n } else { *n }, c)
             })
             .collect();
-        let empty = own && !closed && holds.is_empty();
+        let card = cards.iter().find(|c| c.account == a.name);
+        let owed = card
+            .map(|c| (c, bill(&rows, c)))
+            .filter(|(_, b)| !b.settled);
+        let owed = owed.map(|(c, b)| {
+            let sum = held.get(a.name).and_then(|h| h.get(&*c.currency));
+            let same = sum.is_some_and(|n| -*n == c.left());
+            Owed {
+                standing: b.standing,
+                class: b.class,
+                due: b.due,
+                left: (!same).then_some(b.left),
+            }
+        });
+        // a card with a bill to pay is never out of sight, whatever its own balance
+        let empty = own && !closed && holds.is_empty() && owed.is_none();
         page.empty += usize::from(empty);
         let rest = a.name.strip_prefix(&*id).and_then(|r| r.strip_prefix(':'));
         let one = One {
@@ -455,6 +478,8 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             debt: under(a.name, liabilities) && rows.turned(rows.credit(a.name)),
             closed,
             empty,
+            card: card.is_some(),
+            bill: owed,
         };
         if let Some(g) = page.groups.iter_mut().find(|g| g.id == id) {
             g.accounts.push(one);
