@@ -110,6 +110,11 @@ class Tui:
         for k in keys:
             os.write(self.master, k.encode())
             self.read()
+            # A lone Esc written just before an arrow's escape sequence can reach the program in the same read, where
+            # "\x1b\x1b[D" is not Esc then Left but Esc, "[" and "D". A person never types them that close: wait as long
+            # as the program takes to read the Esc by itself.
+            if k == ESC:
+                time.sleep(0.2)
 
     def quit(self):
         self.send("q")
