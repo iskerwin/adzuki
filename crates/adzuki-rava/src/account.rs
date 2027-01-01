@@ -244,6 +244,7 @@ fn fill<'b>(
         name: name.to_owned(),
         amounts: some(amounts),
         parts: Vec::new(),
+        besides: Vec::new(),
         change: Vec::new(),
     };
     let plain = |t: &Totals| rows.whole(t, false);

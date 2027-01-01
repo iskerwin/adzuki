@@ -14,7 +14,7 @@ use askama::Template;
 use crate::Response;
 use crate::book::Book;
 use crate::grid::{self, Cell, Grid, head, held};
-use crate::page::{Ask, Asked, Link, Rows, Shell, Stat, find};
+use crate::page::{Amount, Ask, Asked, Link, Rows, Shell, Stat, find};
 use crate::sheet::{self, Block, Line, Sheet};
 use crate::words::Words;
 
@@ -437,17 +437,19 @@ fn fill(page: &mut Holdings, book: &Book, asked: &Asked, t: &Table) {
         t
     };
     let gain = less(&worth, &paid);
-    let stat = |key, name: &str, amounts| Stat {
+    // a holding in another currency is said beside the figure, with its own gain
+    let stat = |key, name: &str, amounts: Vec<Amount>, of: &Totals| Stat {
         key,
         name: name.to_owned(),
+        besides: rows.besides(of, false, &amounts, &[]),
         amounts,
         parts: Vec::new(),
         change: Vec::new(),
     };
     page.stats = vec![
-        stat("value", w.market_value, rows.whole(&worth, false)),
-        stat("cost", w.book_value, rows.whole(&paid, false)),
-        stat("gain", w.gain, rows.changes(&gain, false)),
+        stat("value", w.market_value, rows.whole(&worth, false), &worth),
+        stat("cost", w.book_value, rows.whole(&paid, false), &paid),
+        stat("gain", w.gain, rows.changes(&gain, false), &gain),
     ];
     let names: Vec<String> = kept
         .iter()
