@@ -4,7 +4,7 @@
 <div hidden>{{ icons|safe }}</div>
 <link rel="stylesheet" href="/static/card.css">
 <script src="/static/card.js" defer></script>
-<form class="entry-form adding" novalidate autocomplete="off" data-close="{{ w.close }}" data-offers="{{ offers }}" data-saved="{{ w.saved }}" data-needs-amount="{{ w.needs_amount }}" data-needs-category="{{ w.needs_category }}" data-negative="{{ w.negative_spent }}" data-anyway="{{ w.save_anyway }}" data-all="{{ w.all_of_them }}" data-remove="{{ w.remove }}" data-who="{{ w.who }}" data-even="{{ w.even_split }}" data-left="{{ w.left_in }}" data-owing="{{ w.owing }}" data-choose="{{ w.choose_account }}" data-days="{{ w.today_is }}|{{ w.yesterday }}|{{ w.day_before }}" data-more="{{ w.more_of_it }}|{{ w.the_tags }}" data-text="{{ w.who_and_what }}" data-rate="{{ w.set_rate }}" data-fee="{{ w.fee_word }}" data-draft="{{ w.draft_back }}" data-none="{{ w.nothing_found }}" data-main="{{ shell.base }}/journal/">
+<form class="entry-form adding" novalidate autocomplete="off" data-close="{{ w.close }}" data-offers="{{ offers }}" data-saved="{{ w.saved }}" data-needs-amount="{{ w.needs_amount }}" data-needs-category="{{ w.needs_category }}" data-negative="{{ w.negative_spent }}" data-anyway="{{ w.save_anyway }}" data-all="{{ w.all_of_them }}" data-remove="{{ w.remove }}" data-who="{{ w.who }}" data-even="{{ w.even_split }}" data-left="{{ w.left_in }}" data-owing="{{ w.owing }}" data-choose="{{ w.choose_account }}" data-days="{{ w.today_is }}|{{ w.yesterday }}|{{ w.day_before }}" data-more="{{ w.more_of_it }}|{{ w.the_tags }}" data-rate="{{ w.set_rate }}" data-fee="{{ w.fee_word }}" data-draft="{{ w.draft_back }}" data-none="{{ w.nothing_found }}" data-main="{{ shell.base }}/journal/">
 <div class="top">
 <button type="button" class="shut" aria-label="{{ w.close }}">{% call icon("x") %}{% endcall %}</button>
 <div class="tabs" role="radiogroup" aria-label="{{ w.kind }}">
@@ -16,7 +16,10 @@
 </div>
 <div class="middle">
 <div class="cells" data-for="expense income"></div>
-<div class="chips within" data-for="expense income"></div>
+<div class="subcategories" data-for="expense income">
+<div class="chips within"></div>
+<button type="button" class="all-parts" aria-label="{{ w.all_of_them }}" aria-haspopup="dialog">{% call icon("ellipsis") %}{% endcall %}</button>
+</div>
 <div class="sides" data-for="transfer">
 <button type="button" class="side" data-pick="from" data-name="{{ w.moved_from }}" data-choose="{{ w.choose_from }}"></button>
 <button type="button" class="swap" aria-label="{{ w.swap }}">{% call icon("arrow-up-down") %}{% endcall %}</button>
@@ -26,17 +29,14 @@
 <div class="desk">
 <div class="money">
 <div class="sum" data-for="expense income transfer">
-<label><span data-for="expense">{{ w.amount_out }}</span><span data-for="income">{{ w.amount_in }}</span><span data-for="transfer">{{ w.amount_moved }}</span><input name="sum" inputmode="decimal" placeholder="0.00" spellcheck="false"></label>
+<div class="amount-head"><label for="entry-sum"><span data-for="expense">{{ w.amount_out }}</span><span data-for="income">{{ w.amount_in }}</span><span data-for="transfer">{{ w.amount_moved }}</span></label><div class="entry-hints"></div></div>
+<input id="entry-sum" name="sum" inputmode="decimal" placeholder="0.00" spellcheck="false">
 <button type="button" class="currency" data-open="ways-to-pay" aria-label="{{ w.money_ways }}"></button>
 <output hidden></output>
 </div>
-<div class="lines" data-for="expense income transfer"></div>
-<button type="button" class="summary" data-for="expense income transfer">{{ w.who_and_what }}</button>
-<div class="text" data-for="expense income transfer transaction">
-<label><span>{{ w.payee }}</span><input name="payee" list="payees" enterkeyhint="next"></label>
-<label><span>{{ w.narration }}</span><input name="narration" list="said" enterkeyhint="done"></label>
-<div class="chips suggested"></div>
-<button type="button" class="ready">{{ w.ready }}</button>
+<div class="text" role="group" aria-label="{{ w.who_and_what }}" data-for="expense income transfer transaction">
+<label><span>{{ w.payee }}</span><input name="payee" placeholder="{{ w.payee }}" list="payees" enterkeyhint="next"></label>
+<label><span>{{ w.narration }}</span><input name="narration" placeholder="{{ w.narration }}" list="said" enterkeyhint="done"></label>
 </div>
 <div class="said" role="status"></div>
 </div>
