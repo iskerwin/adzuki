@@ -108,13 +108,19 @@ class Tui:
 
     def send(self, *keys):
         for k in keys:
+            drawn = len(self.raw)
             os.write(self.master, k.encode())
             self.read()
             # A lone Esc written just before an arrow's escape sequence can reach the program in the same read, where
-            # "\x1b\x1b[D" is not Esc then Left but Esc, "[" and "D". A person never types them that close: wait as long
-            # as the program takes to read the Esc by itself.
+            # "\x1b\x1b[D" is not Esc then Left but Esc, "[" and "D". A person never types them that close. A fixed
+            # pause was not always long enough on a busy runner, so wait until the program has drawn what the Esc did,
+            # which it does only after reading it by itself, and give up after two seconds for an Esc that changes
+            # nothing on the screen.
             if k == ESC:
-                time.sleep(0.2)
+                end = time.time() + 2
+                while len(self.raw) == drawn and time.time() < end:
+                    self.read()
+                time.sleep(0.05)
 
     def quit(self):
         self.send("q")
