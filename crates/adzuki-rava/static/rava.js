@@ -249,7 +249,12 @@ if (journal) {
     if (entries.some(b => b.dataset.group === groups[i] && b.dataset.id && b.dataset.kind === "transaction")) button.dataset.eligible = "";
   }
   const all = (on) => { kept.details = on; inside.forEach((b) => open(b, on)); };
-  if (inside.length) bar.prepend(html("div", "tabs", toggle(words.details, kept.details, all)));
+  // showing every entry's postings is a setting, not one more kind: it is drawn as a switch, apart from the kinds
+  if (inside.length) {
+    const details = toggle(words.details, kept.details, all);
+    details.classList.add("switch");
+    bar.prepend(details);
+  }
   bar.prepend(box);
   filter();
   all(kept.details);
