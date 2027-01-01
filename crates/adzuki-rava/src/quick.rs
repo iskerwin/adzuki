@@ -362,7 +362,10 @@ impl<'a> Form<'a> {
         let (amount, sent) = self.amount(self.field("sum"), sent)?;
         let into = self.money.of(to).unwrap_or(sent);
         let got = self.optional("received", into)?;
-        // what comes in is in another currency, or in the same one and then it is what was sent
+        // in the same currency what comes in is what was sent: a difference is a fee, said as one
+        if got.is_some_and(|(n, c)| c == sent && n != amount) {
+            return self.says(self.w.received_differs);
+        }
         let exchanged = got.filter(|(_, c)| *c != sent);
         if exchanged.is_none() && from == to {
             return self.says(self.w.same_account);
@@ -482,6 +485,22 @@ impl<'a> Form<'a> {
         let (amount, billed) = self.amount(self.field("sum"), billed.unwrap_or(""))?;
         let charged = own.unwrap_or(billed);
 
+        // income takes none of what only spending has: refused rather than left out unseen
+        if earned {
+            let listed = |k: &str| {
+                self.v[k].as_array().into_iter().flatten().any(|x| {
+                    ["account", "name", "amount"]
+                        .iter()
+                        .any(|k| !text(x, k).trim().is_empty())
+                })
+            };
+            let typed = ["claim", "discount", "fee"]
+                .iter()
+                .any(|k| !self.field(k).is_empty());
+            if typed || listed("funds") || listed("shares") {
+                return self.says(w.not_for_income);
+            }
+        }
         let mut t = self.txn(date);
         let claimed = self.field("claim");
         let claimed = Some(claimed).filter(|c| !c.is_empty() && !earned);
@@ -549,6 +568,10 @@ impl<'a> Form<'a> {
 
         let paid = self.optional("received", charged)?;
         let rate = self.field("rate");
+        // in the bill's own currency the amount paid is the bill: another amount or a rate would be left out
+        if charged == billed && (!rate.is_empty() || paid.is_some_and(|(n, _)| n != amount)) {
+            return self.says(w.paid_differs);
+        }
         let crossed = charged != billed && (paid.is_some() || !rate.is_empty());
         if charged != billed && !crossed && !self.money.holds(from, billed) {
             return Err(format!("{} {charged}", w.needs_paid));
