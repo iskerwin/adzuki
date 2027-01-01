@@ -291,6 +291,8 @@ struct Budgeted {
     /// How much of the bar is full, of 100.
     share: String,
     over: bool,
+    /// Whether the budget says its currency: only where the budgets aren't all in one.
+    named: bool,
 }
 
 impl Shell<'_> {
@@ -2093,6 +2095,7 @@ impl<'a> Rows<'a> {
                     left: self.amount(budget - spent, &c),
                     budget: self.named(budget, &c),
                     uncounted,
+                    named: true,
                 });
             }
         }
@@ -2105,6 +2108,13 @@ impl<'a> Rows<'a> {
                 a.budget.exact,
             ))
         });
+        // one currency is said once, by the page, not on every row
+        let one = out
+            .windows(2)
+            .all(|w| w[0].budget.currency == w[1].budget.currency);
+        for b in &mut out {
+            b.named = !one;
+        }
         out
     }
 

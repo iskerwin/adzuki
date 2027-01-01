@@ -40,6 +40,7 @@ Rava; the phone's begin as its system's do, so *this week* can differ by a day t
 
 A month of what is found, whatever time the bar has: a red dot for a day with spending, a green one for income, larger
 for more beside the month's most, and a grey one for other entries. A day shows its entries, and pressed again all of them.
+Every month has six weeks, filled with the days around it, so that turning the months moves nothing.
 A transaction with a posting to an expense is spending, a refund less than nothing; else one with income is income.
 Amounts are in the first operating currency at the day's price; one without a price is counted in its own.
 

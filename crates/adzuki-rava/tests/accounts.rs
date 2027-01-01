@@ -243,3 +243,52 @@ fn what_the_form_does_not_have_is_kept() {
         .replace("\"Odd\"", "\"Other\"");
     assert!(d.text().contains(&want), "{}", d.text());
 }
+
+#[test]
+fn a_cards_bill_is_on_its_own_row() {
+    // closed on May 20 and due June 10; Late was due on May 25, Paid has nothing left
+    let more = "
+2020-01-01 open Liabilities:Same CNY
+  statement_day: 20
+  due_day: 10
+2020-01-01 open Liabilities:More CNY
+  statement_day: 20
+  due_day: 10
+2020-01-01 open Liabilities:Late CNY
+  statement_day: 5
+  due_day: 25
+2020-01-01 open Liabilities:Paid CNY
+  statement_day: 20
+  due_day: 10
+
+2026-05-02 * \"spent\"
+  Liabilities:Same  -10 CNY
+  Liabilities:More  -20 CNY
+  Liabilities:Late  -30 CNY
+  Liabilities:Paid  -40 CNY
+  Expenses:Food
+2026-05-28 * \"after the bill\"
+  Liabilities:More  -5 CNY
+  Expenses:Food
+2026-05-28 * \"paid\"
+  Liabilities:Paid  40 CNY
+  Assets:Loose
+";
+    let (_d, r) = site("bills", more, false);
+    let page = String::from_utf8(r.respond("/accounts/", "").body).unwrap();
+    let row = |name: &str| {
+        let at = page.find(&format!("data-card=\"{name}\"")).expect(name);
+        page[at..].split("</a>").next().unwrap().to_owned()
+    };
+    assert!(row("Liabilities:Same").contains("<span class=\"owed\">Due 2026-06-10</span>"));
+    // what is left is said where it isn't the balance
+    let more = row("Liabilities:More");
+    assert!(
+        more.contains("Due 2026-06-10 <span class=\"n\" data-n=\"20\""),
+        "{more}"
+    );
+    assert!(row("Liabilities:Late").contains("<span class=\"owed bad\">Overdue 2026-05-25</span>"));
+    assert!(!row("Liabilities:Paid").contains("owed"));
+    // not a card: no statement day
+    assert!(!page.contains("data-card=\"Liabilities:Card\""));
+}
