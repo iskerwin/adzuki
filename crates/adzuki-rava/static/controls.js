@@ -838,7 +838,7 @@ function enhance(root) {
   }
   const add = head.querySelector(".add");
   const wide = matchMedia("(min-width: 60rem)");
-  if (window.HTMLDialogElement && !document.querySelector("form.adding, .entry-source") && (!document.querySelector(".review .foot") || document.getElementById("renewals")) && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
+  if (window.HTMLDialogElement && !document.querySelector("form.adding") && (!document.querySelector(".review .foot") || document.getElementById("renewals")) && ["overview", "journal", "accounts"].every(k => pages.has(k))) {
     const copy = key => pages.get(key).cloneNode(true);
     const routes = document.getElementById("pages");
     const more = word("更多", "More");
