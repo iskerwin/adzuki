@@ -484,3 +484,13 @@ fn what_the_card_offers() {
         (&json!("Expenses:Food:Lunch"), &json!("utensils"))
     );
 }
+
+#[test]
+fn a_sum_is_saved_as_what_it_comes_to() {
+    // Save takes the sum as it is typed on the keys: no "=" first
+    let (_d, r) = site("summed");
+    let t = text(&r, lunch(), json!({"sum": "12+3.5"}));
+    assert!(t.contains("Expenses:Food:Lunch 15.50 CNY"), "{t}");
+    let t = text(&r, lunch(), json!({"sum": "2×3−1"}));
+    assert!(t.contains("Expenses:Food:Lunch 5.00 CNY"), "{t}");
+}

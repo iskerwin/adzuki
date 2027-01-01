@@ -27,8 +27,8 @@
 <div class="money">
 <div class="sum" data-for="expense income transfer">
 <label><span data-for="expense">{{ w.amount_out }}</span><span data-for="income">{{ w.amount_in }}</span><span data-for="transfer">{{ w.amount_moved }}</span><input name="sum" inputmode="decimal" placeholder="0.00" spellcheck="false"></label>
-<output hidden></output>
 <button type="button" class="currency" data-open="ways-to-pay" aria-label="{{ w.money_ways }}"></button>
+<output hidden></output>
 </div>
 <div class="lines" data-for="expense income transfer"></div>
 <button type="button" class="summary" data-for="expense income transfer">{{ w.who_and_what }}</button>
@@ -68,7 +68,7 @@
 <button type="button" data-key=".">.</button>
 <button type="button" data-key="0">0</button>
 </div>
-<div class="acts"><button type="button" class="again">{{ w.save_again }}</button><button class="main" type="submit"><span>{{ w.save }}</span><span class="equals">=</span></button></div>
+<div class="acts"><button type="button" class="again">{{ w.save_again }}</button><button class="main" type="submit">{{ w.save }}</button></div>
 </div>
 <input type="hidden" name="category"><input type="hidden" name="from"><input type="hidden" name="to">
 

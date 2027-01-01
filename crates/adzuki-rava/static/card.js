@@ -497,7 +497,6 @@ if (adding) {
     const long = Math.max(1, f.sum.value.length);
     f.sum.style.fontSize = `max(1rem, min(${Math.max(1.25, Math.min(2.25, 20 / long))}rem, ${100 / long}vw))`;
     $(".currency").textContent = f.currency.value;
-    $(".acts .main").classList.toggle("sums", small.matches && simple() && summed());
     if (simple()) cells();
     for (const b of $$(".side")) {
       const a = f[b.dataset.pick].value, o = own.get(a), [by, of] = moves(b.dataset.pick, when.crossed);
@@ -663,14 +662,10 @@ if (adding) {
   });
   // the way back is beside what was said, not over the card
   const within = () => { const u = document.querySelector(".bar > .undo"); if (u) said.append(u); };
-  const equals = async () => {
-    const r = await load(`/sum?of=${encodeURIComponent(val("sum").replace(/[-+×÷−.]+$/, ""))}&in=${encodeURIComponent(f.currency.value)}`);
-    if (r?.is) f.sum.value = r.is.replace(/\.00$/, "");
-    change();
-  };
+  // a sum is saved as it comes to: Save is Save, whatever is typed, and the sum is shown under the amount
   adding.addEventListener("submit", (e) => {
     e.preventDefault();
-    if ($(".acts .main").classList.contains("sums")) equals(); else save(false, false);
+    save(false, false);
   });
   $(".again").addEventListener("click", () => save(false, true));
   $(".shut").addEventListener("click", leave);
@@ -754,6 +749,8 @@ if (adding) {
     }));
   };
   const writing = (on) => {
+    // the fields take the room the keys had, so nothing above them moves and no gap opens
+    if (on && small.matches) adding.style.setProperty("--desk", `${$(".desk").offsetHeight}px`);
     adding.classList.toggle("writing", on);
     room();
     if (on) { f.payee.focus(); suggest(); } else if (small.matches) document.activeElement?.blur();
