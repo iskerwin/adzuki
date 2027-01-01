@@ -1422,7 +1422,7 @@ for (const table of document.querySelectorAll(".context[data-unit]")) {
 // the missing ".00" is there, unseen.
 for (const table of document.querySelectorAll(".others")) {
   const columns = new Map();
-  for (const row of table.rows) {
+  for (const row of table.querySelectorAll("tr")) {
     [...row.cells].forEach((cell, at) => {
       for (const n of cell.querySelectorAll(".n")) {
         const text = n.firstChild;
