@@ -2302,6 +2302,103 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
 }
 
 #[test]
+fn a_query_that_cant_be_read_says_where_under_the_query() {
+    let l = Ledger::new("query-place", TEXT);
+    let r = l.rava();
+    let (status, html) = get(&r, "/query/?query_string=SELECT+account%0AWHERE+%3D%3D");
+    assert_eq!(status, 400);
+    let wrong = html.split(r#"<p class="wrong""#).nth(1).expect(&html);
+    assert!(
+        wrong.contains(r#"<span class="at">line 2, column"#),
+        "{wrong}"
+    );
+    // what to do and where come before the engine's own words, and the example can still be had
+    assert!(
+        html.find(r#"class="wrong""#) < html.find(r#"class="tabs saved""#).or(Some(usize::MAX))
+    );
+    assert!(html.contains(r#"class="example""#), "{html}");
+}
+
+#[test]
+fn the_journals_order_link_says_what_it_turns_to_and_a_filter_can_be_taken_off() {
+    let l = Ledger::new("journal-bar", TEXT);
+    let r = l.rava();
+    let (_, html) = get(&r, "/journal/");
+    // the link shows the order in force and names the other as what it does
+    assert!(html.contains(r#"title="Switch to Oldest first""#), "{html}");
+    let (_, html) = get(&r, "/journal/?order=asc");
+    assert!(html.contains(r#"title="Switch to Newest first""#), "{html}");
+    // a filter in force is a chip with its own way off
+    let (_, html) = get(&r, "/journal/?filter=food");
+    let chip = html.split(r#"class="clear-filters""#).nth(1).expect(&html);
+    assert!(
+        chip.contains(r#"class="x""#) && chip.contains("food"),
+        "{chip}"
+    );
+}
+
+#[test]
+fn an_entrys_page_groups_its_balances_and_asks_before_deleting() {
+    let l = Ledger::new(
+        "entry-page",
+        "2020-01-01 open Assets:Bank\n2020-01-01 open Equity:Start\n2020-01-01 open Expenses:Food\n\
+         2020-01-02 * \"start\"\n  Assets:Bank  6763.51 CNY\n  Equity:Start\n\
+         2020-01-03 * \"Shop\" \"\"\n  Expenses:Food  12.00 CNY\n  Assets:Bank\n\
+         2020-01-03 * \"Cafe\" \"\"\n  Expenses:Food  3.00 CNY\n  Assets:Bank\n",
+    );
+    let r = l.rava();
+    let (id, _) = entry_of(&r, "12.00 CNY");
+    let page = get(&r, &format!("/entry/{id}/")).1;
+    // as every other figure: with its thousands
+    assert!(page.contains("6,763.51 CNY"), "{page}");
+    // the page's own question, Keep first, and no browser box
+    assert!(
+        page.contains(r#"<button type="button" class="delete danger">"#),
+        "{page}"
+    );
+    let sure = page
+        .split(r#"class="put sure-delete""#)
+        .nth(1)
+        .expect(&page);
+    assert!(
+        sure.find(r#"value="keep""#) < sure.find(r#"value="delete""#),
+        "{sure}"
+    );
+    // its form is its own: inside the entry's, Keep would save the entry
+    let source = page.split("entry-source").nth(1).expect(&page);
+    assert!(
+        source.find("</form>") < source.find("sure-delete"),
+        "{source}"
+    );
+    // a day's order goes both ways, and its Save says what it saves
+    let day = page
+        .split(r#"class="card beside day-order""#)
+        .nth(1)
+        .expect(&page);
+    assert!(
+        day.contains(r#"class="up""#) && day.contains(r#"class="down""#),
+        "{day}"
+    );
+    assert!(day.contains("Save order"), "{day}");
+}
+
+#[test]
+fn every_page_lets_the_keyboard_skip_to_its_content() {
+    let l = Ledger::new("skip", TRAVELS);
+    let r = l.rava();
+    for path in ["/income-statement/", "/journal/", "/balance-sheet/"] {
+        let page = get(&r, path).1;
+        let skip = page.find(r##"<a class="skip-link" href="#main">Skip to content</a>"##);
+        let header = page.find("<header>");
+        assert!(
+            skip.is_some() && skip < header,
+            "{path}: the first stop is before the pages"
+        );
+        assert!(page.contains(r#"<main id="main" tabindex="-1">"#), "{path}");
+    }
+}
+
+#[test]
 fn an_entry_is_under_no_subscription_until_one_is_picked() {
     let l = Ledger::new(
         "join-none",

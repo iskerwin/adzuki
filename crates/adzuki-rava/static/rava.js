@@ -117,18 +117,61 @@ for (const [key, name] of Object.entries(FIELDS)) {
   if (form.elements[name]?.type === "text") form.elements[name].title ||= `f ${key}`;
 }
 let before = "";
+// what the keys do, said when ? is pressed, and what may follow a g or an f while one is waiting
+const zh = document.documentElement.lang.startsWith("zh");
+const choices = (first) => first === "g"
+  ? [...places].map(([key, a]) => `${key} ${a.textContent.replace(/\d+$/, "").trim()}`)
+  : Object.entries(FIELDS).filter(([, name]) => form.elements[name]).map(([key, name]) => `${key} ${form.elements[name].getAttribute("aria-label") || name}`);
+const hint = document.createElement("div");
+hint.className = "key-hint";
+hint.setAttribute("role", "status");
+hint.hidden = true;
+document.body.append(hint);
+let help;
+const showHelp = () => {
+  if (!help) {
+    help = document.createElement("dialog");
+    help.className = "put key-help";
+    help.setAttribute("aria-label", zh ? "快捷键" : "Keyboard shortcuts");
+    const rows = [["n", zh ? "记一笔" : "New entry"], ["g …", zh ? "转到页面" : "Go to a page"], ...choices("g").map((c) => [`g ${c.split(" ")[0]}`, c.slice(2)]),
+      ["f …", zh ? "转到筛选框" : "Go to a filter"], ...choices("f").map((c) => [`f ${c.split(" ")[0]}`, c.slice(2)]), ["?", zh ? "显示这张表" : "Show this list"]];
+    const table = document.createElement("table");
+    for (const [k, v] of rows) {
+      const tr = table.insertRow();
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.append(Object.assign(document.createElement("kbd"), { textContent: k }));
+      tr.append(th);
+      tr.insertCell().textContent = v;
+    }
+    const close = Object.assign(document.createElement("button"), { type: "button", textContent: zh ? "关闭" : "Close" });
+    close.addEventListener("click", () => help.close());
+    help.append(Object.assign(document.createElement("h2"), { textContent: zh ? "快捷键" : "Keyboard shortcuts" }), table, close);
+    document.body.append(help);
+  }
+  help.showModal();
+};
 document.addEventListener("keydown", (e) => {
   const first = before;
   before = "";
+  hint.hidden = true;
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
-  if (e.key === "n" && !first) document.querySelector(".add")?.click();
+  if (document.querySelector("dialog[open]")) return;
+  if (e.key === "?" && !first) showHelp();
+  else if (e.key === "n" && !first) document.querySelector(".add")?.click();
   else if (first === "g") places.get(e.key)?.click();
   else if (first === "f" && form.elements[FIELDS[e.key]]) {
     e.preventDefault();
     const field = form.elements[FIELDS[e.key]];
     if (field.closest(".more")) opens(form.querySelector(".filters"), true);
     field.focus();
-  } else before = e.key;
+  } else {
+    before = e.key;
+    if ((e.key === "g" || e.key === "f") && !first) {
+      hint.textContent = `${e.key} → ${choices(e.key).join(" · ")}`;
+      hint.hidden = false;
+    }
+  }
 });
 
 // a ledger changed on disk is shown when asked, or by itself if it says so
@@ -249,7 +292,12 @@ if (journal) {
     if (entries.some(b => b.dataset.group === groups[i] && b.dataset.id && b.dataset.kind === "transaction")) button.dataset.eligible = "";
   }
   const all = (on) => { kept.details = on; inside.forEach((b) => open(b, on)); };
-  if (inside.length) bar.prepend(html("div", "tabs", toggle(words.details, kept.details, all)));
+  // showing every entry's postings is a setting, not one more kind: it is drawn as a switch, apart from the kinds
+  if (inside.length) {
+    const details = toggle(words.details, kept.details, all);
+    details.classList.add("switch");
+    bar.prepend(details);
+  }
   bar.prepend(box);
   filter();
   all(kept.details);
@@ -1217,7 +1265,9 @@ document.querySelector(".new-account")?.addEventListener("click", () => {
 });
 document.querySelector(".ask .example")?.addEventListener("click", () => {
   const q = document.querySelector(".ask textarea");
-  if (!q.value.trim()) q.value = q.placeholder;
+  // the example takes the box's place even after a run: what was there can be had back with undo
+  q.select();
+  if (!document.execCommand?.("insertText", false, q.placeholder)) q.value = q.placeholder;
   q.focus();
 });
 

@@ -889,7 +889,9 @@ def entry_differs(want: list, base: str) -> str | None:
     tidy = lambda s: s.replace("\r\n", "\n").strip("\n").rstrip()  # noqa: E731
     if source is not None and tidy(source) != tidy(p.source):
         return f"entry {i}: source in Fava {source!r}, in Rava {p.source!r}"
-    have = {a: [positions([x for x in POSITION.split(t) if x != "0"]) for t in (b, c)] for a, b, c in p.context}
+    # Rava groups thousands and writes a minus sign, as it does every other figure
+    plain = lambda t: re.sub(r"(?<=\d),(?=\d{3})", "", t).replace("\u2212", "-")  # noqa: E731
+    have = {a: [positions([x for x in POSITION.split(plain(t)) if x != "0"]) for t in (b, c)] for a, b, c in p.context}
     fava = {a: [positions(before[a]), positions(after[a])] for a in before or {}}
     return None if fava == have else f"entry {i}: around it in Fava {fava}, in Rava {have}"
 
