@@ -173,6 +173,15 @@ fn in_parts() {
     assert!(!text(&r, lunch(), all).contains("Lunch"));
     let some = json!({"sum": "100", "shares": [{"name": "Ann", "amount": "40"}, {"name": "Bo"}]});
     assert!(text(&r, lunch(), some).contains("Lunch 30.00 CNY"));
+    // the odd cents go round, so no one pays more than a cent over another
+    let odd = json!({"sum": "2.99", "shares": [{"name": "Ann"}, {"name": "Bo"}, {"name": "Cy"}]});
+    let t = text(&r, lunch(), odd);
+    assert!(t.contains("Lunch 0.75 CNY"), "{t}");
+    assert_eq!(t.matches("Assets:Friends 0.75 CNY").count(), 2, "{t}");
+    assert_eq!(t.matches("Assets:Friends 0.74 CNY").count(), 1, "{t}");
+    // one name, one person
+    let twice = json!({"sum": "100", "shares": [{"name": "Ann"}, {"name": "Ann"}]});
+    assert_eq!(add(&r, lunch(), twice).0, 400);
 }
 
 #[test]

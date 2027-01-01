@@ -335,6 +335,8 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
             let has = |root| of.iter().any(|a| a.split(':').next() == Some(root));
             e.category = match (has(income), has(expenses)) {
                 (true, false) => w.earned,
+                // money that comes back to an expense is a refund, not an expense
+                (false, true) if refunds(postings, expenses) => w.refunded,
                 (false, true) => w.spent,
                 (false, false)
                     if of.len() == 2
@@ -459,6 +461,16 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
         Kind::Price { .. } => {}
     }
     e
+}
+
+/// Whether every expense of a transaction with an amount goes below zero.
+fn refunds(postings: &[Posting], expenses: &str) -> bool {
+    let mut of = postings
+        .iter()
+        .filter(|p| p.account.split(':').next() == Some(expenses))
+        .filter_map(|p| p.units.as_ref().and_then(parts))
+        .peekable();
+    of.peek().is_some() && of.all(|(n, _)| n.is_sign_negative() && !n.is_zero())
 }
 
 pub fn parts(a: &Units) -> Option<(Decimal, &str)> {

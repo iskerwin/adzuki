@@ -727,6 +727,9 @@ impl<'a> Form<'a> {
             if name.is_empty() {
                 return self.says(self.w.person_missing);
             }
+            if out.iter().any(|(had, _)| *had == name) {
+                return self.says(self.w.person_twice);
+            }
             let n = match text(s, "amount").trim() {
                 "" => {
                     even += 1;
@@ -753,9 +756,24 @@ impl<'a> Form<'a> {
         if even > 1 && (each.is_zero() || each.is_sign_negative()) {
             return self.says(self.w.shares_too_much);
         }
+        // the odd cents go round one each, the one who paid first, so no one pays more than a cent over
+        let mut odd = rest - each * Decimal::new(false, even, 0);
+        if !odd.is_zero() {
+            odd = odd - cent;
+        }
         Ok(out
             .into_iter()
-            .map(|(p, n)| (p, n.unwrap_or(each)))
+            .map(|(p, n)| {
+                let n = n.unwrap_or_else(|| {
+                    if odd.is_zero() || odd.is_sign_negative() {
+                        each
+                    } else {
+                        odd = odd - cent;
+                        each + cent
+                    }
+                });
+                (p, n)
+            })
             .collect())
     }
 }
