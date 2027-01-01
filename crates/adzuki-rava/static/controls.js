@@ -1514,8 +1514,20 @@ function enhance(root) {
       for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
     }
     const optionsGrid = html("div", "options");
+    // months can be picked as a range: the first tap is where it starts, the second where it ends
+    let from = "";
+    function tap(value) {
+      if (pop.dataset.range === undefined) return pick(value);
+      if (!from) {
+        from = value;
+        for (const b of optionsGrid.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.title === value));
+        pop.querySelector(".calendar-hint").textContent = word(`从 ${value} 起，再选结束月份`, `From ${value}: now pick the last month`);
+        return;
+      }
+      pick(from <= value ? `${from} - ${value}` : `${value} - ${from}`);
+    }
     function choice(text, value, disabled, label = text) {
-      const b = button(label, () => pick(value), text);
+      const b = button(label, () => tap(value), text);
       b.disabled = disabled;
       b.setAttribute("aria-pressed", String(field.value === value));
       optionsGrid.append(b);
@@ -1573,7 +1585,8 @@ function enhance(root) {
         test.value = value;
         if (test.validity.valid) footer.append(button(name, () => pick(value), name));
       }
-      if (!field.required) shortcut(word("清除", "Clear"), "");
+      // nearest first: today, then the days before it
+      shortcut(month ? word("本月", "This month") : word("今天", "Today"), month ? today.slice(0, 7) : today);
       if (field.closest("form.adding")) {
         const yesterday = new Date(today + "T00:00:00Z");
         yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -1581,15 +1594,36 @@ function enhance(root) {
         yesterday.setUTCDate(yesterday.getUTCDate() - 1);
         shortcut(word("前天", "Two days ago"), yesterday.toISOString().slice(0, 10));
       }
-      shortcut(month ? word("本月", "This month") : word("今天", "Today"), month ? today.slice(0, 7) : today);
-      pop.append(footer);
+      if (field === time) {
+        // the time filter takes more than a month: the one before, a quarter, a year, a range
+        const [ty, tm] = today.split("-").map(Number);
+        shortcut(word("上月", "Last month"), tm === 1 ? `${ty - 1}-12` : `${ty}-${two(tm - 1)}`);
+        shortcut(word("本季度", "This quarter"), `${ty}-Q${Math.ceil(tm / 3)}`);
+        shortcut(word("今年", "This year"), String(ty));
+        footer.append(button(word("整年", "Whole year"), () => pick(String(year)), word("整年", "Whole year")));
+        const range = button(word("选择范围", "Pick a range"), () => {
+          const on = pop.toggleAttribute("data-range");
+          range.setAttribute("aria-pressed", String(on));
+          from = "";
+          hint.textContent = on ? word("先选开始月份", "Pick the first month") : "";
+          for (const b of optionsGrid.querySelectorAll("button")) b.setAttribute("aria-pressed", String(!on && field.value === b.title));
+        }, word("选择范围", "Pick a range"));
+        range.setAttribute("aria-pressed", "false");
+        footer.append(range);
+      }
+      // no time at all is a choice of its own, said as what it shows
+      if (!field.required) shortcut(field === time ? word("全部时间", "All time") : word("清除", "Clear"), "");
+      const hint = html("p", "calendar-hint");
+      hint.setAttribute("aria-live", "polite");
+      pop.append(footer, hint);
     }
     const cancel = word("取消", "Cancel");
     pop.append(button(cancel, close, cancel));
     document.body.append(pop);
     pop.showModal();
     if (innerWidth > 600) {
-      const rect = anchor.getBoundingClientRect();
+      // under the field it sets, where there is one to see, not under the small button beside it
+      const rect = (field.offsetParent ? field.closest(".when") || field : anchor).getBoundingClientRect();
       pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, rect.left)) + "px";
       pop.style.top = Math.max(8, Math.min(innerHeight - pop.offsetHeight - 8, rect.bottom + 5)) + "px";
     }

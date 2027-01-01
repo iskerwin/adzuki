@@ -94,6 +94,19 @@ fn saved(book: &Book) -> impl Iterator<Item = (&str, &str)> {
 }
 
 /// The query itself, or the saved one that `run NAME` asks for, and its name.
+/// Where a query that can't be read or compiled goes wrong: `line 2, column 7`, counted from 1.
+fn place(query: &str, w: &Words) -> Option<String> {
+    let at = compile(query).err()?.span?.start;
+    let before: String = query.chars().take(at).collect();
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    Some(
+        w.at_line
+            .replace("{line}", &line.to_string())
+            .replace("{column}", &column.to_string()),
+    )
+}
+
 fn asked_for<'a>(book: &'a Book, text: &'a str, w: &Words) -> Result<(&'a str, &'a str), String> {
     let text = text.trim();
     let word = text.split_whitespace().next().unwrap_or("");
@@ -117,6 +130,8 @@ struct Page<'a> {
     kept: Vec<(&'static str, String)>,
     saved: Vec<Link>,
     problem: Option<String>,
+    /// Where in the query the problem is, as its line and column.
+    place: Option<String>,
     printed: Option<String>,
     grid: Option<Grid>,
     /// How many rows there are, and whether they are all shown.
@@ -197,6 +212,7 @@ pub fn query(
             })
             .collect(),
         problem: None,
+        place: None,
         printed: None,
         grid: None,
         total: 0,
@@ -211,9 +227,13 @@ pub fn query(
     if let Some((f, asked)) = seen
         && !text.is_empty()
     {
-        let answer = asked_for(book, text, w).and_then(|(_, q)| run(&f.with_prices(), book, q, w));
+        let named = asked_for(book, text, w);
+        let answer = named
+            .clone()
+            .and_then(|(_, q)| run(&f.with_prices(), book, q, w));
         match answer {
             Err(e) => {
+                page.place = named.ok().and_then(|(_, q)| place(q, w));
                 page.problem = Some(e);
                 status = 400;
             }

@@ -213,7 +213,7 @@ select:not([multiple]):not([size]) {
   border: 1px solid var(--line); border-radius: 1rem; padding: .75rem;
   color: var(--text); background: var(--paper); box-shadow: 0 12px 55px #0002;
 }
-.picker::backdrop { background: #15151a12; }
+.picker::backdrop { background: #15151a2e; }
 .picker .options { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .125rem; }
 .picker[data-cols="1"] .options { grid-template-columns: 100%; }
 .picker[data-cols="3"] .options { grid-template-columns: repeat(3,1fr); }
@@ -224,7 +224,11 @@ select:not([multiple]):not([size]) {
 .picker[data-cols="1"] button { text-align: start; padding-inline: .75rem; }
 .picker button[aria-current] { color: var(--accent); font-weight: 670; }
 .picker button:hover { background: var(--hover); }
-.picker small { text-align: center; color: var(--muted); padding-block: .5rem; }
+.picker small { text-align: center; color: var(--second); font-weight: 570; padding-block: .5rem; }
+.picker .calendar-foot { flex-wrap: wrap; }
+.picker .calendar-hint { margin: .25rem .5rem 0; color: var(--second); font-size: .8125rem; }
+.picker .calendar-hint:empty { display: none; }
+.picker .calendar-foot button[aria-pressed=true] { background: var(--pick); color: var(--text); }
 .calendar-head, .calendar-foot { display: flex; align-items: center; justify-content: space-between; }
 .calendar-head button { font-size: 1.375rem; width: 2.5rem; }
 .calendar-foot { margin-top: .5rem; border-top: 1px solid var(--line); padding-top: .375rem; }
@@ -1198,3 +1202,8 @@ details[open]:not(.checking details) > .action-summary svg { transform: rotate(4
 @media print {
   .claim-stages, .claim-search, .claim-count, .claim-picking h2 button { display: none; }
 }
+
+/* a query's problem sits under the query it is about: what to do and where, then the engine's own words */
+.ask + .wrong, .card > .wrong { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
+.wrong .at { font-weight: 570; }
+.wrong code { flex-basis: 100%; color: var(--second); font-size: .8125rem; overflow-wrap: anywhere; }
