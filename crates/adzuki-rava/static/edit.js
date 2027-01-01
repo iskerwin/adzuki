@@ -1030,6 +1030,8 @@ if (dues) {
       const add = async (src, title) => {
         const img = new Image();
         img.alt = title;
+        // drawn with the page: WebKit may print before a picture it decodes by itself is there
+        img.decoding = "sync";
         img.src = src;
         await img.decode();
         return html("figure", "", html("figcaption", "", title), img);
