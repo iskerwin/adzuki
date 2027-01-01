@@ -2302,6 +2302,24 @@ fn the_shell_loads_its_controls_and_fonts_locally() {
 }
 
 #[test]
+fn the_journals_order_link_says_what_it_turns_to_and_a_filter_can_be_taken_off() {
+    let l = Ledger::new("journal-bar", TEXT);
+    let r = l.rava();
+    let (_, html) = get(&r, "/journal/");
+    // the link shows the order in force and names the other as what it does
+    assert!(html.contains(r#"title="Switch to Oldest first""#), "{html}");
+    let (_, html) = get(&r, "/journal/?order=asc");
+    assert!(html.contains(r#"title="Switch to Newest first""#), "{html}");
+    // a filter in force is a chip with its own way off
+    let (_, html) = get(&r, "/journal/?filter=food");
+    let chip = html.split(r#"class="clear-filters""#).nth(1).expect(&html);
+    assert!(
+        chip.contains(r#"class="x""#) && chip.contains("food"),
+        "{chip}"
+    );
+}
+
+#[test]
 fn an_entrys_page_groups_its_balances_and_asks_before_deleting() {
     let l = Ledger::new(
         "entry-page",

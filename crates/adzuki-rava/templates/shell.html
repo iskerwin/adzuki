@@ -73,7 +73,7 @@
 <datalist id="accounts">{% for a in shell.accounts %}<option value="{{ a }}"></option>{% endfor %}</datalist>
 </form>
 {% if shell.errors > 0 && shell.timed && !shell.veiled %}<p class="problem" role="alert"><a href="{{ shell.base }}/errors/">{{ w.check_totals }} · {{ shell.errors }}</a></p>{% endif %}
-{% if shell.filtered && (!shell.account.is_empty() || !shell.filter.is_empty()) %}<button type="button" class="clear-filters">{{ w.clear_filters }} · {{ shell.account }} {{ shell.filter }}</button>{% endif %}
+{% if shell.filtered && (!shell.account.is_empty() || !shell.filter.is_empty()) %}<button type="button" class="clear-filters" aria-label="{{ w.clear_filters }}: {{ shell.account }} {{ shell.filter }}" title="{{ w.clear_filters }}"><span>{{ shell.account }} {{ shell.filter }}</span><span class="x" aria-hidden="true">×</span></button>{% endif %}
 {%- if shell.unread.len() > 0 && !shell.always %}
 <div class="problem" role="alert">
 <p>{{ w.incomplete }}</p>
