@@ -1,15 +1,14 @@
 //! Pay by its payslip (docs/daily.md): what an employer's payslip has on it is a setting shared with Ledger X, a month
 //! is one transaction with each item on its account, and the years are added up.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::settle::{month_of, paid};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
-use adzuki_report::inventory::{Balance, Conversion, add_posting};
-use adzuki_report::prices::Prices;
+use adzuki_view::whole::{PaidYear, Sums, pay_accounts};
 use serde_json::{Map, Value, json};
 
 use crate::accounts::title;
@@ -26,18 +25,8 @@ const ITEMS: &str = "payslip_items";
 const EMPLOYER: &str = "Assets:Receivable:Employer";
 
 fn salary(book: &Book) -> String {
-    format!("{}:Salary", book.ledger.options.root_names()[3])
-}
-
-fn deduction(book: &Book) -> String {
-    format!("{}:Deduction", salary(book))
-}
-
-fn tax(book: &Book) -> String {
-    format!(
-        "{}:Government:IncomeTax",
-        book.ledger.options.root_names()[4]
-    )
+    let [salary, ..] = pay_accounts(&book.ledger);
+    salary
 }
 
 fn under(account: &str, root: &str) -> bool {
@@ -262,14 +251,12 @@ pub struct Pay {
 
 /// Whether there is something to show of pay: a payslip was set, or the ledger is Ledger X's too and has some.
 pub fn any(book: &Book) -> bool {
-    let shared = book.shared();
-    shared.there()
-        && (shared.get(KEY).as_array().is_some_and(|a| !a.is_empty()) || book.has(&salary(book)))
+    book.whole(&book.shared()).pays()
 }
 
 /// The accounts a payslip's items can be on, from what the ledger has.
 fn new_items(book: &Book) -> Vec<Item> {
-    let (salary, deduction, tax) = (salary(book), deduction(book), tax(book));
+    let [salary, deduction, tax] = pay_accounts(&book.ledger);
     let mut out = Vec::new();
     for d in &book.ledger.directives {
         let Kind::Open { account, .. } = &d.kind else {
@@ -332,60 +319,12 @@ pub fn read(book: &Book, rows: &Rows, today: Date, words: [&str; 3]) -> Pay {
 
 /// Each year's pay, the latest first, in the first operating currency where there is a price.
 pub fn years(book: &Book, rows: &Rows, [deducted, taxed, left]: [&str; 3]) -> Vec<Year> {
-    type Sums = BTreeMap<String, Decimal>;
-    #[derive(Default)]
-    struct Sum {
-        months: BTreeSet<u8>,
-        earned: BTreeMap<String, Sums>,
-        off: Sums,
-        tax: Sums,
-    }
-    let (salary, deduction, tax) = (salary(book), deduction(book), tax(book));
-    let main = book.operating_currencies.first();
-    let conversion = Conversion::parse(main.map_or("units", String::as_str));
-    let prices = Prices::new(book.ledger.directives.iter().map(|d| &**d));
-    let mut all: BTreeMap<i32, Sum> = BTreeMap::new();
-    let add = |to: &mut Sums, p: &Posting, d: &Directive, sign: bool| {
-        let mut b = Balance::default();
-        add_posting(&mut b, p);
-        for (c, n) in conversion.apply(&b, &prices, Some(d.date)).iter() {
-            let to = to.entry(c.to_owned()).or_insert(Decimal::ZERO);
-            *to = *to + if sign { -*n } else { *n };
-        }
-    };
-    for d in &book.ledger.directives {
-        let Kind::Transaction { postings, .. } = &d.kind else {
-            continue;
-        };
-        for p in postings {
-            let earned = under(&p.account, &salary);
-            if !earned && p.account != tax {
-                continue;
-            }
-            let y = all.entry(d.date.year.into()).or_default();
-            if p.account == tax {
-                add(&mut y.tax, p, d, false);
-                continue;
-            }
-            y.months.insert(d.date.month);
-            if p.account == deduction {
-                add(&mut y.off, p, d, false);
-            } else {
-                let to = y.earned.entry(p.account.clone()).or_default();
-                add(to, p, d, true);
-            }
-        }
-    }
     let amounts = |s: &Sums| -> Vec<Amount> {
         let some = s.iter().filter(|(_, n)| !n.is_zero());
         some.map(|(c, n)| rows.named(*n, c)).collect()
     };
-    let year = |(year, y): (i32, Sum)| {
-        let mut gross = Sums::new();
-        for (c, n) in y.earned.values().flatten() {
-            let to = gross.entry(c.clone()).or_insert(Decimal::ZERO);
-            *to = *to + *n;
-        }
+    let year = |(year, y): (i32, PaidYear)| {
+        let gross = y.gross();
         let mut net = gross.clone();
         for (c, n) in y.off.iter().chain(&y.tax) {
             let to = net.entry(c.clone()).or_insert(Decimal::ZERO);
@@ -406,6 +345,7 @@ pub fn years(book: &Book, rows: &Rows, [deducted, taxed, left]: [&str; 3]) -> Ve
             lines,
         }
     };
+    let all = book.whole(&book.shared()).paid();
     all.into_iter().rev().map(year).collect()
 }
 

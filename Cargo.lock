@@ -304,8 +304,11 @@ version = "0.8.0-view1"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
+ "adzuki-dues",
  "adzuki-engine",
+ "adzuki-plan",
  "adzuki-report",
+ "adzuki-settings",
  "adzuki-syntax",
 ]
 

@@ -8,7 +8,9 @@ pub mod icons;
 pub mod money;
 pub mod period;
 pub mod statement;
+pub mod whole;
 
 pub use facts::Facts;
 pub use figures::{Amount, Figures};
 pub use statement::{Problem, Query, Report, Statement, statement};
+pub use whole::Whole;

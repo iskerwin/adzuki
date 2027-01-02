@@ -21,18 +21,14 @@ use crate::subs::{self, BudgetRow, Form, Row};
 use crate::words::Words;
 
 pub fn plans(book: &Book) -> Plans {
-    let [.., expenses] = book.ledger.options.root_names();
-    Plans::new(book.ledger.directives.iter().map(|d| &**d), expenses)
+    book.whole(&book.shared()).plans()
 }
 
 /// How many occurrences are due.
 pub fn due(book: &Book, today: Date) -> usize {
-    let plans = plans(book);
-    if plans.rules.is_empty() || !book.ledger.unread.is_empty() {
-        return 0;
-    }
-    let found = occurrences(&plans, &book.ledger.directives, today, today);
-    found.iter().filter(|o| o.state == State::Due).count()
+    let set = book.shared();
+    let whole = book.whole(&set);
+    whole.due(&whole.plans(), today)
 }
 
 /// The balances to come in one currency, for the chart.

@@ -30,10 +30,15 @@ fn read(path: &str) -> (Option<String>, Option<String>, Map<String, Value>) {
         }
         Err(e) => return (None, Some(e.to_string()), Map::new()),
     };
-    match serde_json::from_str(&text) {
-        Ok(Value::Object(all)) => (Some(text), None, all),
-        Ok(_) => (Some(text), Some("not an object".to_owned()), Map::new()),
-        Err(e) => (Some(text), Some(e.to_string()), Map::new()),
+    let (broken, all) = parse(&text);
+    (Some(text), broken, all)
+}
+
+fn parse(text: &str) -> (Option<String>, Map<String, Value>) {
+    match serde_json::from_str(text) {
+        Ok(Value::Object(all)) => (None, all),
+        Ok(_) => (Some("not an object".to_owned()), Map::new()),
+        Err(e) => (Some(e.to_string()), Map::new()),
     }
 }
 
@@ -45,6 +50,17 @@ pub fn find(main: &str) -> Option<String> {
 }
 
 impl Settings {
+    /// The settings an app has read by itself: the file's text, or `None` when there is none.
+    pub fn from_text(text: Option<String>) -> Self {
+        let (broken, all) = text.as_deref().map_or_else(Default::default, parse);
+        Self {
+            path: String::new(),
+            text,
+            broken,
+            all,
+        }
+    }
+
     pub fn of(main: &str) -> Self {
         let beside = path::join(path::dirname(main), FILE);
         let mut at = path::dirname(main).to_owned();

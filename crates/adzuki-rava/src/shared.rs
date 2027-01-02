@@ -7,7 +7,9 @@ use adzuki_core::{Date, path};
 use adzuki_dues::claims as claim;
 use adzuki_dues::people::Accounts;
 use adzuki_engine::write::{self, Write};
+use adzuki_report::tree::is_under;
 use adzuki_settings::{FILE, Settings, layout, list, set, within};
+use adzuki_view::Whole;
 use serde_json::{Map, Value, json};
 
 use crate::book::Book;
@@ -16,7 +18,6 @@ use crate::words::Words;
 use crate::{icons, quick};
 
 /// The accounts Ledger X uses when the ledger names none; each counts only if the ledger has it.
-const CLAIMS: &str = "Assets:Receivable:Reimbursement";
 const DIFFERENCE: &str = "Income:ReimbExcess";
 const PEOPLE: &str = "Assets:Receivable:Personal";
 const LOANS: &str = "Liabilities:Loan";
@@ -31,27 +32,25 @@ impl Book {
 
     /// `account` or one under it is in the ledger.
     pub fn has(&self, account: &str) -> bool {
-        let under = |a: &String| {
-            a.strip_prefix(account)
-                .is_some_and(|r| r.is_empty() || r.starts_with(':'))
-        };
-        self.accounts.iter().any(under)
+        self.accounts.iter().any(|a| is_under(a, account))
     }
 
     fn usual_name(&self, account: &str) -> Option<String> {
         (self.has(account) && self.shared().there()).then(|| account.to_owned())
     }
 
+    /// What the whole ledger says together with its settings.
+    pub fn whole<'a>(&'a self, settings: &'a Settings) -> Whole<'a> {
+        Whole {
+            ledger: &self.ledger,
+            facts: &self.facts,
+            settings,
+        }
+    }
+
     /// The claims accounts: those the ledger names, else the one of the shared settings.
     pub fn claims(&self) -> Vec<String> {
-        let named = claim::accounts(&self.ledger.directives);
-        if !named.is_empty() {
-            return named;
-        }
-        let set = self.shared();
-        let set = set.text_of("receivable").filter(|a| self.has(a));
-        let one = set.map(str::to_owned).or_else(|| self.usual_name(CLAIMS));
-        one.into_iter().collect()
+        self.whole(&self.shared()).claims()
     }
 
     pub fn difference(&self) -> Option<String> {
