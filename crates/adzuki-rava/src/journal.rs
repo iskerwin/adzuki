@@ -1,14 +1,14 @@
 //! Entries as the journal and an account's page list them, and the journal's page.
 
-use adzuki_core::Decimal;
 use adzuki_core::data::{
-    Amount as Units, CustomType, Directive, Kind, Maybe, Meta, MetaValue, Posting, PostingCost,
+    Amount as Units, CustomType, Directive, Kind, Meta, MetaValue, Posting, PostingCost,
 };
 use adzuki_report::Filtered;
 use adzuki_report::filter::Filters;
-use adzuki_report::inventory::{Balance, Totals};
-use adzuki_report::journal::listed;
 use adzuki_syntax::options::OptValue;
+pub(crate) use adzuki_view::journal::SUMS;
+pub use adzuki_view::journal::parts;
+use adzuki_view::journal::{Category, category, entries, moved};
 use askama::Template;
 
 use crate::Response;
@@ -22,8 +22,6 @@ use crate::words::Words;
 
 /// How many entries a page has.
 pub const PAGE: usize = 500;
-/// Where the entries that sum up the time before and after a period say they are from.
-pub(crate) const SUMS: [&str; 3] = ["<summarize>", "<transfer_balances>", "<conversions>"];
 pub const EXPORT: &str = "/journal/journal.beancount";
 
 /// Text that may lead somewhere.
@@ -154,15 +152,12 @@ pub fn render(
     let list = seen.and_then(|(f, asked)| {
         // what a search or a day finds is what was entered, not what sums up the time before
         let found = !asked.ask.search.is_empty() || !asked.ask.month.is_empty();
-        let all: Vec<&Directive> = listed(f)
-            .filter(|d| !found || !SUMS.contains(&&*d.meta.file))
-            .filter(|d| !found || f.range.is_none_or(|r| d.date >= r.begin))
-            .collect();
+        let all = entries(f, found);
         let (mut list, range) = List::page(asked, "/journal/", all.len(), false);
         let rows = Rows::plain(book, w, asked.ask);
         for i in range {
             let mut e = entry(&rows, i, all[i], false);
-            e.change = moved(all[i], f, asked)
+            e.change = moved(all[i], f, &asked.shown.conversion)
                 .iter()
                 .map(|(c, n)| rows.named(*n, c))
                 .collect();
@@ -227,28 +222,6 @@ pub fn export(book: &Book, f: &Filtered) -> Response {
     let entries = entries.filter(|d| raw || !matches!(d.kind, Kind::Pad { .. }));
     out += &adzuki_edit::print::ledger(entries.map(|d| &**d));
     Response::new(200, "text/plain; charset=utf-8", out).named("journal.beancount")
-}
-
-/// What a transaction moved: its postings that add to an account, each converted on its day.
-fn moved(d: &Directive, f: &Filtered, asked: &Asked) -> Totals {
-    let mut sum = Totals::default();
-    if let Kind::Transaction { postings, .. } = &d.kind {
-        for p in postings {
-            let mut one = Balance::default();
-            adzuki_report::inventory::add_posting(&mut one, p);
-            for (c, n) in asked
-                .shown
-                .conversion
-                .apply(&one, &f.prices, Some(d.date))
-                .iter()
-            {
-                if !n.is_sign_negative() {
-                    sum.add(c, *n);
-                }
-            }
-        }
-    }
-    sum
 }
 
 /// `filter` with one more condition.
@@ -336,24 +309,12 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
             postings,
         } => {
             marks(tags, links);
-            let [assets, liabilities, _, income, expenses] = rows.book.ledger.options.root_names();
-            let has = |root| of.iter().any(|a| a.split(':').next() == Some(root));
-            e.category = match (has(income), has(expenses)) {
-                (true, false) => w.earned,
-                // money that comes back to an expense is a refund, not an expense
-                (false, true) if refunds(postings, expenses) => w.refunded,
-                (false, true) => w.spent,
-                (false, false)
-                    if of.len() == 2
-                        && of.iter().all(|a| {
-                            a.split(':')
-                                .next()
-                                .is_some_and(|root| root == assets || root == liabilities)
-                        }) =>
-                {
-                    w.moved
-                }
-                _ => "",
+            e.category = match category(&rows.book.ledger, postings) {
+                Some(Category::Earned) => w.earned,
+                Some(Category::Refunded) => w.refunded,
+                Some(Category::Spent) => w.spent,
+                Some(Category::Moved) => w.moved,
+                None => "",
             };
             e.flag = flag.to_string();
             e.group = match flag {
@@ -466,23 +427,6 @@ pub fn entry(rows: &Rows, index: usize, d: &Directive, turned: bool) -> Entry {
         Kind::Price { .. } => {}
     }
     e
-}
-
-/// Whether every expense of a transaction with an amount goes below zero.
-fn refunds(postings: &[Posting], expenses: &str) -> bool {
-    let mut of = postings
-        .iter()
-        .filter(|p| p.account.split(':').next() == Some(expenses))
-        .filter_map(|p| p.units.as_ref().and_then(parts))
-        .peekable();
-    of.peek().is_some() && of.all(|(n, _)| n.is_sign_negative() && !n.is_zero())
-}
-
-pub fn parts(a: &Units) -> Option<(Decimal, &str)> {
-    match (&a.number, &a.currency) {
-        (Maybe::Some(n), Maybe::Some(c)) => Some((*n, c)),
-        _ => None,
-    }
 }
 
 fn written(a: &Units) -> String {

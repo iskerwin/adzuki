@@ -51,7 +51,7 @@ impl PaidYear {
     }
 }
 
-fn said(v: Option<&MetaValue>) -> String {
+pub(crate) fn said(v: Option<&MetaValue>) -> String {
     match v {
         Some(MetaValue::Str(s) | MetaValue::Account(s)) => s.clone(),
         Some(MetaValue::Number(n)) => n.to_fixed(),

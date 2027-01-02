@@ -1,7 +1,7 @@
 //! Accounts (docs/accounts.md): opened, changed, closed; cards' bills and what is paid on them; balances checked
 //! against the bank's; and prices written by hand or asked for.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use adzuki_core::data::{Directive, Kind, MetaValue, PostingCost};
 use adzuki_core::{Date, Decimal, FileId};
@@ -10,7 +10,8 @@ use adzuki_edit::intent::{self, NewPosting, NewTxn, quoted};
 use adzuki_edit::{TextEdit, apply, marks};
 use adzuki_engine::Parsed;
 use adzuki_syntax::{parse, parse_date};
-use adzuki_view::whole;
+use adzuki_view::accounts::{self as view, accounts};
+use adzuki_view::{figures, whole};
 use askama::Template;
 use serde_json::{Value, json};
 
@@ -186,36 +187,37 @@ pub fn standing_word(w: &Words, standing: Standing) -> &'static str {
     }
 }
 
+fn class_of(standing: Standing) -> &'static str {
+    match standing {
+        Standing::Late => "bad",
+        _ => "",
+    }
+}
+
 pub fn bill(rows: &Rows, c: &Card) -> Bill {
-    let (w, ask) = (rows.w, rows.ask);
-    let a = |n| rows.named(n, &c.currency);
-    let standing = c.standing(ask.today);
-    let written = c.bill.map(|_| (c.billed, c.least_guessed));
+    let b = view::bill(&rows.figures(), c);
+    let a = |a: figures::Amount| rows.named(a.exact, &a.currency);
     Bill {
-        closed: c.closed,
-        due: c.due,
-        guessed: c.due_guessed,
-        standing: standing_word(w, standing),
-        class: if standing == Standing::Late {
-            "bad"
-        } else {
-            ""
-        },
-        billed: a(c.billed),
-        left: a(c.left()),
-        least_left: a(c.least_left()),
-        least_guessed: c.least_guessed,
-        paid: a(c.paid),
-        unbilled: a(c.unbilled),
-        free: c.limit.map(|l| a(l - c.owed)),
+        closed: b.closed,
+        due: b.due,
+        guessed: b.due_guessed,
+        standing: standing_word(rows.w, b.standing),
+        class: class_of(b.standing),
+        billed: a(b.billed),
+        left: a(b.left),
+        least_left: a(b.least_left),
+        least_guessed: b.least_guessed,
+        paid: a(b.paid),
+        unbilled: a(b.unbilled),
+        free: b.free.map(a),
         currency: c.currency.clone(),
         open: c.left().to_fixed(),
-        owed: written.map_or(String::new(), |(n, _)| n.to_fixed()),
-        least: match written {
-            Some((_, false)) => c.least.to_fixed(),
+        owed: c.bill.map_or(String::new(), |_| c.billed.to_fixed()),
+        least: match c.bill {
+            Some(_) if !c.least_guessed => c.least.to_fixed(),
             _ => String::new(),
         },
-        settled: standing == Standing::Settled,
+        settled: b.standing == Standing::Settled,
         account: c.account.clone(),
     }
 }
@@ -290,15 +292,6 @@ struct Waits {
     debt: bool,
 }
 
-/// A number that is always the same for a name (FNV-1a).
-fn number(name: &str) -> usize {
-    let mut h = 0x811c_9dc5_u32;
-    for b in name.bytes() {
-        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
-    }
-    (h >> 8) as usize
-}
-
 struct One {
     account: String,
     /// Its card's, when it is drawn as one: the pattern and the letter on it.
@@ -333,7 +326,7 @@ struct Group {
     name: String,
     icon: &'static str,
     symbol: String,
-    color: String,
+    color: &'static str,
     styled: bool,
     /// The colour of its cards: its own, or always the same one.
     face: &'static str,
@@ -375,7 +368,7 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         return html(200, &page);
     }
     let rows = Rows::plain(book, w, ask);
-    let [assets, liabilities, ..] = book.ledger.options.root_names();
+    let [_, liabilities, ..] = book.ledger.options.root_names();
     let waiting = if veiled() {
         Vec::new()
     } else {
@@ -392,153 +385,48 @@ pub fn render(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             check: c,
         });
     }
-    let cards = cards(book, ask.today);
-    let mut held: HashMap<&str, BTreeMap<&str, Decimal>> = HashMap::new();
-    for d in &book.ledger.directives {
-        // as of today, like all else here
-        let Kind::Transaction { postings, .. } = &d.kind else {
-            continue;
-        };
-        if d.date > ask.today {
-            break;
-        }
-        for p in postings {
-            let Some(u) = &p.units else { continue };
-            if let (Some(n), Some(c)) = (u.number.as_option(), u.currency.as_option()) {
-                let sum = held.entry(&p.account).or_default();
-                let sum = sum.entry(c).or_insert_with(zero);
-                *sum = *sum + *n;
+    let all = accounts(&rows.figures(), &book.whole(&book.shared()));
+    let amount = |a: figures::Amount| rows.named(a.exact, &a.currency);
+    let owed = |o: view::Owed| Owed {
+        standing: standing_word(w, o.standing),
+        class: class_of(o.standing),
+        due: o.due,
+        left: o.left.map(amount),
+    };
+    let one = |x: view::Holder| One {
+        href: ask.to_account(&x.account),
+        account: x.account,
+        pattern: x.pattern,
+        letter: x.letter,
+        title: x.title,
+        holds: x.holds.into_iter().map(amount).collect(),
+        debt: x.debt,
+        closed: x.closed,
+        empty: x.empty,
+        card: x.card,
+        bill: x.bill.map(owed),
+        short: x.short,
+    };
+    let group = |g: view::Group| Group {
+        name: {
+            let root = rows.title(&g.root_name, g.root);
+            match &*g.part {
+                "" => root,
+                part => format!("{root} · {part}"),
             }
-        }
-    }
-    let set = book.shared();
-    let all = terms::accounts(&book.ledger.directives);
-    let names: HashMap<&str, String> = (all.iter())
-        .map(|a| (a.name, said(a.meta.get(terms::NAME))))
-        .collect();
-    let roots = book.ledger.options.root_names();
-    for a in &all {
-        let own = under(a.name, assets) || under(a.name, liabilities);
-        let id = if own {
-            a.name.splitn(3, ':').take(2).collect::<Vec<_>>().join(":")
-        } else {
-            a.name.split(':').next().unwrap_or("").to_owned()
-        };
-        let closed = !a.open_on(ask.today);
-        page.closed += usize::from(closed);
-        let title = names.get(a.name).cloned().unwrap_or_default();
-        let leaf = a.name.rsplit(':').next().unwrap_or("");
-        let said = if title.is_empty() { leaf } else { &title };
-        let letter = said.chars().next().map_or(String::new(), String::from);
-        let holds: Vec<Amount> = (held.get(a.name).into_iter().flatten())
-            .filter(|(_, n)| own && !n.is_zero())
-            .map(|(c, n)| {
-                let turned = rows.turned(rows.credit(a.name));
-                rows.named(if turned { -*n } else { *n }, c)
-            })
-            .collect();
-        let card = cards.iter().find(|c| c.account == a.name);
-        let owed = card
-            .map(|c| (c, bill(&rows, c)))
-            .filter(|(_, b)| !b.settled);
-        let owed = owed.map(|(c, b)| {
-            let sum = held.get(a.name).and_then(|h| h.get(&*c.currency));
-            let same = sum.is_some_and(|n| -*n == c.left());
-            Owed {
-                standing: b.standing,
-                class: b.class,
-                due: b.due,
-                left: (!same).then_some(b.left),
-            }
-        });
-        // a card with a bill to pay is never out of sight, whatever its own balance
-        let empty = own && !closed && holds.is_empty() && owed.is_none();
-        page.empty += usize::from(empty);
-        let rest = a.name.strip_prefix(&*id).and_then(|r| r.strip_prefix(':'));
-        // N26, called N26, is said once
-        let title = if Some(title.as_str()) == rest {
-            String::new()
-        } else {
-            title
-        };
-        let one = One {
-            short: rest.unwrap_or(leaf).to_owned(),
-            account: a.name.to_owned(),
-            pattern: number(a.name) % 4,
-            letter,
-            title,
-            href: ask.to_account(a.name),
-            holds,
-            debt: under(a.name, liabilities) && rows.turned(rows.credit(a.name)),
-            closed,
-            empty,
-            card: card.is_some(),
-            bill: owed,
-        };
-        if let Some(g) = page.groups.iter_mut().find(|g| g.id == id) {
-            g.accounts.push(one);
-            continue;
-        }
-        let symbol = set.style_of("icons", &id).unwrap_or("");
-        let usual = if under(&id, liabilities) {
-            "credit-card"
-        } else {
-            "landmark"
-        };
-        let color = set.style_of("colors", &id).unwrap_or("");
-        page.groups.push(Group {
-            name: {
-                let (root, part) = id.split_once(':').unwrap_or((&id, ""));
-                let words = [w.assets, w.liabilities, w.equity, w.income, w.expenses];
-                let at = roots.iter().position(|r| *r == root);
-                let root = at.map_or(root, |i| words[i]);
-                // what the state keeps for one is no fee paid to it
-                let known = match part {
-                    "Government" if at == Some(0) => Some("社保医保"),
-                    _ => icons::chinese(part),
-                };
-                let known = known.filter(|_| w.lang.starts_with("zh"));
-                match known.unwrap_or(part) {
-                    "" => root.to_owned(),
-                    part => format!("{root} · {part}"),
-                }
-            },
-            icon: icons::of_symbol(symbol).unwrap_or_else(|| icons::picture(&id, usual)),
-            symbol: symbol.to_owned(),
-            color: COLORS
-                .iter()
-                .find(|c| **c == color)
-                .copied()
-                .unwrap_or("")
-                .to_owned(),
-            styled: own && id.contains(':'),
-            face: match COLORS.iter().find(|c| **c == color) {
-                _ if !own => "",
-                Some(c) => c,
-                None => COLORS[number(&id) % COLORS.len()],
-            },
-            accounts: vec![one],
-            id,
-        });
-    }
-    // what one has and owes before what comes and goes
-    page.groups.sort_by_key(|g| {
-        let root = g.id.split(':').next().unwrap_or("");
-        roots.iter().position(|r| *r == root)
-    });
-    let mut unopened: BTreeMap<&str, Date> = BTreeMap::new();
-    for d in &book.ledger.directives {
-        if let Kind::Transaction { postings, .. } = &d.kind {
-            for p in postings {
-                if !names.contains_key(&*p.account) {
-                    unopened.entry(&p.account).or_insert(d.date);
-                }
-            }
-        }
-    }
-    let unopened = unopened.into_iter();
-    page.unopened = unopened
-        .map(|(a, d)| (a.to_owned(), d.to_string()))
+        },
+        icon: g.picture,
+        symbol: g.symbol,
+        color: g.color,
+        styled: g.own && g.id.contains(':'),
+        face: g.face,
+        accounts: g.accounts.into_iter().map(one).collect(),
+        id: g.id,
+    };
+    (page.closed, page.empty) = (all.closed, all.empty);
+    page.groups = all.groups.into_iter().map(group).collect();
+    page.unopened = (all.unopened.into_iter())
+        .map(|(a, d)| (a, d.to_string()))
         .collect();
     html(200, &page)
 }

@@ -183,10 +183,7 @@ pub fn usual(
 }
 
 /// The colours a category or an account can have.
-pub const COLORS: [&str; 12] = [
-    "red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink",
-    "brown",
-];
+pub use adzuki_view::accounts::COLORS;
 
 /// What a usual entry is known by in `templates_pinned` and `templates_hidden`.
 pub fn usual_id(payee: &str, narration: &str, category: &str, currency: &str) -> String {
