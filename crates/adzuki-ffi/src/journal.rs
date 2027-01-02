@@ -16,8 +16,8 @@ use adzuki_view::{Whole, account as one, accounts as all, money};
 
 use crate::overview::{BillStanding, PageEntry, standing};
 use crate::snapshot::{
-    LedgerSnapshot, PageAmount, PageLanguage, RootKind, StatementProblem, StatementSection, count,
-    date, figure, figures, root, section,
+    CurrencyTree, LedgerSnapshot, PageAmount, PageLanguage, RootKind, StatementProblem,
+    StatementSection, count, date, figure, figures, root, section, tree,
 };
 
 /// A card's bill that isn't paid.
@@ -295,6 +295,8 @@ pub struct AccountPage {
     pub changes: Vec<AccountPoint>,
     pub budgeted: Vec<String>,
     pub below: Option<StatementSection>,
+    /// `below` in each currency alone, without sections where there is nothing of it under the account.
+    pub trees: Vec<CurrencyTree>,
     pub journal: Journal,
     pub wide: Option<AccountWide>,
     /// The latest bill of a card, and the account it is mostly paid from.
@@ -498,7 +500,7 @@ fn item(f: &Figures, d: &Directive, turned: bool) -> JournalItem {
 }
 
 impl LedgerSnapshot {
-    fn whole_figures(&self, language: PageLanguage, today: Date) -> Figures<'_> {
+    pub(crate) fn whole_figures(&self, language: PageLanguage, today: Date) -> Figures<'_> {
         Figures {
             ledger: &self.ledger,
             facts: self.facts(),
@@ -510,7 +512,7 @@ impl LedgerSnapshot {
         }
     }
 
-    fn day(&self, today: String) -> Result<Date, StatementProblem> {
+    pub(crate) fn day(&self, today: String) -> Result<Date, StatementProblem> {
         let day = date(&today).ok_or(StatementProblem::Today { text: today })?;
         if self.ledger.unread.is_empty() {
             return Ok(day);
@@ -519,7 +521,7 @@ impl LedgerSnapshot {
         Err(StatementProblem::Incomplete { files })
     }
 
-    fn whole<'a>(&'a self, settings: &'a Settings) -> Whole<'a> {
+    pub(crate) fn whole<'a>(&'a self, settings: &'a Settings) -> Whole<'a> {
         Whole {
             ledger: &self.ledger,
             facts: self.facts(),
@@ -539,7 +541,7 @@ impl LedgerSnapshot {
     }
 }
 
-fn conversion(asked: &str) -> Conversion {
+pub(crate) fn conversion(asked: &str) -> Conversion {
     Conversion::parse(if asked.is_empty() { "at_cost" } else { asked })
 }
 
@@ -741,6 +743,7 @@ impl LedgerSnapshot {
             changes: page.changes.iter().map(point).collect(),
             budgeted: page.budgeted,
             below: page.below.map(section),
+            trees: page.trees.into_iter().map(tree).collect(),
             journal: Journal {
                 total: count(page.total),
                 items,

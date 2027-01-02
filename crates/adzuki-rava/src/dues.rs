@@ -1,10 +1,7 @@
 //! The pages of what others owe (docs/daily.md): claims, with the sheet of one, and people. What they write is what
 //! the phone reads.
 
-use std::collections::BTreeSet;
-use std::sync::Arc;
-
-use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
+use adzuki_core::data::Kind;
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::Sums;
 use adzuki_dues::claims::{self as claim, Claims, Payment};
@@ -14,6 +11,7 @@ use adzuki_edit::intent;
 use adzuki_edit::marks;
 use adzuki_query::render::csv_row;
 use adzuki_syntax::parse_date;
+use adzuki_view::owed as view;
 use askama::Template;
 use serde_json::{Value, json};
 
@@ -155,69 +153,12 @@ struct ClaimsPage<'a> {
     sheet: Option<Sheet>,
 }
 
-fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -> Sheet {
-    let mut out = Sheet {
-        link: link.to_owned(),
-        payer: String::new(),
-        lines: Vec::new(),
-        totals: Vec::new(),
-        sums: Sums::new(),
-        back: Vec::new(),
-        all: ask.link("/claims/", &[]),
-        csv: ask.link("/claims/", &[("link", link), ("csv", "1")]),
-        xlsx: ask.link("/claims/", &[("link", link), ("xlsx", "1")]),
-        documents: Vec::new(),
-    };
-    let mut totals = Sums::new();
-    let mut seen = BTreeSet::new();
-    let mut attach = |to: &mut Vec<Attached>, of: String, files: &[&str]| {
-        for f in files.iter().filter(|f| seen.insert((**f).to_owned())) {
-            to.push(Attached {
-                of: of.clone(),
-                name: file_name(f),
-                href: document_href(&ask.base, f),
-            });
-        }
-    };
-    let [.., income, expenses] = book.ledger.options.root_names();
-    let all = claim::sheet(&book.ledger.directives, accounts, [income, expenses], link);
-    let payee = |l: &claim::Line| match &book.ledger.directives[l.entry].kind {
-        Kind::Transaction { payee, .. } => payee.clone().unwrap_or_default(),
-        _ => String::new(),
-    };
-    let handed: Vec<String> = all.iter().filter(|l| l.back).map(payee).collect();
-    for mut l in all {
-        // money given to who handed the petty cash over, for nothing named
-        let returned = link.starts_with("float-")
-            && !l.back
-            && !l.number.is_sign_negative()
-            && l.category.is_none()
-            && l.voucher.is_none()
-            && handed.contains(&payee(&l));
-        if returned {
-            (l.back, l.number) = (true, -l.number);
-        }
-        let row = row(book, ask, l.entry);
-        let last = |a: String| a.rsplit(':').next().unwrap_or("").to_owned();
-        let files = documents(book, &book.ledger.directives[l.entry]);
-        let of = format!("{} {}", row.date, row.payee);
-        attach(&mut out.documents, of, &files);
-        if l.back {
-            if out.payer.is_empty() {
-                out.payer.clone_from(&row.payee);
-            }
-        } else {
-            match totals.iter_mut().find(|(c, _)| *c == l.currency) {
-                Some((_, n)) => *n = *n + l.number,
-                None => totals.push((l.currency.clone(), l.number)),
-            }
-        }
-        let list = if l.back {
-            &mut out.back
-        } else {
-            &mut out.lines
-        };
-        list.push(SheetRow {
+fn sheet(book: &Book, ask: &Ask, rows: &Rows, link: &str, s: view::Sheet) -> Sheet {
+    let last = |a: String| a.rsplit(':').next().unwrap_or("").to_owned();
+    let line = |l: view::SheetLine| {
+        let (row, files, returned) = (row(book, ask, l.line.entry), l.documents, l.returned);
+        let l = l.line;
+        SheetRow {
             fill: !row.id.is_empty() && !l.number.is_sign_negative(),
             returned,
             row,
@@ -228,52 +169,32 @@ fn sheet(book: &Book, ask: &Ask, rows: &Rows, accounts: &[String], link: &str) -
             documents: files.into_iter().map(file_name).collect(),
             n: l.number,
             a: rows.named(l.number, &l.currency),
-        });
+        }
+    };
+    let attached = |(i, f): (Option<usize>, &str)| Attached {
+        of: i.map_or_else(String::new, |i| {
+            let r = row(book, ask, i);
+            format!("{} {}", r.date, r.payee)
+        }),
+        name: file_name(f),
+        href: document_href(&ask.base, f),
+    };
+    Sheet {
+        link: link.to_owned(),
+        payer: s.payer,
+        totals: amounts(rows, &s.totals),
+        sums: s.totals,
+        lines: s.lines.into_iter().map(line).collect(),
+        back: s.back.into_iter().map(line).collect(),
+        all: ask.link("/claims/", &[]),
+        csv: ask.link("/claims/", &[("link", link), ("csv", "1")]),
+        xlsx: ask.link("/claims/", &[("link", link), ("xlsx", "1")]),
+        documents: s.documents.into_iter().map(attached).collect(),
     }
-    let whole = with_link(book, |l| l == link);
-    attach(&mut out.documents, String::new(), &whole);
-    out.totals = amounts(rows, &totals);
-    out.sums = totals;
-    out
 }
 
 fn file_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or("").to_owned()
-}
-
-fn with_link(book: &Book, fits: impl Fn(&str) -> bool) -> Vec<&str> {
-    let all = book.ledger.directives.iter();
-    all.filter_map(|d| match &d.kind {
-        Kind::Document {
-            filename, links, ..
-        } if links.iter().any(|l| fits(l)) => Some(&**filename),
-        _ => None,
-    })
-    .collect()
-}
-
-/// A transaction's own documents: those it names, and those with one of its links. A link that ties a group together
-/// (a claim, petty cash, refunds, a subscription, a month's pay) doesn't make a document this one's.
-fn documents<'a>(book: &'a Book, d: &Directive) -> Vec<&'a str> {
-    const GROUPS: [&str; 5] = ["reimburse", "float-", "refund", "sub-", "salary-"];
-    let Kind::Transaction {
-        links, postings, ..
-    } = &d.kind
-    else {
-        return Vec::new();
-    };
-    let own = |l: &str| links.contains(l) && !GROUPS.iter().any(|g| l.starts_with(g));
-    let mut out = with_link(book, own);
-    let accounts: Vec<&str> = postings.iter().map(|p| &*p.account).collect();
-    let metas = std::iter::once(&d.meta).chain(postings.iter().filter_map(|p| p.meta.as_ref()));
-    for (k, v) in metas.flat_map(|m| &m.entries) {
-        if let (true, MetaValue::Str(s)) = (k.starts_with("document"), v) {
-            out.extend(book.document(s, &d.meta.file, &accounts));
-        }
-    }
-    let mut seen = BTreeSet::new();
-    out.retain(|f| seen.insert(*f));
-    out
 }
 
 /// What is claimed as a workbook.
@@ -356,66 +277,7 @@ fn as_csv(s: &Sheet, w: &Words) -> String {
     out
 }
 
-/// Who paid last, and where it came in.
-fn last_payment(entries: &[Arc<Directive>], accounts: &[String], assets: &str) -> (String, String) {
-    let found = entries.iter().rev().find_map(|d| {
-        let Kind::Transaction {
-            payee,
-            tags,
-            postings,
-            ..
-        } = &d.kind
-        else {
-            return None;
-        };
-        let into = postings.iter().find(|p| {
-            let n = p.units.as_ref().and_then(|u| u.number.as_option());
-            !accounts.contains(&p.account)
-                && (p.account.strip_prefix(assets)).is_some_and(|r| r.starts_with(':'))
-                && n.is_some_and(|n| !n.is_sign_negative())
-        })?;
-        (tags.contains("reimbursement"))
-            .then(|| (payee.clone().unwrap_or_default(), into.account.clone()))
-    });
-    found.unwrap_or_default()
-}
-
-/// The account petty cash came into.
-fn came_into(entries: &[Arc<Directive>], accounts: &[String], link: &str) -> Option<String> {
-    entries.iter().rev().find_map(|d| {
-        let Kind::Transaction {
-            links, postings, ..
-        } = &d.kind
-        else {
-            return None;
-        };
-        let less = |n: &Decimal| n.is_sign_negative() && !n.is_zero();
-        let number = |p: &Posting| p.units.as_ref().and_then(|u| u.number.as_option()).copied();
-        let mine = |p: &&Posting| accounts.contains(&p.account);
-        let handed = |p: &Posting| number(p).is_some_and(|n| less(&n));
-        (links.contains(link) && postings.iter().filter(mine).any(handed)).then_some(())?;
-        let into = postings.iter().find(|p| !mine(p) && !handed(p))?;
-        Some(into.account.clone())
-    })
-}
-
-/// A link for a new claim, of today.
-fn next_link(entries: &[Arc<Directive>], today: Date) -> String {
-    let day = today.to_string().replace('-', "");
-    let used = |l: &String| {
-        let has = |d: &Arc<Directive>| matches!(&d.kind, Kind::Transaction { links, .. } if links.contains(l));
-        entries.iter().any(has)
-    };
-    let first = format!("reimburse-{day}");
-    let more = (2..).map(|i| format!("{first}-{i}"));
-    std::iter::once(first.clone())
-        .chain(more)
-        .find(|l| !used(l))
-        .expect("one of them is free")
-}
-
 pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> Response {
-    let entries = &book.ledger.directives;
     let accounts = book.claims();
     let rows = Rows::plain(book, w, ask);
     let mut page = ClaimsPage {
@@ -438,10 +300,10 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
     }
     let link = url::get(query, "link");
     if !link.is_empty() {
-        let s = sheet(book, ask, &rows, &accounts, &link);
-        if s.lines.is_empty() && s.back.is_empty() {
+        let Some(s) = view::sheet(&book.ledger, &book.documents, &accounts, &link) else {
             return Response::text(404, w.no_such_claim);
-        }
+        };
+        let s = sheet(book, ask, &rows, &link, s);
         if url::get(query, "csv") == "1" {
             let name = link.replace('/', "-");
             let csv = as_csv(&s, w);
@@ -458,13 +320,8 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
         page.sheet = Some(s);
         return html(200, &page);
     }
-    let all = Claims::read(entries, &accounts, ask.today);
-    let mut totals = Sums::new();
+    let all = view::claiming(&book.ledger, &accounts, ask.today);
     for a in all.waiting {
-        match totals.iter_mut().find(|(c, _)| *c == a.currency) {
-            Some((_, n)) => *n = *n + a.number,
-            None => totals.push((a.currency.clone(), a.number)),
-        }
         page.waiting.push(Waiting {
             row: row(book, ask, a.entry),
             category: a.category.unwrap_or_default(),
@@ -472,12 +329,11 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             a: rows.named(a.number, &a.currency),
         });
     }
-    page.pending_totals = amounts(&rows, &totals);
+    page.pending_totals = amounts(&rows, &all.totals);
     page.older = amounts(&rows, &all.older);
-    page.next = next_link(entries, ask.today);
-    (page.payer, page.into) = last_payment(entries, &accounts, book.ledger.options.root_names()[0]);
-    for b in all.batches {
-        let open = b.open();
+    (page.next, page.payer, page.into) = (all.next, all.payer, all.into);
+    for x in all.batches {
+        let (owed, left, b) = (x.owed(), x.left(), x.of);
         let settled = b.settled();
         if !settled && !page.links.contains(&b.link) {
             page.links.push(b.link.clone());
@@ -491,14 +347,10 @@ pub fn claims(book: &Book, w: &Words, shell: Shell, ask: &Ask, query: &str) -> R
             count: b.count,
             advanced: rows.named(b.advanced, c),
             received: rows.named(b.received, c),
-            open: rows.named(open, c),
-            owed: !settled && !open.is_sign_negative(),
-            left: !settled && open.is_sign_negative() && b.float(),
-            into: if !settled && b.float() {
-                came_into(entries, &accounts, &b.link).unwrap_or_else(|| page.into.clone())
-            } else {
-                String::new()
-            },
+            open: rows.named(b.open(), c),
+            owed,
+            left,
+            into: x.into,
             payer: b.payer.unwrap_or_default(),
             link: b.link,
         });
@@ -551,7 +403,6 @@ struct PeoplePage<'a> {
 const ENTRIES: usize = 100;
 
 pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
-    let entries = &book.ledger.directives;
     let accounts = book.owing();
     let rows = Rows::plain(book, w, ask);
     let mut page = PeoplePage {
@@ -588,10 +439,8 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
         return html(200, &page);
     }
     let theirs = accounts.employer.as_deref().unwrap_or_default();
-    let open = (!theirs.is_empty()).then(|| employer(entries, theirs));
-    for d in open.into_iter().flatten() {
-        let roots = book.ledger.options.root_names();
-        let (_, into) = settle::paid(entries, d.link.as_deref(), theirs, roots);
+    let open = (!theirs.is_empty()).then(|| view::months(&book.ledger, theirs));
+    for (d, into) in open.into_iter().flatten() {
         let owed = d.number.is_sign_negative();
         let link = d.link.unwrap_or_default();
         let filter = format!("^{link}");
@@ -611,16 +460,14 @@ pub fn people(book: &Book, w: &Words, shell: Shell, ask: &Ask) -> Response {
             into,
         });
     }
-    for p in everyone(entries, &accounts) {
+    for x in view::everyone(&book.ledger, &accounts) {
+        let p = x.person;
         let settled = p.settled();
-        let (owed, owes): (Sums, Sums) =
-            (p.net.into_iter()).partition(|(_, n)| n.is_sign_negative());
-        let owed = owed.into_iter().map(|(c, n)| (c, -n)).collect();
         let one = |(i, sums): &(usize, Sums)| (row(book, ask, *i), amounts(&rows, sums));
         page.people[usize::from(settled)].1.push(Theirs {
             name: p.name,
-            owes: amounts(&rows, &owes),
-            owed: amounts(&rows, &owed),
+            owes: amounts(&rows, &x.owes),
+            owed: amounts(&rows, &x.owed),
             last: p.last.map_or(String::new(), |d| d.to_string()),
             more: p.entries.len().saturating_sub(ENTRIES),
             entries: p.entries.iter().take(ENTRIES).map(one).collect(),

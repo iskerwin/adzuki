@@ -6,7 +6,6 @@ use adzuki_core::data::{
 use adzuki_report::Filtered;
 use adzuki_report::filter::Filters;
 use adzuki_syntax::options::OptValue;
-pub(crate) use adzuki_view::journal::SUMS;
 pub use adzuki_view::journal::parts;
 use adzuki_view::journal::{Category, category, entries, moved};
 use askama::Template;

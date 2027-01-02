@@ -29,9 +29,9 @@ files = ["crates/adzuki-diag/src/lint.rs"]
 hash = "41ac303840e818e8"
 
 [interface.query]
-version = "0.10.0"
+version = "0.11.0"
 files = ["crates/adzuki-query/src/lib.rs", "crates/adzuki-query/src/value.rs", "crates/adzuki-query/src/sources.rs", "crates/adzuki-query/src/render.rs", "crates/adzuki-query/src/summarize.rs"]
-hash = "7d07998bbf5a9081"
+hash = "ef31b9b18b087de0"
 
 [interface.report]
 version = "0.16.0"

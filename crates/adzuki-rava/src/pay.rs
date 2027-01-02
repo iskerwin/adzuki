@@ -2,218 +2,25 @@
 //! is one transaction with each item on its account, and the years are added up.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
-use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
+use adzuki_core::data::Kind;
 use adzuki_core::{Date, Decimal};
-use adzuki_dues::settle::{month_of, paid};
 use adzuki_edit::intent::{NewPosting, NewTxn, quoted};
-use adzuki_view::whole::{PaidYear, Sums, pay_accounts};
+use adzuki_report::tree::is_under as under;
+use adzuki_view::pay::{
+    self as view, DAYS, EMPLOYER, ITEMS, Item, KEY, Template, field, slug, templates, two,
+};
 use serde_json::{Map, Value, json};
 
-use crate::accounts::title;
 use crate::book::Book;
 use crate::dues::opens;
 use crate::edit::{Desk, Done, No, no_line, text};
 use crate::page::{Amount, Rows};
 use crate::quick::sum;
 
-const KEY: &str = "payslips";
-const DAYS: &str = "payslip_days";
-const ITEMS: &str = "payslip_items";
-/// Without an account of the ledger's for it, what an employer owes goes where Ledger X puts it.
-const EMPLOYER: &str = "Assets:Receivable:Employer";
-
-fn salary(book: &Book) -> String {
-    let [salary, ..] = pay_accounts(&book.ledger);
-    salary
-}
-
-fn under(account: &str, root: &str) -> bool {
-    (account.strip_prefix(root)).is_some_and(|r| r.is_empty() || r.starts_with(':'))
-}
-
-fn number(p: &Posting) -> Option<Decimal> {
-    p.units.as_ref()?.number.as_option().copied()
-}
-
 fn is_link(s: &str) -> bool {
     let fits = |c: char| c.is_ascii_alphanumeric() || "-_/.".contains(c);
     !s.is_empty() && s.chars().all(fits)
-}
-
-pub struct Item {
-    pub name: String,
-    pub account: String,
-    pub deduct: bool,
-    /// The usual amount, as it is typed.
-    pub amount: String,
-}
-
-pub struct Template {
-    pub employer: String,
-    pub items: Vec<Item>,
-    pub account: String,
-    /// The middle of its link, when one was given.
-    pub slug: String,
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a str {
-    v[k].as_str().map_or("", str::trim)
-}
-
-/// The payslips set, one for each employer.
-pub fn templates(book: &Book) -> Vec<Template> {
-    let shared = book.shared();
-    let all = shared.get(KEY).as_array();
-    let read = |t: &Value| Template {
-        employer: field(t, "employer").to_owned(),
-        account: field(t, "account").to_owned(),
-        slug: field(t, "slug").to_owned(),
-        items: (t["items"].as_array().into_iter().flatten())
-            .map(|i| Item {
-                name: field(i, "name").to_owned(),
-                account: field(i, "account").to_owned(),
-                deduct: i["deduct"] == true,
-                amount: (i["amount"].as_number())
-                    .filter(|n| n.as_f64().is_some_and(|n| n > 0.0))
-                    .and_then(|n| Decimal::from_literal(&n.to_string()))
-                    .map_or(String::new(), two),
-            })
-            .collect(),
-    };
-    let named = |t: &Template| !t.employer.is_empty();
-    all.into_iter().flatten().map(read).filter(named).collect()
-}
-
-/// With two decimals at least, and no more when it has none to lose.
-fn two(n: Decimal) -> String {
-    if n.exponent() >= -2 {
-        (n + Decimal::new(false, 0, -2)).to_string()
-    } else {
-        n.to_string()
-    }
-}
-
-/// The latest pay of an employer, with something earned on one of its payslip's accounts. What was written off also
-/// has the month's link and an income account, but isn't pay.
-fn last<'a>(book: &'a Book, t: &Template) -> Option<&'a Arc<Directive>> {
-    let earned = |p: &Posting| {
-        let on = |i: &Item| !i.deduct && i.account == p.account;
-        t.items.iter().any(on) && number(p).is_some_and(|n| n.is_sign_negative())
-    };
-    // an item may be on the account an overpayment is written off to
-    let other = format!("{}:Other", salary(book));
-    let off = |ps: &[Posting]| {
-        ps.len() == 2
-            && [EMPLOYER, &*other]
-                .iter()
-                .all(|a| ps.iter().any(|p| p.account == *a))
-    };
-    paid_by(book, &t.employer, |ps| ps.iter().any(earned) && !off(ps))
-}
-
-fn paid_by<'a>(
-    book: &'a Book,
-    employer: &str,
-    fits: impl Fn(&[Posting]) -> bool,
-) -> Option<&'a Arc<Directive>> {
-    book.ledger.directives.iter().rev().find(|d| {
-        matches!(&d.kind, Kind::Transaction { payee: Some(p), links, postings, .. }
-            if p == employer
-                && links.iter().any(|l| l.starts_with("salary-"))
-                && fits(postings))
-    })
-}
-
-/// The middle of the link of an employer's pay: the one given, else the one it had. A new one is for a person to
-/// choose: Ledger X would make another of the name than is made here.
-fn slug(book: &Book, t: &Template) -> Option<String> {
-    if !t.slug.is_empty() {
-        return Some(t.slug.clone());
-    }
-    let Kind::Transaction { links, .. } = &paid_by(book, &t.employer, |ps| {
-        ps.iter().any(|p| under(&p.account, &salary(book)))
-    })?
-    .kind
-    else {
-        return None;
-    };
-    let mut had: Vec<_> = links.iter().filter(|l| month_of(l).is_some()).collect();
-    had.sort_unstable();
-    let of = |l: &String| Some(l.strip_prefix("salary-")?.rsplit_once('-')?.0.to_owned());
-    had.into_iter().find_map(of)
-}
-
-fn meta_text(d: &Directive, key: &str) -> Option<String> {
-    match d.meta.get(key)? {
-        MetaValue::Str(s) => Some(s.clone()),
-        MetaValue::Number(n) => Some(n.to_string()),
-        _ => None,
-    }
-}
-
-/// What a new month's form begins with: the amounts, the days, and the account.
-struct Begin {
-    values: Vec<String>,
-    days: String,
-    account: String,
-}
-
-fn begin(book: &Book, t: &Template) -> Begin {
-    let had = last(book, t);
-    let mut out = Begin {
-        values: t.items.iter().map(|i| i.amount.clone()).collect(),
-        days: had.and_then(|d| meta_text(d, DAYS)).unwrap_or_default(),
-        account: t.account.clone(),
-    };
-    let Some(d) = had else {
-        return out;
-    };
-    let Kind::Transaction { postings, .. } = &d.kind else {
-        return out;
-    };
-    if out.account.is_empty() {
-        let employer = book.owing().employer.unwrap_or(EMPLOYER.to_owned());
-        out.account = paid(
-            std::slice::from_ref(d),
-            None,
-            &employer,
-            book.ledger.options.root_names(),
-        )
-        .1;
-    }
-    // the usual amounts go before the last month's, which may have been a short one
-    if out.values.iter().any(|v| !v.is_empty()) {
-        return out;
-    }
-    if let Some(items) = meta_text(d, ITEMS) {
-        for part in items.split(';') {
-            let Some((name, n)) = part.trim().rsplit_once(' ') else {
-                continue;
-            };
-            if let Some(i) = t.items.iter().position(|i| i.name == name) {
-                n.clone_into(&mut out.values[i]);
-            }
-        }
-        return out;
-    }
-    let mut seen = BTreeSet::new();
-    for (i, item) in t.items.iter().enumerate() {
-        // all of an account that several items share is put on the first
-        if !seen.insert(&item.account) {
-            continue;
-        }
-        let own = postings.iter().filter(|p| p.account == item.account);
-        let n = own
-            .filter_map(number)
-            .fold(Decimal::ZERO, |a, b| a + b)
-            .abs();
-        if !n.is_zero() {
-            out.values[i] = two(n);
-        }
-    }
-    out
 }
 
 pub struct ItemRow {
@@ -249,104 +56,51 @@ pub struct Pay {
     pub years: Vec<Year>,
 }
 
-/// Whether there is something to show of pay: a payslip was set, or the ledger is Ledger X's too and has some.
+/// Whether there is something to show of pay.
 pub fn any(book: &Book) -> bool {
     book.whole(&book.shared()).pays()
 }
 
-/// The accounts a payslip's items can be on, from what the ledger has.
-fn new_items(book: &Book) -> Vec<Item> {
-    let [salary, deduction, tax] = pay_accounts(&book.ledger);
-    let mut out = Vec::new();
-    for d in &book.ledger.directives {
-        let Kind::Open { account, .. } = &d.kind else {
-            continue;
-        };
-        if account != &salary && (under(account, &salary) || account == &tax) {
-            out.push(Item {
-                name: title(book, account).replace(';', " "),
-                deduct: account == &deduction || account == &tax,
-                account: account.clone(),
-                amount: String::new(),
-            });
-        }
-    }
-    out.sort_by_key(|i| i.deduct);
-    if out.iter().all(|i| i.deduct) {
-        let base = Item {
-            name: String::new(),
-            account: format!("{salary}:Base"),
-            deduct: false,
-            amount: String::new(),
-        };
-        out.insert(0, base);
-    }
-    out
-}
-
-pub fn read(book: &Book, rows: &Rows, today: Date, words: [&str; 3]) -> Pay {
-    if !any(book) {
+pub fn read(book: &Book, rows: &Rows, today: Date, [deducted, taxed, left]: [&str; 3]) -> Pay {
+    let set = book.shared();
+    let whole = book.whole(&set);
+    if !whole.pays() {
         return Pay::default();
     }
-    let slips = templates(book).into_iter().map(|t| {
-        let b = begin(book, &t);
-        let (y, m) = if today.month == 1 {
-            (today.year - 1, 12)
-        } else {
-            (today.year, today.month - 1)
-        };
-        let values = b.values.into_iter();
-        let mut t = t;
-        let had = last(book, &t).map_or(String::new(), |d| d.date.to_string());
-        let known = slug(book, &t).unwrap_or_default();
-        let items = std::mem::take(&mut t.items).into_iter().zip(values);
+    let slip = |mut s: view::Slip| {
+        let items = std::mem::take(&mut s.t.items).into_iter().zip(s.values);
         Slip {
-            known,
-            last: had,
-            month: format!("{y:04}-{m:02}"),
-            days: b.days,
-            into: b.account,
             items: items.map(|(item, value)| ItemRow { item, value }).collect(),
-            t,
+            t: s.t,
+            known: s.known,
+            last: s.last,
+            month: s.month,
+            days: s.days,
+            into: s.into,
         }
-    });
-    Pay {
-        slips: slips.collect(),
-        new: new_items(book),
-        years: years(book, rows, words),
-    }
-}
-
-/// Each year's pay, the latest first, in the first operating currency where there is a price.
-pub fn years(book: &Book, rows: &Rows, [deducted, taxed, left]: [&str; 3]) -> Vec<Year> {
-    let amounts = |s: &Sums| -> Vec<Amount> {
-        let some = s.iter().filter(|(_, n)| !n.is_zero());
-        some.map(|(c, n)| rows.named(*n, c)).collect()
     };
-    let year = |(year, y): (i32, PaidYear)| {
-        let gross = y.gross();
-        let mut net = gross.clone();
-        for (c, n) in y.off.iter().chain(&y.tax) {
-            let to = net.entry(c.clone()).or_insert(Decimal::ZERO);
-            *to = *to - *n;
-        }
-        let minus = |s: &Sums| s.iter().map(|(c, n)| (c.clone(), -*n)).collect::<Sums>();
-        let mut lines: Vec<_> = (y.earned.iter())
-            .map(|(a, s)| (title(book, a), amounts(s)))
-            .collect();
-        lines.push((deducted.to_owned(), amounts(&minus(&y.off))));
-        lines.push((taxed.to_owned(), amounts(&minus(&y.tax))));
-        lines.push((left.to_owned(), amounts(&net)));
+    let year = |y: view::Year| {
+        let mut lines = y.earned;
+        lines.push((deducted.to_owned(), y.off));
+        lines.push((taxed.to_owned(), y.tax));
+        lines.push((left.to_owned(), y.net));
         lines.retain(|(_, a)| !a.is_empty());
         Year {
-            year,
-            months: y.months.len(),
-            gross: amounts(&gross),
-            lines,
+            year: y.year,
+            months: y.months,
+            gross: rows.write_named(y.gross),
+            lines: (lines.into_iter())
+                .map(|(name, a)| (name, rows.write_named(a)))
+                .collect(),
         }
     };
-    let all = book.whole(&book.shared()).paid();
-    all.into_iter().rev().map(year).collect()
+    Pay {
+        slips: view::slips(&whole, today).into_iter().map(slip).collect(),
+        new: view::new_items(&whole),
+        years: (view::years(&rows.figures(), &whole).into_iter())
+            .map(year)
+            .collect(),
+    }
 }
 
 /// A payslip set, changed or taken away in the shared settings. Ledger X reads all of them or none: each has every key
@@ -432,10 +186,12 @@ impl Desk<'_> {
         if !book.ledger.unread.is_empty() {
             return Err(No::NotThere);
         }
-        let t = (templates(&book).into_iter())
+        let set = book.shared();
+        let whole = book.whole(&set);
+        let t = (templates(&whole).into_iter())
             .find(|t| t.employer == text(v, "employer"))
             .ok_or(No::NotThere)?;
-        let slug = slug(&book, &t).ok_or_else(|| wrong(w.no_pay_link))?;
+        let slug = slug(&whole, &t).ok_or_else(|| wrong(w.no_pay_link))?;
         let month = text(v, "month").trim();
         let of = (month.split_once('-'))
             .filter(|(y, m)| y.len() == 4 && m.len() == 2)

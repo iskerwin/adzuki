@@ -7,6 +7,7 @@ use adzuki_core::data::{Directive, Kind, MetaValue, Posting};
 use adzuki_core::{Date, Decimal};
 use adzuki_dues::accounts::{self as terms, Card, Check};
 use adzuki_dues::claims as claim;
+use adzuki_dues::people::Accounts;
 use adzuki_engine::Parsed;
 use adzuki_plan::{Plans, State, occurrences};
 use adzuki_report::inventory::{Balance, Conversion, add_posting};
@@ -18,6 +19,8 @@ use crate::facts::Facts;
 
 /// The account Ledger X claims on when the ledger names none; it counts only if the ledger has it.
 const CLAIMS: &str = "Assets:Receivable:Reimbursement";
+const PEOPLE: &str = "Assets:Receivable:Personal";
+const LOANS: &str = "Liabilities:Loan";
 /// What makes an expense a large one when the settings don't say.
 const LARGE: u128 = 2000;
 
@@ -145,6 +148,16 @@ impl Whole<'_> {
         let set = set.filter(|a| self.has(a)).map(str::to_owned);
         let usual = || (self.has(CLAIMS) && self.settings.there()).then(|| CLAIMS.to_owned());
         set.or_else(usual).into_iter().collect()
+    }
+
+    /// The accounts of money between people: those the ledger names, else the ones Ledger X has.
+    pub fn owing(&self) -> Accounts {
+        let usual = |a: &str| (self.has(a) && self.settings.there()).then(|| a.to_owned());
+        let mut a = Accounts::read(&self.ledger.directives);
+        a.receivable = a.receivable.or_else(|| usual(PEOPLE));
+        a.loans = a.loans.or_else(|| usual(LOANS));
+        a.employer = a.employer.or_else(|| usual(crate::pay::EMPLOYER));
+        a
     }
 
     /// Whether there is something to show of pay: a payslip was set, or the ledger is Ledger X's too and has some.

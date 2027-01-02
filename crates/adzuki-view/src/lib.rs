@@ -6,11 +6,17 @@ pub mod account;
 pub mod accounts;
 pub mod facts;
 pub mod figures;
+pub mod holdings;
 pub mod icons;
 pub mod journal;
+pub mod lists;
 pub mod money;
 pub mod overview;
+pub mod owed;
+pub mod pay;
+pub mod payees;
 pub mod period;
+pub mod plan;
 pub mod statement;
 pub mod whole;
 

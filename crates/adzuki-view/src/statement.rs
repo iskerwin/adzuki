@@ -17,8 +17,8 @@ use adzuki_report::{Filtered, balance_sheet, income_statement, trial_balance};
 
 use crate::facts::Facts;
 use crate::figures::{
-    Amount, COLORS, Cell, Figures, GREY, Root, Stat, StatKind, find, main_currencies, node, part,
-    place,
+    Amount, COLORS, Cell, Figures, GREY, Root, Stat, StatKind, every_currency, find,
+    main_currencies, node, part, place,
 };
 use crate::period::{chosen_interval, neighbor};
 
@@ -71,6 +71,15 @@ pub struct Section {
     pub total: Vec<Option<Cell>>,
     pub rows: Vec<Row>,
     pub gains: bool,
+}
+
+/// The accounts of a page in one currency alone, each amount with the one cell.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tree {
+    pub currency: String,
+    /// Nothing, in this currency: what a figure without an amount in it is.
+    pub zero: Amount,
+    pub sections: Vec<Section>,
 }
 
 /// The currencies without a column in the sections: a total for each, and the accounts that make it.
@@ -237,8 +246,31 @@ pub fn statement(
     facts: &Facts,
     report: Report,
     query: &Query,
-    (lang, today): (Lang, Date),
+    now: (Lang, Date),
 ) -> Result<Statement, Problem> {
+    Ok(asked(ledger, facts, report, query, now, false)?.0)
+}
+
+/// The report with a place for every currency, main or not, none beside them, and its accounts once more for each
+/// currency alone.
+pub fn by_currency(
+    ledger: &Parsed,
+    facts: &Facts,
+    report: Report,
+    query: &Query,
+    now: (Lang, Date),
+) -> Result<(Statement, Vec<Tree>), Problem> {
+    asked(ledger, facts, report, query, now, true)
+}
+
+fn asked(
+    ledger: &Parsed,
+    facts: &Facts,
+    report: Report,
+    query: &Query,
+    (lang, today): (Lang, Date),
+    each: bool,
+) -> Result<(Statement, Vec<Tree>), Problem> {
     if !ledger.unread.is_empty() {
         return Err(Problem::Incomplete(ledger.unread.clone()));
     }
@@ -257,7 +289,7 @@ pub fn statement(
         }),
         interval: chosen_interval(&query.interval, &f),
     };
-    Ok(of(facts, report, &f, &shown, before, (lang, today)))
+    Ok(made(facts, report, &f, &shown, before, (lang, today), each))
 }
 
 /// How amounts are converted, and the step of the charts.
@@ -273,8 +305,20 @@ pub fn of<'a>(
     f: &Filtered,
     shown: &Shown,
     before: impl FnOnce() -> Option<(String, Filtered<'a>)>,
-    (lang, today): (Lang, Date),
+    now: (Lang, Date),
 ) -> Statement {
+    made(facts, report, f, shown, before, now, false).0
+}
+
+fn made<'a>(
+    facts: &Facts,
+    report: Report,
+    f: &Filtered,
+    shown: &Shown,
+    before: impl FnOnce() -> Option<(String, Filtered<'a>)>,
+    (lang, today): (Lang, Date),
+    each: bool,
+) -> (Statement, Vec<Tree>) {
     let conversion = &shown.conversion;
     // each root in Fava's order; the net profit isn't an account
     let mut profit = None;
@@ -292,7 +336,11 @@ pub fn of<'a>(
             roots
         }
     };
-    let main = main_currencies(facts, &roots);
+    let main = if each {
+        every_currency(facts, &roots)
+    } else {
+        main_currencies(facts, &roots)
+    };
     let figures = Figures {
         ledger: f.ledger,
         facts,
@@ -317,7 +365,7 @@ pub fn of<'a>(
     one_scale(&mut out.sections);
     if out.sections.iter().all(|s| s.rows.is_empty()) && out.others.is_none() {
         out.sections.clear();
-        return out;
+        return (out, Vec::new());
     }
     if report == Report::IncomeStatement {
         // the longer list first, the other currencies under the shorter
@@ -373,11 +421,16 @@ pub fn of<'a>(
         (_, _, Some(total)) => out.stats = vec![figures.stat(StatKind::Total, &total, None)],
         _ => {}
     }
-    if out.is_wide() {
+    let mut trees = Vec::new();
+    if each {
+        trees = figures.trees(&roots);
+        let place = |s: &Section| out.sections.iter().position(|x| x.account == s.account);
+        (trees.iter_mut()).for_each(|t| t.sections.sort_by_key(place));
+    } else if out.is_wide() {
         // the table has each currency's; a figure says how the first changed
         out.stats.iter_mut().for_each(|s| s.change.truncate(1));
     }
-    out
+    (out, trees)
 }
 
 /// The bars of one page share one scale: a small debt isn't drawn as long as a large worth. In decimals, so that the
@@ -400,6 +453,63 @@ fn one_scale(sections: &mut [Section]) {
         if let Ok(n) = share.and_then(|n| n.quantize(hundredth)) {
             r.share = place(n);
         }
+    }
+}
+
+/// A section in its first currency alone; `None` with nothing in it.
+fn alone(mut s: Section, zero: &Amount) -> Option<Section> {
+    let only = |cells: &mut Vec<Option<Cell>>| {
+        let nothing = || Cell {
+            amount: zero.clone(),
+            gain: None,
+        };
+        let first = cells.first_mut().and_then(Option::take);
+        *cells = vec![Some(first.unwrap_or_else(nothing))];
+    };
+    let has = |cells: &[Option<Cell>]| cells.first().is_some_and(Option::is_some);
+    let mut rows: Vec<Row> = Vec::new();
+    // from the last, so that those under a row are there before it, the nearest at the end
+    for mut r in std::mem::take(&mut s.rows).into_iter().rev() {
+        let under = |x: &Row| is_under(&x.account, &r.account);
+        if r.own {
+            if !has(&r.cells) {
+                continue;
+            }
+        } else {
+            let n = rows.iter().rev().take_while(|x| under(x)).count();
+            // its own postings are all there is: the row says so itself
+            if n == 1 && rows.last().is_some_and(|x| x.own && x.account == r.account) {
+                rows.pop();
+            }
+            r.parent = rows.last().is_some_and(under);
+            if !r.parent && !has(&r.cells) {
+                continue;
+            }
+        }
+        only(&mut r.cells);
+        rows.push(r);
+    }
+    rows.reverse();
+    if rows.is_empty() && !has(&s.total) {
+        return None;
+    }
+    only(&mut s.total);
+    join(&mut rows);
+    s.gains = (rows.iter().flat_map(|r| &r.cells))
+        .chain(&s.total)
+        .flatten()
+        .any(|a| a.gain.is_some());
+    s.rows = rows;
+    Some(s)
+}
+
+/// Sets the lines of a tree by the depths of its rows.
+fn join(rows: &mut [Row]) {
+    let mut more: Vec<bool> = Vec::new();
+    for r in rows.iter_mut().rev() {
+        more.resize(r.depth + 1, false);
+        r.lines.clone_from(&more);
+        more[r.depth] = true;
     }
 }
 
@@ -489,12 +599,7 @@ impl Figures<'_> {
             };
             r.depth = r.depth.min(DEEPEST);
         }
-        let mut more: Vec<bool> = Vec::new();
-        for r in rows.iter_mut().rev() {
-            more.resize(r.depth + 1, false);
-            r.lines.clone_from(&more);
-            more[r.depth] = true;
-        }
+        join(&mut rows);
         Some(Section {
             root: self.root(&root.account),
             known: self.known(&root.account),
@@ -508,6 +613,29 @@ impl Figures<'_> {
             total,
             rows,
         })
+    }
+
+    /// `roots` in each of the main currencies alone. The levels are those of the whole: an account is where it is in
+    /// every currency, and one that holds nothing of it is there only for those under it that do.
+    pub fn trees(&self, roots: &[TreeNode]) -> Vec<Tree> {
+        let tree = |c: &String| {
+            // the first has the order
+            let mut main = vec![c.clone()];
+            main.extend(self.main.iter().filter(|m| *m != c).cloned());
+            let one = Figures {
+                main: &main,
+                ..*self
+            };
+            let zero = self.amount(Decimal::ZERO, c);
+            Tree {
+                currency: c.clone(),
+                sections: (roots.iter())
+                    .filter_map(|n| one.section(n).and_then(|s| alone(s, &zero)))
+                    .collect(),
+                zero,
+            }
+        };
+        self.main.iter().map(tree).collect()
     }
 
     fn ordered<'n>(&self, n: &'n TreeNode) -> Vec<&'n TreeNode> {

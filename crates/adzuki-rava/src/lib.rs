@@ -384,7 +384,9 @@ impl Rava {
     /// Prices for what the prices page lists. Nothing is written: they go in the page's fields.
     fn quotes(&self, book: &Book) -> edit::Done {
         let ask = self.quotes.as_ref().ok_or(edit::No::NotThere)?;
-        let pairs = accounts::pairs(book).into_iter().map(|p| (p.base, p.quote));
+        let pairs = adzuki_view::lists::pairs(&book.ledger, &book.facts)
+            .into_iter()
+            .map(|p| (p.base, p.quote));
         let (found, errors) = ask(&book.ledger.directives, &pairs.collect::<Vec<_>>());
         let found = found.into_iter();
         let found = found.map(|q| {

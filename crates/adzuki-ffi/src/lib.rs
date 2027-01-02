@@ -10,14 +10,20 @@ use std::sync::Arc;
 mod journal;
 mod ledger;
 mod lines;
+mod lists;
 mod overview;
+mod owed;
 mod pack;
+mod plan;
 mod snapshot;
 
 pub use journal::*;
 pub use ledger::*;
 pub use lines::*;
+pub use lists::*;
 pub use overview::*;
+pub use owed::*;
+pub use plan::*;
 pub use snapshot::*;
 
 uniffi::setup_scaffolding!();

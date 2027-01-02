@@ -19,9 +19,6 @@ use crate::{icons, quick};
 
 /// The accounts Ledger X uses when the ledger names none; each counts only if the ledger has it.
 const DIFFERENCE: &str = "Income:ReimbExcess";
-const PEOPLE: &str = "Assets:Receivable:Personal";
-const LOANS: &str = "Liabilities:Loan";
-const EMPLOYER: &str = "Assets:Receivable:Employer";
 
 impl Book {
     /// The shared settings, as the file is now.
@@ -72,11 +69,7 @@ impl Book {
     }
 
     pub fn owing(&self) -> Accounts {
-        let mut a = Accounts::read(&self.ledger.directives);
-        a.receivable = a.receivable.or_else(|| self.usual_name(PEOPLE));
-        a.loans = a.loans.or_else(|| self.usual_name(LOANS));
-        a.employer = a.employer.or_else(|| self.usual_name(EMPLOYER));
-        a
+        self.whole(&self.shared()).owing()
     }
 }
 

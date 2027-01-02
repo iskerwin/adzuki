@@ -1,15 +1,13 @@
 //! The planning page (docs/planning.md): where the balances are heading, the goals, the occurrences to write into the
 //! ledger, and the recurring transactions, planned or only found.
 
-use adzuki_report::tree::is_under;
-use std::sync::Arc;
-
-use adzuki_core::{Date, Decimal};
+use adzuki_core::Date;
 use adzuki_diag::Lang;
 use adzuki_edit::Style;
 use adzuki_edit::intent::render as written;
-use adzuki_plan::rules::Wrong;
-use adzuki_plan::{Every, Occurrence, Plans, Rule, State, Step, new_txn, occurrences, skip};
+use adzuki_plan::{Every, Plans, Step, new_txn, skip};
+use adzuki_view::figures;
+use adzuki_view::plan::{self as view, Due, Found, GoalWord, Moved, every, wrong};
 use askama::Template;
 
 use crate::Response;
@@ -111,96 +109,26 @@ struct Page<'a> {
     next_year: Date,
 }
 
-fn wrong(kind: &Wrong, lang: Lang) -> String {
-    if lang == Lang::En {
-        return kind.to_string();
-    }
-    match kind {
-        Wrong::RecurringForm => {
-            "应为 custom \"recurring\" 名称 周期 账户 [金额] 账户 [金额] …".to_owned()
-        }
-        Wrong::SkipForm => "应为 custom \"recurring-skip\" 名称".to_owned(),
-        Wrong::GoalForm => "应为 custom \"goal\" 名称 账户 金额 日期".to_owned(),
-        Wrong::Interval(x) => {
-            format!("周期“{x}”应为 daily、weekly、monthly、quarterly 或 yearly")
-        }
-        Wrong::TwoWithoutAmount => "最多只有一个账户可以不写金额".to_owned(),
-        Wrong::Unbalanced(by) => format!("金额合计不为零，差 {by}"),
-        Wrong::Meta("every") => "every 应为 1 到 1000 的整数".to_owned(),
-        Wrong::Meta("until") => "until 应为日期".to_owned(),
-        Wrong::Meta("varies") => "varies 应为 TRUE 或 FALSE".to_owned(),
-        Wrong::Meta(k) => format!("{k} 应为文字"),
-        Wrong::NothingToSkip(n) => format!("定期交易“{n}”在这一天没有可跳过的一期"),
-        Wrong::SameDay(n) => format!("另一条定期交易“{n}”也从这一天开始"),
-        Wrong::SubscriptionForm => "应为 custom \"subscription\" 名称 周期 金额".to_owned(),
-        Wrong::SubscriptionAccounts => {
-            "订阅要写明 account（记到哪个支出账户）和 funding（从哪个账户付）".to_owned()
-        }
-    }
-}
-
-pub fn every(e: Every, lang: Lang) -> String {
-    if lang == Lang::Zh {
-        let unit = match e.step {
-            Step::Day => "天",
-            Step::Week => "周",
-            Step::Month => "个月",
-            Step::Quarter => "个季度",
-            Step::Year => "年",
-        };
-        return match (e.n, e.step) {
-            (1, Step::Month) => "每月".to_owned(),
-            (1, Step::Quarter) => "每季度".to_owned(),
-            (1, _) => format!("每{unit}"),
-            (n, _) => format!("每 {n} {unit}"),
-        };
-    }
-    let unit = match e.step {
-        Step::Day => "days",
-        Step::Week => "weeks",
-        Step::Month => "months",
-        Step::Quarter => "quarters",
-        Step::Year => "years",
-    };
-    match e.n {
-        1 => {
-            let word = e.step.word();
-            word[..1].to_uppercase() + &word[1..]
-        }
-        n => format!("Every {n} {unit}"),
-    }
-}
-
 /// The number of the first leg, and where it goes from and to.
-fn legs(rows: &Rows, legs: &[(&str, Decimal, &str)], about: bool) -> (String, String) {
-    let Some((_, n, c)) = legs.first() else {
+fn legs(rows: &Rows, m: Option<&Moved>) -> (String, String) {
+    let Some(m) = m else {
         return Default::default();
     };
-    let about = if about { "≈ " } else { "" };
-    let mut names: Vec<&str> = Vec::new();
-    for (a, ..) in legs {
-        if !names.contains(a) {
-            names.push(a);
-        }
-    }
+    let about = if m.about { "≈ " } else { "" };
+    let a = rows.write(m.amount.clone());
     (
-        format!("{about}{} {c}", rows.amount(*n, c).text),
-        (names.iter())
+        format!("{about}{} {}", a.text, a.currency),
+        (m.accounts.iter())
             .map(|a| rows.book.label(a, rows.w))
             .collect::<Vec<_>>()
             .join(" → "),
     )
 }
 
-fn of(r: &Rule) -> Vec<(&str, Decimal, &str)> {
-    (r.legs.iter())
-        .map(|l| (l.account.as_str(), l.number, l.currency.as_str()))
-        .collect()
-}
-
-fn due_offer(rows: &Rows, w: &Words, o: &Occurrence) -> Offer {
+fn due_offer(rows: &Rows, w: &Words, d: &Due) -> Offer {
+    let o = &d.occurrence;
     let text = written(&new_txn(o), Style::default());
-    let (amount, accounts) = legs(rows, &of(o.rule), o.rule.varies);
+    let (amount, accounts) = legs(rows, d.moved.as_ref());
     Offer {
         date: o.date,
         name: o.rule.name.clone(),
@@ -216,23 +144,26 @@ fn due_offer(rows: &Rows, w: &Words, o: &Occurrence) -> Offer {
     }
 }
 
-/// The currencies worth a chart: the ones the plans and budgets are in, else the operating ones.
-fn currencies(book: &Book, plans: &Plans) -> Vec<String> {
-    let mut all: Vec<String> = Vec::new();
-    let planned = plans.rules.iter().flat_map(|r| &r.legs);
-    for c in (planned.map(|l| &l.currency)).chain(plans.goals.iter().map(|g| &g.currency)) {
-        if !all.contains(c) {
-            all.push(c.clone());
-        }
+fn found_offer(book: &Book, rows: &Rows, w: &Words, lang: Lang, f: &Found) -> Offer {
+    let s = &f.suggestion;
+    let (amount, accounts) = legs(rows, f.moved.as_ref());
+    let text = s.directive();
+    Offer {
+        date: s.first,
+        name: s.name.clone(),
+        payee: s.payee.clone().unwrap_or_default(),
+        note: format!("{} · {} {}", every(s.every, lang), s.seen, w.times),
+        amount,
+        accounts,
+        rows: text.lines().count() + 1,
+        text,
+        skip: String::new(),
+        taken: false,
+        sub: (f.sub.as_ref()).map(|n| {
+            let (form, entries) = subs::from_found(book, s, n, w);
+            (form, entries.to_string(), n.id())
+        }),
     }
-    if all.is_empty() {
-        all = book.operating_currencies.clone();
-    }
-    // the main ones first
-    let main = &book.operating_currencies;
-    all.sort_by_key(|c| main.iter().position(|m| m == c).unwrap_or(usize::MAX));
-    all.truncate(4);
-    all
 }
 
 pub fn render<'a>(
@@ -281,7 +212,6 @@ pub fn render<'a>(
     if !book.ledger.unread.is_empty() {
         return html(200, &page);
     }
-    let entries: &[Arc<_>] = &book.ledger.directives;
     let plans = plans(book);
     let rows = Rows::plain(book, w, ask);
     page.plain = plans.rules.is_empty() && plans.goals.is_empty();
@@ -292,182 +222,77 @@ pub fn render<'a>(
             wrong(&p.kind, lang),
         ));
     }
-    let far = (plans.goals.iter().map(|g| g.by)).fold(until, Date::max);
-    let two = year.nth(today, 2).unwrap_or(until).max(far);
-    let found = occurrences(&plans, entries, today, two);
+    let set = book.shared();
+    let all = view::plan(&rows.figures(), &plans, &set);
 
-    if !page.plain {
-        let budgets = adzuki_report::budgets::Budgets::new(
-            entries.iter().map(|d| &**d),
-            book.fava.fiscal_year_end,
-        );
-        let within: Vec<Occurrence> = (found.iter())
-            .filter(|o| o.date <= until)
-            .cloned()
-            .collect();
-        let f = adzuki_plan::forecast(&book.ledger, &budgets, &within, today, until);
-        let of = |sums: &[(String, Decimal)], c: &str| {
-            (sums.iter().find(|(x, _)| x == c)).map_or(Decimal::new(false, 0, 0), |(_, n)| *n)
+    page.no_income = all.no_income;
+    for a in all.ahead {
+        let point = |(date, total, left): (Date, figures::Amount, figures::Amount)| {
+            (date.to_string(), rows.write(total), rows.write(left))
         };
-        let income = book.ledger.options.root_names()[3];
-        page.no_income = !plans
-            .rules
-            .iter()
-            .any(|r| r.legs.iter().any(|l| is_under(&l.account, income)));
-        for currency in currencies(book, &plans) {
-            let row = |p: &adzuki_plan::Point| {
-                let total = of(&p.total, &currency);
-                (
-                    p.date.to_string(),
-                    rows.amount(total, &currency),
-                    rows.amount(total - of(&p.budgeted, &currency), &currency),
-                )
-            };
-            page.ahead.push(Ahead {
-                budgeted: f
-                    .points
-                    .iter()
-                    .any(|p| !of(&p.budgeted, &currency).is_zero()),
-                rows: f.points.iter().map(row).collect(),
-                currency,
-            });
-        }
-    }
-
-    page.subs = subs::rows(&rows, &plans, &found, ask);
-    // Keep currencies separate and reuse the rule engine's annualization and
-    // matching (including skips, changes of interval and already paid charges).
-    let mut totals = std::collections::BTreeMap::new();
-    for s in page.subs.iter().filter(|s| s.on) {
-        let n = s.a_year.exact;
-        totals
-            .entry(&s.a_year.currency)
-            .and_modify(|sum: &mut Decimal| *sum = *sum + n)
-            .or_insert(n);
-    }
-    page.annual = totals.into_iter().map(|(c, n)| rows.named(n, c)).collect();
-    let horizon = year.nth(today, 2).unwrap_or(until);
-    for o in &found {
-        if o.open() && o.date >= today && o.date <= horizon {
-            // A later rule of the same name may have a different price.
-            let amount = if let Some(s) = &o.rule.sub {
-                let prefix = if o.rule.varies { "≈ " } else { "" };
-                let price = rows.amount(s.number, &s.currency);
-                format!("{prefix}{} {}", price.text, price.currency)
-            } else {
-                legs(&rows, &of(o.rule), o.rule.varies).0
-            };
-            page.schedule
-                .entry((o.rule.sub.is_some(), o.rule.name.clone(), amount))
-                .or_default()
-                .push(o.date);
-        }
-    }
-    page.budgets = subs::budget_rows(&rows, ask);
-
-    for g in adzuki_plan::goals(&plans, &book.ledger, &found, today) {
-        let c = &g.goal.currency;
-        let short = !g.reached() && (g.goal.by <= today || !g.on_track());
-        page.goals.push(GoalRow {
-            name: g.goal.name.clone(),
-            href: ask.to_account(&g.goal.account),
-            account: g.goal.account.clone(),
-            now: rows.amount(g.now, c),
-            target: rows.amount(g.goal.number, c),
-            by: g.goal.by,
-            percent: g.percent(),
-            word: if g.reached() {
-                w.reached
-            } else if g.goal.by <= today {
-                w.missed
-            } else if short {
-                w.short_of
-            } else {
-                w.on_track
-            },
-            short,
-            monthly: g.monthly.map(|n| format!("{} {c}", rows.amount(n, c).text)),
+        page.ahead.push(Ahead {
+            currency: a.currency,
+            budgeted: a.budgeted,
+            rows: a.points.into_iter().map(point).collect(),
         });
     }
-
-    let due: Vec<Offer> = (found.iter())
-        .filter(|o| o.state == State::Due)
-        .map(|o| due_offer(&rows, w, o))
+    page.subs = subs::rows(&rows, &all.subs, ask);
+    page.annual = rows.write_named(all.annual);
+    for c in all.schedule {
+        let mark = if c.about { "≈ " } else { "" };
+        let amount = c.amount.map(|a| rows.write(a));
+        let amount = amount.map(|a| format!("{mark}{} {}", a.text, a.currency));
+        let to = (c.sub, c.name, amount.unwrap_or_default());
+        // two prices are one where the numbers are hidden
+        let dates = page.schedule.entry(to).or_default();
+        dates.extend(c.dates);
+        dates.sort();
+    }
+    page.budgets = subs::budget_rows(&rows, &all.budgets, ask);
+    for g in all.goals {
+        page.goals.push(GoalRow {
+            href: ask.to_account(&g.account),
+            now: rows.write(g.now),
+            target: rows.write(g.target),
+            by: g.by,
+            percent: g.percent,
+            word: match g.word {
+                GoalWord::Reached => w.reached,
+                GoalWord::Missed => w.missed,
+                GoalWord::Short => w.short_of,
+                GoalWord::OnTrack => w.on_track,
+            },
+            short: g.short,
+            monthly: (g.monthly.map(|a| rows.write(a)))
+                .map(|a| format!("{} {}", a.text, a.currency)),
+            name: g.name,
+            account: g.account,
+        });
+    }
+    page.ignored = all.ignored;
+    let due = all.due.iter().map(|d| due_offer(&rows, w, d)).collect();
+    let found = (all.found.iter())
+        .map(|f| found_offer(book, &rows, w, lang, f))
         .collect();
-    let set = book.shared();
-    let ignored = set.get("subs_ignored").as_array();
-    let ignored: Vec<&str> = (ignored.into_iter().flatten())
-        .filter_map(|x| x.as_str())
-        .collect();
-    let guessed: Vec<Offer> = adzuki_plan::suggest(&plans, entries, &found, today)
-        .into_iter()
-        .filter_map(|s| {
-            let sub = subs::from_found(book, &s, w).map(|(f, entries)| {
-                let id = subs::ignored_id(&f.payee, &f.account);
-                (f, entries.to_string(), id)
-            });
-            if sub
-                .as_ref()
-                .is_some_and(|(_, _, id)| ignored.contains(&id.as_str()))
-            {
-                page.ignored += 1;
-                return None;
-            }
-            let all: Vec<_> = (s.legs.iter())
-                .map(|(a, n, c)| (a.as_str(), *n, c.as_str()))
-                .collect();
-            let (amount, accounts) = legs(&rows, &all, s.varies);
-            let text = s.directive();
-            Some(Offer {
-                date: s.first,
-                name: s.name.clone(),
-                payee: s.payee.clone().unwrap_or_default(),
-                note: format!("{} · {} {}", every(s.every, lang), s.seen, w.times),
-                amount,
-                accounts,
-                rows: text.lines().count() + 1,
-                text,
-                skip: String::new(),
-                taken: false,
-                sub,
-            })
-        })
-        .collect();
-    for (name, list) in [(w.due, due), (w.found_recurring, guessed)] {
+    for (name, list) in [(w.due, due), (w.found_recurring, found)] {
+        let list: Vec<Offer> = list;
         if !list.is_empty() {
             page.offers.push((name, list));
         }
     }
-
-    let [assets, liabilities, ..] = book.ledger.options.root_names();
-    let mut before = "";
-    for r in plans
-        .rules
-        .iter()
-        .filter(|r| r.sub.is_none() && r.goes_on(today))
-    {
-        // one that takes over later is not in force yet
-        if std::mem::replace(&mut before, &r.name) == r.name {
-            continue;
-        }
-        let next = (found.iter()).find(|o| std::ptr::eq(o.rule, r) && o.open() && o.date > today);
-        let (amount, accounts) = legs(&rows, &of(r), r.varies);
+    for x in all.rules {
+        let (amount, accounts) = legs(&rows, x.moved.as_ref());
+        let r = x.rule;
         page.rules.push(RuleRow {
-            next: next.map_or_else(String::new, |o| o.date.to_string()),
+            next: x.next.map_or_else(String::new, |d| d.to_string()),
             name: r.name.clone(),
             href: editor_href(book, ask, &r.file, r.line),
             payee: r.payee.clone().unwrap_or_default(),
             every: every(r.every, lang),
             amount,
             accounts,
-            a_year: (r.a_year(&[assets, liabilities]).into_iter())
-                .map(|(c, n)| rows.named(n, &c))
-                .collect(),
+            a_year: rows.write_named(x.a_year),
         });
     }
-    // those with no next one last
-    page.rules.sort_by(|a, b| {
-        (a.next.is_empty(), &a.next, &a.name).cmp(&(b.next.is_empty(), &b.next, &b.name))
-    });
     html(200, &page)
 }

@@ -19,7 +19,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "adzuki-cli"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-convert",
  "adzuki-core",
@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-convert"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-core"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "num-bigint",
  "regex",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-diag"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -76,7 +76,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-dues"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-edit"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-syntax",
@@ -96,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-engine"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -110,13 +110,15 @@ dependencies = [
 
 [[package]]
 name = "adzuki-ffi"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
  "adzuki-dues",
  "adzuki-edit",
  "adzuki-engine",
+ "adzuki-papers",
+ "adzuki-plan",
  "adzuki-report",
  "adzuki-settings",
  "adzuki-syntax",
@@ -129,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-history"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -144,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-import"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -160,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-lsp"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
@@ -178,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-papers"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "regex",
@@ -186,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-plan"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -197,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-plugins"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
@@ -208,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-price"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
@@ -221,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-query"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
@@ -232,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-rava"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
@@ -260,7 +262,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-report"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-engine",
@@ -271,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-settings"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "serde_json",
@@ -279,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-syntax"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "proptest",
@@ -288,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-tui"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
@@ -302,21 +304,24 @@ dependencies = [
 
 [[package]]
 name = "adzuki-view"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
  "adzuki-dues",
  "adzuki-engine",
+ "adzuki-papers",
  "adzuki-plan",
+ "adzuki-query",
  "adzuki-report",
  "adzuki-settings",
  "adzuki-syntax",
+ "serde_json",
 ]
 
 [[package]]
 name = "adzuki-web"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-diag",
@@ -326,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "adzuki-xlsx"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "adzuki-core",
  "adzuki-edit",
@@ -2918,7 +2923,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.8.0-view3"
+version = "0.8.0-view4"
 dependencies = [
  "uniffi",
 ]

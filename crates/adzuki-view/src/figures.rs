@@ -153,6 +153,24 @@ pub fn node<'n>(n: &'n TreeNode, account: &str) -> Option<&'n TreeNode> {
 /// The currencies with a column of their own: the operating ones there are amounts in; in a ledger without any, the
 /// one most accounts have.
 pub fn main_currencies(facts: &Facts, roots: &[TreeNode]) -> Vec<String> {
+    main_of(facts, &held(roots))
+}
+
+/// Every currency an account holds something in, if only to add up to nothing with another: the main ones, then those
+/// of the most accounts.
+pub fn every_currency(facts: &Facts, roots: &[TreeNode]) -> Vec<String> {
+    let counts = held(roots);
+    let mut all = main_of(facts, &counts);
+    let mut rest: Vec<(&str, usize)> = (counts.into_iter())
+        .filter(|(c, _)| !all.iter().any(|m| m == c))
+        .collect();
+    rest.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    all.extend(rest.into_iter().map(|(c, _)| c.to_owned()));
+    all
+}
+
+/// How many accounts hold something in each currency.
+fn held(roots: &[TreeNode]) -> BTreeMap<&str, usize> {
     fn count<'a>(n: &'a TreeNode, out: &mut BTreeMap<&'a str, usize>) {
         let cost = n.cost.iter().flat_map(|c| c.0.iter());
         for (c, _) in n.balance.iter().chain(cost) {
@@ -162,6 +180,10 @@ pub fn main_currencies(facts: &Facts, roots: &[TreeNode]) -> Vec<String> {
     }
     let mut counts = BTreeMap::new();
     roots.iter().for_each(|n| count(n, &mut counts));
+    counts
+}
+
+fn main_of(facts: &Facts, counts: &BTreeMap<&str, usize>) -> Vec<String> {
     let mut main: Vec<String> = Vec::new();
     for c in &facts.operating_currencies {
         if counts.contains_key(c.as_str()) && !main.contains(c) {

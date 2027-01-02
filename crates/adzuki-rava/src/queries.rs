@@ -9,12 +9,14 @@ use adzuki_query::exec::{Scope, Table, run_over};
 use adzuki_query::{Type, Value, render};
 use adzuki_report::Filtered;
 use adzuki_report::inventory::Totals;
+use adzuki_view::holdings::{self as view, By};
 use askama::Template;
 
 use crate::Response;
 use crate::book::Book;
-use crate::grid::{self, Cell, Grid, head, held};
-use crate::page::{Amount, Ask, Asked, Link, Rows, Shell, Stat, find};
+use crate::grid::{self, Cell, Grid, head};
+use crate::money::brief;
+use crate::page::{Amount, Ask, Asked, Link, Rows, Shell, Stat};
 use crate::sheet::{self, Block, Line, Sheet};
 use crate::words::Words;
 
@@ -287,62 +289,47 @@ pub fn download(book: &Book, w: &Words, f: &Filtered, ask: &Ask, xlsx: bool) -> 
     }
 }
 
-/// What the holdings are grouped by.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum By {
-    Account,
-    Currency,
-    CostCurrency,
-    Lot,
+/// What the holdings are grouped by, as an address names it.
+const ALL: [By; 4] = [By::Account, By::Currency, By::CostCurrency, By::Lot];
+
+fn key(by: By) -> &'static str {
+    match by {
+        By::Account => "",
+        By::Currency => "currency",
+        By::CostCurrency => "cost-currency",
+        By::Lot => "lot",
+    }
 }
 
-impl By {
-    const ALL: [Self; 4] = [Self::Account, Self::Currency, Self::CostCurrency, Self::Lot];
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Account => "",
-            Self::Currency => "currency",
-            Self::CostCurrency => "cost-currency",
-            Self::Lot => "lot",
-        }
-    }
-
-    pub fn of(key: &str) -> Self {
-        let found = Self::ALL.into_iter().find(|b| b.key() == key);
-        found.unwrap_or(Self::Account)
-    }
-
-    /// Fava's query for it, valued on the period's last day when there is one.
-    fn query(self, f: &Filtered) -> String {
-        let on = f.price_date().map_or(String::new(), |d| format!(", {d}"));
-        let price = format!("first(getprice(currency, cost_currency{on})) AS price");
-        let worth = format!(
-            "cost(sum(position)) AS book_value, value(sum(position){on}) AS market_value, \
+/// Fava's query for them, valued on the period's last day when there is one: what the query page opens with.
+fn asking(by: By, f: &Filtered) -> String {
+    let on = f.price_date().map_or(String::new(), |d| format!(", {d}"));
+    let price = format!("first(getprice(currency, cost_currency{on})) AS price");
+    let worth = format!(
+        "cost(sum(position)) AS book_value, value(sum(position){on}) AS market_value, \
              safediv((abs(sum(number(value(position{on})))) - abs(sum(number(cost(position))))), \
              sum(number(cost(position)))) * 100 AS unrealized_profit_pct"
-        );
-        let held = "units(sum(position)) AS units";
-        let only = "WHERE account_sortkey(account) ~ \"^[01]\"";
-        match self {
-            Self::Lot => format!(
-                "SELECT account, {held}, cost_number AS cost, {price}, {worth}, cost_date AS acquisition_date {only} \
+    );
+    let held = "units(sum(position)) AS units";
+    let only = "WHERE account_sortkey(account) ~ \"^[01]\"";
+    match by {
+        By::Lot => format!(
+            "SELECT account, {held}, cost_number AS cost, {price}, {worth}, cost_date AS acquisition_date {only} \
                  GROUP BY account, cost_date, currency, cost_currency, cost_number, account_sortkey(account) \
                  ORDER BY account_sortkey(account), currency, cost_date"
-            ),
-            Self::Account => format!(
-                "SELECT account, {held}, {worth} {only} \
+        ),
+        By::Account => format!(
+            "SELECT account, {held}, {worth} {only} \
                  GROUP BY account, cost_currency, account_sortkey(account), currency \
                  ORDER BY account_sortkey(account), currency"
-            ),
-            Self::Currency => format!(
-                "SELECT {held}, safediv(number(only(first(cost_currency), cost(sum(position)))), \
+        ),
+        By::Currency => format!(
+            "SELECT {held}, safediv(number(only(first(cost_currency), cost(sum(position)))), \
                  number(only(first(currency), units(sum(position))))) AS average_cost, {price}, {worth} {only} \
                  GROUP BY currency, cost_currency ORDER BY currency, cost_currency"
-            ),
-            Self::CostCurrency => format!(
-                "SELECT {held}, {worth} {only} GROUP BY cost_currency ORDER BY cost_currency"
-            ),
+        ),
+        By::CostCurrency => {
+            format!("SELECT {held}, {worth} {only} GROUP BY cost_currency ORDER BY cost_currency")
         }
     }
 }
@@ -371,13 +358,14 @@ pub fn holdings(
     seen: Option<(&Filtered, &Asked)>,
     ask: &Ask,
 ) -> Response {
-    let by = By::of(&ask.by);
+    let by = ALL.into_iter().find(|b| key(*b) == ask.by);
+    let by = by.unwrap_or_default();
     let mut page = Holdings {
         w,
         shell,
         since: None,
         stats: Vec::new(),
-        views: By::ALL
+        views: ALL
             .into_iter()
             .map(|b| Link {
                 name: match b {
@@ -387,7 +375,7 @@ pub fn holdings(
                     By::Lot => w.by_lot,
                 }
                 .to_owned(),
-                href: ask.link("/holdings/", &[("by", b.key())]),
+                href: ask.link("/holdings/", &[("by", key(b))]),
                 current: b == by,
                 count: 0,
             })
@@ -399,13 +387,16 @@ pub fn holdings(
         xlsx: String::new(),
     };
     if let Some((f, asked)) = seen {
-        let q = by.query(f);
+        let q = asking(by, f);
         let to = |path| ask.link(path, &[("query_string", &q)]);
         (page.query, page.csv, page.xlsx) = (to("/query/"), to(CSV), to(XLSX));
-        match run(&f.with_prices(), book, &q, w) {
-            Ok(Answer::Table(t)) => fill(&mut page, book, asked, &t),
-            _ => return Response::text(500, "Internal error"),
-        }
+        fill(
+            &mut page,
+            book,
+            asked,
+            by,
+            view::holdings(f, &book.operating_currencies, by),
+        );
     }
     sheet::give(status, &page, &page.shell, || Sheet {
         figures: sheet::figures(&page.stats),
@@ -414,139 +405,110 @@ pub fn holdings(
     })
 }
 
-fn fill(page: &mut Holdings, book: &Book, asked: &Asked, t: &Table) {
+fn fill(page: &mut Holdings, book: &Book, asked: &Asked, by: By, all: view::Holdings) {
+    if all.rows.is_empty() {
+        return;
+    }
     let w = page.w;
     let mut rows = Rows::plain(book, w, asked.ask);
-    let at = |name: &str| t.columns.iter().position(|(n, _)| n == name);
-    let (Some(units), Some(cost), Some(value)) =
-        (at("units"), at("book_value"), at("market_value"))
-    else {
-        return;
-    };
-    let mut kept: Vec<Vec<Value>> = t
-        .rows
-        .iter()
-        .filter(|r| !held(&r[units]).is_empty())
-        .cloned()
-        .collect();
-    if kept.is_empty() {
-        return;
-    }
-    let (mut worth, mut paid) = (Totals::default(), Totals::default());
-    for r in &kept {
-        held(&r[value]).iter().for_each(|(c, n)| worth.add(c, *n));
-        held(&r[cost]).iter().for_each(|(c, n)| paid.add(c, *n));
-    }
-    let has = |c: &str| find(&worth, c).is_some() || find(&paid, c).is_some();
-    for c in &book.operating_currencies {
-        if has(c) && !rows.main.contains(c) {
-            rows.main.push(c.clone());
-        }
-    }
-    if rows.main.is_empty() {
-        // the one most is priced in
-        let in_it = |c: &str| {
-            let holds = |r: &&Vec<Value>| find(&held(&r[value]), c).is_some();
-            kept.iter().filter(holds).count()
-        };
-        let most = worth.iter().map(|(c, _)| (in_it(c), c)).max();
-        rows.main.extend(most.map(|(_, c)| c.clone()));
-    }
-    if page.drawn
-        && let Some(c) = rows.main.first()
-    {
-        // the largest first, as on the reports
-        let size = |r: &Vec<Value>| find(&held(&r[value]), c).map_or(Decimal::ZERO, Decimal::abs);
-        kept.sort_by_key(|r| std::cmp::Reverse(size(r)));
-    }
-    let less = |a: &Totals, b: &Totals| {
-        let mut t = a.clone();
-        b.iter().for_each(|(c, n)| t.add(c, -*n));
-        t
-    };
-    let gain = less(&worth, &paid);
+    rows.main.clone_from(&all.main);
+    let [worth, paid, gain] = all.stats(&rows.figures());
     // a holding in another currency is said beside the figure, with its own gain
-    let stat = |key, name: &str, amounts: Vec<Amount>, of: &Totals| Stat {
+    let stat = |key, name: &str, amounts: Vec<Amount>, besides| Stat {
         key,
         name: name.to_owned(),
-        besides: rows.besides(of, false, &amounts, &[]),
+        besides: rows.write_named(besides),
         amounts,
         parts: Vec::new(),
         change: Vec::new(),
     };
     page.stats = vec![
-        stat("value", w.market_value, rows.whole(&worth, false), &worth),
-        stat("cost", w.book_value, rows.whole(&paid, false), &paid),
-        stat("gain", w.gain, rows.changes(&gain, false), &gain),
+        stat(
+            "value",
+            w.market_value,
+            rows.write_all(worth.amounts),
+            worth.besides,
+        ),
+        stat(
+            "cost",
+            w.book_value,
+            rows.write_all(paid.amounts),
+            paid.besides,
+        ),
+        stat(
+            "gain",
+            w.gain,
+            rows.write_signed(gain.amounts),
+            gain.besides,
+        ),
     ];
-    let names: Vec<String> = kept
-        .iter()
-        .map(|r| match &r[0] {
-            Value::Str(s) => s.clone(),
-            v => held(v)
-                .iter()
-                .map(|(c, _)| c.clone())
-                .collect::<Vec<_>>()
-                .join(" "),
-        })
-        .collect();
-    let gains: Vec<Cell> = kept
-        .iter()
-        .map(|r| grid::signed(&rows, &less(&held(&r[value]), &held(&r[cost]))))
-        .collect();
-    let table = Table {
-        columns: t.columns.clone(),
-        rows: kept,
+    let sum = |t: &Totals| Cell {
+        amounts: t.iter().map(|(c, n)| rows.named(*n, c)).collect(),
+        ..Cell::default()
     };
-    let mut g = grid::of(&rows, &table, usize::MAX);
-    g.class = "holds";
-    if let Some(units) = t.columns.iter().position(|c| c.0 == "units") {
-        for (line, r) in g.rows.iter_mut().zip(&table.rows) {
-            let much = held(&r[units]);
-            for i in [cost, value] {
-                if less(&held(&r[i]), &much).iter().all(|(_, n)| n.is_zero()) {
-                    line.cells[i].tone = "same";
-                }
-            }
+    let number = |n: Option<Decimal>| n.map_or_else(Cell::default, |n| Cell::number(n, brief(n)));
+    let (accounts, lots) = (matches!(by, By::Account | By::Lot), by == By::Lot);
+    let line = |r: &view::Holding| {
+        let again = |t: &Totals| Cell {
+            tone: if r.says_again(t) { "same" } else { "" },
+            ..sum(t)
+        };
+        let mut cells = Vec::new();
+        if let Some(a) = &r.account {
+            cells.push(Cell {
+                label: book.label(a, w).to_owned(),
+                ..Cell::link(a, rows.href(a))
+            });
         }
-    }
-    for ((line, name), gain) in g.rows.iter_mut().zip(names).zip(gains) {
-        line.name = name;
-        line.cells.insert(value + 1, gain);
-        let percent = &mut line.cells[value + 2];
-        if let Some((n, shown)) = &mut percent.number {
-            let n = Decimal::from_python_str(n).unwrap_or(Decimal::ZERO);
-            if n.is_zero() {
-                *percent = Cell::default();
-            } else {
-                *shown = format!("{}%", rows.signed(n, ""));
-                percent.tone = grid::tone(n);
-            }
+        cells.push(sum(&r.units));
+        match by {
+            By::Currency => cells.extend([number(r.average), number(r.price)]),
+            By::Lot => cells.extend([number(r.cost), number(r.price)]),
+            _ => {}
         }
-    }
-    g.columns.insert(value + 1, head("gain", w.gain, true));
-    if let Some(i) = g.columns.iter().position(|c| c.key == "account") {
-        for line in &mut g.rows {
-            let cell = &mut line.cells[i];
-            if let Some(t) = cell.text.first() {
-                cell.label = book.label(&t.text, w).to_owned();
-            }
+        cells.extend([
+            again(&r.paid),
+            again(&r.worth),
+            grid::signed(&rows, &r.gain),
+        ]);
+        cells.push(r.percent.map_or_else(Cell::default, |n| Cell {
+            tone: grid::tone(n),
+            ..Cell::number(n, format!("{}%", rows.signed(n, "")))
+        }));
+        if lots {
+            let day = r.bought.map(|d| d.to_string());
+            cells.push(day.map_or_else(Cell::default, Cell::text));
         }
-    }
-    for c in &mut g.columns {
-        c.name = match &*c.key {
-            "account" => w.account,
-            "units" => w.quantity,
-            "cost" => w.unit_cost,
-            "average_cost" => w.average_cost,
-            "price" => w.price,
-            "book_value" => w.book_value,
-            "market_value" => w.market_value,
-            "unrealized_profit_pct" => w.gain_percent,
-            "acquisition_date" => w.bought,
-            _ => continue,
+        grid::Line {
+            name: r.name(),
+            cells,
         }
-        .to_owned();
+    };
+    let mut columns = Vec::new();
+    if accounts {
+        columns.push(head("account", w.account, false));
     }
-    page.grid = Some(g);
+    columns.push(head("units", w.quantity, true));
+    match by {
+        By::Currency => columns.push(head("average_cost", w.average_cost, true)),
+        By::Lot => columns.push(head("cost", w.unit_cost, true)),
+        _ => {}
+    }
+    if matches!(by, By::Currency | By::Lot) {
+        columns.push(head("price", w.price, true));
+    }
+    columns.extend([
+        head("book_value", w.book_value, true),
+        head("market_value", w.market_value, true),
+        head("gain", w.gain, true),
+        head("unrealized_profit_pct", w.gain_percent, true),
+    ]);
+    if lots {
+        columns.push(head("acquisition_date", w.bought, false));
+    }
+    page.grid = Some(Grid {
+        class: "holds",
+        rows: all.rows.iter().map(line).collect(),
+        columns,
+    });
 }

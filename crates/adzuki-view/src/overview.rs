@@ -284,7 +284,7 @@ impl<'a> Values<'a> {
     }
 }
 
-fn sum<'a>(postings: impl IntoIterator<Item = &'a Posting>, into: &mut Balance) {
+pub(crate) fn sum<'a>(postings: impl IntoIterator<Item = &'a Posting>, into: &mut Balance) {
     postings.into_iter().for_each(|p| add_posting(into, p));
 }
 

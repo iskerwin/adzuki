@@ -284,6 +284,24 @@ pub struct Statement {
     pub budgets: Vec<StatementBudget>,
 }
 
+/// A page's accounts in one currency alone: every row has the one cell.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CurrencyTree {
+    pub currency: String,
+    /// What a figure without an amount in this currency is.
+    pub zero: PageAmount,
+    /// Without the roots there is nothing of it in.
+    pub sections: Vec<StatementSection>,
+}
+
+/// A report to be read one currency at a time. `page` has a place for each of them, and no others beside.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct StatementByCurrency {
+    pub page: Statement,
+    /// The operating currencies first, then those of the most accounts.
+    pub trees: Vec<CurrencyTree>,
+}
+
 impl PageLanguage {
     pub(crate) fn lang(self) -> Lang {
         match self {
@@ -323,22 +341,57 @@ impl LedgerSnapshot {
         today: String,
     ) -> Result<Statement, StatementProblem> {
         let day = date(&today).ok_or(StatementProblem::Today { text: today })?;
-        let lang = language.lang();
-        let report = match report {
-            StatementReport::IncomeStatement => view::Report::IncomeStatement,
-            StatementReport::BalanceSheet => view::Report::BalanceSheet,
-            StatementReport::TrialBalance => view::Report::TrialBalance,
-        };
-        let query = view::Query {
-            time: query.time,
-            account: query.account,
-            filter: query.filter,
-            conversion: query.conversion,
-            interval: query.interval,
-        };
-        let facts = self.facts();
-        let s = view::statement(&self.ledger, facts, report, &query, (lang, day))?;
+        let (facts, lang, query) = (self.facts(), language.lang(), query.into());
+        let s = view::statement(&self.ledger, facts, report.into(), &query, (lang, day))?;
         Ok(sent(s, facts, lang))
+    }
+
+    /// The report for a narrow page, which has room for one currency.
+    pub fn statement_by_currency(
+        &self,
+        report: StatementReport,
+        query: StatementQuery,
+        language: PageLanguage,
+        today: String,
+    ) -> Result<StatementByCurrency, StatementProblem> {
+        let day = date(&today).ok_or(StatementProblem::Today { text: today })?;
+        let (facts, lang, query) = (self.facts(), language.lang(), query.into());
+        let (page, trees) =
+            view::by_currency(&self.ledger, facts, report.into(), &query, (lang, day))?;
+        Ok(StatementByCurrency {
+            page: sent(page, facts, lang),
+            trees: trees.into_iter().map(tree).collect(),
+        })
+    }
+}
+
+impl From<StatementReport> for view::Report {
+    fn from(r: StatementReport) -> Self {
+        match r {
+            StatementReport::IncomeStatement => Self::IncomeStatement,
+            StatementReport::BalanceSheet => Self::BalanceSheet,
+            StatementReport::TrialBalance => Self::TrialBalance,
+        }
+    }
+}
+
+impl From<StatementQuery> for view::Query {
+    fn from(q: StatementQuery) -> Self {
+        Self {
+            time: q.time,
+            account: q.account,
+            filter: q.filter,
+            conversion: q.conversion,
+            interval: q.interval,
+        }
+    }
+}
+
+pub(crate) fn tree(t: view::Tree) -> CurrencyTree {
+    CurrencyTree {
+        currency: t.currency,
+        zero: figure(&t.zero),
+        sections: t.sections.into_iter().map(section).collect(),
     }
 }
 

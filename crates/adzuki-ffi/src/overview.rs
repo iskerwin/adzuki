@@ -302,7 +302,7 @@ impl LedgerSnapshot {
 }
 
 impl LedgerSnapshot {
-    fn entry(&self, i: usize) -> PageEntry {
+    pub(crate) fn entry(&self, i: usize) -> PageEntry {
         let d = &self.ledger.directives[i];
         PageEntry {
             file: d.meta.file.to_string(),

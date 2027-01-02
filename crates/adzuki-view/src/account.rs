@@ -14,9 +14,9 @@ use adzuki_report::journal::walk;
 use adzuki_report::period::DateRange;
 use adzuki_report::tree::{TreeNode, is_under};
 
-use crate::figures::{Amount, Figures, StatKind, find};
+use crate::figures::{Amount, Figures, StatKind, every_currency, find};
 use crate::period::time_of;
-use crate::statement::{Section, Shown};
+use crate::statement::{Section, Shown, Tree};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
@@ -98,6 +98,8 @@ pub struct Account<'f> {
     /// The currencies with a budget.
     pub budgeted: Vec<String>,
     pub below: Option<Section>,
+    /// The accounts under it in each currency alone; every currency of the page has its place.
+    pub trees: Vec<Tree>,
     /// How many entries there are, and those asked for.
     pub total: usize,
     pub found: Vec<Found<'f>>,
@@ -300,6 +302,22 @@ pub fn account<'f, 'b>(
         .section(&node)
         .filter(|s| s.rows.iter().any(|r| !r.own));
 
+    let mut order = every_currency(rows.facts, std::slice::from_ref(&node));
+    order.extend(
+        main.iter()
+            .filter(|c| !order.contains(c))
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    let mut each = Figures {
+        main: &order,
+        ..rows
+    }
+    .trees(std::slice::from_ref(&node));
+    for t in &mut each {
+        t.sections.retain(|s| s.rows.iter().any(|r| !r.own));
+    }
+
     // the currencies of an entry's postings to the account, each converted on its day
     let within = |d: &Directive| {
         let mut names = BTreeSet::new();
@@ -333,6 +351,7 @@ pub fn account<'f, 'b>(
         changes: tracks.1,
         budgeted,
         below,
+        trees: each,
         total,
         found,
         wide,

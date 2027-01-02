@@ -8,7 +8,7 @@ use adzuki_diag::Lang;
 use adzuki_engine::EntryId;
 use adzuki_report::Filtered;
 use adzuki_report::filter::{FilterError, Filters};
-use adzuki_report::inventory::{Conversion, Totals};
+use adzuki_report::inventory::Conversion;
 use adzuki_view::figures::{self, Cell, Figures, Gain as Gained, Root, StatKind, shorten};
 use adzuki_view::period::chosen_interval;
 pub use adzuki_view::period::{interval_name, neighbor, time_of};
@@ -1226,8 +1226,6 @@ pub struct Rows<'a> {
     pub sorted: bool,
 }
 
-pub use adzuki_view::figures::find;
-
 impl<'a> Rows<'a> {
     /// For links and amounts alone, each amount with its currency.
     pub fn plain(book: &'a Book, w: &'a Words, ask: &'a Ask) -> Self {
@@ -1388,27 +1386,6 @@ impl<'a> Rows<'a> {
 
     pub fn signed(&self, n: Decimal, currency: &str) -> String {
         money::text(&self.figures().amount(n, currency), true)
-    }
-
-    /// An amount in every main currency, zero where there is none.
-    pub fn whole(&self, t: &Totals, credit: bool) -> Vec<Amount> {
-        self.write_all(self.figures().whole(t, credit))
-    }
-
-    /// The currencies of `t` that neither `shown` nor `parts` has, each with its own amount, the largest first.
-    pub fn besides(
-        &self,
-        t: &Totals,
-        credit: bool,
-        shown: &[Amount],
-        parts: &[Amount],
-    ) -> Vec<Amount> {
-        let seen = |c: &str| shown.iter().chain(parts).any(|a| a.currency == c);
-        self.write_named(self.figures().besides(t, credit, seen))
-    }
-
-    pub fn changes(&self, t: &Totals, credit: bool) -> Vec<Amount> {
-        self.write_signed(self.figures().whole(t, credit))
     }
 
     fn said(&self, s: figures::Stat) -> Stat {

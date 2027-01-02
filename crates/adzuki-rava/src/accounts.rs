@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use adzuki_core::data::{Directive, Kind, MetaValue, PostingCost};
+use adzuki_core::data::{Directive, Kind, MetaValue};
 use adzuki_core::{Date, Decimal, FileId};
 use adzuki_dues::accounts::{self as terms, Card, Check, Standing};
 use adzuki_edit::intent::{self, NewPosting, NewTxn, quoted};
@@ -890,7 +890,7 @@ impl Desk<'_> {
             return Err(No::NotThere);
         }
         let chosen = date_of(v, w)?;
-        let known = pairs(&book);
+        let known = adzuki_view::lists::pairs(&book.ledger, &book.facts);
         let mut new = Vec::new();
         let mut over: Vec<(String, TextEdit)> = Vec::new();
         let mut given = HashSet::new();
@@ -941,76 +941,4 @@ impl Desk<'_> {
         let put = put.into_iter().map(|p| (p.file, p.now)).collect();
         self.write(&book, put, Some(v["force"] == true))
     }
-}
-
-/// A commodity, what its price is in, and the last one there is.
-pub struct Pair {
-    pub base: String,
-    pub quote: String,
-    pub last: Option<(Date, Decimal)>,
-}
-
-/// What to give prices for: what is held at cost, then the other currencies held, then what else had a price.
-pub fn pairs(book: &Book) -> Vec<Pair> {
-    let mut at_cost: BTreeMap<(&str, &str), Decimal> = BTreeMap::new();
-    let mut held: BTreeMap<&str, Decimal> = BTreeMap::new();
-    let mut last: BTreeMap<(&str, &str), (Date, Decimal)> = BTreeMap::new();
-    let [assets, liabilities, ..] = book.ledger.options.root_names();
-    for d in &book.ledger.directives {
-        match &d.kind {
-            Kind::Transaction { postings, .. } => {
-                for p in postings {
-                    let own = under(&p.account, assets) || under(&p.account, liabilities);
-                    let Some(u) = p.units.as_ref().filter(|_| own) else {
-                        continue;
-                    };
-                    let (Some(n), Some(c)) = (u.number.as_option(), u.currency.as_option()) else {
-                        continue;
-                    };
-                    let sum = match match &p.cost {
-                        Some(PostingCost::Cost(c)) => Some(&*c.currency),
-                        _ => None,
-                    } {
-                        Some(q) => at_cost.entry((c, q)).or_insert_with(zero),
-                        None => held.entry(c).or_insert_with(zero),
-                    };
-                    *sum = *sum + *n;
-                }
-            }
-            Kind::Price { currency, amount } => {
-                if let (Some(n), Some(q)) = (amount.number.as_option(), amount.currency.as_option())
-                {
-                    last.insert((currency, q), (d.date, *n));
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut out: Vec<(&str, &str)> = Vec::new();
-    out.extend(
-        (at_cost.iter())
-            .filter(|(_, n)| !n.is_zero())
-            .map(|(k, _)| *k),
-    );
-    if let Some(base) = book.operating_currencies.first() {
-        let mine: Vec<&str> = out.iter().map(|(c, _)| *c).collect();
-        let money = |c: &str| c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase());
-        let foreign = held.iter().filter(|(c, n)| {
-            money(c) && n.abs() > Decimal::new(false, 5, -3) && !mine.contains(*c)
-        });
-        let foreign: Vec<_> = foreign.map(|(c, _)| (*c, &**base)).collect();
-        out.extend(foreign);
-    }
-    for k in last.keys() {
-        if out.len() < 40 && !out.contains(k) {
-            out.push(*k);
-        }
-    }
-    out.retain(|(a, b)| a != b);
-    let one = |(base, quote): (&str, &str)| Pair {
-        last: last.get(&(base, quote)).copied(),
-        base: base.to_owned(),
-        quote: quote.to_owned(),
-    };
-    out.into_iter().map(one).collect()
 }

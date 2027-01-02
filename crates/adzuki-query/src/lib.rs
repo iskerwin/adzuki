@@ -10,7 +10,7 @@ pub mod bql;
 pub mod catalog;
 pub mod compile;
 pub mod exec;
-mod prices;
+pub mod prices;
 mod printable;
 mod pysort;
 pub mod render;
