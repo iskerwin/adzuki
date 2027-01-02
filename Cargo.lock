@@ -309,6 +309,7 @@ dependencies = [
  "adzuki-dues",
  "adzuki-engine",
  "adzuki-plan",
+ "adzuki-query",
  "adzuki-report",
  "adzuki-settings",
  "adzuki-syntax",

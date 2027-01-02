@@ -6,6 +6,7 @@ pub mod account;
 pub mod accounts;
 pub mod facts;
 pub mod figures;
+pub mod holdings;
 pub mod icons;
 pub mod journal;
 pub mod lists;
