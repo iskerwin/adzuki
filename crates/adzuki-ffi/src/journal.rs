@@ -16,8 +16,8 @@ use adzuki_view::{Whole, account as one, accounts as all, money};
 
 use crate::overview::{BillStanding, PageEntry, standing};
 use crate::snapshot::{
-    LedgerSnapshot, PageAmount, PageLanguage, RootKind, StatementProblem, StatementSection, count,
-    date, figure, figures, root, section,
+    CurrencyTree, LedgerSnapshot, PageAmount, PageLanguage, RootKind, StatementProblem,
+    StatementSection, count, date, figure, figures, root, section, tree,
 };
 
 /// A card's bill that isn't paid.
@@ -295,6 +295,8 @@ pub struct AccountPage {
     pub changes: Vec<AccountPoint>,
     pub budgeted: Vec<String>,
     pub below: Option<StatementSection>,
+    /// `below` in each currency alone, without sections where there is nothing of it under the account.
+    pub trees: Vec<CurrencyTree>,
     pub journal: Journal,
     pub wide: Option<AccountWide>,
     /// The latest bill of a card, and the account it is mostly paid from.
@@ -741,6 +743,7 @@ impl LedgerSnapshot {
             changes: page.changes.iter().map(point).collect(),
             budgeted: page.budgeted,
             below: page.below.map(section),
+            trees: page.trees.into_iter().map(tree).collect(),
             journal: Journal {
                 total: count(page.total),
                 items,

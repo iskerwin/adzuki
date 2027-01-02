@@ -99,6 +99,11 @@ For the apps, the FFI's `LedgerDb` keeps a Db between changes (`set_file`, `refr
 
 `load_snapshot(base)` gives what `load_delta` gives and, made in the same step, a `LedgerSnapshot`: that load for good, which no later `set_file` or load changes, so that a check before a save never shows on a page. It shares its entries and texts with the Db. `LedgerSnapshot.statement` is a report of `adzuki-view` (the income statement, the balance sheet, the trial balance): the numbers Rava shows, with their text; a ledger with unread files gives an error that names them, never totals. From Swift on an M-series Mac with the real ledger (9,105 directives): the load takes as long as before (17 ms), the first page 19 ms, another month 8 ms (p95 13). It adds 1.25 MB to the stripped smoke test on macOS arm64 (4.32 → 5.57).
 
+`statement_by_currency` is the same report for a narrow page, which shows one currency at a time: its page has a place
+for every currency an account holds, not the operating ones alone, and `trees` has the accounts once more for each. An
+account whose parts come to nothing is there at zero, as is one only there for those under it. `AccountPage.trees` is the
+same of the accounts under one. Rava's pages don't use them.
+
 `overview(query, language, today)` is the overview of a month or a year, and `waiting(settings, language, today)` what
 there is to do and to look at today. Both take the text of `ledger-x.json` with each call, so that a notice marked as
 looked at shows without another load; an entry is named by its file and line.

@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.8.0-view3", "version is \(version())")
+check(version() == "0.8.0-view4", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
@@ -209,6 +209,8 @@ do {
     check(one?.journal.items.isEmpty == false, "account \(String(describing: one))")
     check(try shown.snapshot.calendar(query: asked, month: "2025-01", language: .chinese, today: "2025-01-31").days.count == 42, "a month is six weeks")
     let whole = StatementQuery(time: "", account: "", filter: "", conversion: "", interval: "")
+    let apart = try shown.snapshot.statementByCurrency(report: .trialBalance, query: whole, language: .chinese, today: "2025-01-31")
+    check(!apart.trees.isEmpty && apart.trees.map(\.currency) == apart.page.main && apart.trees[0].sections.allSatisfy { $0.rows.allSatisfy { $0.cells.count == 1 } }, "one currency at a time \(apart.trees)")
     check(try !shown.snapshot.holdings(query: whole, by: .account, language: .chinese, today: "2025-01-31").rows.isEmpty, "no holdings")
     check(try shown.snapshot.statistics(query: whole, language: .chinese, today: "2025-01-31").days.isEmpty == false, "no statistics")
     check(try shown.snapshot.payees(query: whole, settings: nil, language: .chinese, today: "2025-01-31").isEmpty, "its entry names no payee")

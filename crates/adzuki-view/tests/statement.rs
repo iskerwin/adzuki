@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
 use adzuki_engine::{FileSource, Parsed, SourceError, Stage, WalkDir};
-use adzuki_view::figures::StatKind;
-use adzuki_view::statement::{ColumnKind, Row};
+use adzuki_view::figures::{Cell, StatKind};
+use adzuki_view::statement::{ColumnKind, Row, Tree, by_currency};
 use adzuki_view::{Amount, Facts, Problem, Query, Report, Statement, statement};
 
 struct Files(BTreeMap<String, String>);
@@ -266,4 +266,202 @@ fn at_cost_unless_asked_otherwise() {
     assert_eq!(first(row(&ask(""), "Stock")), "20");
     assert_eq!(ask(""), ask("at_cost"));
     assert_ne!(ask(""), ask("units"));
+}
+
+/// Only CNY has a column. HKD is even at the bank, whose two accounts are not; USD has accounts on both sides that
+/// make nothing together; the card holds MOP of its own and under it.
+const NARROW: &str = r#"
+option "operating_currency" "CNY"
+2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Bank:Near
+2026-01-01 open Assets:Bank:Far
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Shares
+2026-01-01 open Liabilities:Card
+2026-01-01 open Liabilities:Card:Extra
+2026-01-01 open Income:Salary
+2026-01-01 open Expenses:Digital
+2026-11-02 * "pay"
+  Income:Salary  -900.00 CNY
+  Assets:Bank:Near
+2026-11-20 * "last month's"
+  Expenses:Digital  8.00 USD
+  Assets:Bank:Near
+2026-12-01 * "between two"
+  Assets:Bank:Near  50.00 HKD
+  Assets:Bank:Far  -50.00 HKD
+2026-12-02 * "online"
+  Expenses:Digital  158.02 USD
+  Assets:Bank:Near  -158.02 USD
+2026-12-03 * "there"
+  Expenses:Digital  83.98 MOP
+  Liabilities:Card  -60.00 MOP
+  Liabilities:Card:Extra
+2026-12-04 * "at the bank itself"
+  Expenses:Digital  10.00 CNY
+  Assets:Bank
+2026-12-05 * "shares"
+  Assets:Shares  2 STK {100.00 CNY}
+  Assets:Bank:Near
+2026-12-10 price STK 130.00 CNY
+"#;
+
+fn each(report: Report, time: &str, conversion: &str) -> (Statement, Vec<Tree>, Statement) {
+    let ledger = load(NARROW);
+    let query = Query {
+        time: time.to_owned(),
+        conversion: conversion.to_owned(),
+        ..Query::default()
+    };
+    let now = (Lang::En, Date::new(2026, 12, 31).unwrap());
+    let facts = Facts::new(&ledger);
+    let (page, trees) = by_currency(&ledger, &facts, report, &query, now).unwrap();
+    let plain = statement(&ledger, &facts, report, &query, now).unwrap();
+    (page, trees, plain)
+}
+
+/// The rows as they are read, two spaces for each level.
+fn lines(trees: &[Tree], currency: &str) -> Vec<String> {
+    let t = trees.iter().find(|t| t.currency == currency).unwrap();
+    let text = |c: &[Option<Cell>]| {
+        assert_eq!(c.len(), 1);
+        let a = c[0].as_ref().unwrap();
+        assert_eq!(a.amount.currency, currency);
+        let gain = a.gain.as_ref().map(|g| format!(" ({})", g.amount.signed()));
+        a.amount.text() + &gain.unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    for s in &t.sections {
+        out.push(format!("{} {}", s.account, text(&s.total)));
+        for r in &s.rows {
+            let name = if r.own { "(own)" } else { &r.name };
+            let fold = if r.parent { "+" } else { "" };
+            let in_by = "  ".repeat(r.depth + 1);
+            out.push(format!("{in_by}{fold}{name} {}", text(&r.cells)));
+        }
+    }
+    out
+}
+
+#[test]
+fn one_currency_at_a_time_leaves_none_out() {
+    let (page, trees, plain) = each(Report::TrialBalance, "", "units");
+    // the operating currency, then those of the most accounts
+    let order: Vec<&str> = trees.iter().map(|t| &*t.currency).collect();
+    assert_eq!(order, ["CNY", "MOP", "HKD", "USD", "STK"]);
+    assert_eq!(page.main, order);
+    assert!(page.others.is_none() && plain.others.is_some());
+    // both sides of what comes to nothing
+    assert_eq!(
+        lines(&trees, "USD"),
+        [
+            "Assets \u{2212}166.02",
+            "  +Bank \u{2212}166.02",
+            "    Near \u{2212}166.02",
+            "Expenses 166.02",
+            "  Digital 166.02",
+        ]
+    );
+    // a parent of two that are even is there, at nothing
+    assert_eq!(
+        lines(&trees, "HKD"),
+        [
+            "Assets 0.00",
+            "  +Bank 0.00",
+            "    Far \u{2212}50.00",
+            "    Near 50.00"
+        ]
+    );
+    // the account's own postings beside those under it
+    let mop = lines(&trees, "MOP");
+    assert_eq!(
+        mop.iter().filter(|l| l.contains("60.00")).count(),
+        1,
+        "{mop:?}"
+    );
+    assert!(mop.iter().any(|l| l.contains("(own)")), "{mop:?}");
+    assert!(mop.iter().any(|l| l.contains("+Card 83.98")), "{mop:?}");
+    assert_eq!(trees[3].zero.text(), "0.00");
+}
+
+#[test]
+fn one_currency_says_the_same_as_the_whole() {
+    for report in [
+        Report::IncomeStatement,
+        Report::BalanceSheet,
+        Report::TrialBalance,
+    ] {
+        for conversion in ["at_cost", "at_value", "units", "CNY"] {
+            let (page, trees, plain) = each(report, "", conversion);
+            for (k, t) in trees.iter().enumerate() {
+                for s in &t.sections {
+                    let whole = page.sections.iter().find(|x| x.account == s.account);
+                    let whole = whole.unwrap();
+                    let of = |r: &Row| {
+                        whole
+                            .rows
+                            .iter()
+                            .find(|x| (&x.account, x.own) == (&r.account, r.own))
+                    };
+                    for r in &s.rows {
+                        let there = of(r).unwrap();
+                        assert_eq!((r.depth, &r.name), (there.depth, &there.name));
+                        match &there.cells[k] {
+                            Some(c) => assert_eq!(r.cells[0].as_ref(), Some(c)),
+                            None => assert!(
+                                r.parent && r.cells[0].as_ref().unwrap().amount.exact.is_zero()
+                            ),
+                        }
+                    }
+                    // and no row with an amount of it is missing, but one said twice
+                    for there in whole.rows.iter().filter(|r| r.cells[k].is_some()) {
+                        assert!(
+                            s.rows.iter().any(|r| r.account == there.account),
+                            "{} in {}",
+                            there.account,
+                            t.currency
+                        );
+                    }
+                }
+            }
+            // what Rava shows beside the sections is among them
+            for o in plain.others.iter().flat_map(|o| &o.rows) {
+                assert!(
+                    trees.iter().any(|t| t.currency == o.currency),
+                    "{}",
+                    o.currency
+                );
+            }
+        }
+    }
+    let (_, trees, _) = each(Report::BalanceSheet, "", "at_value");
+    let cny = lines(&trees, "CNY");
+    assert!(
+        cny.iter().any(|l| l.contains("Shares 260.00 (+60.00)")),
+        "{cny:?}"
+    );
+}
+
+/// A page of several columns says how the first changed and no more; one read by currency says each.
+#[test]
+fn every_currency_has_its_change() {
+    let (page, ..) = each(Report::IncomeStatement, "2026-12", "at_cost");
+    let spent = page
+        .stats
+        .iter()
+        .find(|s| s.kind == StatKind::Expenses)
+        .unwrap();
+    let of = |c: &str| {
+        spent
+            .change
+            .iter()
+            .find(|a| a.currency == c)
+            .unwrap()
+            .signed()
+    };
+    assert_eq!(
+        (of("USD"), of("MOP"), of("CNY")),
+        ("+150.02".into(), "+83.98".into(), "+10.00".into())
+    );
+    assert!(page.is_wide());
 }
