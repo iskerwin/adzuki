@@ -366,27 +366,6 @@ impl From<view::Problem> for StatementProblem {
 }
 
 fn sent(s: view::Statement, facts: &Facts, lang: Lang) -> Statement {
-    let row = |r: view::Row| StatementRow {
-        account: r.account,
-        name: r.name,
-        known: r.known,
-        depth: count(r.depth),
-        own: r.own,
-        parent: r.parent,
-        cells: cells(r.cells),
-        share: r.share,
-        color: count(r.color),
-        mark: r.mark.map(mark),
-        lines: r.lines,
-    };
-    let section = |x: view::Section| StatementSection {
-        account: x.account,
-        kind: x.root.map(root),
-        known: x.known,
-        total: cells(x.total),
-        rows: x.rows.into_iter().map(row).collect(),
-        gains: x.gains,
-    };
     let other = |r: view::OtherRow| StatementOther {
         account: r.account,
         name: r.name,
@@ -426,6 +405,30 @@ fn sent(s: view::Statement, facts: &Facts, lang: Lang) -> Statement {
             rows: o.rows.into_iter().map(other).collect(),
         }),
         budgets: s.budgets.into_iter().map(budget).collect(),
+    }
+}
+
+pub(crate) fn section(x: view::Section) -> StatementSection {
+    let row = |r: view::Row| StatementRow {
+        account: r.account,
+        name: r.name,
+        known: r.known,
+        depth: count(r.depth),
+        own: r.own,
+        parent: r.parent,
+        cells: cells(r.cells),
+        share: r.share,
+        color: count(r.color),
+        mark: r.mark.map(mark),
+        lines: r.lines,
+    };
+    StatementSection {
+        account: x.account,
+        kind: x.root.map(root),
+        known: x.known,
+        total: cells(x.total),
+        rows: x.rows.into_iter().map(row).collect(),
+        gains: x.gains,
     }
 }
 
@@ -532,7 +535,7 @@ fn column_kind(k: view::ColumnKind) -> StatementColumnKind {
     }
 }
 
-fn root(r: figures::Root) -> RootKind {
+pub(crate) fn root(r: figures::Root) -> RootKind {
     match r {
         figures::Root::Assets => RootKind::Assets,
         figures::Root::Liabilities => RootKind::Liabilities,

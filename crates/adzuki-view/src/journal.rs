@@ -169,7 +169,7 @@ pub fn calendar(f: &Figures, of: &Filters, month: &str) -> Calendar {
     let found: Vec<&Directive> = (found.iter().map(|d| &**d))
         .filter(|d| matches!(d.kind, Kind::Transaction { .. }))
         .collect();
-    let first = month_of(&month).unwrap_or_else(|| {
+    let first = month_of(month).unwrap_or_else(|| {
         // this month, unless it has nothing
         let this = |d: Date| (d.year, d.month) == (f.today.year, f.today.month);
         let has = found.iter().any(|d| this(d.date));
