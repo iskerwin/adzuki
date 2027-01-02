@@ -103,6 +103,12 @@ For the apps, the FFI's `LedgerDb` keeps a Db between changes (`set_file`, `refr
 there is to do and to look at today. Both take the text of `ledger-x.json` with each call, so that a notice marked as
 looked at shows without another load; an entry is named by its file and line.
 
+`accounts` is every account by group with what it holds and a card's unpaid bill; `journal` the entries of a period and
+a search; `calendar` a month's days; `account` one account with its figures, charts, subaccounts and entries, or its
+changes or balances by interval. A journal is asked for in parts (`first`, `most`, from the newest or with `oldest` the
+oldest), since an app shows a screen at a time and a whole ledger's entries would cost more to send than to find. An
+entry has what it is (`kind`, `category`) rather than Rava's words for it.
+
 This work stays on branch `m2` until the side-by-side run ends (2026-12-27), and lands on `main` after it.
 
 ## Diagnostics

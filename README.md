@@ -2,7 +2,7 @@
 
 Beancount rewritten in Rust: checking, queries, formatting, the other tools and a web interface of its own, with no Python; also the engine of Ledger X on iOS. Python Beancount 3.2.3 is the reference: results are diffed against it, and every deliberate difference is listed in [docs/deviations.md](docs/deviations.md).
 
-Status: everything planned (M1 to M10) is built and on `main`; the newest release is the pre-release v0.8.0-view2. What is left needs real use or real statements: "What is left" in [docs/plan.md](docs/plan.md).
+Status: everything planned (M1 to M10) is built and on `main`; the newest release is the pre-release v0.8.0-view3. What is left needs real use or real statements: "What is left" in [docs/plan.md](docs/plan.md).
 
 ## Use
 

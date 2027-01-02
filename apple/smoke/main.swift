@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.8.0-view2", "version is \(version())")
+check(version() == "0.8.0-view3", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
@@ -200,6 +200,14 @@ do {
     let over = try shown.snapshot.overview(query: OverviewQuery(time: "2025-01", account: "", filter: "", conversion: "", settings: nil), language: .chinese, today: "2025-01-31")
     check(over?.figures.first?.amounts.first?.text == "12.50" && over?.categories.first?.top.first?.name == "餐饮", "overview \(String(describing: over))")
     check(try shown.snapshot.waiting(settings: nil, language: .chinese, today: "2025-01-31").notices.isEmpty, "nothing to look at")
+    let asked = JournalQuery(time: "2025-01", account: "", filter: "", conversion: "", interval: "", search: "", first: 0, most: 20, oldest: false, settings: nil)
+    let found = try shown.snapshot.journal(query: asked, language: .chinese, today: "2025-01-31")
+    check(found.items.contains { $0.category == .spent && $0.change.first?.text == "12.50" }, "journal \(found)")
+    let held = try shown.snapshot.accounts(settings: nil, language: .chinese, today: "2025-01-31").groups.flatMap(\.accounts)
+    check(!held.isEmpty, "no accounts")
+    let one = try shown.snapshot.account(name: held[0].account, look: .journal, query: asked, language: .chinese, today: "2025-01-31")
+    check(one?.journal.items.isEmpty == false, "account \(String(describing: one))")
+    check(try shown.snapshot.calendar(query: asked, month: "2025-01", language: .chinese, today: "2025-01-31").days.count == 42, "a month is six weeks")
     _ = try shown.snapshot.statement(report: .balanceSheet, query: StatementQuery(time: "nonsense", account: "", filter: "", conversion: "", interval: ""), language: .english, today: "2025-01-31")
     check(false, "a bad time gives no report")
 } catch StatementProblem.Time {

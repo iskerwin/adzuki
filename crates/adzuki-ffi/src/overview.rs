@@ -370,16 +370,20 @@ fn todo(t: view::Todo) -> WaitingTodo {
         } => WaitingTodo::Bill {
             account,
             title,
-            standing: match standing {
-                Standing::Settled => BillStanding::Settled,
-                Standing::LeastPaid => BillStanding::LeastPaid,
-                Standing::Due => BillStanding::Due,
-                Standing::Late => BillStanding::Late,
-            },
+            standing: self::standing(standing),
             due: due.to_string(),
             left: figure(&left),
         },
         view::Todo::Planned(n) => WaitingTodo::Planned { count: count(n) },
         view::Todo::Reconcile(n) => WaitingTodo::Reconcile { count: count(n) },
+    }
+}
+
+pub(crate) fn standing(s: Standing) -> BillStanding {
+    match s {
+        Standing::Settled => BillStanding::Settled,
+        Standing::LeastPaid => BillStanding::LeastPaid,
+        Standing::Due => BillStanding::Due,
+        Standing::Late => BillStanding::Late,
     }
 }

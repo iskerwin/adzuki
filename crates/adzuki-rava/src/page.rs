@@ -9,7 +9,6 @@ use adzuki_engine::EntryId;
 use adzuki_report::Filtered;
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
-use adzuki_report::tree::TreeNode;
 use adzuki_view::figures::{self, Cell, Figures, Gain as Gained, Root, StatKind, shorten};
 use adzuki_view::period::chosen_interval;
 pub use adzuki_view::period::{interval_name, neighbor, time_of};
@@ -1242,7 +1241,7 @@ impl<'a> Rows<'a> {
         }
     }
 
-    fn figures(&self) -> Figures<'_> {
+    pub fn figures(&self) -> Figures<'_> {
         Figures {
             ledger: &self.book.ledger,
             facts: &self.book.facts,
@@ -1278,7 +1277,7 @@ impl<'a> Rows<'a> {
         Dot { class, name }
     }
 
-    fn title(&self, account: &str, root: Option<Root>) -> String {
+    pub fn title(&self, account: &str, root: Option<Root>) -> String {
         let w = self.w;
         let ours = root.map(|r| match r {
             Root::Assets => w.assets,
@@ -1290,12 +1289,7 @@ impl<'a> Rows<'a> {
         ours.unwrap_or(account).to_owned()
     }
 
-    /// A root account with the accounts under it, its bars on their own scale.
-    pub fn section_of(&self, root: &TreeNode) -> Option<Section> {
-        self.figures().section(root).map(|s| self.section(s))
-    }
-
-    fn section(&self, s: view::Section) -> Section {
+    pub fn section(&self, s: view::Section) -> Section {
         let row = |r: view::Row| Row {
             name: if r.own { self.w.own.to_owned() } else { r.name },
             href: self.link(&r.account, r.known),
@@ -1441,10 +1435,6 @@ impl<'a> Rows<'a> {
             besides: self.write_named(s.besides),
             change: self.write_signed(s.change),
         }
-    }
-
-    pub fn stat(&self, kind: StatKind, n: &TreeNode, old: Option<&TreeNode>) -> Stat {
-        self.said(self.figures().stat(kind, n, old))
     }
 
     /// The other currencies: each root's total of one in a column, then the accounts' own balances.

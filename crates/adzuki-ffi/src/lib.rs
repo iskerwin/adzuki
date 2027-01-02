@@ -7,12 +7,14 @@
 
 use std::sync::Arc;
 
+mod journal;
 mod ledger;
 mod lines;
 mod overview;
 mod pack;
 mod snapshot;
 
+pub use journal::*;
 pub use ledger::*;
 pub use lines::*;
 pub use overview::*;

@@ -1,27 +1,14 @@
 //! An account's page: its balance over time, its subaccounts, and its entries or its changes or balances by interval.
 
-use std::collections::BTreeSet;
-
-use adzuki_core::Decimal;
-use adzuki_core::data::{Directive, Kind};
 use adzuki_report::Filtered;
-use adzuki_report::budgets::Sums;
-use adzuki_report::charts::{balance_points, interval_points, interval_trees};
-use adzuki_report::inventory::{Balance, Totals, add_posting};
-use adzuki_report::journal::walk;
-use adzuki_report::period::DateRange;
-use adzuki_report::tree::{TreeNode, is_under};
+use adzuki_view::account::{self as view, FigureKind, Look};
 use askama::Template;
-
-use adzuki_view::figures::StatKind;
 
 use crate::Response;
 use crate::accounts::Own;
 use crate::book::Book;
 use crate::journal::{List, entry};
-use crate::page::{
-    Amount, Asked, Link, Rows, Section, Shell, Stat, View, find, interval_name, time_of,
-};
+use crate::page::{Amount, Asked, Link, Rows, Section, Shell, Stat, View, interval_name};
 use crate::sheet::{self, Sheet};
 use crate::words::Words;
 
@@ -142,198 +129,82 @@ fn fill<'b>(
     asked: &Asked,
     before: &dyn Fn() -> Option<(String, Filtered<'b>)>,
 ) {
-    let (w, ask, conversion) = (page.w, asked.ask, &asked.shown.conversion);
+    let (w, ask) = (page.w, asked.ask);
     let mut rows = Rows {
-        book,
         end: f.range.map(|r| r.end),
-        w,
-        ask,
-        main: Vec::new(),
         sorted: true,
+        ..Rows::plain(book, w, ask)
     };
-    let turned = rows.turned(rows.credit(name));
-    let sign = |n: Decimal| if turned { -n } else { n };
-
-    // what came and went in the period; what it opens with is in the balance only
-    let (mut up, mut down, mut net) = (Totals::default(), Totals::default(), Totals::default());
-    walk(f, name, true, |_, d, change, _| {
-        if f.range.is_some_and(|r| d.date < r.begin) {
-            return;
-        }
-        for (c, n) in conversion.apply(change, &f.prices, Some(d.date)).iter() {
-            let n = sign(*n);
-            net.add(c, n);
-            if n.is_sign_negative() {
-                down.add(c, -n)
-            } else {
-                up.add(c, n)
-            }
-        }
-    });
-    let children = f.fava.journal_children;
-    let mut total = 0;
-    walk(f, name, children, |_, _, _, _| total += 1);
-    let node = f.tree().subtree(name, &f.view(conversion));
-    if total == 0 && !node.has_txns && node.children.is_empty() && !book.known.contains(name) {
+    let path = crate::page::account_path(name);
+    let look = match ask.view {
+        View::Journal => Look::Journal,
+        View::Changes => Look::Changes,
+        View::Balances => Look::Balances,
+    };
+    let of = view::Asked {
+        name,
+        shown: &asked.shown,
+        look,
+    };
+    let range = |total| List::page(asked, &path, total, true).1;
+    let Some(all) = view::account(&rows.figures(), f, &of, &range, before) else {
         return;
-    }
-
-    let balances = balance_points(f, name, conversion);
-    let changes = interval_points(
-        f,
-        asked.shown.interval,
-        1,
-        |a, into| into.extend(is_under(a, name).then_some(0)),
-        conversion,
-    )
-    .unwrap_or_default();
-    let trees = match ask.view {
-        View::Journal => None,
-        v => interval_trees(
-            f,
-            asked.shown.interval,
-            name,
-            v == View::Balances,
-            conversion,
-        ),
     };
-    // a budget is for a kind of account that has one, and shown as its amounts are
-    let ranges: Vec<DateRange> = changes.iter().map(|(r, _)| *r).collect();
-    let budgets = f.budgets.over(name, &ranges, false);
-    let mut budgeted: Vec<String> = Vec::new();
-    for (c, n) in budgets.iter().flat_map(|[_, all]| all) {
-        if !n.is_zero() && !budgeted.contains(c) {
-            budgeted.push(c.clone());
-        }
-    }
-    let (mut list, range) = List::page(asked, &crate::page::account_path(name), total, true);
-    let mut found = Vec::new();
-    if ask.view == View::Journal {
-        let mut i = 0;
-        walk(f, name, children, |index, d, change, balance| {
-            if range.contains(&i) {
-                let at = |b: &Balance| conversion.apply(b, &f.prices, Some(d.date));
-                found.push((index, d, at(change), at(balance)));
-            }
-            i += 1;
-        });
-    }
-
-    // income and expenses are compared with the period before
-    let [_, _, _, income, expenses] = book.ledger.options.root_names();
-    let flow = [income, expenses].iter().any(|r| is_under(name, r));
-    let before = if flow { before() } else { None };
-    let old = before
-        .as_ref()
-        .map(|(_, f)| f.tree().subtree(name, &f.view(conversion)));
-
-    let mut all: BTreeSet<&String> = BTreeSet::new();
-    let mut totals = vec![&up, &down];
-    each_total(&node, &mut totals);
-    totals.extend(old.iter().map(|n| &n.balance_children));
-    for (_, n) in trees.iter().flatten() {
-        each_total(n, &mut totals);
-    }
-    totals.extend(balances.iter().map(|(_, t)| t));
-    totals.extend(changes.iter().map(|(_, t)| &t[0]));
-    totals.extend(found.iter().flat_map(|(_, _, c, b)| [c, b]));
-    all.extend(totals.iter().flat_map(|t| t.iter().map(|(c, _)| c)));
-    all.extend(&budgeted);
-    // the operating currencies first
-    let operating = book.operating_currencies.iter().filter(|c| all.contains(c));
-    for c in operating.chain(all.iter().copied()) {
-        if !rows.main.contains(c) {
-            rows.main.push(c.clone());
-        }
-    }
-
-    let stat = |key, name: &str, amounts: Vec<Amount>| Stat {
-        key,
-        name: name.to_owned(),
-        amounts: some(amounts),
-        parts: Vec::new(),
-        besides: Vec::new(),
-        change: Vec::new(),
-    };
-    let plain = |t: &Totals| rows.whole(t, false);
-    if flow {
-        page.since = before.map(|(t, _)| t);
-        page.stats = vec![rows.stat(StatKind::Total, &node, old.as_ref())];
-        page.stats[0].name = w.total.to_owned();
-        page.stats[0].amounts = some(std::mem::take(&mut page.stats[0].amounts));
-        page.stats[0].change.retain(|a| !a.exact.is_zero());
-        if page.stats[0].change.is_empty() {
-            page.since = None;
-        }
-    } else {
-        page.stats = vec![
-            stat(
-                "balance",
-                w.balance,
-                rows.whole(&node.balance_children, rows.credit(name)),
-            ),
-            stat("up", w.increases, plain(&up)),
-            stat("down", w.decreases, plain(&down)),
-        ];
-        if f.range.is_some() {
-            page.stats
-                .push(stat("change", w.change, rows.changes(&net, false)));
-        }
-    }
-    page.stats.retain(|s| !s.amounts.is_empty());
-    if let Some(r) = f.range.filter(|_| !budgeted.is_empty()) {
-        let budget = f.budgets.calculate_children(name, r.begin, r.end);
-        let (mut allowed, mut left) = (Vec::new(), Vec::new());
-        for c in rows.main.iter().filter(|c| budgeted.contains(c)) {
-            let n = budgeted_for(&budget, c).unwrap_or(Decimal::ZERO);
-            let used = find(&node.balance_children, c).unwrap_or(Decimal::ZERO);
-            allowed.push(rows.amount(sign(n), c));
-            left.push(rows.amount(sign(n - used), c));
-        }
-        page.stats.push(stat("budget", w.budget, allowed));
-        page.stats.push(stat("left", w.left, left));
-    }
-
-    let cells = |t: &Totals| {
-        let cell = |c: &String| find(t, c).map(|n| rows.amount(sign(n), c));
-        rows.main.iter().map(cell).collect()
-    };
-    let interval = interval_name(asked.shown.interval);
-    if !balances.is_empty() {
-        let step = |(d, t): &(adzuki_core::Date, Totals)| Step {
-            name: d.to_string(),
-            href: String::new(),
-            cells: cells(t),
-            budgets: Vec::new(),
+    rows.main = all.main;
+    page.since = all.since;
+    let figure = |x: view::Figure| {
+        let (key, name) = match x.kind {
+            FigureKind::Total => ("total", w.total),
+            FigureKind::Balance => ("balance", w.balance),
+            FigureKind::Up => ("up", w.increases),
+            FigureKind::Down => ("down", w.decreases),
+            FigureKind::Change => ("change", w.change),
+            FigureKind::Budget => ("budget", w.budget),
+            FigureKind::Left => ("left", w.left),
         };
+        Stat {
+            key,
+            name: name.to_owned(),
+            amounts: match x.kind {
+                FigureKind::Change => rows.write_signed(x.amounts),
+                _ => rows.write_all(x.amounts),
+            },
+            parts: Vec::new(),
+            besides: rows.write_named(x.besides),
+            change: rows.write_signed(x.change),
+        }
+    };
+    page.stats = all.figures.into_iter().map(figure).collect();
+    let interval = interval_name(asked.shown.interval);
+    let step = |s: view::Step, href: String| Step {
+        name: s.name,
+        href,
+        cells: (s.cells.into_iter())
+            .map(|c| c.map(|a| rows.write(a)))
+            .collect(),
+        budgets: rows.write_all(s.budgets),
+    };
+    if !all.balances.is_empty() {
         page.tracks.push(Track {
             kind: "balance",
             interval,
             budgeted: Vec::new(),
-            rows: balances.iter().map(step).collect(),
+            rows: (all.balances.into_iter())
+                .map(|s| step(s, String::new()))
+                .collect(),
         });
-        let step = |((r, t), [_, all]): (&(DateRange, Vec<Totals>), &[Sums; 2])| {
-            let budget = |c: &String| budgeted_for(all, c).unwrap_or(Decimal::ZERO);
-            let name = time_of(*r, asked.shown.interval);
-            Step {
-                href: (asked.href)(&name),
-                name,
-                cells: cells(&t[0]),
-                budgets: (budgeted.iter())
-                    .map(|c| rows.amount(sign(budget(c)), c))
-                    .collect(),
-            }
+        let linked = |s: view::Step| {
+            let href = (asked.href)(&s.name);
+            step(s, href)
         };
         page.tracks.push(Track {
             kind: "change",
             interval,
-            rows: changes.iter().zip(&budgets).map(step).collect(),
-            budgeted: budgeted.clone(),
+            rows: all.changes.into_iter().map(linked).collect(),
+            budgeted: all.budgeted,
         });
     }
-    page.below = rows
-        .section_of(&node)
-        .filter(|s| s.rows.iter().any(|r| !r.own));
+    page.below = all.below.map(|s| rows.section(s));
     if let Some(s) = &mut page.below {
         w.subaccounts.clone_into(&mut s.title);
         s.stacked = true;
@@ -343,7 +214,6 @@ fn fill<'b>(
             r.href = None;
         }
     }
-    let path = crate::page::account_path(name);
     page.views = [
         (View::Journal, w.journal),
         (View::Changes, w.changes_by),
@@ -357,204 +227,48 @@ fn fill<'b>(
         count: 0,
     })
     .collect();
-    if ask.view == View::Journal {
-        // the currencies of an entry's postings to the account, each converted on its day
-        let within = |d: &Directive| {
-            let mut names = BTreeSet::new();
-            if let Kind::Transaction { postings, .. } = &d.kind {
-                let own = |a: &str| a == name || children && is_under(a, name);
-                for p in postings.iter().filter(|p| own(&p.account)) {
-                    let mut one = Balance::default();
-                    add_posting(&mut one, p);
-                    let one = conversion.apply(&one, &f.prices, Some(d.date));
-                    names.extend(one.iter().map(|(c, _)| c.clone()));
-                }
-            }
-            names
-        };
-        for (index, d, change, balance) in &found {
-            let mut e = entry(&rows, *index, d, true);
-            let show = |c: &str, n: Decimal| rows.amount(sign(n), c);
-            e.change = change.iter().map(|(c, n)| show(c, *n)).collect();
-            let left = touched(d, change, balance, within);
-            e.balance = left.iter().map(|(c, n)| show(c, *n)).collect();
+    if look == Look::Journal {
+        let (mut list, _) = List::page(asked, &path, all.total, true);
+        for x in all.found {
+            let mut e = entry(&rows, x.index, x.entry, true);
+            e.change = rows.write_all(x.change);
+            e.balance = rows.write_all(x.balance);
             list.entries.push(e);
         }
         if !ask.oldest {
             list.entries.reverse();
         }
-        page.list = (total > 0).then_some(list);
+        page.list = (all.total > 0).then_some(list);
     } else {
-        page.wide = trees.and_then(|t| wide(&rows, f, name, t, asked));
+        page.wide = all.wide.map(|x| wide(&rows, asked, x));
     }
     page.currencies = rows.main;
 }
 
-/// The balance after an entry, in the currencies the entry changes, or moves within the account, or checks: the others
-/// are as the entry before left them. A currency it brings to nothing is zero; the balance of an account with a single
-/// one always shows.
-fn touched(
-    d: &Directive,
-    change: &Totals,
-    balance: &Totals,
-    within: impl Fn(&Directive) -> BTreeSet<String>,
-) -> Vec<(String, Decimal)> {
-    let mut names: BTreeSet<String> = change.iter().map(|(c, _)| c.clone()).collect();
-    if names.is_empty() {
-        names = within(d);
-    }
-    if names.is_empty() {
-        let mut all: Vec<_> = balance.iter().map(|(c, n)| (c.clone(), *n)).collect();
-        if all.len() > 1 {
-            let checked = match &d.kind {
-                Kind::Balance { amount, .. } => amount.currency.as_option(),
-                _ => None,
-            };
-            all.retain(|(c, _)| Some(c) == checked);
-        }
-        return all;
-    }
-    let left = |c: String| {
-        let n = find(balance, &c).unwrap_or(Decimal::ZERO);
-        (c, n)
+fn wide(rows: &Rows, asked: &Asked, all: view::Wide) -> Wide {
+    let cell = |c: view::WideCell| Cell {
+        amount: c.amount.map(|a| rows.write(a)),
+        budget: c.budget.map(|a| rows.write(a)),
+        over: c.over,
     };
-    names.into_iter().map(left).collect()
-}
-
-/// The balances of an account and of those under it: they may add up to nothing.
-fn each_total<'n>(n: &'n TreeNode, out: &mut Vec<&'n Totals>) {
-    out.extend([&n.balance, &n.balance_children]);
-    n.children.iter().for_each(|c| each_total(c, out));
-}
-
-/// The amounts there are; a zero when there is none.
-fn some(mut v: Vec<Amount>) -> Vec<Amount> {
-    let first = v.iter().position(|a| !a.exact.is_zero()).unwrap_or(0);
-    let mut i = 0;
-    v.retain(|a| {
-        i += 1;
-        i - 1 == first || !a.exact.is_zero()
-    });
-    v
-}
-
-fn budgeted_for(budget: &Sums, currency: &str) -> Option<Decimal> {
-    budget.iter().find(|(c, _)| c == currency).map(|(_, n)| *n)
-}
-
-fn wide(
-    rows: &Rows,
-    f: &Filtered,
-    name: &str,
-    mut trees: Vec<(DateRange, TreeNode)>,
-    asked: &Asked,
-) -> Option<Wide> {
-    let ranges: Vec<DateRange> = trees.iter().map(|(r, _)| *r).collect();
-    let budgets = |account: &str| {
-        let mut b = (f.budgets).over(account, &ranges, asked.ask.view == View::Balances);
-        b.reverse();
-        b
+    let row = |r: view::WideRow| WideRow {
+        name: if r.own { rows.w.own.to_owned() } else { r.name },
+        href: if r.known { rows.href(&r.account) } else { None },
+        account: r.account,
+        depth: r.depth,
+        own: r.own,
+        parent: r.parent,
+        cells: (r.cells.into_iter())
+            .map(|c| c.into_iter().map(cell).collect())
+            .collect(),
     };
-    trees.reverse();
-    let columns = trees.iter().map(|(r, _)| {
-        let name = time_of(*r, asked.shown.interval);
-        (name.clone(), (asked.href)(&name))
-    });
-    let columns = columns.collect();
-    let nodes: Vec<Option<&TreeNode>> = trees.iter().map(|(_, n)| Some(n)).collect();
-    let mut out = Vec::new();
-    add(rows, &budgets, name, &nodes, 0, &mut out);
-    (!out.is_empty()).then_some(Wide { columns, rows: out })
-}
-
-/// The rows of an account in every column, and whether there are any.
-fn add(
-    rows: &Rows,
-    budgets: &dyn Fn(&str) -> Vec<[Sums; 2]>,
-    account: &str,
-    nodes: &[Option<&TreeNode>],
-    depth: usize,
-    out: &mut Vec<WideRow>,
-) -> bool {
-    let allowed = budgets(account);
-    let cells = |own: bool| -> Vec<Vec<Cell>> {
-        let turned = rows.turned(rows.credit(account));
-        let sign = |n: Decimal| if turned { -n } else { n };
-        let cell = |(n, [ours, all]): (&Option<&TreeNode>, &[Sums; 2])| -> Vec<Cell> {
-            let t = n.map(|n| if own { &n.balance } else { &n.balance_children });
-            let budget = if own { ours } else { all };
-            let of = |c: &String| {
-                let (n, b) = (t.and_then(|t| find(t, c)), budgeted_for(budget, c));
-                let b = b.filter(|b| !b.is_zero());
-                (n.is_some() || b.is_some()).then(|| Cell {
-                    amount: n.map(|n| rows.amount(sign(n), c)),
-                    over: b.is_some_and(|b| n.unwrap_or(Decimal::ZERO) > b),
-                    budget: b.map(|b| rows.amount(sign(b), c)),
-                })
-            };
-            rows.main.iter().filter_map(of).collect()
-        };
-        nodes.iter().zip(&allowed).map(cell).collect()
-    };
-    let row = |own: bool, depth: usize| WideRow {
-        account: account.to_owned(),
-        name: if own {
-            rows.w.own
-        } else {
-            account.rsplit(':').next().unwrap_or("")
-        }
-        .to_owned(),
-        href: rows.href(account).filter(|_| depth > 0 && !own),
-        depth: depth.min(8),
-        own,
-        parent: false,
-        cells: cells(own),
-    };
-    let at = out.len();
-    out.push(row(false, depth));
-    let names: BTreeSet<&String> = nodes
-        .iter()
-        .flatten()
-        .flat_map(|n| n.children.iter().map(|c| &c.account))
-        .collect();
-    let mut below: Vec<(&String, Vec<Option<&TreeNode>>)> = names
-        .into_iter()
-        .map(|a| {
-            let of = |n: &Option<&TreeNode>| -> Option<usize> {
-                n.as_ref()?.children.iter().position(|c| c.account == *a)
-            };
-            let nodes = nodes
-                .iter()
-                .map(|n| of(n).and_then(|i| n.map(|n| &n.children[i])));
-            (a, nodes.collect())
-        })
-        .collect();
-    if let Some(c) = rows.main.first() {
-        let size = |v: &[Option<&TreeNode>]| {
-            let each = v
-                .iter()
-                .flatten()
-                .filter_map(|n| find(&n.balance_children, c));
-            each.fold(Decimal::ZERO, |a, n| a + n.abs())
-        };
-        below.sort_by_key(|(_, v)| std::cmp::Reverse(size(v)));
+    Wide {
+        columns: (all.columns.into_iter())
+            .map(|t| {
+                let href = (asked.href)(&t);
+                (t, href)
+            })
+            .collect(),
+        rows: all.rows.into_iter().map(row).collect(),
     }
-    let mut any = false;
-    for (a, v) in &below {
-        any |= add(rows, budgets, a, v, depth + 1, out);
-    }
-    let has = |r: &WideRow| r.cells.iter().flatten().any(|c| c.amount.is_some());
-    if any {
-        out[at].parent = true;
-        let own = row(true, depth + 1);
-        if has(&own) {
-            out.insert(at + 1, own);
-        }
-        return true;
-    }
-    if has(&out[at]) {
-        return true;
-    }
-    out.truncate(at);
-    false
 }
