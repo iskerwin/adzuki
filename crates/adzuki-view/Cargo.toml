@@ -1,0 +1,17 @@
+[package]
+name = "adzuki-view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "What the pages say, without how they look: shared by Rava's pages and native apps (docs/plan.md)"
+
+[lints]
+workspace = true
+
+[dependencies]
+adzuki-core.workspace = true
+adzuki-diag.workspace = true
+adzuki-engine.workspace = true
+adzuki-report.workspace = true
+adzuki-syntax.workspace = true

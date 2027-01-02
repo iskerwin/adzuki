@@ -1259,7 +1259,7 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
     let own: Vec<_> = (own.iter())
         .map(|a| {
             let left = held.get(a).into_iter().flatten();
-            let left = left.map(|(c, n)| ((*c).to_owned(), book.precisions.show(*n, c).into()));
+            let left = left.map(|(c, n)| ((*c).to_owned(), crate::money::show(book, *n, c).into()));
             let left: serde_json::Map<String, Value> = left.collect();
             json!([a, names.own(a), {"icon": icon(a), "color": color(&set, &group(a)), "left": left, "owed": last(a), "debt": under(a, liabilities)}])
         })
@@ -1277,7 +1277,7 @@ pub fn offers(book: &Book, today: Date, w: &Words) -> Value {
             .iter()
             .filter(|b| b.float() && b.open().is_sign_negative());
         left.map(|b| {
-            let left = book.precisions.show(-b.open(), &b.currency);
+            let left = crate::money::show(book, -b.open(), &b.currency);
             json!([b.link, format!("{} · {left} {}", b.first, b.currency)])
         })
         .collect::<Vec<_>>()

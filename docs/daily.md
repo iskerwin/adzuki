@@ -104,7 +104,7 @@ The card follows Ledger X's: saving goes back to the page before, or on to the n
 kept; saving with something missing opens the place for it; a usual one with an amount is written at once when held
 down. What isn't saved is kept as a draft in the browser, one for each ledger, but a copy or a refund isn't. A category
 keeps its place on a device. An account is called by its `name:`, or a common English word by its Chinese one, and its
-picture goes by the same words (`src/icons.rs`; the pictures are Lucide's, `static/icons-LICENSE`).
+picture goes by the same words (`adzuki-view/src/icons.rs`; the pictures are Lucide's, `static/icons-LICENSE`).
 
 ## Amounts hidden
 

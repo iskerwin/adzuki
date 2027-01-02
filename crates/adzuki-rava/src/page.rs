@@ -1,19 +1,19 @@
 //! The report pages: a request's parameters, the reports they ask for, and the rows the template shows.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use adzuki_core::data::{Directive, Kind};
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
 use adzuki_engine::EntryId;
-use adzuki_report::budgets::Sums;
-use adzuki_report::charts::{interval_points, net_worth_points};
+use adzuki_report::Filtered;
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
-use adzuki_report::period::{DateRange, Interval};
-use adzuki_report::stats::Standing;
-use adzuki_report::tree::{TreeNode, is_under};
-use adzuki_report::{Filtered, NET_PROFIT, balance_sheet, income_statement, period, trial_balance};
+use adzuki_report::tree::TreeNode;
+use adzuki_view::figures::{self, Cell, Figures, Gain as Gained, StatKind, shorten};
+use adzuki_view::period::chosen_interval;
+pub use adzuki_view::period::{interval_name, neighbor, time_of};
+use adzuki_view::statement::{self as view, ColumnKind, Mark, Problem, Report, Shown, Statement};
 use askama::Template;
 
 use crate::Response;
@@ -25,38 +25,29 @@ use crate::words::{self, Words};
 use crate::{account, finding, forms, journal, links, lists, overview, plan, queries};
 use crate::{history, papers, sheet};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Report {
-    IncomeStatement,
-    BalanceSheet,
-    TrialBalance,
+const REPORTS: [Report; 3] = [
+    Report::IncomeStatement,
+    Report::BalanceSheet,
+    Report::TrialBalance,
+];
+
+fn report_path(r: Report) -> &'static str {
+    match r {
+        Report::IncomeStatement => "/income-statement/",
+        Report::BalanceSheet => "/balance-sheet/",
+        Report::TrialBalance => "/trial-balance/",
+    }
 }
 
-impl Report {
-    const ALL: [Self; 3] = [
-        Self::IncomeStatement,
-        Self::BalanceSheet,
-        Self::TrialBalance,
-    ];
+fn report_at(path: &str) -> Option<Report> {
+    REPORTS.into_iter().find(|r| report_path(*r) == path)
+}
 
-    fn path(self) -> &'static str {
-        match self {
-            Self::IncomeStatement => "/income-statement/",
-            Self::BalanceSheet => "/balance-sheet/",
-            Self::TrialBalance => "/trial-balance/",
-        }
-    }
-
-    pub fn at(path: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|r| r.path() == path)
-    }
-
-    fn name(self, w: &Words) -> &'static str {
-        match self {
-            Self::IncomeStatement => w.income_statement,
-            Self::BalanceSheet => w.balance_sheet,
-            Self::TrialBalance => w.trial_balance,
-        }
+fn report_name(r: Report, w: &Words) -> &'static str {
+    match r {
+        Report::IncomeStatement => w.income_statement,
+        Report::BalanceSheet => w.balance_sheet,
+        Report::TrialBalance => w.trial_balance,
     }
 }
 
@@ -147,12 +138,8 @@ pub struct Stat {
 impl Stat {
     /// Of more currencies than have a place side by side, the first and those there is something in.
     pub fn short(mut self) -> Self {
-        for all in [&mut self.amounts, &mut self.change] {
-            if all.len() > 2 {
-                let mut first = true;
-                all.retain(|a| std::mem::take(&mut first) || !a.exact.is_zero());
-            }
-        }
+        shorten(&mut self.amounts, |a| a.exact);
+        shorten(&mut self.change, |a| a.exact);
         self
     }
 }
@@ -519,12 +506,12 @@ impl Place {
         if let Some(id) = path.strip_prefix("/entry/") {
             return Some(Self::Entry(EntryId(id.strip_suffix('/')?.parse().ok()?)));
         }
-        Report::at(path).map(Self::Report)
+        report_at(path).map(Self::Report)
     }
 
     pub fn path(&self) -> String {
         match self {
-            Self::Report(r) => r.path().to_owned(),
+            Self::Report(r) => report_path(*r).to_owned(),
             Self::Account(a) => account_path(a),
             Self::Journal => JOURNAL.to_owned(),
             Self::Tool(t) => t.path().to_owned(),
@@ -785,9 +772,9 @@ pub fn render(
         ask.time.clone()
     };
     let near = |step| neighbor(&shown, step).map(|t| here(&t));
-    let reports = Report::ALL.into_iter().map(|r| Link {
-        name: r.name(w).to_owned(),
-        href: ask.link(r.path(), &[]),
+    let reports = REPORTS.into_iter().map(|r| Link {
+        name: report_name(r, w).to_owned(),
+        href: ask.link(report_path(r), &[]),
         current: matches!(place, Place::Report(x) if *x == r),
         count: 0,
     });
@@ -867,7 +854,7 @@ pub fn render(
         tray: site.tray,
         title: &book.title,
         heading: match place {
-            Place::Report(r) => r.name(w).to_owned(),
+            Place::Report(r) => report_name(*r, w).to_owned(),
             Place::Account(a) => book.label(a, w).to_owned(),
             Place::Journal => w.journal.to_owned(),
             Place::Entry(_) => w.entry.to_owned(),
@@ -1017,8 +1004,10 @@ pub fn render(
     let conversion = Conversion::parse(&ask.conversion);
     let asked = f.as_ref().map(|f| Asked {
         ask: &ask,
-        conversion,
-        interval: chosen_interval(&ask.interval, f),
+        shown: Shown {
+            conversion,
+            interval: chosen_interval(&ask.interval, f),
+        },
         href: &here,
     });
     let seen = f.as_ref().zip(asked.as_ref());
@@ -1037,12 +1026,16 @@ pub fn render(
                 budgets: Vec::new(),
             };
             if let Some((f, asked)) = seen {
-                let before = before().filter(|_| *report == Report::IncomeStatement);
-                fill(&mut page, book, *report, asked, f, before.as_ref());
-                // the table has each currency's; a figure says how the first changed
-                if !page.columns.is_empty() {
-                    page.stats.iter_mut().for_each(|s| s.change.truncate(1));
-                }
+                let s = view::of(&book.facts, *report, f, &asked.shown, before, (lang, today));
+                let rows = Rows {
+                    book,
+                    end: None,
+                    w,
+                    ask: &ask,
+                    main: s.main.clone(),
+                    sorted: false,
+                };
+                fill(&mut page, &rows, asked, s);
             }
             sheet::give(status, &page, &page.shell, || page.sheet())
         }
@@ -1134,22 +1127,22 @@ pub fn filtered<'a>(
     filters: Result<Filters, String>,
     (w, today): (&Words, Date),
 ) -> Result<Filtered<'a>, String> {
-    let range = if time.is_empty() {
-        None
-    } else {
-        let r = period::parse(time, book.fava.fiscal_year_end, today);
-        Some(r.map_err(|_| w.bad_time.to_owned())?)
-    };
-    Ok(Filtered::with(&book.ledger, &filters?, range))
+    view::filtered(&book.ledger, &book.facts, time, &filters?, today).map_err(|e| said(e, w))
 }
 
 /// The entries a request asks for, of any time.
 pub fn filters(account: &str, filter: &str, w: &Words) -> Result<Filters, String> {
-    Filters::new(Some(account), Some(filter)).map_err(|e| match e {
-        FilterError::Unexpected(t) => format!("{} {t}", w.bad_filter),
-        FilterError::End => w.filter_end.to_owned(),
-        FilterError::Pattern(p) => format!("{} {p}", w.bad_pattern),
-    })
+    view::filters(account, filter).map_err(|e| said(e, w))
+}
+
+fn said(problem: Problem, w: &Words) -> String {
+    match problem {
+        Problem::Incomplete(_) => w.incomplete.to_owned(),
+        Problem::Time => w.bad_time.to_owned(),
+        Problem::Filter(FilterError::Unexpected(t)) => format!("{} {t}", w.bad_filter),
+        Problem::Filter(FilterError::End) => w.filter_end.to_owned(),
+        Problem::Filter(FilterError::Pattern(p)) => format!("{} {p}", w.bad_pattern),
+    }
 }
 
 fn conversions(book: &Book, chosen: &str, w: &Words) -> Vec<Choice> {
@@ -1197,259 +1190,34 @@ fn intervals(chosen: &str, w: &Words) -> Vec<Choice> {
     all.into_iter().map(choice).collect()
 }
 
-/// The interval asked for, or one that gives the period a readable number of points.
-fn chosen_interval(asked: &str, f: &Filtered) -> Interval {
-    let days = || {
-        let (begin, end) = match f.range {
-            Some(r) => (r.begin, r.end),
-            None => {
-                // an account may have been opened long before it was used
-                let mut txns = f
-                    .entries
-                    .iter()
-                    .filter(|d| matches!(d.kind, Kind::Transaction { .. }));
-                let first = txns.next()?.date;
-                (first, txns.next_back().map_or(first, |d| d.date))
-            }
-        };
-        Some(
-            i64::from(end.year) * 372 + i64::from(end.month) * 31 + i64::from(end.day)
-                - i64::from(begin.year) * 372
-                - i64::from(begin.month) * 31
-                - i64::from(begin.day),
-        )
-    };
-    match asked {
-        "year" => Interval::Year,
-        "quarter" => Interval::Quarter,
-        "month" => Interval::Month,
-        "week" => Interval::Week,
-        "day" => Interval::Day,
-        _ => match days().unwrap_or(0) {
-            ..=62 => Interval::Day,
-            63..=1116 => Interval::Month,
-            1117..=4464 => Interval::Quarter,
-            _ => Interval::Year,
-        },
-    }
-}
-
-pub fn interval_name(i: Interval) -> &'static str {
-    match i {
-        Interval::Year | Interval::FiscalYear(_) => "year",
-        Interval::Quarter | Interval::FiscalQuarter(_) => "quarter",
-        Interval::Month => "month",
-        Interval::Week => "week",
-        Interval::Day => "day",
-    }
-}
-
-/// The interval as the time filter writes it; a part of one, or a week, by its days.
-pub fn time_of(r: DateRange, i: Interval) -> String {
-    let d = r.begin;
-    let whole = i.prev(d) == d && i.next(d) == r.end;
-    match i {
-        Interval::Year if whole => format!("{:04}", d.year),
-        Interval::Quarter if whole => format!("{:04}-Q{}", d.year, (d.month - 1) / 3 + 1),
-        Interval::Month if whole => format!("{:04}-{:02}", d.year, d.month),
-        Interval::Day => d.to_string(),
-        _ => format!("{d} - {}", r.end_inclusive()),
-    }
-}
-
-/// The year, quarter or month `step` after the one `time` names.
-pub fn neighbor(time: &str, step: i32) -> Option<String> {
-    let number = |s: &str, digits: usize| {
-        (s.len() == digits && s.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| s.parse::<i32>().ok())?
-    };
-    let time = time.trim();
-    let Some((year, part)) = time.split_once('-') else {
-        let y = number(time, 4)? + step;
-        return (1..=9999).contains(&y).then(|| format!("{y:04}"));
-    };
-    let year = number(year, 4)?;
-    let (n, count, mark) = match part.strip_prefix(['Q', 'q']) {
-        Some(q) => (number(q, 1)?, 4, "Q"),
-        None => (number(part, 2)?, 12, ""),
-    };
-    if !(1..=count).contains(&n) {
-        return None;
-    }
-    let at = year * count + n - 1 + step;
-    let (y, n) = (at / count, at % count + 1);
-    let n = if mark.is_empty() {
-        format!("{n:02}")
-    } else {
-        format!("Q{n}")
-    };
-    (1..=9999).contains(&y).then(|| format!("{y:04}-{n}"))
-}
-
 pub struct Asked<'a> {
     pub ask: &'a Ask,
-    pub conversion: Conversion,
-    pub interval: Interval,
+    pub shown: Shown,
     /// The page with another time.
     pub href: &'a dyn Fn(&str) -> String,
 }
 
-fn fill(
-    page: &mut Page,
-    book: &Book,
-    report: Report,
-    asked: &Asked,
-    f: &Filtered,
-    before: Option<&(String, Filtered)>,
-) {
-    let (w, conversion) = (page.w, &asked.conversion);
-    // what is shown, each root in Fava's order; the net profit isn't an account
-    let mut profit = None;
-    let roots: Vec<TreeNode> = match report {
-        Report::IncomeStatement => {
-            let [income, net, expenses] = income_statement(f, conversion);
-            profit = Some(net);
-            vec![income, expenses]
-        }
-        Report::BalanceSheet => balance_sheet(f, conversion).into(),
-        Report::TrialBalance => {
-            let mut root = trial_balance(f, conversion);
-            let roots = std::mem::take(&mut root.children);
-            profit = Some(root);
-            roots
-        }
-    };
-    let rows = Rows {
-        book,
-        end: f.range.map(|r| r.end),
-        w,
-        ask: asked.ask,
-        main: main_currencies(book, &roots),
-        sorted: report != Report::TrialBalance,
-    };
-    let sections = roots.iter().filter_map(|n| rows.section(n));
-    page.sections = sections.collect();
-    // the bars of one page share one scale: a small debt isn't drawn as long as a large worth;
-    // in decimals, so that the same ledger at another scale draws the same bars, as hidden amounts need
-    let size = |r: &Row| {
-        let first = r.cells.first().and_then(Option::as_ref);
-        first.map_or(Decimal::ZERO, |a| a.exact.abs())
-    };
-    let longest = (page.sections.iter())
-        .flat_map(|s| s.rows.iter().map(size))
-        .max()
-        .unwrap_or(Decimal::ZERO);
-    let hundredth = Decimal::new(false, 1, -2);
-    if !longest.is_zero() {
-        for r in page.sections.iter_mut().flat_map(|s| s.rows.iter_mut()) {
-            let share = size(r).scaleb(2).checked_div(longest);
-            if let Ok(n) = share.and_then(|n| n.quantize(hundredth)) {
-                r.share = place(n);
-            }
-        }
+/// The page of a report: what it says, in words and with links.
+fn fill(page: &mut Page, rows: &Rows, asked: &Asked, s: Statement) {
+    if s.is_wide() {
+        page.columns.clone_from(&s.main);
     }
-    page.others = rows.others(&roots, profit.as_ref(), report);
-    if page.sections.iter().all(|s| s.rows.is_empty()) && page.others.is_none() {
-        page.sections.clear();
-        return;
-    }
-    if report == Report::IncomeStatement {
-        // the longer list first, the other currencies under the shorter
-        page.sections.reverse();
-    }
-    // what is owned and spent on one side, where it comes from on the other
-    page.leading = match report {
-        Report::TrialBalance => {
-            let [assets, _, _, _, expenses] = book.ledger.options.root_names();
-            vec![assets.to_string(), expenses.to_string()]
-        }
-        _ => (page.sections.iter().take(1))
-            .map(|s| s.account.clone())
-            .collect(),
-    };
-    if rows.main.len() > 2 {
-        page.columns.clone_from(&rows.main);
-    } else {
-        let leading = &page.leading;
-        (page.sections).sort_by_key(|s| !leading.contains(&s.account));
-    }
-    match (report, roots.as_slice(), profit) {
-        (Report::IncomeStatement, [income, expenses], Some(net)) => {
-            let old = before.map(|(_, f)| income_statement(f, conversion));
-            let old = |i: usize| old.as_ref().map(|o| &o[i]);
-            page.since = before.map(|(t, _)| t.clone());
-            page.stats = vec![
-                rows.stat("net", w.net_profit, &net, old(1)),
-                rows.stat("income", w.income, income, old(0)),
-                rows.stat("expenses", w.expenses, expenses, old(2)),
-            ];
-            page.points = rows.flow(f, asked, income, expenses);
-            page.budgets = rows.budgets(f, expenses);
-        }
-        (Report::BalanceSheet, [assets, liabilities, _], _) => {
-            let mut net = assets.balance_children.clone();
-            for (c, n) in liabilities.balance_children.iter() {
-                net.add(c, *n);
-            }
-            page.stats = vec![
-                Stat {
-                    key: "worth",
-                    name: w.net_worth.to_owned(),
-                    amounts: rows.whole(&net, false),
-                    parts: Vec::new(),
-                    besides: rows.besides(&net, false, &rows.whole(&net, false), &[]),
-                    change: Vec::new(),
-                }
-                .short(),
-                rows.stat("assets", w.assets, assets, None),
-                rows.stat("liabilities", w.liabilities, liabilities, None),
-            ];
-            if let Some((_, cost)) = &assets.cost {
-                let mut gain = assets.balance_children.clone();
-                for (c, n) in cost.iter() {
-                    gain.add(c, -*n);
-                }
-                let gain = Stat {
-                    key: "gain",
-                    name: w.gain.to_owned(),
-                    amounts: rows.changes(&gain, false),
-                    parts: Vec::new(),
-                    besides: rows.besides(&gain, false, &rows.whole(&gain, false), &[]),
-                    change: Vec::new(),
-                };
-                page.stats.push(gain.short());
-            }
-            page.points = rows.worth(f, asked);
-        }
-        (_, _, Some(total)) => page.stats = vec![rows.stat("total", w.balance_diff, &total, None)],
-        _ => {}
-    }
+    page.stats = s.stats.into_iter().map(|x| rows.said(x)).collect();
+    page.points = s
+        .points
+        .into_iter()
+        .map(|p| rows.points(p, asked))
+        .collect();
+    page.sections = s.sections.into_iter().map(|x| rows.section(x)).collect();
+    page.others = s.others.map(|o| rows.others(o, s.report));
+    page.budgets = rows.budgets(s.budgets);
+    page.since = s.since;
+    page.leading = s.leading;
 }
 
-/// The currencies with a column of their own: the operating ones there are amounts in; in a ledger without any, the
-/// one most accounts have.
+/// The currencies with a column of their own ([`figures::main_currencies`]).
 pub fn main_currencies(book: &Book, roots: &[TreeNode]) -> Vec<String> {
-    fn count<'a>(n: &'a TreeNode, out: &mut BTreeMap<&'a str, usize>) {
-        let cost = n.cost.iter().flat_map(|c| c.0.iter());
-        for (c, _) in n.balance.iter().chain(cost) {
-            *out.entry(c).or_default() += 1;
-        }
-        n.children.iter().for_each(|c| count(c, out));
-    }
-    let mut counts = BTreeMap::new();
-    roots.iter().for_each(|n| count(n, &mut counts));
-    let mut main: Vec<String> = Vec::new();
-    for c in &book.operating_currencies {
-        if counts.contains_key(c.as_str()) && !main.contains(c) {
-            main.push(c.clone());
-        }
-    }
-    if main.is_empty() {
-        // the first of the most used
-        let most = counts.iter().rev().max_by_key(|(_, n)| **n);
-        main.extend(most.map(|(c, _)| (*c).to_owned()));
-    }
-    main
+    figures::main_currencies(&book.facts, roots)
 }
 
 pub struct Rows<'a> {
@@ -1464,25 +1232,7 @@ pub struct Rows<'a> {
     pub sorted: bool,
 }
 
-const DEEPEST: usize = 8;
-/// How many categories have a color; the rest share one.
-const COLORS: usize = 7;
-const GREY: usize = COLORS + 1;
-
-/// Which of `parts` an account is in, if that one has a color.
-fn part(parts: &[String], account: &str) -> Option<usize> {
-    let i = parts.iter().position(|c| is_under(account, c));
-    i.filter(|i| *i < COLORS)
-}
-
-pub fn find(t: &Totals, currency: &str) -> Option<Decimal> {
-    t.iter().find(|(k, _)| *k == currency).map(|(_, n)| *n)
-}
-
-/// Where to draw a number; the page's text never comes from it.
-pub fn place(n: Decimal) -> f64 {
-    n.to_string().parse().unwrap_or(0.0)
-}
+pub use adzuki_view::figures::{find, node, place};
 
 impl<'a> Rows<'a> {
     /// For links and amounts alone, each amount with its currency.
@@ -1497,101 +1247,40 @@ impl<'a> Rows<'a> {
         }
     }
 
-    pub fn section(&self, root: &TreeNode) -> Option<Section> {
-        let mut rows = Vec::new();
-        for c in self.ordered(root) {
-            self.add(c, 0, &mut rows);
+    fn figures(&self) -> Figures<'_> {
+        Figures {
+            ledger: &self.book.ledger,
+            facts: &self.book.facts,
+            lang: self.w.lang(),
+            today: self.ask.today,
+            end: self.end,
+            main: &self.main,
+            sorted: self.sorted,
         }
-        if self.own(root).iter().any(Option::is_some) {
-            rows.insert(0, self.row(root, 0, true));
-        }
-        // a level that only holds everything else says nothing: its accounts are the root's
-        let tops = rows.iter().filter(|r| r.depth == 0).count();
-        if tops == 1 && rows.len() > 2 && !rows[1].own {
-            rows.remove(0);
-            rows.iter_mut().for_each(|r| r.depth -= 1);
-        }
-        let total = self.cells(
-            &root.balance_children,
-            root.cost.as_ref().map(|c| &c.1),
-            self.credit(&root.account),
-        );
-        if rows.is_empty() && total.iter().all(Option::is_none) {
-            return None;
-        }
-        let size = |r: &Row| {
-            let first = r.cells.first().and_then(Option::as_ref);
-            first.map_or(0.0, |a| place(a.exact).abs())
-        };
-        // the one row's name can do without a level the others would share (`US:Chase:Slate`)
-        if let [row] = rows.as_mut_slice()
-            && row.name.matches(':').count() > 1
-            && let Some((_, rest)) = row.name.split_once(':')
-        {
-            row.name = rest.to_owned();
-        }
-        let longest = rows.iter().map(size).fold(0.0, f64::max);
-        let [_, liabilities, equity, _, expenses] = self.book.ledger.options.root_names();
-        for r in &mut rows {
-            r.share = if longest > 0.0 {
-                size(r) / longest * 100.0
-            } else {
-                0.0
-            };
-            r.color = if is_under(&root.account, expenses) {
-                self.color(&r.account)
-            } else if [liabilities, equity]
-                .iter()
-                .any(|r| is_under(&root.account, r))
-            {
-                GREY
-            } else {
-                0
-            };
-            r.depth = r.depth.min(DEEPEST);
-        }
-        let mut more: Vec<bool> = Vec::new();
-        for r in rows.iter_mut().rev() {
-            more.resize(r.depth + 1, false);
-            r.lines.clone_from(&more);
-            more[r.depth] = true;
-        }
-        Some(Section {
-            title: self.root_name(&root.account),
-            href: self.href(&root.account),
-            stacked: false,
-            gains: rows
-                .iter()
-                .flat_map(|r| &r.cells)
-                .chain(&total)
-                .flatten()
-                .any(|a| a.gain.is_some()),
-            account: root.account.clone(),
-            total,
-            rows,
-        })
     }
 
     /// The account's page, if a posting or an opening names it.
     pub fn href(&self, account: &str) -> Option<String> {
-        let known = self.book.known.contains(account);
+        self.link(account, self.figures().known(account))
+    }
+
+    fn link(&self, account: &str, known: bool) -> Option<String> {
         known.then(|| self.ask.to_account(account))
     }
 
     pub fn dot(&self, account: &str) -> Option<Dot> {
-        let (standing, last) = self.book.standing.get(account)?;
-        let days = last.map(|d| self.ask.today.ordinal() - d.ordinal());
+        self.figures().mark(account).map(|m| self.marked(m))
+    }
+
+    fn marked(&self, mark: Mark) -> Dot {
         let w = self.w;
-        let (class, name) = if days.is_some_and(|n| n > self.book.fava.lookback_days.into()) {
-            ("late", w.out_of_date)
-        } else {
-            match standing {
-                Standing::Passed => ("good", w.passed),
-                Standing::Failed => ("bad", w.failed),
-                Standing::Unchecked => ("open", w.unchecked),
-            }
+        let (class, name) = match mark {
+            Mark::Late => ("late", w.out_of_date),
+            Mark::Passed => ("good", w.passed),
+            Mark::Failed => ("bad", w.failed),
+            Mark::Unchecked => ("open", w.unchecked),
         };
-        Some(Dot { class, name })
+        Dot { class, name }
     }
 
     fn root_name(&self, account: &str) -> String {
@@ -1602,156 +1291,90 @@ impl<'a> Rows<'a> {
         i.map_or(account, |i| ours[i]).to_owned()
     }
 
-    fn ordered<'n>(&self, n: &'n TreeNode) -> Vec<&'n TreeNode> {
-        let mut v: Vec<&TreeNode> = n.children.iter().collect();
-        if self.sorted
-            && let Some(c) = self.main.first()
-        {
-            let size =
-                |n: &TreeNode| find(&n.balance_children, c).map_or(Decimal::ZERO, Decimal::abs);
-            v.sort_by_key(|n| std::cmp::Reverse(size(n)));
-        }
-        v
+    /// A root account with the accounts under it, its bars on their own scale.
+    pub fn section_of(&self, root: &TreeNode) -> Option<Section> {
+        self.figures().section(root).map(|s| self.section(s))
     }
 
-    /// Adds the account's rows, and says whether there are any: one with nothing in the main currencies in it or under
-    /// it is left out unless Fava's options show it. An account that only holds one other is joined to it
-    /// (`Life:Insurance`), as the two rows would say the same.
-    fn add(&self, n: &TreeNode, depth: usize, out: &mut Vec<Row>) -> bool {
-        let at = out.len();
-        out.push(self.row(n, depth, false));
-        let mut shown = 0;
-        for c in self.ordered(n) {
-            shown += usize::from(self.add(c, depth + 1, out));
-        }
-        if shown == 0 {
-            let cost = n.cost.as_ref();
-            let any = self.has(&n.balance)
-                || self.has(&n.balance_children)
-                || cost.is_some_and(|(own, all)| self.has(own) || self.has(all));
-            // one with only other currencies is with them
-            let empty = n.balance_children.is_empty() && n.balance.is_empty();
-            if any || (empty && self.shows_empty(n)) {
-                return true;
-            }
-            out.truncate(at);
-            return false;
-        }
-        if self.own(n).iter().any(Option::is_some) {
-            out.insert(at + 1, self.row(n, depth + 1, true));
-        } else if shown == 1 {
-            let joined = out.remove(at);
-            // `Wise:Personal`, both called Wise, is Wise
-            if joined.name != out[at].name {
-                out[at].name = format!("{}:{}", joined.name, out[at].name);
-            }
-            for r in &mut out[at..] {
-                r.depth -= 1;
-            }
-            return true;
-        }
-        out[at].parent = true;
-        true
-    }
-
-    fn has(&self, t: &Totals) -> bool {
-        t.iter().any(|(c, _)| self.main.contains(c))
-    }
-
-    /// Whether Fava's options show an account with nothing in it.
-    fn shows_empty(&self, n: &TreeNode) -> bool {
-        let closed = self
-            .book
-            .closed
-            .get(&n.account)
-            .is_some_and(|d| self.end.is_none_or(|end| *d < end));
-        let fava = &self.book.fava;
-        self.book.accounts.contains(&n.account)
-            && (fava.show_closed || !closed)
-            && fava.show_zero_balance.unwrap_or(false)
-            && (fava.show_zero_transactions || n.has_txns)
-    }
-
-    pub fn own(&self, n: &TreeNode) -> Vec<Option<Amount>> {
-        self.cells(
-            &n.balance,
-            n.cost.as_ref().map(|c| &c.0),
-            self.credit(&n.account),
-        )
-    }
-
-    fn row(&self, n: &TreeNode, depth: usize, own: bool) -> Row {
-        let cells = if own {
-            self.own(n)
-        } else {
-            let cost = n.cost.as_ref().map(|c| &c.1);
-            self.cells(&n.balance_children, cost, self.credit(&n.account))
+    fn section(&self, s: view::Section) -> Section {
+        let row = |r: view::Row| Row {
+            name: if r.own { self.w.own.to_owned() } else { r.name },
+            href: self.link(&r.account, r.known),
+            depth: r.depth,
+            own: r.own,
+            parent: r.parent,
+            cells: self.written(r.cells),
+            share: r.share,
+            color: r.color,
+            dot: r.mark.map(|m| self.marked(m)),
+            lines: r.lines,
+            account: r.account,
         };
-        let name = if own {
-            self.w.own
-        } else {
-            self.book.label(&n.account, self.w)
-        };
-        Row {
-            name: name.to_owned(),
-            href: self.href(&n.account),
-            depth,
-            own,
-            parent: false,
-            cells,
-            share: 0.0,
-            color: 0,
-            dot: self.dot(&n.account).filter(|_| !own),
-            lines: Vec::new(),
-            account: n.account.clone(),
+        Section {
+            title: self.root_name(&s.account),
+            href: self.link(&s.account, s.known),
+            stacked: false,
+            total: self.written(s.total),
+            rows: s.rows.into_iter().map(row).collect(),
+            gains: s.gains,
+            account: s.account,
         }
     }
 
-    /// Whether the account's balance is usually negative. Its sign is turned, so that a profit is a positive number,
-    /// unless the ledger sets Fava's `invert-income-liabilities-equity` to false.
+    /// Whether the account's balance is usually negative ([`Figures::credit`]).
     pub fn credit(&self, account: &str) -> bool {
-        let [_, liabilities, equity, income, _] = self.book.ledger.options.root_names();
-        [liabilities, equity, income, NET_PROFIT]
-            .iter()
-            .any(|r| account.starts_with(r))
+        self.figures().credit(account)
     }
 
     pub fn turned(&self, credit: bool) -> bool {
-        credit && self.book.fava.invert.unwrap_or(true)
+        self.figures().turned(credit)
     }
 
-    /// The main currencies' amounts.
-    fn cells(&self, balance: &Totals, cost: Option<&Totals>, credit: bool) -> Vec<Option<Amount>> {
-        let sign = |n: Decimal| if self.turned(credit) { -n } else { n };
-        let cell = |currency: &String| {
-            let (value, cost) = (find(balance, currency), cost.map(|c| find(c, currency)));
-            // a position worth nothing now still has the cost it lost
-            if value.is_none() && cost.flatten().is_none() {
-                return None;
-            }
-            let value = value.unwrap_or(Decimal::ZERO);
-            let gain = cost.map(|c| value - c.unwrap_or(Decimal::ZERO));
-            let gain = gain.map(|g| (sign(g), g.is_sign_negative() == credit));
-            Some(Amount {
-                gain: gain.filter(|(g, _)| !g.is_zero()).map(|(g, good)| Gain {
-                    exact: g,
-                    text: self.signed(g, currency),
-                    good,
-                }),
-                ..self.amount(sign(value), currency)
-            })
+    fn written(&self, cells: Vec<Option<Cell>>) -> Vec<Option<Amount>> {
+        let gain = |g: Gained| Gain {
+            text: money::text(&g.amount, true),
+            exact: g.amount.exact,
+            good: g.good,
         };
-        self.main.iter().map(cell).collect()
+        let amount = |c: Cell| Amount {
+            gain: c.gain.map(gain),
+            ..self.write(c.amount)
+        };
+        cells.into_iter().map(|c| c.map(amount)).collect()
     }
 
-    pub fn amount(&self, n: Decimal, currency: &str) -> Amount {
+    fn write(&self, a: figures::Amount) -> Amount {
         Amount {
-            exact: n,
-            text: self.book.precisions.show(n, currency),
-            currency: currency.to_owned(),
+            exact: a.exact,
+            text: money::text(&a, false),
+            currency: a.currency,
             named: self.main.len() > 1,
             gain: None,
         }
+    }
+
+    fn write_all(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
+        all.into_iter().map(|a| self.write(a)).collect()
+    }
+
+    fn write_named(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
+        let named = |a| Amount {
+            named: true,
+            ..self.write(a)
+        };
+        all.into_iter().map(named).collect()
+    }
+
+    fn write_signed(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
+        let signed = |a: figures::Amount| Amount {
+            text: money::text(&a, true),
+            ..self.write(a)
+        };
+        all.into_iter().map(signed).collect()
+    }
+
+    pub fn amount(&self, n: Decimal, currency: &str) -> Amount {
+        self.write(self.figures().amount(n, currency))
     }
 
     /// An amount beside others in other currencies.
@@ -1763,20 +1386,12 @@ impl<'a> Rows<'a> {
     }
 
     pub fn signed(&self, n: Decimal, currency: &str) -> String {
-        let text = self.book.precisions.show(n, currency);
-        if n.is_sign_negative() || n.is_zero() || money::veiled() {
-            text
-        } else {
-            format!("+{text}")
-        }
+        money::text(&self.figures().amount(n, currency), true)
     }
 
     /// An amount in every main currency, zero where there is none.
     pub fn whole(&self, t: &Totals, credit: bool) -> Vec<Amount> {
-        let sign = |n: Decimal| if self.turned(credit) { -n } else { n };
-        let main = self.main.iter();
-        main.map(|c| self.amount(sign(find(t, c).unwrap_or(Decimal::ZERO)), c))
-            .collect()
+        self.write_all(self.figures().whole(t, credit))
     }
 
     /// The currencies of `t` that neither `shown` nor `parts` has, each with its own amount, the largest first.
@@ -1787,134 +1402,73 @@ impl<'a> Rows<'a> {
         shown: &[Amount],
         parts: &[Amount],
     ) -> Vec<Amount> {
-        let sign = |n: Decimal| if self.turned(credit) { -n } else { n };
         let seen = |c: &str| shown.iter().chain(parts).any(|a| a.currency == c);
-        let mut out: Vec<Amount> = t
-            .iter()
-            .filter(|(c, n)| !n.is_zero() && !seen(c))
-            .map(|(c, n)| Amount {
-                named: true,
-                ..self.amount(sign(*n), c)
-            })
-            .collect();
-        out.sort_by_key(|a| std::cmp::Reverse(a.exact.abs()));
-        out
+        self.write_named(self.figures().besides(t, credit, seen))
     }
 
     pub fn changes(&self, t: &Totals, credit: bool) -> Vec<Amount> {
-        let mut v = self.whole(t, credit);
-        for a in &mut v {
-            a.text = self.signed(a.exact, &a.currency);
-        }
-        v
+        self.write_signed(self.figures().whole(t, credit))
     }
 
-    pub fn stat(
-        &self,
-        key: &'static str,
-        name: &str,
-        n: &TreeNode,
-        old: Option<&TreeNode>,
-    ) -> Stat {
-        let credit = self.credit(&n.account);
-        let change = old.map(|o| {
-            let mut t = n.balance_children.clone();
-            for (c, n) in o.balance_children.iter() {
-                t.add(c, -*n);
-            }
-            self.changes(&t, credit)
-        });
-        let amounts = self.whole(&n.balance_children, credit);
+    fn said(&self, s: figures::Stat) -> Stat {
+        let w = self.w;
+        let (key, name) = match s.kind {
+            StatKind::Net => ("net", w.net_profit),
+            StatKind::Income => ("income", w.income),
+            StatKind::Expenses => ("expenses", w.expenses),
+            StatKind::Worth => ("worth", w.net_worth),
+            StatKind::Assets => ("assets", w.assets),
+            StatKind::Liabilities => ("liabilities", w.liabilities),
+            StatKind::Gain => ("gain", w.gain),
+            StatKind::Total => ("total", w.balance_diff),
+        };
         Stat {
             key,
             name: name.to_owned(),
-            besides: self.besides(&n.balance_children, credit, &amounts, &[]),
-            amounts,
+            amounts: if s.kind == StatKind::Gain {
+                self.write_signed(s.amounts)
+            } else {
+                self.write_all(s.amounts)
+            },
             parts: Vec::new(),
-            change: change.unwrap_or_default(),
+            besides: self.write_named(s.besides),
+            change: self.write_signed(s.change),
         }
-        .short()
+    }
+
+    pub fn stat(&self, kind: StatKind, n: &TreeNode, old: Option<&TreeNode>) -> Stat {
+        self.said(self.figures().stat(kind, n, old))
     }
 
     /// The other currencies: each root's total of one in a column, then the accounts' own balances.
-    fn others(
-        &self,
-        roots: &[TreeNode],
-        total: Option<&TreeNode>,
-        report: Report,
-    ) -> Option<Others> {
-        fn holders<'n>(n: &'n TreeNode, root: usize, out: &mut Vec<(usize, &'n TreeNode)>) {
-            if !n.balance.is_empty() {
-                out.push((root, n));
-            }
-            n.children.iter().for_each(|c| holders(c, root, out));
-        }
-        let mut all = Vec::new();
-        for (i, n) in roots.iter().enumerate() {
-            holders(n, i, &mut all);
-        }
-        let currencies: BTreeSet<&String> = all
-            .iter()
-            .flat_map(|(_, n)| n.balance.iter().map(|(c, _)| c))
-            .filter(|c| !self.main.contains(c))
-            .collect();
-        if currencies.is_empty() {
-            return None;
-        }
-        let cell = |t: &Totals, account: &str, c: &str| {
-            let n = find(t, c)?;
-            let n = if self.turned(self.credit(account)) {
-                -n
+    fn others(&self, o: view::Others, report: Report) -> Others {
+        let row = |r: view::OtherRow| {
+            let parent = r.account.is_empty();
+            let name = if parent {
+                &r.currency
             } else {
-                n
+                r.account.split_once(':').map_or(&*r.account, |(_, n)| n)
             };
-            Some(self.amount(n, c))
-        };
-        let mut rows = Vec::new();
-        for c in currencies {
-            let columns = roots.iter().chain(total);
-            rows.push(OtherRow {
-                account: String::new(),
-                name: c.clone(),
-                href: None,
-                currency: c.clone(),
-                parent: true,
-                cells: columns
-                    .map(|n| {
-                        let zero = || Some(self.amount(Decimal::ZERO, c));
-                        cell(&n.balance_children, &n.account, c).or_else(zero)
-                    })
+            OtherRow {
+                name: name.to_owned(),
+                href: self.link(&r.account, r.known),
+                parent,
+                cells: (r.cells.into_iter())
+                    .map(|c| c.map(|a| self.write(a)))
                     .collect(),
-            });
-            for (root, n) in &all {
-                let Some(a) = cell(&n.balance, &n.account, c) else {
-                    continue;
-                };
-                let mut cells: Vec<Option<Amount>> =
-                    roots.iter().chain(total).map(|_| None).collect();
-                cells[*root] = Some(a);
-                let name = n.account.split_once(':').map_or(&*n.account, |(_, n)| n);
-                rows.push(OtherRow {
-                    account: n.account.clone(),
-                    name: name.to_owned(),
-                    href: self.href(&n.account),
-                    currency: c.clone(),
-                    parent: false,
-                    cells,
-                });
+                currency: r.currency,
+                account: r.account,
             }
-        }
-        let mut columns: Vec<String> = roots.iter().map(|n| self.root_name(&n.account)).collect();
+        };
         let last = match report {
             Report::IncomeStatement => self.w.net_profit,
             _ => self.w.total,
         };
-        columns.extend(total.map(|_| last.to_owned()));
-        Some(Others { columns, rows })
-    }
-
-    fn color(&self, account: &str) -> usize {
-        part(&self.book.categories, account).map_or(GREY, |i| i + 1)
+        let roots = o.roots.iter().map(|r| self.root_name(r));
+        Others {
+            columns: roots.chain(o.total.then(|| last.to_owned())).collect(),
+            rows: o.rows.into_iter().map(row).collect(),
+        }
     }
 
     /// Income, expenses and the net profit in each interval, the expenses by category and the income by source.
@@ -1925,282 +1479,88 @@ impl<'a> Rows<'a> {
         income: &TreeNode,
         expenses: &TreeNode,
     ) -> Vec<Points> {
-        let named = |all: &'a [String]| &all[..all.len().min(COLORS)];
-        let categories = named(&self.book.categories);
-        let sources = named(&self.book.sources);
-        // income, expenses, both, then the categories with a color, the other expenses, the sources, the other income
-        let after = 3 + categories.len() + 1;
-        let member = |a: &str, into: &mut Vec<usize>| {
-            if is_under(a, &income.account) {
-                into.extend([0, 2, after + part(sources, a).unwrap_or(sources.len())]);
-            } else if is_under(a, &expenses.account) {
-                into.extend([1, 2, 3 + part(categories, a).unwrap_or(categories.len())]);
-            }
-        };
-        let groups = after + sources.len() + 1;
-        let Some(points) = interval_points(f, asked.interval, groups, member, &asked.conversion)
-        else {
-            return Vec::new();
-        };
-        let ranges: Vec<DateRange> = points.iter().map(|(r, _)| *r).collect();
-        let budgets = f.budgets.over(&expenses.account, &ranges, false);
-        let split = |all: &TreeNode, parts: &[String]| {
-            let of = |c: &String| node(all, c).map(|n| n.balance_children.clone());
-            let mut sums: Vec<Totals> = parts.iter().map(|c| of(c).unwrap_or_default()).collect();
-            let mut rest = all.balance_children.clone();
-            for (c, n) in sums.iter().flat_map(Totals::iter) {
-                rest.add(c, -*n);
-            }
-            sums.push(rest);
-            sums
-        };
-        let mut sums = split(expenses, categories);
-        sums.extend(split(income, sources));
-        let make = |currency: &String| {
-            let number = |t: &Totals| find(t, currency).unwrap_or(Decimal::ZERO);
-            // only the parts there is something in
-            let used: Vec<usize> = (0..sums.len())
-                .filter(|i| {
-                    points.iter().any(|(_, g)| !number(&g[3 + i]).is_zero())
-                        || !number(&sums[*i]).is_zero()
-                })
-                .collect();
-            let credit = |i: usize| 3 + i >= after;
-            let plain = |key, name: &str| Column {
+        let all = self.figures().flow(f, &asked.shown, income, expenses);
+        all.into_iter().map(|p| self.points(p, asked)).collect()
+    }
+
+    /// A chart's numbers, each point leading to the page of its interval alone.
+    fn points(&self, p: view::Points, asked: &Asked) -> Points {
+        let w = self.w;
+        let worth = p.columns.iter().any(|c| c.kind == ColumnKind::Worth);
+        let column = |c: view::Column| {
+            let (key, name) = match c.kind {
+                ColumnKind::Income => ("income", w.income),
+                ColumnKind::Expenses => ("expenses", w.expenses),
+                ColumnKind::Net => ("net", w.net_profit),
+                ColumnKind::Category => ("category", self.book.label(&c.account, w)),
+                ColumnKind::OtherExpenses => ("rest", w.other),
+                ColumnKind::Source => ("source", self.book.label(&c.account, w)),
+                ColumnKind::OtherIncome => ("other-income", w.other),
+                ColumnKind::Budget => ("budget", w.budget),
+                ColumnKind::Worth => ("worth", w.net_worth),
+            };
+            Column {
                 key,
                 name: name.to_owned(),
-                account: String::new(),
-                color: 0,
-            };
-            let mut columns = vec![
-                plain("income", self.w.income),
-                plain("expenses", self.w.expenses),
-                plain("net", self.w.net_profit),
-            ];
-            columns.extend(used.iter().map(|&i| {
-                let (parts, i, key, rest) = if credit(i) {
-                    (sources, 3 + i - after, "source", "other-income")
-                } else {
-                    (categories, i, "category", "rest")
-                };
-                parts.get(i).map_or_else(
-                    || plain(rest, self.w.other),
-                    |c| Column {
-                        key,
-                        name: self.book.label(c, self.w).to_owned(),
-                        account: c.clone(),
-                        color: i + 1,
-                    },
-                )
-            }));
-            let allowed = |[_, all]: &[Sums; 2]| {
-                let found = all.iter().find(|(c, _)| c == currency);
-                found.map_or(Decimal::ZERO, |(_, n)| *n)
-            };
-            let budgeted = budgets.iter().any(|b| !allowed(b).is_zero());
-            if budgeted {
-                columns.push(plain("budget", self.w.budget));
-            }
-            let show = |n: Decimal, credit: bool| {
-                let n = if self.turned(credit) { -n } else { n };
-                self.amount(n, currency)
-            };
-            Points {
-                kind: "flow",
-                currency: currency.clone(),
-                interval: interval_name(asked.interval),
-                booked: !self.turned(true),
-                rows: points
-                    .iter()
-                    .zip(&budgets)
-                    .map(|((r, g), b)| {
-                        let mut cells = vec![
-                            show(number(&g[0]), true),
-                            show(number(&g[1]), false),
-                            show(number(&g[2]), true),
-                        ];
-                        cells.extend(used.iter().map(|i| show(number(&g[3 + i]), credit(*i))));
-                        if budgeted {
-                            cells.push(show(allowed(b), false));
-                        }
-                        let name = time_of(*r, asked.interval);
-                        Point {
-                            href: (asked.href)(&name),
-                            name,
-                            cells,
-                        }
-                    })
-                    .collect(),
-                sums: used
-                    .iter()
-                    .map(|i| show(number(&sums[*i]), credit(*i)))
-                    .collect(),
-                flow: {
-                    let (earned, spent) = (
-                        number(&income.balance_children),
-                        number(&expenses.balance_children),
-                    );
-                    vec![
-                        show(earned, true),
-                        show(spent, false),
-                        show(earned + spent, true),
-                    ]
-                },
-                columns,
+                color: c.color,
+                account: c.account,
             }
         };
-        self.main.iter().map(make).collect()
+        let point = |x: view::Point| {
+            let time = time_of(x.range, p.interval);
+            Point {
+                href: (asked.href)(&time),
+                // what there is at the end of it, not in it
+                name: if worth {
+                    x.range.end_inclusive().to_string()
+                } else {
+                    time
+                },
+                cells: self.write_all(x.cells),
+            }
+        };
+        Points {
+            kind: if worth { "worth" } else { "flow" },
+            interval: interval_name(p.interval),
+            booked: p.booked,
+            columns: p.columns.into_iter().map(column).collect(),
+            rows: p.rows.into_iter().map(point).collect(),
+            sums: self.write_all(p.sums),
+            flow: self.write_all(p.flow),
+            currency: p.currency,
+        }
     }
 
-    /// The expenses with a budget over the period asked for, the largest first by currency.
-    fn budgets(&self, f: &Filtered, expenses: &TreeNode) -> Vec<Budgeted> {
-        let Some(r) = f.range else { return Vec::new() };
-        let mut out = Vec::new();
-        for account in f.budgets.accounts() {
-            if !is_under(account, &expenses.account) {
-                continue;
-            }
-            for (c, budget) in f.budgets.calculate_children(account, r.begin, r.end) {
-                if budget.is_zero() || budget.is_sign_negative() {
-                    continue;
-                }
-                // what was spent, whatever the report converts to: the budget's own currency as it is, any
-                // other at the price of its own day, and without a price said apart
-                let mut uncounted = Totals::default();
-                let mut spent = Decimal::ZERO;
-                for d in f
-                    .entries
-                    .iter()
-                    .filter(|d| r.begin <= d.date && d.date < r.end)
-                {
-                    let Kind::Transaction { postings, .. } = &d.kind else {
-                        continue;
-                    };
-                    for p in postings.iter().filter(|p| is_under(&p.account, account)) {
-                        let Some((n, other)) = p.units.as_ref().and_then(journal::parts) else {
-                            continue;
-                        };
-                        match f.prices.get(other, &c, Some(d.date)) {
-                            Some(rate) => spent = spent + n * rate,
-                            None => uncounted.add(&other.to_owned(), n),
-                        }
-                    }
-                }
-                let uncounted = uncounted
-                    .iter()
-                    .filter(|(_, n)| !n.is_zero())
-                    .map(|(o, n)| self.named(*n, o))
-                    .collect();
-                let name = account.strip_prefix(&*expenses.account).unwrap_or("");
-                let name = name.trim_start_matches(':');
-                out.push(Budgeted {
-                    account: account.to_owned(),
-                    name: if name.is_empty() {
-                        self.w.expenses
-                    } else {
-                        name
-                    }
-                    .to_owned(),
-                    href: self.href(account),
-                    share: format!(
-                        "{:.1}",
-                        (place(spent) / place(budget)).clamp(0.0, 1.0) * 100.0
-                    ),
-                    over: spent > budget,
-                    spent: self.amount(spent, &c),
-                    left: self.amount(budget - spent, &c),
-                    budget: self.named(budget, &c),
-                    uncounted,
-                    named: true,
-                });
-            }
-        }
-        let main = |a: &Amount| self.main.iter().position(|c| *c == a.currency);
-        out.sort_by(|a, b| {
-            let at = |x: &Budgeted| main(&x.budget).unwrap_or(usize::MAX);
-            (at(a), &a.budget.currency, b.budget.exact).cmp(&(
-                at(b),
-                &b.budget.currency,
-                a.budget.exact,
-            ))
-        });
+    fn budgets(&self, all: Vec<view::Budgeted>) -> Vec<Budgeted> {
         // one currency is said once, by the page, not on every row
-        let one = out
+        let one = all
             .windows(2)
             .all(|w| w[0].budget.currency == w[1].budget.currency);
-        for b in &mut out {
-            b.named = !one;
-        }
-        out
-    }
-
-    /// The net worth at the end of each interval.
-    fn worth(&self, f: &Filtered, asked: &Asked) -> Vec<Points> {
-        let Some(points) = net_worth_points(f, asked.interval, &asked.conversion) else {
-            return Vec::new();
+        let root = self.book.ledger.options.root_names()[4];
+        let row = |b: view::Budgeted| {
+            let name = b.account.strip_prefix(root).unwrap_or("");
+            let name = name.trim_start_matches(':');
+            Budgeted {
+                name: if name.is_empty() {
+                    self.w.expenses
+                } else {
+                    name
+                }
+                .to_owned(),
+                href: self.link(&b.account, b.known),
+                spent: self.write(b.spent),
+                left: self.write(b.left),
+                budget: Amount {
+                    named: true,
+                    ..self.write(b.budget)
+                },
+                uncounted: self.write_named(b.uncounted),
+                share: format!("{:.1}", b.share),
+                over: b.over,
+                named: !one,
+                account: b.account,
+            }
         };
-        let make = |currency: &String| Points {
-            kind: "worth",
-            currency: currency.clone(),
-            interval: interval_name(asked.interval),
-            booked: false,
-            columns: vec![Column {
-                key: "worth",
-                name: self.w.net_worth.to_owned(),
-                account: String::new(),
-                color: 0,
-            }],
-            rows: points
-                .iter()
-                .map(|(r, t)| Point {
-                    name: r.end_inclusive().to_string(),
-                    href: (asked.href)(&time_of(*r, asked.interval)),
-                    cells: vec![self.amount(find(t, currency).unwrap_or(Decimal::ZERO), currency)],
-                })
-                .collect(),
-            sums: Vec::new(),
-            flow: Vec::new(),
-        };
-        self.main.iter().map(make).collect()
-    }
-}
-
-pub fn node<'n>(n: &'n TreeNode, account: &str) -> Option<&'n TreeNode> {
-    if n.account == account {
-        return Some(n);
-    }
-    let below = n.children.iter().find(|c| {
-        account
-            .strip_prefix(&*c.account)
-            .is_some_and(|r| r.is_empty() || r.starts_with(':'))
-    })?;
-    node(below, account)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_period_before_and_after() {
-        for (time, before, after) in [
-            ("2014", "2013", "2015"),
-            ("2014-01", "2013-12", "2014-02"),
-            ("2014-Q4", "2014-Q3", "2015-Q1"),
-        ] {
-            assert_eq!(neighbor(time, -1).as_deref(), Some(before));
-            assert_eq!(neighbor(time, 1).as_deref(), Some(after));
-        }
-        for time in [
-            "",
-            "month",
-            "2014-13",
-            "2014-Q5",
-            "2014-01-02",
-            "9999",
-            "2014 - 2015",
-        ] {
-            assert_eq!(neighbor(time, 1), None, "{time}");
-        }
+        all.into_iter().map(row).collect()
     }
 }

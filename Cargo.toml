@@ -19,6 +19,7 @@ adzuki-query = { path = "crates/adzuki-query" }
 adzuki-report = { path = "crates/adzuki-report" }
 adzuki-lsp = { path = "crates/adzuki-lsp" }
 adzuki-price = { path = "crates/adzuki-price" }
+adzuki-view = { path = "crates/adzuki-view" }
 adzuki-rava = { path = "crates/adzuki-rava" }
 adzuki-tui = { path = "crates/adzuki-tui" }
 adzuki-xlsx = { path = "crates/adzuki-xlsx" }
