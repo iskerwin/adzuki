@@ -143,8 +143,6 @@ fn roots(book: &Book) -> [String; 2] {
 /// A card's latest bill as the pages show it.
 pub struct Bill {
     pub account: String,
-    pub href: String,
-    pub title: String,
     pub closed: Date,
     pub due: Date,
     pub guessed: bool,
@@ -179,23 +177,25 @@ pub fn checks(book: &Book, today: Date) -> Vec<Check> {
     book.whole(&book.shared()).checks(today)
 }
 
+pub fn standing_word(w: &Words, standing: Standing) -> &'static str {
+    match standing {
+        Standing::Settled => w.bill_settled,
+        Standing::LeastPaid => w.bill_least_paid,
+        Standing::Due => w.bill_due,
+        Standing::Late => w.bill_late,
+    }
+}
+
 pub fn bill(rows: &Rows, c: &Card) -> Bill {
-    let (book, w, ask) = (rows.book, rows.w, rows.ask);
+    let (w, ask) = (rows.w, rows.ask);
     let a = |n| rows.named(n, &c.currency);
     let standing = c.standing(ask.today);
     let written = c.bill.map(|_| (c.billed, c.least_guessed));
     Bill {
-        href: ask.to_account(&c.account),
-        title: title(book, &c.account),
         closed: c.closed,
         due: c.due,
         guessed: c.due_guessed,
-        standing: match standing {
-            Standing::Settled => w.bill_settled,
-            Standing::LeastPaid => w.bill_least_paid,
-            Standing::Due => w.bill_due,
-            Standing::Late => w.bill_late,
-        },
+        standing: standing_word(w, standing),
         class: if standing == Standing::Late {
             "bad"
         } else {

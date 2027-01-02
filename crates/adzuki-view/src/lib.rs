@@ -6,6 +6,7 @@ pub mod facts;
 pub mod figures;
 pub mod icons;
 pub mod money;
+pub mod overview;
 pub mod period;
 pub mod statement;
 pub mod whole;
