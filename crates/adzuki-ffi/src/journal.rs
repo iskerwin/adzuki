@@ -539,7 +539,7 @@ impl LedgerSnapshot {
     }
 }
 
-fn conversion(asked: &str) -> Conversion {
+pub(crate) fn conversion(asked: &str) -> Conversion {
     Conversion::parse(if asked.is_empty() { "at_cost" } else { asked })
 }
 

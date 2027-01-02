@@ -211,6 +211,8 @@ do {
     let whole = StatementQuery(time: "", account: "", filter: "", conversion: "", interval: "")
     check(try !shown.snapshot.holdings(query: whole, by: .account, language: .chinese, today: "2025-01-31").rows.isEmpty, "no holdings")
     check(try shown.snapshot.statistics(query: whole, language: .chinese, today: "2025-01-31").days.isEmpty == false, "no statistics")
+    check(try shown.snapshot.payees(query: whole, settings: nil, language: .chinese, today: "2025-01-31").isEmpty, "its entry names no payee")
+    _ = try shown.snapshot.claims(settings: nil, language: .chinese, today: "2025-01-31")
     _ = try shown.snapshot.plan(settings: nil, language: .chinese, today: "2025-01-31")
     _ = try shown.snapshot.statement(report: .balanceSheet, query: StatementQuery(time: "nonsense", account: "", filter: "", conversion: "", interval: ""), language: .english, today: "2025-01-31")
     check(false, "a bad time gives no report")

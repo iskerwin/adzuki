@@ -15,6 +15,7 @@ adzuki-diag.workspace = true
 adzuki-edit.workspace = true
 adzuki-dues.workspace = true
 adzuki-engine.workspace = true
+adzuki-papers.workspace = true
 adzuki-plan.workspace = true
 adzuki-report.workspace = true
 adzuki-settings.workspace = true

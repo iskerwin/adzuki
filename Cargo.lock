@@ -117,6 +117,7 @@ dependencies = [
  "adzuki-dues",
  "adzuki-edit",
  "adzuki-engine",
+ "adzuki-papers",
  "adzuki-plan",
  "adzuki-report",
  "adzuki-settings",
