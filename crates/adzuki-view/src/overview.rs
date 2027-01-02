@@ -333,11 +333,10 @@ fn percent(n: Decimal, of: Decimal) -> f64 {
 }
 
 /// The overview of the period `f` was chosen by; `None` when it names none, or there is no currency to say it in.
-/// `months` is how the chart's amounts are converted.
 pub fn overview<'a>(
     source: &Source<'a>,
     f: &Filtered,
-    [conversion, months]: [&Conversion; 2],
+    conversion: &Conversion,
     time: &str,
     at: At<'a>,
 ) -> Option<Overview> {
@@ -452,7 +451,7 @@ pub fn overview<'a>(
     let points = at(&format!("{first} - {end}")).map_or_else(Vec::new, |f| {
         let [income, _, expenses] = income_statement(&f, conversion);
         let shown = Shown {
-            conversion: months.clone(),
+            conversion: conversion.clone(),
             interval: Interval::Month,
         };
         rows.flow(&f, &shown, &income, &expenses)

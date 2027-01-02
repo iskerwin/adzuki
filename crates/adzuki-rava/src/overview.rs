@@ -6,7 +6,7 @@ use adzuki_core::Decimal;
 use adzuki_core::data::{Directive, Kind, Posting};
 use adzuki_dues::accounts::Standing;
 use adzuki_report::Filtered;
-use adzuki_report::inventory::{Balance, Conversion, add_posting};
+use adzuki_report::inventory::{Balance, add_posting};
 use adzuki_report::period::Interval;
 use adzuki_report::tree::is_under as under;
 use adzuki_view::figures::StatKind;
@@ -165,7 +165,6 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         lang: w.lang(),
         today,
     };
-    let months = Conversion::parse(&ask.conversion);
     let at = |time: &str| at(time).ok();
     let is = |i: Interval| i.prev(range.begin) == range.begin && i.next(range.begin) == range.end;
     page.spans = vec![
@@ -176,7 +175,7 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
             is(Interval::Year),
         ),
     ];
-    let all = overview(&source, f, [&asked.shown.conversion, &months], time, &at);
+    let all = overview(&source, f, &asked.shown.conversion, time, &at);
     let Some(all) = all else { return };
     let rows = Rows {
         book,
@@ -205,7 +204,7 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     let months = Asked {
         ask,
         shown: Shown {
-            conversion: months.clone(),
+            conversion: asked.shown.conversion.clone(),
             interval: Interval::Month,
         },
         href: asked.href,
