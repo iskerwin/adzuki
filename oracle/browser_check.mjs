@@ -8,7 +8,8 @@ const [engine = "chromium", port = "5099"] = process.argv.slice(2);
 const root = new URL("http://127.0.0.1:" + Number(port));
 const browser = await playwright[engine].launch({ executablePath: process.env.BROWSER_PATH });
 try {
-  const page = await browser.newPage({ baseURL: root.href, locale: "en-US" });
+  const context = await browser.newContext({ baseURL: root.href, locale: "en-US" });
+  const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.setDefaultTimeout(10000);
@@ -377,6 +378,12 @@ try {
     window.dispatchEvent(new Event("resize"));
     return form.scrollTop;
   }), 100);
+  // A new version that is still being downloaded, or never comes, doesn't keep the opener waiting.
+  const updating = await context.newPage();
+  await updating.addInitScript(() => { navigator.serviceWorker.register = () => new Promise(() => {}); });
+  await updating.goto("/open/");
+  await updating.getByRole("heading", { name: "Kept in this browser" }).waitFor({ timeout: 10000 });
+  await updating.close();
   await page.context().setOffline(true);
   for (const path of ["/holdings/", "/journal/", "/query/?query_string=SELECT+account%2C+sum(position)+GROUP+BY+account"]) {
     await go(path);

@@ -405,7 +405,12 @@ function destination() {
 
 async function begin() {
   try {
-    await navigator.serviceWorker.register("/sw.js");
+    // Registering waits for a new version to be downloaded. With a worker already here the page opens through that one
+    // meanwhile, however long it takes, or if it fails.
+    const here = await navigator.serviceWorker.getRegistration();
+    const registering = navigator.serviceWorker.register("/sw.js");
+    if (here?.active) registering.catch(console.error);
+    else await registering;
     const registration = await navigator.serviceWorker.ready;
     // A hard refresh bypasses an already active worker. Ask it to take
     // control again, without waiting forever for another activation.
