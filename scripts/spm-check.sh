@@ -35,7 +35,7 @@ final class One: FileSource, @unchecked Sendable {
     func walk(top: String) throws -> [WalkDir] { [] }
 }
 let n = loadLedger(root: "/one.bean", source: One()).directives.count
-guard n == 1, dep == 1 else { fatalError("loaded \(n)") }
+guard n == 1, dep == 1, RavaDesign.Radius.l == 16 else { fatalError("loaded \(n)") }
 print("spm check: ok (adzuki \(version()))")
 SWIFT
 swift run -q --package-path "$PKG/c" Use

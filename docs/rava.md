@@ -33,6 +33,10 @@ What fits decides, not the device. The breakpoints are in `rem`, so larger text 
 - *Lists* are at most 76rem wide and *forms* 50rem, so that a name and its amount stay together. *A list and what is chosen in it* (history, sync) has the list first. The *editor* fills the window.
 - Directions are logical (`inline-start`), text containers have no fixed height, and what is sticky lets go in a window under 30rem high.
 
+## Looks
+
+Colors, corners, type sizes, weights and the steps of spacing are in `design/tokens.toml`. `uv run --no-project scripts/gen-tokens.py` writes them into the top of `static/rava.css` and into `apple/RavaDesign.swift`, which the release carries beside the bindings; CI's `--check` fails when either is behind, or when a style spells out a size that has a name. A size on no scale (a column's width, a control's height, a figure that grows with the window) stays in the style that needs it. The browser edition's first page (`web/open/open.css`) sets six colors of its own over these.
+
 ## Steps
 
 Each has its own Done-when; together they are M5's.

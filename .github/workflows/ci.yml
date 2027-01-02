@@ -67,6 +67,9 @@ jobs:
         run: |
           uv run --no-project scripts/gen-parser-tables.py --check "$(scripts/fetch-corpus.sh)"
           git diff --exit-code crates/adzuki-syntax/src/parser/tables.rs
+      - name: Rava's styles and the Swift ones are what design/tokens.toml gives
+        working-directory: .
+        run: uv run --no-project scripts/gen-tokens.py --check
       - name: The tree-sitter grammar's generated parser is current
         working-directory: editors/tree-sitter-beancount
         run: |

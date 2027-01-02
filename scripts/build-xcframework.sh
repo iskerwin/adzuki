@@ -28,6 +28,9 @@ cp "$OUT/bindings/adzuki_ffiFFI.modulemap" "$OUT/headers/module.modulemap"
 lipo -create -output "$OUT/macos/$LIB" \
     "target/aarch64-apple-darwin/release/$LIB" "target/x86_64-apple-darwin/release/$LIB"
 
+# only macOS is compiled further on; the colors are made another way on iOS
+xcrun -sdk iphoneos swiftc -typecheck -parse-as-library -target arm64-apple-ios17.0 apple/RavaDesign.swift
+
 xcodebuild -create-xcframework \
     -library "target/aarch64-apple-ios/release/$LIB" -headers "$OUT/headers" \
     -library "target/aarch64-apple-ios-sim/release/$LIB" -headers "$OUT/headers" \
@@ -36,9 +39,9 @@ xcodebuild -create-xcframework \
 
 du -sh "$OUT/AdzukiFFI.xcframework"/*/"$LIB"
 
-# The zip: AdzukiFFI.xcframework/, and in Sources/ the bindings and their packed reader.
+# The zip: AdzukiFFI.xcframework/, and in Sources/ the bindings, their packed reader and what Rava looks like.
 mkdir -p "$OUT/zip/Sources"
 cp -R "$OUT/AdzukiFFI.xcframework" "$OUT/zip/"
-cp "$OUT/bindings/adzuki_ffi.swift" apple/AdzukiPacked.swift "$OUT/zip/Sources/"
+cp "$OUT/bindings/adzuki_ffi.swift" apple/AdzukiPacked.swift apple/RavaDesign.swift "$OUT/zip/Sources/"
 (cd "$OUT/zip" && zip -qrX ../AdzukiFFI.zip AdzukiFFI.xcframework Sources)
 shasum -a 256 "$OUT/AdzukiFFI.zip"
