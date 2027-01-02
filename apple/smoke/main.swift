@@ -31,7 +31,7 @@ let result = ledgerFiles(root: "/l/main.bean", source: source)
 func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
-check(version() == "0.8.0-view1", "version is \(version())")
+check(version() == "0.8.0-view2", "version is \(version())")
 check(result.paths == ["/l/journals/2025.bean", "/l/journals/2026.bean", "/l/main.bean"], "paths \(result.paths)")
 check(result.entries == 1, "entries \(result.entries)")
 let errors = result.errors.map { "\($0.kind) \($0.file):\($0.line) \($0.message)" }
@@ -197,6 +197,9 @@ do {
     db.setFile(path: "/k/main.bean", text: more.replacingOccurrences(of: "12.50", with: "99"))
     let tried = db.loadSnapshot(since: shown.load)
     check(try spent(tried.snapshot) == "99" && spent(shown.snapshot) == "12.50", "a snapshot stays as loaded")
+    let over = try shown.snapshot.overview(query: OverviewQuery(time: "2025-01", account: "", filter: "", conversion: "", settings: nil), language: .chinese, today: "2025-01-31")
+    check(over?.figures.first?.amounts.first?.text == "12.50" && over?.categories.first?.top.first?.name == "餐饮", "overview \(String(describing: over))")
+    check(try shown.snapshot.waiting(settings: nil, language: .chinese, today: "2025-01-31").notices.isEmpty, "nothing to look at")
     _ = try shown.snapshot.statement(report: .balanceSheet, query: StatementQuery(time: "nonsense", account: "", filter: "", conversion: "", interval: ""), language: .english, today: "2025-01-31")
     check(false, "a bad time gives no report")
 } catch StatementProblem.Time {
