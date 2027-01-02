@@ -1,0 +1,85 @@
+# What Rava looks like, in one place: `uv run --no-project scripts/gen-tokens.py` writes it into
+# crates/adzuki-rava/static/rava.css for the pages and apple/RavaDesign.swift for native apps.
+# Sizes are points, as an iPhone counts them; a page has 16 to the rem.
+
+# small for chips, marks and keys, medium for fields, buttons and rows, large for cards and sheets, pill for what is
+# round at the ends
+[radius]
+s = 6
+m = 10
+l = 16
+pill = 999
+
+# six type sizes from the small print up
+[text]
+xs = 12
+s = 13
+m = 14
+base = 16
+l = 18
+xl = 22
+
+[weight]
+regular = 400
+medium = 500
+semibold = 600
+
+# between things and around them, each named by its points
+[space]
+2 = 2
+4 = 4
+6 = 6
+8 = 8
+10 = 10
+12 = 12
+14 = 14
+16 = 16
+20 = 20
+24 = 24
+
+# on light, on dark; or the name of another color
+[color]
+paper = ["#ffffff", "#1c1d20"]
+back = ["#ffffff", "#141518"]
+text = ["#19191b", "#f4f4f5"]
+second = ["#595960", "#c0c0c7"]
+muted = ["#707077", "#a2a2ac"]
+line = ["#e8e8ec", "#333439"]
+field = ["#dcdce1", "#48494e"]
+hover = ["#f6f6f8", "#28292e"]
+pick = ["#eeeef1", "#37383f"]
+# the chosen one of a few, on hover
+raised = ["#ffffff", "#44454d"]
+# for what can be pressed or is chosen, never for a figure
+accent = ["#ac3e14", "#ff966d"]
+orange = ["#e95824", "#ff895e"]
+good = ["#16754e", "#7cd7ab"]
+bad = ["#b53727", "#ff998a"]
+# what a color says of a figure: up, down, a warning
+positive = "good"
+negative = "bad"
+warning = ["#8a5a00", "#f2c46b"]
+# the categories of a chart, in their order, and the rest of them
+c1 = ["#3866c6", "#85afff"]
+c2 = "orange"
+c3 = ["#208568", "#61cba7"]
+c4 = ["#f2a600", "#d28e05"]
+c5 = ["#ee7fac", "#e24d8b"]
+c6 = ["#008a17", "#0aac23"]
+c7 = ["#ec4647", "#eb6263"]
+other = ["#93939e", "#94949f"]
+
+# accounts drawn as cards, in their group's color, on light and dark alike: white on each is 5:1 or more
+[face]
+red = "#bf2f36"
+orange = "#ad560a"
+yellow = "#826200"
+green = "#257a36"
+mint = "#0a7765"
+teal = "#0c7182"
+cyan = "#0a6e95"
+blue = "#2867d8"
+indigo = "#5650d6"
+purple = "#8a3bb9"
+pink = "#bd2c6c"
+brown = "#7d5a39"
