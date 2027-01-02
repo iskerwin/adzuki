@@ -498,7 +498,7 @@ fn item(f: &Figures, d: &Directive, turned: bool) -> JournalItem {
 }
 
 impl LedgerSnapshot {
-    fn whole_figures(&self, language: PageLanguage, today: Date) -> Figures<'_> {
+    pub(crate) fn whole_figures(&self, language: PageLanguage, today: Date) -> Figures<'_> {
         Figures {
             ledger: &self.ledger,
             facts: self.facts(),
@@ -510,7 +510,7 @@ impl LedgerSnapshot {
         }
     }
 
-    fn day(&self, today: String) -> Result<Date, StatementProblem> {
+    pub(crate) fn day(&self, today: String) -> Result<Date, StatementProblem> {
         let day = date(&today).ok_or(StatementProblem::Today { text: today })?;
         if self.ledger.unread.is_empty() {
             return Ok(day);
@@ -519,7 +519,7 @@ impl LedgerSnapshot {
         Err(StatementProblem::Incomplete { files })
     }
 
-    fn whole<'a>(&'a self, settings: &'a Settings) -> Whole<'a> {
+    pub(crate) fn whole<'a>(&'a self, settings: &'a Settings) -> Whole<'a> {
         Whole {
             ledger: &self.ledger,
             facts: self.facts(),

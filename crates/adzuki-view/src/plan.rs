@@ -7,6 +7,7 @@ use std::sync::Arc;
 use adzuki_core::data::{Directive, Kind, MetaValue};
 use adzuki_core::{Date, Decimal};
 use adzuki_diag::Lang;
+use adzuki_plan::rules::Wrong;
 use adzuki_plan::subs::{self, Status, Sub};
 use adzuki_plan::{
     Every, GoalState, Occurrence, Plans, Rule, State, Step, Suggestion, occurrences,
@@ -52,6 +53,35 @@ pub fn every(e: Every, lang: Lang) -> String {
             word[..1].to_uppercase() + &word[1..]
         }
         n => format!("Every {n} {unit}"),
+    }
+}
+
+/// What is wrong with a plan's line, as one says it.
+pub fn wrong(kind: &Wrong, lang: Lang) -> String {
+    if lang == Lang::En {
+        return kind.to_string();
+    }
+    match kind {
+        Wrong::RecurringForm => {
+            "应为 custom \"recurring\" 名称 周期 账户 [金额] 账户 [金额] …".to_owned()
+        }
+        Wrong::SkipForm => "应为 custom \"recurring-skip\" 名称".to_owned(),
+        Wrong::GoalForm => "应为 custom \"goal\" 名称 账户 金额 日期".to_owned(),
+        Wrong::Interval(x) => {
+            format!("周期“{x}”应为 daily、weekly、monthly、quarterly 或 yearly")
+        }
+        Wrong::TwoWithoutAmount => "最多只有一个账户可以不写金额".to_owned(),
+        Wrong::Unbalanced(by) => format!("金额合计不为零，差 {by}"),
+        Wrong::Meta("every") => "every 应为 1 到 1000 的整数".to_owned(),
+        Wrong::Meta("until") => "until 应为日期".to_owned(),
+        Wrong::Meta("varies") => "varies 应为 TRUE 或 FALSE".to_owned(),
+        Wrong::Meta(k) => format!("{k} 应为文字"),
+        Wrong::NothingToSkip(n) => format!("定期交易“{n}”在这一天没有可跳过的一期"),
+        Wrong::SameDay(n) => format!("另一条定期交易“{n}”也从这一天开始"),
+        Wrong::SubscriptionForm => "应为 custom \"subscription\" 名称 周期 金额".to_owned(),
+        Wrong::SubscriptionAccounts => {
+            "订阅要写明 account（记到哪个支出账户）和 funding（从哪个账户付）".to_owned()
+        }
     }
 }
 

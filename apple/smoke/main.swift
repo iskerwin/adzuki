@@ -208,6 +208,10 @@ do {
     let one = try shown.snapshot.account(name: held[0].account, look: .journal, query: asked, language: .chinese, today: "2025-01-31")
     check(one?.journal.items.isEmpty == false, "account \(String(describing: one))")
     check(try shown.snapshot.calendar(query: asked, month: "2025-01", language: .chinese, today: "2025-01-31").days.count == 42, "a month is six weeks")
+    let whole = StatementQuery(time: "", account: "", filter: "", conversion: "", interval: "")
+    check(try !shown.snapshot.holdings(query: whole, by: .account, language: .chinese, today: "2025-01-31").rows.isEmpty, "no holdings")
+    check(try shown.snapshot.statistics(query: whole, language: .chinese, today: "2025-01-31").days.isEmpty == false, "no statistics")
+    _ = try shown.snapshot.plan(settings: nil, language: .chinese, today: "2025-01-31")
     _ = try shown.snapshot.statement(report: .balanceSheet, query: StatementQuery(time: "nonsense", account: "", filter: "", conversion: "", interval: ""), language: .english, today: "2025-01-31")
     check(false, "a bad time gives no report")
 } catch StatementProblem.Time {
