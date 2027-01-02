@@ -6,19 +6,17 @@ use adzuki_diag::Lang;
 use adzuki_edit::intent::{self, quoted};
 use adzuki_edit::{TextEdit, apply, marks};
 use adzuki_plan::subs::{self, Status, Sub};
-use adzuki_plan::{Occurrence, Plans, Rule, State, occurrences};
+use adzuki_plan::{Plans, Rule, occurrences};
 use adzuki_syntax::{parse, parse_date};
+use adzuki_view::plan::{self as view, Line, SPANS, Subscription, every, next_of};
 use serde_json::Value;
 
 use crate::accounts::{title, typed};
 use crate::book::Book;
 use crate::edit::{Desk, Done, No, entry_source, no_line, source, style, text, was};
 use crate::page::{Amount, Ask, Rows, entry_path};
-use crate::plan::{every, plans};
+use crate::plan::plans;
 use crate::words::Words;
-
-/// How many of the last charges are shown.
-const CHARGES: usize = 6;
 
 pub struct Charge {
     pub date: Date,
@@ -103,64 +101,21 @@ fn day_text(d: Option<Date>) -> String {
     d.map_or(String::new(), |d| d.to_string())
 }
 
-/// The next charge that can still be skipped.
-fn next_of(found: &[Occurrence], r: &Rule, today: Date) -> Option<Date> {
-    let mine =
-        |o: &&Occurrence| std::ptr::eq(o.rule, r) && matches!(o.state, State::Coming | State::Due);
-    let all = found.iter().filter(mine).filter(|o| o.date >= today);
-    all.map(|o| o.date).min()
-}
-
-pub fn rows(rows: &Rows, plans: &Plans, found: &[Occurrence], ask: &Ask) -> Vec<Row> {
+pub fn rows(rows: &Rows, subs: &[Subscription], ask: &Ask) -> Vec<Row> {
     let (book, w) = (rows.book, rows.w);
-    let entries = &book.ledger.directives;
-    let mut out = Vec::new();
-    for r in &plans.rules {
-        let Some(s) = &r.sub else { continue };
-        let mut paid: Vec<(String, Decimal)> = Vec::new();
-        let (mut charges, mut before) = (Vec::new(), None::<Date>);
-        let period = r
-            .every
-            .nth(r.first, 1)
-            .map_or(0, |d| d.ordinal() - r.first.ordinal());
-        for &i in &s.charges {
-            let Some((n, c)) = subs::paid(&entries[i], s, expenses(book)) else {
-                continue;
-            };
-            match paid.iter_mut().find(|(x, _)| x == c) {
-                Some((_, sum)) => *sum = *sum + n,
-                None => paid.push((c.to_owned(), n)),
-            }
-            let (top, back) = (s.topups.contains(&i), s.refunds.contains(&i));
-            let Some(id) = book.ids[i] else { continue };
-            // paid before the last period was well over: it may be on top of it
-            let soon = !back
-                && before
-                    .is_some_and(|b| (entries[i].date.ordinal() - b.ordinal()) * 5 < period * 4);
-            charges.push(Charge {
-                date: entries[i].date,
-                amount: rows.named(n, c),
-                id: id.0.to_string(),
-                was: was(book, &entries[i]),
-                to: if top {
-                    Some(false)
-                } else {
-                    soon.then_some(true)
-                },
-                note: if top { w.topup } else { "" },
-            });
-            if !top && !back {
-                before = Some(entries[i].date);
-            }
-        }
-        let times = charges.len();
-        charges.drain(..times.saturating_sub(CHARGES));
-        charges.reverse();
-        let on = s.status == Status::Active;
-        let year = Decimal::new(false, 0, 0);
-        let whole = r.a_year(&book.ledger.options.root_names()[..2]);
-        let year = whole.first().map_or(year, |(_, n)| *n);
-        out.push(Row {
+    let one = |x: &Subscription| {
+        let (r, s) = (x.rule, x.sub);
+        let charge = |c: &view::Charge| {
+            Some(Charge {
+                date: c.date,
+                amount: rows.write_one(c.amount.clone()),
+                id: book.ids[c.at]?.0.to_string(),
+                was: was(book, &book.ledger.directives[c.at]),
+                to: c.to,
+                note: if c.topup { w.topup } else { "" },
+            })
+        };
+        Row {
             f: Form {
                 name: r.name.clone(),
                 amount: s.number.to_fixed(),
@@ -179,30 +134,21 @@ pub fn rows(rows: &Rows, plans: &Plans, found: &[Occurrence], ask: &Ask) -> Vec<
             seen: seen(book, lines_of(s)),
             href: crate::forms::editor_href(book, ask, &r.file, r.line),
             every: every(r.every, lang(w)),
-            amount: rows.named(s.number, &s.currency),
-            a_year: rows.named(year.abs(), &s.currency),
-            on,
+            amount: rows.write_one(x.amount.clone()),
+            a_year: rows.write_one(x.a_year.clone()),
+            on: x.on(),
             state: match s.status {
                 Status::Active => "",
                 Status::Paused => w.paused,
                 Status::Cancelled => w.cancelled,
             },
-            next: if on {
-                day_text(next_of(found, r, ask.today))
-            } else {
-                String::new()
-            },
-            charges,
-            paid: paid.iter().map(|(c, n)| rows.named(*n, c)).collect(),
-            times,
-        });
-    }
-    // those that go on first, by their next day
-    out.sort_by(|a, b| {
-        let key = |r: &Row| (!r.on, r.next.is_empty(), r.next.clone(), r.f.name.clone());
-        key(a).cmp(&key(b))
-    });
-    out
+            next: day_text(x.next),
+            charges: x.charges.iter().filter_map(charge).collect(),
+            paid: rows.write_named(x.paid.clone()),
+            times: x.times,
+        }
+    };
+    subs.iter().map(one).collect()
 }
 
 fn expenses(book: &Book) -> &str {
@@ -210,48 +156,8 @@ fn expenses(book: &Book) -> &str {
     expenses
 }
 
-/// A budget as the ledger has it: Fava's reading, which `adzuki_report::budgets` has too.
-struct Budget<'a> {
-    at: usize,
-    account: &'a str,
-    every: &'static str,
-    number: Decimal,
-    currency: &'a str,
-    date: Date,
-}
-
-const SPANS: [&str; 5] = ["daily", "weekly", "monthly", "quarterly", "yearly"];
-
-fn read_budget(at: usize, d: &Directive) -> Option<Budget<'_>> {
-    let Kind::Custom {
-        kind,
-        values: Some(v),
-    } = &d.kind
-    else {
-        return None;
-    };
-    let [
-        (MetaValue::Str(account) | MetaValue::Account(account), _),
-        (MetaValue::Str(every), _),
-        (MetaValue::Amount(a), _),
-    ] = v.as_slice()
-    else {
-        return None;
-    };
-    let every = SPANS.iter().find(|s| **s == every.to_lowercase())?;
-    (kind == "budget").then_some(Budget {
-        at,
-        account,
-        every,
-        number: *a.number.as_option()?,
-        currency: a.currency.as_option()?,
-        date: d.date,
-    })
-}
-
-fn budgets(book: &Book) -> Vec<Budget<'_>> {
-    let all = book.ledger.directives.iter().enumerate();
-    all.filter_map(|(i, d)| read_budget(i, d)).collect()
+fn budgets(book: &Book) -> Vec<Line<'_>> {
+    view::lines(&book.ledger.directives)
 }
 
 pub struct Past {
@@ -280,67 +186,35 @@ pub fn spans(w: &Words) -> Vec<(&'static str, &'static str)> {
     SPANS.into_iter().zip(w.budget_spans.split('|')).collect()
 }
 
-/// The budgets in force or to come, an account's in each currency.
-pub fn budget_rows(rows: &Rows, ask: &Ask) -> Vec<BudgetRow> {
+pub fn budget_rows(rows: &Rows, all: &[view::Budget], ask: &Ask) -> Vec<BudgetRow> {
     let (book, w) = (rows.book, rows.w);
-    let all = budgets(book);
-    let mut out: Vec<BudgetRow> = Vec::new();
-    for b in &all {
-        if out
-            .iter()
-            .any(|r| r.account == b.account && r.currency == b.currency)
-        {
-            continue;
-        }
-        let mine: Vec<&Budget> = (all.iter())
-            .filter(|x| x.account == b.account && x.currency == b.currency)
-            .collect();
-        let now = mine.iter().rposition(|x| x.date <= ask.today);
-        let later = mine
-            .iter()
-            .any(|x| x.date > ask.today && !x.number.is_zero());
-        let shown = now.map_or(mine[0], |i| mine[i]);
-        let month = Date {
-            day: 1,
-            ..ask.today
-        };
-        if shown.number.is_zero() && !later {
-            continue;
-        }
-        let span = |every| {
-            spans(w)
-                .iter()
-                .find(|(s, _)| *s == every)
-                .map_or("", |(_, n)| *n)
-        };
-        let past = mine.iter().rev().filter_map(|x| {
-            Some(Past {
-                date: x.date,
-                amount: format!(
-                    "{} {} · {}",
-                    rows.amount(x.number, x.currency).text,
-                    x.currency,
-                    span(x.every)
-                ),
-                href: ask.link(&entry_path(book.ids[x.at]?), &[]),
-            })
-        });
-        out.push(BudgetRow {
-            title: book.label(b.account, w).to_owned(),
-            href: ask.to_account(b.account),
-            seen: seen(book, mine.iter().map(|x| &x.at)),
-            from: shown.date.max(month),
-            every: shown.every,
-            span: span(shown.every),
-            number: shown.number.to_fixed(),
-            currency: b.currency.to_owned(),
-            amount: rows.named(shown.number, b.currency),
-            past: past.collect(),
-            account: b.account.to_owned(),
-        });
-    }
-    out.sort_by(|a, b| a.account.cmp(&b.account));
-    out
+    let span = |every| {
+        let all = spans(w);
+        let found = all.iter().find(|(s, _)| *s == every);
+        found.map_or("", |(_, n)| *n)
+    };
+    let past = |x: &Line| {
+        let a = rows.amount(x.number, x.currency);
+        Some(Past {
+            date: x.date,
+            amount: format!("{} {} · {}", a.text, a.currency, span(x.every)),
+            href: ask.link(&entry_path(book.ids[x.at]?), &[]),
+        })
+    };
+    let one = |b: &view::Budget| BudgetRow {
+        title: book.label(b.account, w).to_owned(),
+        href: ask.to_account(b.account),
+        seen: seen(book, b.lines.iter().map(|x| &x.at)),
+        from: b.from,
+        every: b.every,
+        span: span(b.every),
+        number: b.amount.exact.to_fixed(),
+        currency: b.currency.to_owned(),
+        amount: rows.write_one(b.amount.clone()),
+        past: b.lines.iter().rev().filter_map(past).collect(),
+        account: b.account.to_owned(),
+    };
+    all.iter().map(one).collect()
 }
 
 // ── writing ──
@@ -766,7 +640,7 @@ impl Desk<'_> {
         let field = |k| text(v, k).trim();
         let (account, currency) = (field("account"), field("currency").to_uppercase());
         let all = budgets(&book);
-        let mine: Vec<&Budget> = (all.iter())
+        let mine: Vec<&Line> = (all.iter())
             .filter(|b| b.account == account && b.currency == currency)
             .collect();
         // a new one, which may be of an account that had one before, or one that is there as the page had it
@@ -811,7 +685,7 @@ impl Desk<'_> {
         }
         let line = adzuki_edit::format(&line, style(&book));
         // it would never count
-        let later = |b: &&&Budget| b.date > day && b.date <= self.today;
+        let later = |b: &&&Line| b.date > day && b.date <= self.today;
         if let Some(b) = mine.iter().rev().find(later) {
             return Err(No::Wrong(format!("{} {}", w.budget_since, b.date)));
         }
@@ -835,44 +709,31 @@ impl Desk<'_> {
     }
 }
 
-/// What a suggestion is known by in `subs_ignored`, as Ledger X has it.
-pub fn ignored_id(payee: &str, account: &str) -> String {
-    format!("{payee}|{account}")
-}
-
-/// A recurring transaction found, as a subscription to add: only what is spent, from one account.
-pub fn from_found(book: &Book, s: &adzuki_plan::Suggestion, w: &Words) -> Option<(Form, Value)> {
-    let spent = |a: &str| a.starts_with(&format!("{}:", expenses(book)));
-    let [a, b] = s.legs.as_slice() else {
-        return None;
-    };
-    let (to, from) = if spent(&a.0) { (a, b) } else { (b, a) };
-    if !spent(&to.0) || spent(&from.0) || to.1.is_sign_negative() || to.2 != from.2 {
-        return None;
-    }
+/// The form of a recurring transaction found, and the entries that would be its charges.
+pub fn from_found(
+    book: &Book,
+    s: &adzuki_plan::Suggestion,
+    n: &view::FoundSub,
+    w: &Words,
+) -> (Form, Value) {
     let entries = s.at.iter().filter_map(|&i| {
         let was = was(book, &book.ledger.directives[i]);
         Some(serde_json::json!({"id": book.ids[i]?.0.to_string(), "was": was}))
     });
-    // as the last one is told: the plan's name may have been made to differ from another's
-    let Kind::Transaction { narration, .. } = &book.ledger.directives[*s.at.last()?].kind else {
-        return None;
-    };
-    let name = s.payee.clone().unwrap_or_else(|| narration.to_string());
     let f = Form {
-        name: name.clone(),
-        amount: to.1.to_fixed(),
-        currency: to.2.clone(),
+        name: n.name.clone(),
+        amount: n.number.to_fixed(),
+        currency: n.currency.clone(),
         choices: choices(&subs::word(s.every), w),
         every: subs::word(s.every),
-        payee: name,
-        account: to.0.clone(),
-        funding: from.0.clone(),
-        date: book.ledger.directives[*s.at.first()?].date.to_string(),
+        payee: n.name.clone(),
+        account: n.account.clone(),
+        funding: n.funding.clone(),
+        date: n.first.to_string(),
         varies: s.varies,
         ..Form::default()
     };
-    Some((f, entries.collect()))
+    (f, entries.collect())
 }
 
 impl Form {

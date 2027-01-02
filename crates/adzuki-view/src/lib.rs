@@ -13,6 +13,7 @@ pub mod lists;
 pub mod money;
 pub mod overview;
 pub mod period;
+pub mod plan;
 pub mod statement;
 pub mod whole;
 
