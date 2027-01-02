@@ -111,6 +111,7 @@ fn accounts_stand_by_group_with_what_they_hold() {
     );
     assert!(of("Assets:Bank:Spare").bill.is_none());
     assert!(all.unopened.is_empty());
+    assert_eq!(all.to_check, ["Liabilities:Card:Blue"]);
 }
 
 #[test]

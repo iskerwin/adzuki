@@ -74,6 +74,8 @@ pub struct AccountUnopened {
 pub struct Accounts {
     pub groups: Vec<AccountGroup>,
     pub unopened: Vec<AccountUnopened>,
+    /// The accounts to reconcile today, each once.
+    pub to_check: Vec<String>,
     pub closed: u32,
     pub empty: u32,
 }
@@ -552,7 +554,14 @@ impl LedgerSnapshot {
     ) -> Result<Accounts, StatementProblem> {
         let day = self.day(today)?;
         let settings = Settings::from_text(settings);
-        let page = all::accounts(&self.whole_figures(language, day), &self.whole(&settings));
+        let whole = self.whole(&settings);
+        let page = all::accounts(&self.whole_figures(language, day), &whole);
+        let mut to_check: Vec<String> = Vec::new();
+        for c in whole.checks(day) {
+            if !to_check.contains(&c.account) {
+                to_check.push(c.account);
+            }
+        }
         let holder = |x: all::Holder| AccountHolder {
             account: x.account,
             short: x.short,
@@ -587,6 +596,7 @@ impl LedgerSnapshot {
                     first: first.to_string(),
                 })
                 .collect(),
+            to_check,
             closed: count(page.closed),
             empty: count(page.empty),
         })
