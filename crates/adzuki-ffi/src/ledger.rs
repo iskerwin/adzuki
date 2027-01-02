@@ -262,7 +262,7 @@ pub(crate) struct Delta {
 }
 
 /// `loaded` converted, reusing the conversion of `last`'s directives that have not changed, and as a [`Delta`]
-/// against it when `send_against` (the app holds it), with what the next load is taken against.
+/// against it when `send_against` (the app holds it), with what the next load is taken against and the load itself.
 ///
 /// Each directive is matched with the last load's directive with its id (a plugin's, with no id: the one in the
 /// same place among those). It has not changed when the two are equal with decimals compared as written
@@ -274,7 +274,7 @@ pub(crate) fn convert_delta(
     last: Option<Last>,
     send_against: bool,
     generation: u64,
-) -> (Delta, Last) {
+) -> (Delta, Last, Parsed) {
     let Loaded {
         ledger: parsed,
         ids,
@@ -331,17 +331,20 @@ pub(crate) fn convert_delta(
     let delta = Delta {
         files: parsed.files.iter().map(|f| f.path.clone()).collect(),
         same,
-        errors: parsed.errors.into_iter().map(LedgerError::from).collect(),
+        errors: (parsed.errors.iter().cloned())
+            .map(LedgerError::from)
+            .collect(),
         options: options(&parsed.options),
     };
     let last = Last {
         generation,
         directives,
-        engine: parsed.directives,
+        // the entries are shared, not copied
+        engine: parsed.directives.clone(),
         ids,
         files,
     };
-    (delta, last)
+    (delta, last, parsed)
 }
 
 /// every span [`directive`] reads a place from

@@ -10,7 +10,7 @@ use adzuki_report::Filtered;
 use adzuki_report::filter::{FilterError, Filters};
 use adzuki_report::inventory::{Conversion, Totals};
 use adzuki_report::tree::TreeNode;
-use adzuki_view::figures::{self, Cell, Figures, Gain as Gained, StatKind, shorten};
+use adzuki_view::figures::{self, Cell, Figures, Gain as Gained, Root, StatKind, shorten};
 use adzuki_view::period::chosen_interval;
 pub use adzuki_view::period::{interval_name, neighbor, time_of};
 use adzuki_view::statement::{self as view, ColumnKind, Mark, Problem, Report, Shown, Statement};
@@ -1283,12 +1283,16 @@ impl<'a> Rows<'a> {
         Dot { class, name }
     }
 
-    fn root_name(&self, account: &str) -> String {
-        let names = self.book.ledger.options.root_names();
+    fn title(&self, account: &str, root: Option<Root>) -> String {
         let w = self.w;
-        let ours = [w.assets, w.liabilities, w.equity, w.income, w.expenses];
-        let i = names.iter().position(|n| *n == account);
-        i.map_or(account, |i| ours[i]).to_owned()
+        let ours = root.map(|r| match r {
+            Root::Assets => w.assets,
+            Root::Liabilities => w.liabilities,
+            Root::Equity => w.equity,
+            Root::Income => w.income,
+            Root::Expenses => w.expenses,
+        });
+        ours.unwrap_or(account).to_owned()
     }
 
     /// A root account with the accounts under it, its bars on their own scale.
@@ -1311,7 +1315,7 @@ impl<'a> Rows<'a> {
             account: r.account,
         };
         Section {
-            title: self.root_name(&s.account),
+            title: self.title(&s.account, s.root),
             href: self.link(&s.account, s.known),
             stacked: false,
             total: self.written(s.total),
@@ -1444,11 +1448,7 @@ impl<'a> Rows<'a> {
     fn others(&self, o: view::Others, report: Report) -> Others {
         let row = |r: view::OtherRow| {
             let parent = r.account.is_empty();
-            let name = if parent {
-                &r.currency
-            } else {
-                r.account.split_once(':').map_or(&*r.account, |(_, n)| n)
-            };
+            let name = if parent { &r.currency } else { &r.name };
             OtherRow {
                 name: name.to_owned(),
                 href: self.link(&r.account, r.known),
@@ -1464,7 +1464,7 @@ impl<'a> Rows<'a> {
             Report::IncomeStatement => self.w.net_profit,
             _ => self.w.total,
         };
-        let roots = o.roots.iter().map(|r| self.root_name(r));
+        let roots = o.roots.iter().map(|(a, root)| self.title(a, *root));
         Others {
             columns: roots.chain(o.total.then(|| last.to_owned())).collect(),
             rows: o.rows.into_iter().map(row).collect(),
@@ -1536,30 +1536,24 @@ impl<'a> Rows<'a> {
         let one = all
             .windows(2)
             .all(|w| w[0].budget.currency == w[1].budget.currency);
-        let root = self.book.ledger.options.root_names()[4];
-        let row = |b: view::Budgeted| {
-            let name = b.account.strip_prefix(root).unwrap_or("");
-            let name = name.trim_start_matches(':');
-            Budgeted {
-                name: if name.is_empty() {
-                    self.w.expenses
-                } else {
-                    name
-                }
-                .to_owned(),
-                href: self.link(&b.account, b.known),
-                spent: self.write(b.spent),
-                left: self.write(b.left),
-                budget: Amount {
-                    named: true,
-                    ..self.write(b.budget)
-                },
-                uncounted: self.write_named(b.uncounted),
-                share: format!("{:.1}", b.share),
-                over: b.over,
-                named: !one,
-                account: b.account,
-            }
+        let row = |b: view::Budgeted| Budgeted {
+            name: if b.name.is_empty() {
+                self.w.expenses.to_owned()
+            } else {
+                b.name
+            },
+            href: self.link(&b.account, b.known),
+            spent: self.write(b.spent),
+            left: self.write(b.left),
+            budget: Amount {
+                named: true,
+                ..self.write(b.budget)
+            },
+            uncounted: self.write_named(b.uncounted),
+            share: format!("{:.1}", b.share),
+            over: b.over,
+            named: !one,
+            account: b.account,
         };
         all.into_iter().map(row).collect()
     }

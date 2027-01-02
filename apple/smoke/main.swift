@@ -181,6 +181,28 @@ for (what, text) in [
 // against a load it does not hold any more: everything sent
 let again = db.loadLedger(since: nil)
 check("\(again.ledger)" == "\(held.ledger)", "loadLedger(since: nil) after others")
+// a snapshot: the load and the pages of the same moment, which a later check leaves alone
+func spent(_ s: LedgerSnapshot) throws -> String {
+    let query = StatementQuery(time: "2025-01", account: "", filter: "", conversion: "CNY", interval: "")
+    let page = try s.statement(report: .incomeStatement, query: query, language: .chinese, today: "2025-01-31")
+    check(page.sections.first?.rows.first?.name == "餐饮", "statement names \(page.sections)")
+    return page.figures.first { $0.kind == .expenses }!.amounts[0].text
+}
+do {
+    db.setFile(path: "/k/main.bean", text: more)
+    let shown = db.loadSnapshot(since: held)
+    check("\(shown.load.ledger)" == "\(load(root: "/k/main.bean", source: Files(["/k/main.bean": more])))", "loadSnapshot(since:) equals a fresh load")
+    check(shown.snapshot.generation() == shown.load.generation, "a snapshot's number")
+    check(try spent(shown.snapshot) == "12.50", "a snapshot's statement")
+    db.setFile(path: "/k/main.bean", text: more.replacingOccurrences(of: "12.50", with: "99"))
+    let tried = db.loadSnapshot(since: shown.load)
+    check(try spent(tried.snapshot) == "99" && spent(shown.snapshot) == "12.50", "a snapshot stays as loaded")
+    _ = try shown.snapshot.statement(report: .balanceSheet, query: StatementQuery(time: "nonsense", account: "", filter: "", conversion: "", interval: ""), language: .english, today: "2025-01-31")
+    check(false, "a bad time gives no report")
+} catch StatementProblem.Time {
+} catch {
+    check(false, "snapshot: \(error)")
+}
 // an edit named by its text
 let twice = lunch + "\n" + lunch
 check(editLines(text: twice, edit: .replace(old: String(lunch.dropLast()), new: "x", at: 5)) == lunch + "\nx\n", "the copy on its line")

@@ -94,6 +94,16 @@ pub fn shorten<T>(all: &mut Vec<T>, exact: impl Fn(&T) -> Decimal) {
     }
 }
 
+/// Which root an account is, whatever the ledger calls it (`name_expenses`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Root {
+    Assets,
+    Liabilities,
+    Equity,
+    Income,
+    Expenses,
+}
+
 /// A ledger and how it is looked at.
 #[derive(Clone, Copy)]
 pub struct Figures<'a> {
@@ -167,6 +177,14 @@ pub fn main_currencies(facts: &Facts, roots: &[TreeNode]) -> Vec<String> {
 }
 
 impl Figures<'_> {
+    /// The root account `account` is.
+    pub fn root(&self, account: &str) -> Option<Root> {
+        use Root::{Assets, Equity, Expenses, Income, Liabilities};
+        let names = self.ledger.options.root_names();
+        let i = names.iter().position(|n| *n == account)?;
+        Some([Assets, Liabilities, Equity, Income, Expenses][i])
+    }
+
     /// Whether the account's balance is usually negative. Its sign is turned, so that a profit is a positive number,
     /// unless the ledger sets Fava's `invert-income-liabilities-equity` to false.
     pub fn credit(&self, account: &str) -> bool {
