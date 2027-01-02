@@ -1,18 +1,12 @@
 //! A month or a year at a glance, what there is to do and to look at, and who was paid (docs/insight.md).
 
-use std::collections::BTreeMap;
-
-use adzuki_core::Decimal;
-use adzuki_core::data::{Directive, Kind, Posting};
+use adzuki_core::data::Kind;
 use adzuki_dues::accounts::Standing;
 use adzuki_report::Filtered;
-use adzuki_report::inventory::{Balance, add_posting};
 use adzuki_report::period::Interval;
-use adzuki_report::tree::is_under as under;
 use adzuki_view::figures::StatKind;
-use adzuki_view::overview::{
-    self as view, FactKind, NoticeKind, Source, by_payee, overview, payee_filter, unlike,
-};
+use adzuki_view::overview::{self as view, FactKind, NoticeKind, Source, overview};
+use adzuki_view::payees as paid;
 use adzuki_view::statement::Shown;
 use askama::Template;
 
@@ -102,10 +96,6 @@ struct Page<'a> {
     all_payees: String,
     facts: Vec<Fact>,
     largest: Vec<Large>,
-}
-
-fn sum<'a>(postings: impl IntoIterator<Item = &'a Posting>, into: &mut Balance) {
-    postings.into_iter().for_each(|p| add_posting(into, p));
 }
 
 pub fn render<'a>(
@@ -416,85 +406,43 @@ pub fn payees(
     if let Some((f, asked)) = seen {
         let rows = Rows::plain(book, w, asked.ask);
         let set = book.shared();
-        let main = book.operating_currencies.first();
-        let shown = |b: &Balance, turned: bool| -> Vec<Amount> {
-            let t = asked.shown.conversion.apply(b, &f.prices, f.price_date());
-            let mut all: Vec<Amount> = (t.iter().filter(|(_, n)| !n.is_zero()))
-                .map(|(c, n)| rows.named(if turned { -*n } else { *n }, c))
-                .collect();
-            all.sort_by_key(|a| (Some(&a.currency) != main, a.currency.clone()));
-            all
+        let all = paid::payees(
+            &rows.figures(),
+            f,
+            &book.whole(&set),
+            &asked.shown.conversion,
+            !shell.veiled,
+        );
+        let flow = |x: paid::Flow, date: String, note: String| Flow {
+            date,
+            note,
+            spent: rows.write_named(x.spent),
+            received: rows.write_named(x.received),
+            count: x.count,
         };
-        let [.., income, expenses] = book.ledger.options.root_names();
-        let mut history: BTreeMap<&str, Vec<&Directive>> = BTreeMap::new();
-        let all = by_payee(f, &book.whole(&set), |name, d| {
-            if !shell.veiled {
-                history.entry(name).or_default().push(d);
-            }
-        });
-        // Convert after grouping, at the report's valuation date just like the totals.
-        let flow = |date: String, note: String, entries: &[&Directive]| {
-            let mut spent = Balance::default();
-            let mut received = Balance::default();
-            for d in entries {
-                if let Kind::Transaction { postings, .. } = &d.kind {
-                    sum(
-                        postings.iter().filter(|p| under(&p.account, expenses)),
-                        &mut spent,
-                    );
-                    sum(
-                        postings.iter().filter(|p| under(&p.account, income)),
-                        &mut received,
-                    );
-                }
-            }
-            Flow {
-                date,
-                note,
-                spent: shown(&spent, false),
-                received: shown(&received, rows.turned(true)),
-                count: entries.len(),
-            }
+        let month = |x: paid::Flow| {
+            let d = x.entry.date;
+            flow(x, format!("{:04}-{:02}", d.year, d.month), String::new())
         };
-        let unlike = unlike(&all);
-        lines = (all.iter())
-            .map(|(name, p)| {
-                let entries = history.remove(name).unwrap_or_default();
-                let months = entries
-                    .chunk_by(|a, b| (a.date.year, a.date.month) == (b.date.year, b.date.month))
-                    .map(|ds| {
-                        let d = ds[0].date;
-                        flow(format!("{:04}-{:02}", d.year, d.month), String::new(), ds)
-                    })
-                    .collect();
-                let recent = entries
-                    .iter()
-                    .rev()
-                    .take(6)
-                    .map(|d| {
-                        let Kind::Transaction { narration, .. } = &d.kind else {
-                            unreachable!()
-                        };
-                        flow(d.date.to_string(), narration.to_string(), &[*d])
-                    })
-                    .collect();
-                Line {
-                    months,
-                    recent,
-                    name: (*name).to_owned(),
-                    href: of_payee(asked.ask, payee_filter(name, &unlike).as_deref()),
-                    spent: shown(&p.spent, false),
-                    received: shown(&p.received, rows.turned(true)),
-                    count: p.count,
-                    last: p.last.map_or(String::new(), |d| d.to_string()),
-                }
-            })
-            .collect();
-        let size = |l: &Line| {
-            let first = l.spent.first().filter(|a| Some(&a.currency) == main);
-            first.map_or(Decimal::ZERO, |a| a.exact)
+        let recent = |x: paid::Flow| {
+            let note = match &x.entry.kind {
+                Kind::Transaction { narration, .. } => narration.to_string(),
+                _ => String::new(),
+            };
+            let date = x.entry.date.to_string();
+            flow(x, date, note)
         };
-        lines.sort_by(|a, b| size(b).cmp(&size(a)).then(b.count.cmp(&a.count)));
+        let line = |p: paid::Payee| Line {
+            months: p.months.into_iter().map(month).collect(),
+            recent: p.recent.into_iter().map(recent).collect(),
+            name: p.name.to_owned(),
+            href: of_payee(asked.ask, p.filter.as_deref()),
+            spent: rows.write_named(p.spent),
+            received: rows.write_named(p.received),
+            count: p.count,
+            last: p.last.map_or(String::new(), |d| d.to_string()),
+        };
+        lines = all.into_iter().map(line).collect();
     }
     html(status, &Payees { w, shell, lines })
 }
