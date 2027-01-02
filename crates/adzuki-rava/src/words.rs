@@ -2114,6 +2114,16 @@ static ZH: Words = Words {
     out_of_date: "很久没有记账",
 };
 
+impl Words {
+    pub fn lang(&self) -> Lang {
+        if self.lang.starts_with("zh") {
+            Lang::Zh
+        } else {
+            Lang::En
+        }
+    }
+}
+
 pub fn of(lang: Lang) -> &'static Words {
     match lang {
         Lang::En => &EN,

@@ -628,10 +628,10 @@ pub fn strained(book: &Book, after: &Parsed, w: &Words) -> Vec<String> {
         };
         let low = (all.iter()).find(|(d, n)| *n < floor - hair && *n < was(*d) - hair);
         if let Some((day, n)) = low {
-            let n = book.precisions.show(*n, currency);
+            let n = crate::money::show(book, *n, currency);
             let mut line = format!("{day} {}: {n} {currency}", title(book, account));
             if !floor.is_zero() {
-                let limit = book.precisions.show(-floor, currency);
+                let limit = crate::money::show(book, -floor, currency);
                 line.push_str(&format!(" ({} {limit})", w.credit_limit));
             }
             out.push(line);

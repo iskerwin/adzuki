@@ -13,6 +13,9 @@ use adzuki_report::tree::TreeNode;
 use adzuki_report::{Filtered, income_statement};
 use askama::Template;
 
+use adzuki_view::figures::StatKind;
+use adzuki_view::statement::Shown;
+
 use crate::Response;
 use crate::accounts::{bill, cards, checks};
 use crate::book::Book;
@@ -287,7 +290,7 @@ pub fn render<'a>(
 }
 
 fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: &str, at: At<'a>) {
-    let (w, conversion, today) = (page.w, &asked.conversion, asked.ask.today);
+    let (w, conversion, today) = (page.w, &asked.shown.conversion, asked.ask.today);
     // the pages it leads to are of the same time
     let ask = &Ask {
         time: time.to_owned(),
@@ -364,10 +367,10 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
     let until = same_days.then(|| at(&format!("{:04}-01-01 - {today}", today.year)).ok());
     let now = until.flatten().map(|f| income_statement(&f, conversion));
     // the figures are of the whole period, their change of the days there are to compare
-    let stat = |key, name: &str, n: &TreeNode, i: usize| {
-        let mut s = rows.stat(key, name, n, old.as_ref().map(|o| &o[i]));
+    let stat = |kind, n: &TreeNode, i: usize| {
+        let mut s = rows.stat(kind, n, old.as_ref().map(|o| &o[i]));
         if let (Some(now), Some(old)) = (&now, &old) {
-            s.change = rows.stat(key, name, &now[i], Some(&old[i])).change;
+            s.change = rows.stat(kind, &now[i], Some(&old[i])).change;
         }
         s
     };
@@ -380,9 +383,12 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         }
     }
     page.stats = vec![
-        stat("expenses", w.expenses, expenses, 2),
-        stat("income", w.income, income, 0),
-        stat("net", &kept, &net, 1),
+        stat(StatKind::Expenses, expenses, 2),
+        stat(StatKind::Income, income, 0),
+        Stat {
+            name: kept,
+            ..stat(StatKind::Net, &net, 1)
+        },
     ];
     let mut change = to.clone();
     for (c, n) in from.iter() {
@@ -432,8 +438,10 @@ fn fill<'a>(page: &mut Page, book: &'a Book, f: &Filtered, asked: &Asked, time: 
         let [income, _, expenses] = income_statement(&f, conversion);
         let months = Asked {
             ask,
-            conversion: Conversion::parse(&ask.conversion),
-            interval: Interval::Month,
+            shown: Shown {
+                conversion: Conversion::parse(&ask.conversion),
+                interval: Interval::Month,
+            },
             href: asked.href,
         };
         page.points = rows.flow(&f, &months, &income, &expenses);
@@ -1198,7 +1206,7 @@ pub fn payees(
         let rows = Rows::plain(book, w, asked.ask);
         let main = book.operating_currencies.first();
         let shown = |b: &Balance, turned: bool| -> Vec<Amount> {
-            let t = asked.conversion.apply(b, &f.prices, f.price_date());
+            let t = asked.shown.conversion.apply(b, &f.prices, f.price_date());
             let mut all: Vec<Amount> = (t.iter().filter(|(_, n)| !n.is_zero()))
                 .map(|(c, n)| rows.named(if turned { -*n } else { *n }, c))
                 .collect();

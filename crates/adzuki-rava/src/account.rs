@@ -13,6 +13,8 @@ use adzuki_report::period::DateRange;
 use adzuki_report::tree::{TreeNode, is_under};
 use askama::Template;
 
+use adzuki_view::figures::StatKind;
+
 use crate::Response;
 use crate::accounts::Own;
 use crate::book::Book;
@@ -140,7 +142,7 @@ fn fill<'b>(
     asked: &Asked,
     before: &dyn Fn() -> Option<(String, Filtered<'b>)>,
 ) {
-    let (w, ask, conversion) = (page.w, asked.ask, &asked.conversion);
+    let (w, ask, conversion) = (page.w, asked.ask, &asked.shown.conversion);
     let mut rows = Rows {
         book,
         end: f.range.map(|r| r.end),
@@ -179,7 +181,7 @@ fn fill<'b>(
     let balances = balance_points(f, name, conversion);
     let changes = interval_points(
         f,
-        asked.interval,
+        asked.shown.interval,
         1,
         |a, into| into.extend(is_under(a, name).then_some(0)),
         conversion,
@@ -187,7 +189,13 @@ fn fill<'b>(
     .unwrap_or_default();
     let trees = match ask.view {
         View::Journal => None,
-        v => interval_trees(f, asked.interval, name, v == View::Balances, conversion),
+        v => interval_trees(
+            f,
+            asked.shown.interval,
+            name,
+            v == View::Balances,
+            conversion,
+        ),
     };
     // a budget is for a kind of account that has one, and shown as its amounts are
     let ranges: Vec<DateRange> = changes.iter().map(|(r, _)| *r).collect();
@@ -250,7 +258,8 @@ fn fill<'b>(
     let plain = |t: &Totals| rows.whole(t, false);
     if flow {
         page.since = before.map(|(t, _)| t);
-        page.stats = vec![rows.stat("total", w.total, &node, old.as_ref())];
+        page.stats = vec![rows.stat(StatKind::Total, &node, old.as_ref())];
+        page.stats[0].name = w.total.to_owned();
         page.stats[0].amounts = some(std::mem::take(&mut page.stats[0].amounts));
         page.stats[0].change.retain(|a| !a.exact.is_zero());
         if page.stats[0].change.is_empty() {
@@ -289,7 +298,7 @@ fn fill<'b>(
         let cell = |c: &String| find(t, c).map(|n| rows.amount(sign(n), c));
         rows.main.iter().map(cell).collect()
     };
-    let interval = interval_name(asked.interval);
+    let interval = interval_name(asked.shown.interval);
     if !balances.is_empty() {
         let step = |(d, t): &(adzuki_core::Date, Totals)| Step {
             name: d.to_string(),
@@ -305,7 +314,7 @@ fn fill<'b>(
         });
         let step = |((r, t), [_, all]): (&(DateRange, Vec<Totals>), &[Sums; 2])| {
             let budget = |c: &String| budgeted_for(all, c).unwrap_or(Decimal::ZERO);
-            let name = time_of(*r, asked.interval);
+            let name = time_of(*r, asked.shown.interval);
             Step {
                 href: (asked.href)(&name),
                 name,
@@ -323,7 +332,7 @@ fn fill<'b>(
         });
     }
     page.below = rows
-        .section(&node)
+        .section_of(&node)
         .filter(|s| s.rows.iter().any(|r| !r.own));
     if let Some(s) = &mut page.below {
         w.subaccounts.clone_into(&mut s.title);
@@ -448,7 +457,7 @@ fn wide(
     };
     trees.reverse();
     let columns = trees.iter().map(|(r, _)| {
-        let name = time_of(*r, asked.interval);
+        let name = time_of(*r, asked.shown.interval);
         (name.clone(), (asked.href)(&name))
     });
     let columns = columns.collect();

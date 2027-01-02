@@ -24,6 +24,7 @@ adzuki-history.workspace = true
 adzuki-query.workspace = true
 adzuki-report.workspace = true
 adzuki-syntax.workspace = true
+adzuki-view.workspace = true
 adzuki-xlsx.workspace = true
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"

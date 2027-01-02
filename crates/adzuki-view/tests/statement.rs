@@ -1,0 +1,241 @@
+//! The income statement of a small invented ledger, from the loaded files alone: every number here was added up by hand.
+
+use std::collections::BTreeMap;
+
+use adzuki_core::{Date, Decimal};
+use adzuki_diag::Lang;
+use adzuki_engine::{FileSource, Parsed, SourceError, Stage, WalkDir};
+use adzuki_view::figures::StatKind;
+use adzuki_view::statement::{ColumnKind, Row};
+use adzuki_view::{Amount, Facts, Problem, Query, Report, Statement, statement};
+
+struct Files(BTreeMap<String, String>);
+
+impl FileSource for Files {
+    fn read(&self, path: &str) -> Result<String, SourceError> {
+        self.0.get(path).cloned().ok_or(SourceError::NotFound)
+    }
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, SourceError> {
+        self.read(path).map(String::into_bytes)
+    }
+    fn glob(&self, pattern: &str) -> Result<Vec<String>, SourceError> {
+        Ok((self.0.keys().filter(|k| *k == pattern).cloned()).collect())
+    }
+    fn exists(&self, path: &str) -> bool {
+        self.0.contains_key(path)
+    }
+    fn walk(&self, _: &str) -> Result<Vec<WalkDir>, SourceError> {
+        Ok(Vec::new())
+    }
+}
+
+const TEXT: &str = r#"
+option "operating_currency" "CNY"
+option "operating_currency" "HKD"
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank
+2026-01-01 open Income:Salary
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Travel:Hotel
+2026-01-01 open Expenses:Home
+2026-01-01 open Expenses:Home:Rent
+2026-01-01 custom "budget" Expenses:Food "monthly" 310 CNY
+2026-11-05 * "pay and a meal"
+  Income:Salary   -1000.00 CNY
+  Expenses:Food      50.00 CNY
+  Assets:Bank
+2026-11-10 price HKD 0.8 CNY
+2026-12-02 * "exchange, at a better rate than the price"
+  Assets:Bank       120.00 HKD @@ 100.00 CNY
+  Assets:Bank      -100.00 CNY
+2026-12-03 * "a meal in Hong Kong"
+  Expenses:Food      30.00 HKD
+  Assets:Bank
+2026-12-04 * "a feast"
+  Expenses:Food     200.00 CNY
+  Assets:Bank
+2026-12-05 * "refund"
+  Expenses:Food     -20.00 CNY
+  Assets:Bank
+2026-12-06 * "a room"
+  Expenses:Travel:Hotel  10.00 CNY
+  Assets:Bank
+2026-12-07 * "home"
+  Expenses:Home       5.00 CNY
+  Expenses:Home:Rent 300.00 CNY
+  Assets:Bank
+2026-12-08 * "no price for these"
+  Expenses:Food       7.00 USDT
+  Assets:Bank
+2026-12-10 * "pay"
+  Income:Salary   -1000.00 CNY
+  Assets:Bank
+"#;
+
+fn load(text: &str) -> Parsed {
+    let files = Files(BTreeMap::from([(
+        "/main.beancount".to_owned(),
+        text.to_owned(),
+    )]));
+    adzuki_engine::Db::new("/main.beancount", files)
+        .load(Stage::Full)
+        .ledger
+}
+
+fn ask(text: &str, time: &str, conversion: &str, lang: Lang) -> Result<Statement, Problem> {
+    let ledger = load(text);
+    let query = Query {
+        time: time.to_owned(),
+        conversion: conversion.to_owned(),
+        interval: "month".to_owned(),
+        ..Query::default()
+    };
+    let today = Date::new(2026, 12, 31).unwrap();
+    let facts = Facts::new(&ledger);
+    statement(
+        &ledger,
+        &facts,
+        Report::IncomeStatement,
+        &query,
+        (lang, today),
+    )
+}
+
+fn december() -> Statement {
+    ask(TEXT, "2026-12", "CNY", Lang::En).unwrap()
+}
+
+fn read(all: &[Amount]) -> Vec<String> {
+    let one = |a: &Amount| format!("{} {}", a.text(), a.currency);
+    all.iter().map(one).collect()
+}
+
+fn row<'a>(s: &'a Statement, name: &str) -> &'a Row {
+    let mut rows = s.sections.iter().flat_map(|s| &s.rows);
+    rows.find(|r| r.name == name)
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+fn first(r: &Row) -> String {
+    r.cells[0].as_ref().unwrap().amount.text()
+}
+
+#[test]
+fn what_was_earned_spent_and_left() {
+    let s = december();
+    assert_eq!(s.main, ["CNY"]);
+    assert_eq!(s.since.as_deref(), Some("2026-11"));
+    let stat = |kind| s.stats.iter().find(|x| x.kind == kind).unwrap();
+    // 200 - 20 + 30 HKD at 0.8, 10, 5 and 300; the dollars without a price said beside them
+    let spent = stat(StatKind::Expenses);
+    assert_eq!(read(&spent.amounts), ["519.00 CNY"]);
+    assert_eq!(read(&spent.besides), ["7.00 USDT"]);
+    assert_eq!(spent.change[0].signed(), "+469.00");
+    assert_eq!(read(&stat(StatKind::Income).amounts), ["1,000.00 CNY"]);
+    assert_eq!(stat(StatKind::Income).change[0].signed(), "0.00");
+    let left = stat(StatKind::Net);
+    assert_eq!(read(&left.amounts), ["481.00 CNY"]);
+    assert_eq!(read(&left.besides), ["\u{2212}7.00 USDT"]);
+    assert_eq!(left.change[0].signed(), "\u{2212}469.00");
+}
+
+/// A rate written in an entry isn't a price, unless the ledger has `implicit_prices`: 30 HKD are 24 CNY, not 25.
+#[test]
+fn the_rate_of_an_exchange_is_no_price_without_the_plugin() {
+    assert_eq!(first(row(&december(), "Food")), "204.00");
+    let with = format!("plugin \"beancount.plugins.implicit_prices\"\n{TEXT}");
+    let s = ask(&with, "2026-12", "CNY", Lang::En).unwrap();
+    assert_eq!(first(row(&s, "Food")), "205.00");
+}
+
+#[test]
+fn accounts_as_a_tree() {
+    let s = december();
+    let spent = &s.sections[0];
+    assert_eq!(
+        (&*spent.account, &s.leading),
+        ("Expenses", &vec!["Expenses".to_owned()])
+    );
+    let rows: Vec<_> = (spent.rows.iter())
+        .map(|r| (&*r.name, r.depth, r.own, r.parent, first(r)))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Home", 0, false, true, "305.00".to_owned()),
+            // the account's own postings have no name: each page has a word for them
+            ("", 1, true, false, "5.00".to_owned()),
+            ("Rent", 1, false, false, "300.00".to_owned()),
+            ("Food", 0, false, false, "204.00".to_owned()),
+            // one that only holds another is joined to it
+            ("Travel:Hotel", 0, false, false, "10.00".to_owned()),
+        ]
+    );
+    // against the longest on the page, the salary
+    assert!((row(&s, "Home").share - 30.5).abs() < 1e-9);
+    assert!(s.sections.iter().flat_map(|s| &s.rows).all(|r| r.known));
+    // a common word in the language asked for
+    let zh = ask(TEXT, "2026-12", "CNY", Lang::Zh).unwrap();
+    assert_eq!(first(row(&zh, "餐饮")), "204.00");
+}
+
+#[test]
+fn a_budget_counts_what_has_a_price() {
+    let s = december();
+    let [b] = s.budgets.as_slice() else {
+        panic!("{:?}", s.budgets)
+    };
+    assert_eq!(read(std::slice::from_ref(&b.spent)), ["204.00 CNY"]);
+    assert_eq!(read(std::slice::from_ref(&b.left)), ["106.00 CNY"]);
+    assert_eq!(read(&b.uncounted), ["7.00 USDT"]);
+    assert!(!b.over && (b.share - 204.0 / 3.1).abs() < 1e-9);
+}
+
+#[test]
+fn a_chart_adds_up_to_the_figures() {
+    let s = ask(TEXT, "2026", "CNY", Lang::En).unwrap();
+    let [p] = s.points.as_slice() else {
+        panic!("one currency")
+    };
+    assert_eq!(
+        read(&p.flow),
+        ["2,000.00 CNY", "569.00 CNY", "1,431.00 CNY"]
+    );
+    let at = |kind| p.columns.iter().position(|c| c.kind == kind).unwrap();
+    for (i, want) in p.flow.iter().enumerate() {
+        let sum = (p.rows.iter()).fold(Decimal::ZERO, |n, r| n + r.cells[i].exact);
+        assert_eq!(sum, want.exact);
+    }
+    let november = &p.rows[10];
+    assert_eq!(november.cells[at(ColumnKind::Net)].text(), "950.00");
+    assert_eq!(november.cells[at(ColumnKind::Budget)].text(), "310.00");
+}
+
+#[test]
+fn a_column_for_each_of_more_than_two_currencies() {
+    let text =
+        format!("{TEXT}\n2026-12-11 * \"dollars\"\n  Expenses:Food  3.00 USD\n  Assets:Bank\n");
+    let s = ask(&text, "2026-12", "units", Lang::En).unwrap();
+    assert!(s.is_wide());
+    assert_eq!(s.main, ["CNY", "HKD", "USD"]);
+    let food = row(&s, "Food").cells.iter().flatten();
+    let food: Vec<Amount> = food.map(|c| c.amount.clone()).collect();
+    assert_eq!(read(&food), ["180.00 CNY", "30.00 HKD", "3.00 USD"]);
+    assert!(s.stats.iter().all(|x| x.change.len() == 1));
+    // what has no column is in a table of its own
+    let others = s.others.unwrap();
+    assert_eq!(others.roots, ["Income", "Expenses"]);
+    assert_eq!(others.rows[0].currency, "USDT");
+    assert_eq!(others.rows[1].account, "Expenses:Food");
+}
+
+#[test]
+fn no_numbers_of_a_ledger_that_is_not_all_there() {
+    let text = format!("include \"gone.beancount\"\n{TEXT}");
+    let Err(Problem::Incomplete(files)) = ask(&text, "", "CNY", Lang::En) else {
+        panic!("totals of part of a ledger");
+    };
+    assert_eq!(files.len(), 1);
+    assert_eq!(ask(TEXT, "whenever", "CNY", Lang::En), Err(Problem::Time));
+    assert!(ask(TEXT, "2030", "CNY", Lang::En).unwrap().is_empty());
+}

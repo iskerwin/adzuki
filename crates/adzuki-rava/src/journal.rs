@@ -236,7 +236,12 @@ fn moved(d: &Directive, f: &Filtered, asked: &Asked) -> Totals {
         for p in postings {
             let mut one = Balance::default();
             adzuki_report::inventory::add_posting(&mut one, p);
-            for (c, n) in asked.conversion.apply(&one, &f.prices, Some(d.date)).iter() {
+            for (c, n) in asked
+                .shown
+                .conversion
+                .apply(&one, &f.prices, Some(d.date))
+                .iter()
+            {
                 if !n.is_sign_negative() {
                     sum.add(c, *n);
                 }

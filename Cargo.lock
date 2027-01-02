@@ -243,6 +243,7 @@ dependencies = [
  "adzuki-report",
  "adzuki-settings",
  "adzuki-syntax",
+ "adzuki-view",
  "adzuki-xlsx",
  "askama",
  "getrandom 0.4.3",
@@ -292,6 +293,17 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "unicode-width",
+]
+
+[[package]]
+name = "adzuki-view"
+version = "0.7.0-m9"
+dependencies = [
+ "adzuki-core",
+ "adzuki-diag",
+ "adzuki-engine",
+ "adzuki-report",
+ "adzuki-syntax",
 ]
 
 [[package]]
