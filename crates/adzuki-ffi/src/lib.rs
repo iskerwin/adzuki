@@ -9,11 +9,13 @@ use std::sync::Arc;
 
 mod ledger;
 mod lines;
+mod overview;
 mod pack;
 mod snapshot;
 
 pub use ledger::*;
 pub use lines::*;
+pub use overview::*;
 pub use snapshot::*;
 
 uniffi::setup_scaffolding!();

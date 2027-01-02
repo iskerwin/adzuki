@@ -1215,11 +1215,6 @@ fn fill(page: &mut Page, rows: &Rows, asked: &Asked, s: Statement) {
     page.leading = s.leading;
 }
 
-/// The currencies with a column of their own ([`figures::main_currencies`]).
-pub fn main_currencies(book: &Book, roots: &[TreeNode]) -> Vec<String> {
-    figures::main_currencies(&book.facts, roots)
-}
-
 pub struct Rows<'a> {
     pub book: &'a Book,
     /// The day after the period's last.
@@ -1232,7 +1227,7 @@ pub struct Rows<'a> {
     pub sorted: bool,
 }
 
-pub use adzuki_view::figures::{find, node, place};
+pub use adzuki_view::figures::find;
 
 impl<'a> Rows<'a> {
     /// For links and amounts alone, each amount with its currency.
@@ -1347,7 +1342,7 @@ impl<'a> Rows<'a> {
         cells.into_iter().map(|c| c.map(amount)).collect()
     }
 
-    fn write(&self, a: figures::Amount) -> Amount {
+    pub fn write(&self, a: figures::Amount) -> Amount {
         Amount {
             exact: a.exact,
             text: money::text(&a, false),
@@ -1357,11 +1352,19 @@ impl<'a> Rows<'a> {
         }
     }
 
-    fn write_all(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
+    /// An amount beside others in other currencies.
+    pub fn write_one(&self, a: figures::Amount) -> Amount {
+        Amount {
+            named: true,
+            ..self.write(a)
+        }
+    }
+
+    pub fn write_all(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
         all.into_iter().map(|a| self.write(a)).collect()
     }
 
-    fn write_named(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
+    pub fn write_named(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
         let named = |a| Amount {
             named: true,
             ..self.write(a)
@@ -1369,7 +1372,7 @@ impl<'a> Rows<'a> {
         all.into_iter().map(named).collect()
     }
 
-    fn write_signed(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
+    pub fn write_signed(&self, all: Vec<figures::Amount>) -> Vec<Amount> {
         let signed = |a: figures::Amount| Amount {
             text: money::text(&a, true),
             ..self.write(a)
@@ -1471,20 +1474,8 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// Income, expenses and the net profit in each interval, the expenses by category and the income by source.
-    pub fn flow(
-        &self,
-        f: &Filtered,
-        asked: &Asked,
-        income: &TreeNode,
-        expenses: &TreeNode,
-    ) -> Vec<Points> {
-        let all = self.figures().flow(f, &asked.shown, income, expenses);
-        all.into_iter().map(|p| self.points(p, asked)).collect()
-    }
-
     /// A chart's numbers, each point leading to the page of its interval alone.
-    fn points(&self, p: view::Points, asked: &Asked) -> Points {
+    pub fn points(&self, p: view::Points, asked: &Asked) -> Points {
         let w = self.w;
         let worth = p.columns.iter().any(|c| c.kind == ColumnKind::Worth);
         let column = |c: view::Column| {

@@ -15,7 +15,7 @@ use adzuki_view::{Facts, figures, statement as view};
 /// A load that no later one changes. Safe to ask from any thread.
 #[derive(uniffi::Object)]
 pub struct LedgerSnapshot {
-    ledger: Parsed,
+    pub(crate) ledger: Parsed,
     generation: u64,
     /// read from the ledger when a page is first asked for, so that a load only checked doesn't pay for it
     facts: OnceLock<Facts>,
@@ -284,7 +284,20 @@ pub struct Statement {
     pub budgets: Vec<StatementBudget>,
 }
 
+impl PageLanguage {
+    pub(crate) fn lang(self) -> Lang {
+        match self {
+            Self::English => Lang::En,
+            Self::Chinese => Lang::Zh,
+        }
+    }
+}
+
 impl LedgerSnapshot {
+    pub(crate) fn facts(&self) -> &Facts {
+        self.facts.get_or_init(|| Facts::new(&self.ledger))
+    }
+
     pub(crate) fn new(ledger: Parsed, generation: u64) -> Arc<Self> {
         Arc::new(Self {
             ledger,
@@ -310,10 +323,7 @@ impl LedgerSnapshot {
         today: String,
     ) -> Result<Statement, StatementProblem> {
         let day = date(&today).ok_or(StatementProblem::Today { text: today })?;
-        let lang = match language {
-            PageLanguage::English => Lang::En,
-            PageLanguage::Chinese => Lang::Zh,
-        };
+        let lang = language.lang();
         let report = match report {
             StatementReport::IncomeStatement => view::Report::IncomeStatement,
             StatementReport::BalanceSheet => view::Report::BalanceSheet,
@@ -326,13 +336,13 @@ impl LedgerSnapshot {
             conversion: query.conversion,
             interval: query.interval,
         };
-        let facts = self.facts.get_or_init(|| Facts::new(&self.ledger));
+        let facts = self.facts();
         let s = view::statement(&self.ledger, facts, report, &query, (lang, day))?;
         Ok(sent(s, facts, lang))
     }
 }
 
-fn date(text: &str) -> Option<Date> {
+pub(crate) fn date(text: &str) -> Option<Date> {
     let mut parts = text.split('-');
     let mut next = || parts.next();
     let day = Date::new(
@@ -356,10 +366,6 @@ impl From<view::Problem> for StatementProblem {
 }
 
 fn sent(s: view::Statement, facts: &Facts, lang: Lang) -> Statement {
-    let name = |account: &str| match account {
-        "" => String::new(),
-        a => facts.label(a, lang).to_owned(),
-    };
     let row = |r: view::Row| StatementRow {
         account: r.account,
         name: r.name,
@@ -388,29 +394,6 @@ fn sent(s: view::Statement, facts: &Facts, lang: Lang) -> Statement {
         currency: r.currency,
         cells: r.cells.iter().map(|c| c.as_ref().map(figure)).collect(),
     };
-    let chart = |p: view::Points| {
-        let interval = p.interval;
-        let column = |c: view::Column| StatementColumn {
-            kind: column_kind(c.kind),
-            name: name(&c.account),
-            account: c.account,
-            color: count(c.color),
-        };
-        let point = |x: view::Point| StatementPoint {
-            time: time_of(x.range, interval),
-            last: x.range.end_inclusive().to_string(),
-            cells: figures(&x.cells),
-        };
-        StatementChart {
-            interval: interval_name(interval).to_owned(),
-            booked: p.booked,
-            columns: p.columns.into_iter().map(column).collect(),
-            points: p.rows.into_iter().map(point).collect(),
-            sums: figures(&p.sums),
-            flow: figures(&p.flow),
-            currency: p.currency,
-        }
-    };
     let budget = |b: view::Budgeted| StatementBudget {
         name: b.name,
         account: b.account,
@@ -427,7 +410,9 @@ fn sent(s: view::Statement, facts: &Facts, lang: Lang) -> Statement {
         main: s.main,
         since: s.since,
         figures: s.stats.iter().map(headline).collect(),
-        charts: s.points.into_iter().map(chart).collect(),
+        charts: (s.points.into_iter())
+            .map(|p| chart(p, facts, lang))
+            .collect(),
         sections: s.sections.into_iter().map(section).collect(),
         leading: s.leading,
         others: s.others.map(|o| StatementOthers {
@@ -444,11 +429,39 @@ fn sent(s: view::Statement, facts: &Facts, lang: Lang) -> Statement {
     }
 }
 
-fn count(n: usize) -> u32 {
+pub(crate) fn chart(p: view::Points, facts: &Facts, lang: Lang) -> StatementChart {
+    let name = |a: &str| match a {
+        "" => String::new(),
+        a => facts.label(a, lang).to_owned(),
+    };
+    let interval = p.interval;
+    let column = |c: view::Column| StatementColumn {
+        kind: column_kind(c.kind),
+        name: name(&c.account),
+        account: c.account,
+        color: count(c.color),
+    };
+    let point = |x: view::Point| StatementPoint {
+        time: time_of(x.range, interval),
+        last: x.range.end_inclusive().to_string(),
+        cells: figures(&x.cells),
+    };
+    StatementChart {
+        interval: interval_name(interval).to_owned(),
+        booked: p.booked,
+        columns: p.columns.into_iter().map(column).collect(),
+        points: p.rows.into_iter().map(point).collect(),
+        sums: figures(&p.sums),
+        flow: figures(&p.flow),
+        currency: p.currency,
+    }
+}
+
+pub(crate) fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-fn figure(a: &figures::Amount) -> PageAmount {
+pub(crate) fn figure(a: &figures::Amount) -> PageAmount {
     PageAmount {
         exact: a.exact.to_string(),
         text: a.text(),
@@ -457,7 +470,7 @@ fn figure(a: &figures::Amount) -> PageAmount {
     }
 }
 
-fn figures(all: &[figures::Amount]) -> Vec<PageAmount> {
+pub(crate) fn figures(all: &[figures::Amount]) -> Vec<PageAmount> {
     all.iter().map(figure).collect()
 }
 
@@ -473,21 +486,25 @@ fn cells(all: Vec<Option<figures::Cell>>) -> Vec<Option<StatementCell>> {
 }
 
 fn headline(s: &figures::Stat) -> StatementFigure {
-    use figures::StatKind as K;
     StatementFigure {
-        kind: match s.kind {
-            K::Net => StatementFigureKind::Net,
-            K::Income => StatementFigureKind::Income,
-            K::Expenses => StatementFigureKind::Expenses,
-            K::Worth => StatementFigureKind::Worth,
-            K::Assets => StatementFigureKind::Assets,
-            K::Liabilities => StatementFigureKind::Liabilities,
-            K::Gain => StatementFigureKind::Gain,
-            K::Total => StatementFigureKind::Total,
-        },
+        kind: kind_of(s.kind),
         amounts: figures(&s.amounts),
         besides: figures(&s.besides),
         change: figures(&s.change),
+    }
+}
+
+pub(crate) fn kind_of(k: figures::StatKind) -> StatementFigureKind {
+    use figures::StatKind as K;
+    match k {
+        K::Net => StatementFigureKind::Net,
+        K::Income => StatementFigureKind::Income,
+        K::Expenses => StatementFigureKind::Expenses,
+        K::Worth => StatementFigureKind::Worth,
+        K::Assets => StatementFigureKind::Assets,
+        K::Liabilities => StatementFigureKind::Liabilities,
+        K::Gain => StatementFigureKind::Gain,
+        K::Total => StatementFigureKind::Total,
     }
 }
 

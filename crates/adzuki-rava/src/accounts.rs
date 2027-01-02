@@ -10,6 +10,7 @@ use adzuki_edit::intent::{self, NewPosting, NewTxn, quoted};
 use adzuki_edit::{TextEdit, apply, marks};
 use adzuki_engine::Parsed;
 use adzuki_syntax::{parse, parse_date};
+use adzuki_view::whole;
 use askama::Template;
 use serde_json::{Value, json};
 
@@ -142,8 +143,6 @@ fn roots(book: &Book) -> [String; 2] {
 /// A card's latest bill as the pages show it.
 pub struct Bill {
     pub account: String,
-    pub href: String,
-    pub title: String,
     pub closed: Date,
     pub due: Date,
     pub guessed: bool,
@@ -167,48 +166,36 @@ pub struct Bill {
 
 /// What an account is called: its `name`, or else its last parts.
 pub fn title(book: &Book, account: &str) -> String {
-    let named = book.ledger.directives.iter().find_map(|d| match &d.kind {
-        Kind::Open { account: a, .. } if a == account => Some(said(d.meta.get(terms::NAME))),
-        _ => None,
-    });
-    let own = || {
-        let parts: Vec<&str> = account.split(':').skip(1).collect();
-        // the group says little: `Liabilities:CreditCard:Blue` is `Blue`
-        let from = usize::from(parts.len() > 1);
-        parts[from..].join(" ")
-    };
-    named.filter(|n| !n.trim().is_empty()).unwrap_or_else(own)
+    whole::title(&book.ledger, account)
 }
 
 pub fn cards(book: &Book, today: Date) -> Vec<Card> {
-    let base = book.operating_currencies.first().map(String::as_str);
-    let liabilities = book.ledger.options.root_names()[1];
-    terms::cards(&book.ledger.directives, liabilities, base, today)
+    book.whole(&book.shared()).cards(today)
 }
 
 pub fn checks(book: &Book, today: Date) -> Vec<Check> {
-    let base = book.operating_currencies.first().map(String::as_str);
-    let [assets, liabilities, ..] = book.ledger.options.root_names();
-    terms::checks(&book.ledger.directives, [assets, liabilities], base, today)
+    book.whole(&book.shared()).checks(today)
+}
+
+pub fn standing_word(w: &Words, standing: Standing) -> &'static str {
+    match standing {
+        Standing::Settled => w.bill_settled,
+        Standing::LeastPaid => w.bill_least_paid,
+        Standing::Due => w.bill_due,
+        Standing::Late => w.bill_late,
+    }
 }
 
 pub fn bill(rows: &Rows, c: &Card) -> Bill {
-    let (book, w, ask) = (rows.book, rows.w, rows.ask);
+    let (w, ask) = (rows.w, rows.ask);
     let a = |n| rows.named(n, &c.currency);
     let standing = c.standing(ask.today);
     let written = c.bill.map(|_| (c.billed, c.least_guessed));
     Bill {
-        href: ask.to_account(&c.account),
-        title: title(book, &c.account),
         closed: c.closed,
         due: c.due,
         guessed: c.due_guessed,
-        standing: match standing {
-            Standing::Settled => w.bill_settled,
-            Standing::LeastPaid => w.bill_least_paid,
-            Standing::Due => w.bill_due,
-            Standing::Late => w.bill_late,
-        },
+        standing: standing_word(w, standing),
         class: if standing == Standing::Late {
             "bad"
         } else {

@@ -6,9 +6,12 @@ pub mod facts;
 pub mod figures;
 pub mod icons;
 pub mod money;
+pub mod overview;
 pub mod period;
 pub mod statement;
+pub mod whole;
 
 pub use facts::Facts;
 pub use figures::{Amount, Figures};
 pub use statement::{Problem, Query, Report, Statement, statement};
+pub use whole::Whole;

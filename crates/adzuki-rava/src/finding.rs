@@ -14,17 +14,9 @@ use crate::icons;
 use crate::page::{Amount, Ask, JOURNAL, Rows};
 use crate::words::Words;
 
-/// What a single expense has to come to for Ledger X to call it large, unless the settings say.
-const LARGE: u128 = 2000;
-
-/// What makes a single expense a large one; none is without Ledger X's settings, or with a zero in them.
+/// [`adzuki_view::Whole::large`] with the settings as they are now.
 pub fn large(book: &Book) -> Option<Decimal> {
-    let set = book.shared();
-    let n = match set.get("large_expense") {
-        v if v.is_null() => set.there().then(|| Decimal::new(false, LARGE, 0)),
-        v => Decimal::from_literal(&v.to_string()),
-    };
-    n.filter(|n| !n.is_zero())
+    book.whole(&book.shared()).large()
 }
 
 /// The search typed into the journal, which finds an account by its other names too.
