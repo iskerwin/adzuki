@@ -807,7 +807,9 @@ tr:not([data-parent]) > th > .lines i:last-child::after {
 
 @media screen and (max-width: 51.99rem) {
   .tree { --step: 0.875rem; }
-  .columns tr > :first-child { min-width: 11rem; }
+  /* the names stay, and the currencies go by beside them */
+  .columns tr > :first-child { width: 8rem; min-width: 8rem; max-width: 8rem; }
+  .columns :is(td, thead th:not(:first-child)) { white-space: nowrap; }
   .columns td,
   .columns thead th:not(:first-child) { min-width: 5rem; }
 }

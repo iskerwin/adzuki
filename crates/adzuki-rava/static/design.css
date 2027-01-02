@@ -1360,15 +1360,6 @@ main details[open] > summary:not(.action-summary):not(.peek-content summary):not
 }
 
 @media screen and (max-width: 44.99rem) {
-  /* A report's currencies are one under another on a phone, each amount with its own: no column is out of sight. */
-  .columns:not(.piled) :is(thead, tbody) { display: block; }
-  .columns:not(.piled) tr:not([hidden]) { display: grid; grid-template-columns: minmax(0,1fr) auto; }
-  .columns:not(.piled) tr > :first-child { grid-column: 1; grid-row: 1 / span 9; min-width: 0; }
-  .columns:not(.piled) tr > td:not(:first-child) { grid-column: 2; width: auto; min-width: 0; padding-block: var(--space-2); }
-  .columns:not(.piled) tr > td:not(:first-child):empty { display: none; }
-  .columns:not(.piled) thead th:not(:first-child) { display: none; }
-  .columns:not(.piled) tbody td .n::after { content: " " attr(data-currency); color: var(--muted); font-weight: var(--weight-regular); }
-
   /* Holdings: the account and its worth, then what there is to say of the units, the cost and the gain. */
   table.holds, .holds tbody { display: block; }
   .holds thead { display: none; }
