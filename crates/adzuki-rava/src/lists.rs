@@ -7,8 +7,9 @@ use adzuki_core::data::{Kind, MetaValue};
 use adzuki_core::path;
 use adzuki_diag::{Lang, diagnose};
 use adzuki_report::Filtered;
-use adzuki_report::stats::{Standing, account_states, counts};
+use adzuki_report::stats::Standing;
 use adzuki_syntax::options::OptValue;
+use adzuki_view::lists as view;
 use askama::Template;
 
 use crate::Response;
@@ -71,48 +72,44 @@ pub fn prices(
         quotes,
     };
     if let Some(f) = f {
-        let all = crate::accounts::pairs(book).into_iter();
+        let all = view::pairs(&book.ledger, &book.facts).into_iter();
         let all = all.map(|p| {
             let last = p.last.map(|(d, n)| (brief(n), d.to_string()));
             let (last, day) = last.unwrap_or_default();
             (p.base, p.quote, last, day)
         });
         page.update = all.collect();
-        let within = |d: Date| f.range.is_none_or(|r| r.begin <= d && d < r.end);
-        let pairs: Vec<_> = f
-            .prices
-            .pairs(&book.operating_currencies)
-            .into_iter()
-            .filter_map(|(base, quote)| {
-                let all = f.prices.all(base, quote).iter();
-                let points: Vec<_> = all.filter(|(d, _)| within(*d)).collect();
-                (!points.is_empty()).then_some((base, quote, points))
-            })
-            .collect();
+        let pairs = view::prices(f, &book.facts);
         let name = |base: &str, quote: &str| format!("{base}/{quote}");
-        let chosen = pairs.iter().find(|(b, q, _)| name(b, q) == ask.pair);
-        page.chosen = chosen.or(pairs.first()).map(|(b, q, points)| Pair {
-            base: (*b).to_owned(),
-            quote: (*q).to_owned(),
-            points: points
+        let chosen = pairs.iter().find(|p| name(&p.base, &p.quote) == ask.pair);
+        page.chosen = chosen.or(pairs.first()).map(|p| Pair {
+            base: p.base.clone(),
+            quote: p.quote.clone(),
+            points: (p.points)
                 .iter()
                 .map(|(d, n)| (d.to_string(), n.to_string(), brief(*n)))
                 .collect(),
         });
-        let rows = pairs.iter().map(|(b, q, points)| {
-            let (day, last) = points[points.len() - 1];
-            let pair = name(b, q);
-            let href = ask.link("/prices/", &[("pair", &pair)]);
-            line(
-                &pair,
-                vec![
-                    Cell::link(format!("{b} / {q}"), Some(href)),
-                    Cell::number(last, brief(*last)),
-                    Cell::text(day.to_string()),
-                    Cell::number(points.len(), points.len().to_string()),
-                ],
-            )
-        });
+        let rows = pairs.iter().map(
+            |view::Priced {
+                 base: b,
+                 quote: q,
+                 points,
+             }| {
+                let (day, last) = points[points.len() - 1];
+                let pair = name(b, q);
+                let href = ask.link("/prices/", &[("pair", &pair)]);
+                line(
+                    &pair,
+                    vec![
+                        Cell::link(format!("{b} / {q}"), Some(href)),
+                        Cell::number(last, brief(last)),
+                        Cell::text(day.to_string()),
+                        Cell::number(points.len(), points.len().to_string()),
+                    ],
+                )
+            },
+        );
         page.grid = (!pairs.is_empty()).then(|| Grid {
             class: "pairs",
             columns: vec![
@@ -136,14 +133,6 @@ struct Events<'a> {
 }
 
 pub fn events(w: &Words, shell: Shell, status: u16, f: Option<&Filtered>) -> Response {
-    let mut kinds: BTreeMap<&str, Vec<Line>> = BTreeMap::new();
-    for d in f.iter().flat_map(|f| f.entries.iter().rev()) {
-        if let Kind::Event { kind, description } = &d.kind {
-            let day = d.date.to_string();
-            let cells = vec![Cell::text(&*day), Cell::text(description)];
-            kinds.entry(kind).or_default().push(line(&day, cells));
-        }
-    }
     let grid = |rows| Grid {
         class: "events",
         columns: vec![
@@ -152,7 +141,12 @@ pub fn events(w: &Words, shell: Shell, status: u16, f: Option<&Filtered>) -> Res
         ],
         rows,
     };
-    let kinds = kinds.into_iter().map(|(k, v)| (k.to_owned(), grid(v)));
+    let one = |(date, said): (Date, &str)| {
+        let day = date.to_string();
+        line(&day, vec![Cell::text(&*day), Cell::text(said)])
+    };
+    let kinds = f.map(view::events).unwrap_or_default().into_iter();
+    let kinds = kinds.map(|(k, v)| (k.to_owned(), grid(v.into_iter().map(one).collect())));
     let kinds = kinds.collect();
     html(status, &Events { w, shell, kinds })
 }
@@ -176,8 +170,8 @@ struct Tables<'a> {
 
 #[derive(Default)]
 struct Activity {
-    days: BTreeMap<String, (usize, String)>,
-    accounts: BTreeMap<String, Usage>,
+    days: Vec<(String, (usize, String))>,
+    accounts: Vec<(String, Usage)>,
     payees: usize,
 }
 
@@ -189,55 +183,26 @@ struct Usage {
     count: usize,
 }
 
-fn activity(book: &Book, f: &Filtered, ask: &Ask) -> Activity {
-    let [assets, liabilities, ..] = book.ledger.options.root_names();
-    let mut activity = Activity::default();
-    let mut names = BTreeSet::new();
-    for d in &f.entries {
-        let Kind::Transaction {
-            payee, postings, ..
-        } = &d.kind
-        else {
-            continue;
+fn activity(a: view::Activity, ask: &Ask) -> Activity {
+    let day = |(d, n): (Date, usize)| {
+        let d = d.to_string();
+        let href = ask.link_at(crate::page::JOURNAL, &d, &ask.filter, &[]);
+        (d, (n, href))
+    };
+    let usage = |(account, u): (String, view::Usage)| {
+        let u = Usage {
+            title: u.title,
+            months: u.months,
+            last: u.last.map_or_else(String::new, |d| d.to_string()),
+            count: u.count,
         };
-        if crate::journal::SUMS.contains(&&*d.meta.file)
-            || f.range.is_some_and(|r| d.date < r.begin || d.date >= r.end)
-        {
-            continue;
-        }
-        let day = d.date.to_string();
-        activity
-            .days
-            .entry(day.clone())
-            .or_insert_with(|| (0, ask.link_at(crate::page::JOURNAL, &day, &ask.filter, &[])))
-            .0 += 1;
-        if let Some(p) = payee.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-            names.insert(p);
-        }
-        // Count a split transaction once per distinct account.
-        let mut seen = BTreeSet::new();
-        for p in postings {
-            let root = p.account.split(':').next().unwrap_or_default();
-            if (root != assets && root != liabilities) || !seen.insert(&p.account) {
-                continue;
-            }
-            let usage = activity
-                .accounts
-                .entry(p.account.to_string())
-                .or_insert_with(|| Usage {
-                    title: crate::accounts::title(book, &p.account),
-                    ..Usage::default()
-                });
-            usage.count += 1;
-            usage.last.clone_from(&day);
-            *usage
-                .months
-                .entry(format!("{:04}-{:02}", d.date.year, d.date.month))
-                .or_default() += 1;
-        }
+        (account, u)
+    };
+    Activity {
+        days: a.days.into_iter().map(day).collect(),
+        accounts: a.accounts.into_iter().map(usage).collect(),
+        payees: a.payees,
     }
-    activity.payees = names.len();
-    activity
 }
 
 pub fn document_href(base: &str, filename: &str) -> String {
@@ -264,32 +229,24 @@ pub fn statistics(
     };
     if let Some((f, asked)) = seen {
         let rows = Rows::plain(book, w, asked.ask);
-        let [assets, liabilities, ..] = book.ledger.options.root_names();
-        let tree = f.tree();
-        page.activity = activity(book, f, asked.ask);
-        let states = account_states(&book.ledger, today);
-        page.to_check = states
-            .iter()
-            .filter_map(|s| s.to_check.as_deref())
-            .collect();
-        let standing = states.iter().any(|s| s.standing.is_some());
-        let accounts = states
-            .iter()
-            .filter(|s| s.account.starts_with(assets) || s.account.starts_with(liabilities))
-            .filter_map(|s| {
-                let last = s.last?.to_string();
+        let all = view::statistics(f, today);
+        page.activity = activity(all.activity, asked.ask);
+        page.to_check = all.to_check;
+        let standing = all.watched;
+        let accounts = (all.accounts.iter())
+            .map(|s| {
+                let last = s.last.to_string();
                 let (word, tone) = match s.standing {
                     Some(Standing::Passed) => (w.passed, "good"),
                     Some(Standing::Failed) => (w.failed, "bad"),
                     Some(Standing::Unchecked) => (w.unchecked, ""),
                     None => ("", ""),
                 };
-                let units = tree.units(&s.account);
                 let mut cells = vec![
                     Cell::link(&*s.account, rows.href(&s.account)),
                     Cell::text(last),
                     Cell {
-                        amounts: units.iter().map(|(c, n)| rows.named(*n, c)).collect(),
+                        amounts: s.units.iter().map(|(c, n)| rows.named(*n, c)).collect(),
                         ..Cell::default()
                     },
                 ];
@@ -300,7 +257,7 @@ pub fn statistics(
                     };
                     cells.insert(2, state);
                 }
-                Some(line(&s.account, cells))
+                line(&s.account, cells)
             })
             .collect();
         let mut columns = vec![
@@ -316,8 +273,7 @@ pub fn statistics(
             columns,
             rows: accounts,
         };
-        let mut types: Vec<_> = counts(f).into_iter().filter(|(_, n)| *n > 0).collect();
-        types.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        let types = all.types;
         let total: usize = types.iter().map(|(_, n)| n).sum();
         let count = |key: &str, name: &str, n: usize| {
             line(key, vec![Cell::text(name), Cell::number(n, n.to_string())])
