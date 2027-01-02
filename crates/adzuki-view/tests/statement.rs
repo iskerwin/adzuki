@@ -224,9 +224,10 @@ fn a_column_for_each_of_more_than_two_currencies() {
     assert!(s.stats.iter().all(|x| x.change.len() == 1));
     // what has no column is in a table of its own
     let others = s.others.unwrap();
-    assert_eq!(others.roots, ["Income", "Expenses"]);
+    let roots: Vec<&str> = others.roots.iter().map(|r| &*r.0).collect();
+    assert_eq!(roots, ["Income", "Expenses"]);
     assert_eq!(others.rows[0].currency, "USDT");
-    assert_eq!(others.rows[1].account, "Expenses:Food");
+    assert_eq!(others.rows[1].name, "Food");
 }
 
 #[test]
@@ -238,4 +239,31 @@ fn no_numbers_of_a_ledger_that_is_not_all_there() {
     assert_eq!(files.len(), 1);
     assert_eq!(ask(TEXT, "whenever", "CNY", Lang::En), Err(Problem::Time));
     assert!(ask(TEXT, "2030", "CNY", Lang::En).unwrap().is_empty());
+}
+
+/// As Rava's pages without a conversion: what was paid, not how many shares there are.
+#[test]
+fn at_cost_unless_asked_otherwise() {
+    let text = "2026-01-01 open Assets:Stock\n2026-01-01 open Assets:Bank\n\
+                2026-01-02 * \"buy\"\n  Assets:Stock  2 HOOL {10 CNY}\n  Assets:Bank\n";
+    let ledger = load(text);
+    let today = Date::new(2026, 12, 31).unwrap();
+    let ask = |conversion: &str| {
+        let query = Query {
+            conversion: conversion.to_owned(),
+            ..Query::default()
+        };
+        let facts = Facts::new(&ledger);
+        statement(
+            &ledger,
+            &facts,
+            Report::BalanceSheet,
+            &query,
+            (Lang::En, today),
+        )
+        .unwrap()
+    };
+    assert_eq!(first(row(&ask(""), "Stock")), "20");
+    assert_eq!(ask(""), ask("at_cost"));
+    assert_ne!(ask(""), ask("units"));
 }

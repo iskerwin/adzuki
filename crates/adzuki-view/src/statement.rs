@@ -17,7 +17,8 @@ use adzuki_report::{Filtered, balance_sheet, income_statement, trial_balance};
 
 use crate::facts::Facts;
 use crate::figures::{
-    Amount, COLORS, Cell, Figures, GREY, Stat, StatKind, find, main_currencies, node, part, place,
+    Amount, COLORS, Cell, Figures, GREY, Root, Stat, StatKind, find, main_currencies, node, part,
+    place,
 };
 use crate::period::{chosen_interval, neighbor};
 
@@ -65,6 +66,7 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub account: String,
+    pub root: Option<Root>,
     pub known: bool,
     pub total: Vec<Option<Cell>>,
     pub rows: Vec<Row>,
@@ -75,7 +77,7 @@ pub struct Section {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Others {
     /// A root account's column each, and one for what they come to where the report has that.
-    pub roots: Vec<String>,
+    pub roots: Vec<(String, Option<Root>)>,
     pub total: bool,
     pub rows: Vec<OtherRow>,
 }
@@ -84,6 +86,8 @@ pub struct Others {
 pub struct OtherRow {
     /// Empty for the currency's total.
     pub account: String,
+    /// The account without its root, which the column says; empty like it.
+    pub name: String,
     pub known: bool,
     pub currency: String,
     pub cells: Vec<Option<Amount>>,
@@ -136,6 +140,8 @@ pub struct Points {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Budgeted {
     pub account: String,
+    /// The account without its root; empty for the root, all expenses.
+    pub name: String,
     pub known: bool,
     pub spent: Amount,
     pub budget: Amount,
@@ -188,7 +194,7 @@ pub struct Query {
     pub time: String,
     pub account: String,
     pub filter: String,
-    /// `at_cost`, `at_value`, `units` or a currency.
+    /// `at_cost`, `at_value`, `units` or a currency; empty for `at_cost`.
     pub conversion: String,
     /// `year`, `quarter`, `month`, `week`, `day`, or empty for one that fits the period.
     pub interval: String,
@@ -245,7 +251,10 @@ pub fn statement(
         Some((time, f))
     };
     let shown = Shown {
-        conversion: Conversion::parse(&query.conversion),
+        conversion: Conversion::parse(match &*query.conversion {
+            "" => "at_cost",
+            c => c,
+        }),
         interval: chosen_interval(&query.interval, &f),
     };
     Ok(of(facts, report, &f, &shown, before, (lang, today)))
@@ -396,6 +405,11 @@ fn one_scale(sections: &mut [Section]) {
 
 pub const DEEPEST: usize = 8;
 
+/// An account without its root; empty for a root.
+fn under_root(account: &str) -> &str {
+    account.split_once(':').map_or("", |(_, under)| under)
+}
+
 fn units(a: &Units) -> Option<(Decimal, &str)> {
     Some((*a.number.as_option()?, a.currency.as_option()?))
 }
@@ -482,6 +496,7 @@ impl Figures<'_> {
             more[r.depth] = true;
         }
         Some(Section {
+            root: self.root(&root.account),
             known: self.known(&root.account),
             gains: rows
                 .iter()
@@ -621,6 +636,7 @@ impl Figures<'_> {
             let columns = roots.iter().chain(total);
             rows.push(OtherRow {
                 account: String::new(),
+                name: String::new(),
                 known: false,
                 currency: c.clone(),
                 cells: columns
@@ -638,6 +654,7 @@ impl Figures<'_> {
                     roots.iter().chain(total).map(|_| None).collect();
                 cells[*root] = Some(a);
                 rows.push(OtherRow {
+                    name: under_root(&n.account).to_owned(),
                     account: n.account.clone(),
                     known: self.known(&n.account),
                     currency: c.clone(),
@@ -646,7 +663,9 @@ impl Figures<'_> {
             }
         }
         Some(Others {
-            roots: roots.iter().map(|n| n.account.clone()).collect(),
+            roots: (roots.iter())
+                .map(|n| (n.account.clone(), self.root(&n.account)))
+                .collect(),
             total: total.is_some(),
             rows,
         })
@@ -831,6 +850,7 @@ impl Figures<'_> {
                     .collect();
                 out.push(Budgeted {
                     account: account.to_owned(),
+                    name: under_root(account).to_owned(),
                     known: self.known(account),
                     share: (place(spent) / place(budget)).clamp(0.0, 1.0) * 100.0,
                     over: spent > budget,

@@ -113,9 +113,12 @@ name = "adzuki-ffi"
 version = "0.7.0-m9"
 dependencies = [
  "adzuki-core",
+ "adzuki-diag",
  "adzuki-edit",
  "adzuki-engine",
+ "adzuki-report",
  "adzuki-syntax",
+ "adzuki-view",
  "proptest",
  "rustc-hash",
  "thiserror",

@@ -31,6 +31,18 @@ extension LedgerDb {
             return r.delta(last)
         }
     }
+
+    /// `loadLedger(since:)` with the same load as a `LedgerSnapshot`, to ask pages of: it stays as loaded, whatever is set
+    /// or loaded here later.
+    public func loadSnapshot(since last: (generation: UInt64, ledger: Ledger)?)
+        -> (load: (generation: UInt64, ledger: Ledger), snapshot: LedgerSnapshot) {
+        let made = loadSnapshot(base: last?.generation ?? 0)
+        let load = made.delta.withUnsafeBytes { raw in
+            var r = PackedReader(raw, magic: "ADZ2")
+            return r.delta(last)
+        }
+        return (load, made.snapshot)
+    }
 }
 
 /// Bytes from the engine in this process; a bad one is a bug, so it traps.
